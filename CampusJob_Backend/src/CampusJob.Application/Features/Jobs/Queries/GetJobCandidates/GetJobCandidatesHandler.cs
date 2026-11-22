@@ -54,6 +54,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             // Kiem tra ca loc co thuoc ve Job ko
             if (query.JobTimeSlotId.HasValue && !job.JobTimeSlots.Any(s => s.Id == query.JobTimeSlotId.Value))
                 throw new AppException(ErrorCode.JobShiftNotFound);
+            if (query.JobRecurringShiftId.HasValue && !job.RecurringShifts.Any(r => r.Id == query.JobRecurringShiftId.Value))
+                throw new AppException(ErrorCode.JobShiftNotFound);
 
             // Kiem tra va chuan hoa bo loc tieu chi AI 
             var normalizedMatchMode = string.IsNullOrWhiteSpace(query.MatchMode)

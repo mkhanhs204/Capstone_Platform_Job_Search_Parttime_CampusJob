@@ -3,7 +3,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/network/api_client.dart';
-import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/notification_provider.dart';
@@ -36,6 +35,7 @@ class RecruiterDashboardScreen extends StatefulWidget {
 
 class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
   String _range = '7d'; // today | 7d | 30d
+  final ScrollController _trendsScrollController = ScrollController();
 
   @override
   void initState() {
@@ -43,6 +43,31 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAll();
     });
+  }
+
+  @override
+  void dispose() {
+    _trendsScrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollTrendsToLatest() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_trendsScrollController.hasClients) return;
+      final maxExtent = _trendsScrollController.position.maxScrollExtent;
+      if (maxExtent > 0) {
+        _trendsScrollController.jumpTo(maxExtent);
+      }
+    });
+  }
+
+  Future<void> _selectRange(String nextRange) async {
+    if (_range == nextRange) return;
+    setState(() => _range = nextRange);
+    await context.read<RecruiterProvider>().fetchDashboard(range: nextRange);
+    if (nextRange == '30d') {
+      _scrollTrendsToLatest();
+    }
   }
 
   Future<void> _loadAll() async {
@@ -53,6 +78,9 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
       rec.fetchMyVerification(),
       context.read<NotificationProvider>().fetchNotifications(),
     ]);
+    if (_range == '30d') {
+      _scrollTrendsToLatest();
+    }
   }
 
   @override
@@ -184,6 +212,17 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                 : Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (rec.dashboardError != null) ...[
+                        RecruiterVerificationStrip(
+                          accentColor: RecruiterPalette.danger,
+                          icon: CupertinoIcons.exclamationmark_circle,
+                          title: 'Không thể tải dữ liệu tổng quan',
+                          subtitle: rec.dashboardError!,
+                          ctaLabel: 'Thử lại',
+                          onAction: _loadAll,
+                        ),
+                        const SizedBox(height: 12),
+                      ],
                       // Clean Editorial Workspace Overview Card with crisp brand color
                       Container(
                         decoration: BoxDecoration(
@@ -545,8 +584,8 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
 
                       const SizedBox(height: 20),
 
-                      // Trends Chart Card
-                      if (dash != null && dash.weeklyTrends.isNotEmpty) ...[
+                      // Trends Chart Card (always show range switcher when dashboard loaded)
+                      if (dash != null) ...[
                         RecruiterSurfaceCard(
                           padding: const EdgeInsets.all(16),
                           child: Column(
@@ -580,29 +619,14 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                               child: _RangeSegmentItem(
                                                 label: opt.$2,
                                                 selected: _range == opt.$1,
-                                                onTap: () {
-                                                  if (_range == opt.$1) return;
-                                                  setState(
-                                                      () => _range = opt.$1);
-                                                  context
-                                                      .read<RecruiterProvider>()
-                                                      .fetchDashboard(
-                                                          range: opt.$1);
-                                                },
+                                                onTap: () => _selectRange(opt.$1),
                                               ),
                                             )
                                           else
                                             _RangeSegmentItem(
                                               label: opt.$2,
                                               selected: _range == opt.$1,
-                                              onTap: () {
-                                                if (_range == opt.$1) return;
-                                                setState(() => _range = opt.$1);
-                                                context
-                                                    .read<RecruiterProvider>()
-                                                    .fetchDashboard(
-                                                        range: opt.$1);
-                                              },
+                                              onTap: () => _selectRange(opt.$1),
                                             ),
                                       ],
                                     ),
@@ -645,9 +669,21 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                 },
                               ),
                               const SizedBox(height: 18),
-                              SizedBox(
-                                height: 112,
-                                child: Stack(
+                              if (dash.weeklyTrends.isEmpty)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: Text(
+                                    'Chưa có dữ liệu đơn ứng tuyển trong khoảng thời gian này.',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: RecruiterPalette.inkSecondary,
+                                    ),
+                                  ),
+                                )
+                              else
+                                SizedBox(
+                                  height: 112,
+                                  child: Stack(
                                   children: [
                                     const Positioned(
                                       left: 0,
@@ -727,6 +763,7 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
 
                                         if (useScroll) {
                                           return SingleChildScrollView(
+                                            controller: _trendsScrollController,
                                             scrollDirection: Axis.horizontal,
                                             child: Row(
                                               crossAxisAlignment:
@@ -759,70 +796,79 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                         const SizedBox(height: 22),
                       ],
 
-                      // Recent Jobs preview
+                      // Open Jobs preview (synced with Web "Tin tuyển dụng đang mở")
                       RecruiterSectionHeader(
-                        title: 'Tin tuyển dụng gần đây',
+                        title: 'Tin tuyển dụng đang mở',
                         actionLabel:
                             widget.onGoToJobs != null ? 'Quản lý tin' : null,
                         onAction: widget.onGoToJobs,
                       ),
                       const SizedBox(height: 10),
-                      if (dash == null || dash.recentJobs.isEmpty)
-                        RecruiterSurfaceCard(
-                          padding: const EdgeInsets.all(16),
-                          child: const Text(
-                            'Bạn chưa có tin tuyển dụng nào.',
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: RecruiterPalette.inkSecondary,
-                            ),
-                          ),
-                        )
-                      else
-                        RecruiterSurfaceCard(
-                          child: Column(
-                            children: [
-                              for (int i = 0; i < dash.recentJobs.length; i++) ...[
-                                if (i > 0)
-                                  const Divider(
-                                    height: 1,
-                                    indent: 16,
-                                    color: RecruiterPalette.borderSubtle,
-                                  ),
-                                ListTile(
-                                  contentPadding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 4),
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) => RecruiterJobDetailScreen(
-                                          jobId: dash.recentJobs[i].id),
-                                    ),
-                                  ).then((_) => _loadAll()),
-                                  title: Text(
-                                    dash.recentJobs[i].title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: RecruiterPalette.ink,
-                                    ),
-                                  ),
-                                  subtitle: Text(
-                                    '${dash.recentJobs[i].totalApplications} ứng viên • ${DateFormatter.formatDate(dash.recentJobs[i].createdAtUtc)}',
-                                    style: const TextStyle(
-                                      fontSize: 12.5,
-                                      color: RecruiterPalette.inkSecondary,
-                                    ),
-                                  ),
-                                  trailing: StatusBadge(
-                                      status: dash.recentJobs[i].status),
+                      Builder(
+                        builder: (context) {
+                          final openJobs = (dash?.recentJobs ??
+                                  const <RecruiterRecentJobDto>[])
+                              .where((j) => j.status == 'OPEN')
+                              .toList();
+                          if (openJobs.isEmpty) {
+                            return RecruiterSurfaceCard(
+                              padding: const EdgeInsets.all(16),
+                              child: const Text(
+                                'Chưa có tin tuyển dụng nào đang mở.',
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: RecruiterPalette.inkSecondary,
                                 ),
+                              ),
+                            );
+                          }
+                          return RecruiterSurfaceCard(
+                            child: Column(
+                              children: [
+                                for (int i = 0; i < openJobs.length; i++) ...[
+                                  if (i > 0)
+                                    const Divider(
+                                      height: 1,
+                                      indent: 16,
+                                      color: RecruiterPalette.borderSubtle,
+                                    ),
+                                  ListTile(
+                                    contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 14, vertical: 4),
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            RecruiterJobDetailScreen(
+                                                jobId: openJobs[i].id),
+                                      ),
+                                    ).then((_) => _loadAll()),
+                                    title: Text(
+                                      openJobs[i].title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                        color: RecruiterPalette.ink,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      '${openJobs[i].totalApplications} ứng viên đã nộp${openJobs[i].shiftsCount > 0 ? ' • ${openJobs[i].shiftsCount} ca làm' : ''}',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        color: RecruiterPalette.inkSecondary,
+                                      ),
+                                    ),
+                                    trailing: StatusBadge(
+                                        status: openJobs[i].status),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ),
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
           ),

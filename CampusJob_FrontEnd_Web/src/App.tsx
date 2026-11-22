@@ -370,7 +370,7 @@ export default function App() {
 
       switch (s.arg) {
         case "jobs":
-          page = <RJobs />
+          page = s.rest[0] === "new" ? <JobForm key="new" /> : <RJobs key={s.query} />
           break
 
         case "new":
@@ -386,11 +386,17 @@ export default function App() {
           break
 
         case "candidates":
-          page = <Candidates />
+          page = <Candidates key={s.query} />
           break
 
         case "candidate":
-          page = <RCandidateDetail jobId={Number(s.rest[0])} applicationId={Number(s.rest[1])} />
+          page = (
+            <RCandidateDetail
+              key={`${s.rest[0]}-${s.rest[1]}`}
+              jobId={Number(s.rest[0])}
+              applicationId={Number(s.rest[1])}
+            />
+          )
           break
 
         case "packages":

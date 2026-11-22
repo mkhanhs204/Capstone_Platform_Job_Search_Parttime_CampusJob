@@ -1,11 +1,9 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'recruiter_packages_screen.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/services/camera_service.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
@@ -33,6 +31,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   final _criterionValController = TextEditingController();
 
   // SpecificShift & RecurringShift inputs
+  final _recurShiftNameController = TextEditingController();
   final _shiftDateController = TextEditingController(
     text: _toIsoDate(DateTime.now().add(const Duration(days: 3))),
   );
@@ -64,16 +63,58 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   final List<Map<String, dynamic>> _shifts = [];
   final List<Map<String, dynamic>> _recurringShifts = [];
   final List<Map<String, dynamic>> _criteria = [];
-
-  File? _coverImageFile;
-  String? _existingCoverImageUrl;
-  bool _removeExistingCover = false;
+  int? _editingShiftIndex;
+  int? _editingRecurringIndex;
 
   bool get _isEditing => widget.editingJob != null;
   bool get _isOpenEditing =>
       _isEditing && widget.editingJob!.status.toUpperCase() == 'OPEN';
   bool get _hasApplications =>
       _isEditing && widget.editingJob!.totalApplications > 0;
+  bool get _isRestrictedChangesRequested =>
+      _isOpenEditing &&
+      _hasApplications &&
+      widget.editingJob?.managerModerationStatus == 'CHANGES_REQUESTED';
+
+  static DateTime _vnNow() =>
+      DateTime.now().toUtc().add(const Duration(hours: 7));
+
+  static DateTime _vnToday() {
+    final vn = _vnNow();
+    return DateTime(vn.year, vn.month, vn.day);
+  }
+
+  static bool _rangeContainsAnyWeekday(
+    DateTime start,
+    DateTime end,
+    List<int> daysOfWeek,
+  ) {
+    if (daysOfWeek.isEmpty || end.isBefore(start)) return false;
+    final daySet = daysOfWeek.toSet();
+    final diffDays = end.difference(start).inDays;
+    final limit = diffDays >= 6 ? 6 : diffDays;
+    for (int i = 0; i <= limit; i++) {
+      if (daySet.contains(start.add(Duration(days: i)).weekday)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static List<int> _parseDaysOfWeek(String raw) {
+    final days = raw
+        .replaceAll('[', '')
+        .replaceAll(']', '')
+        .split(',')
+        .map((e) => int.tryParse(e.trim()))
+        .whereType<int>()
+        .map((d) => d == 0 ? 7 : d)
+        .where((d) => d >= 1 && d <= 7)
+        .toSet()
+        .toList()
+      ..sort();
+    return days;
+  }
 
   static String _toIsoDate(DateTime dt) =>
       '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
@@ -140,12 +181,81 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     return endMin - startMin;
   }
 
+  static String _formatDurationVi(int totalMinutes) {
+    final h = totalMinutes ~/ 60;
+    final m = totalMinutes % 60;
+    if (h > 0 && m > 0) return '$h tiếng $m phút';
+    if (h > 0) return '$h tiếng';
+    return '$m phút';
+  }
+
+  Widget _buildShiftDurationPreview() {
+    final s = _shortHHmm(_shiftStartController.text);
+    final e = _shortHHmm(_shiftEndController.text);
+    final sp = s.split(':');
+    final ep = e.split(':');
+    final startMin = int.parse(sp[0]) * 60 + int.parse(sp[1]);
+    final endMin = int.parse(ep[0]) * 60 + int.parse(ep[1]);
+
+    if (startMin == endMin) {
+      return Container(
+        margin: const EdgeInsets.only(top: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+        decoration: BoxDecoration(
+          color: AppColors.warningLight,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: const Text(
+          '⚠️ Giờ bắt đầu và giờ kết thúc không được trùng nhau.',
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+            color: AppColors.navy,
+          ),
+        ),
+      );
+    }
+
+    final mins = _durationMinutes(s, e);
+    final durLabel = _formatDurationVi(mins);
+    final isOvernight = endMin < startMin;
+    final isInvalid = mins < 60 || mins > 600;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: isInvalid
+            ? AppColors.warningLight
+            : isOvernight
+                ? AppColors.sky.withValues(alpha: 0.65)
+                : AppColors.successLight,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        isInvalid
+            ? '⚠️ Khung giờ 24h: $s → $e${isOvernight ? " hôm sau" : ""} ($durLabel — cần từ 1 đến 10 tiếng/ca).'
+            : isOvernight
+                ? '🌙 Ca qua đêm (24h): $s → $e sáng hôm sau ($durLabel)'
+                : '⏱ Khung giờ 24h: $s → $e (Thời lượng: $durLabel)',
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: isInvalid
+              ? AppColors.navy
+              : isOvernight
+                  ? AppColors.primary
+                  : AppColors.success,
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
     final job = widget.editingJob;
     if (job != null) {
-      _existingCoverImageUrl = job.coverImageUrl;
       _titleController.text = job.title;
       _descriptionController.text = job.description;
       _requirementsController.text = job.requirements ?? '';
@@ -192,11 +302,6 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       }
       if (job.shifts.isNotEmpty) {
         final first = job.shifts.first;
-        _shiftDateController.text = first.workDate.split('T').first;
-        _shiftStartController.text = _shortHHmm(first.startTime);
-        _shiftEndController.text = _shortHHmm(first.endTime);
-        _vacanciesController.text =
-            '${first.vacancies < 1 ? 1 : first.vacancies}';
         if (job.expiredAtUtc == null || job.expiredAtUtc!.isEmpty) {
           final firstStart = _parseLocalDateTime(
             first.workDate.split('T').first,
@@ -223,24 +328,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         });
       }
       if (job.recurringShifts.isNotEmpty) {
-        final first = job.recurringShifts.first;
-        _shiftDateController.text = first.startDate.split('T').first;
-        _recurEndDateController.text = first.endDate.split('T').first;
-        _shiftStartController.text = _shortHHmm(first.startTime);
-        _shiftEndController.text = _shortHHmm(first.endTime);
-        _vacanciesController.text =
-            '${first.vacancies < 1 ? 1 : first.vacancies}';
-        final parsedDays = first.daysOfWeek
-            .replaceAll('[', '')
-            .replaceAll(']', '')
-            .split(',')
-            .map((e) => int.tryParse(e.trim()))
-            .whereType<int>()
-            .where((d) => d >= 1 && d <= 7)
-            .toList();
-        if (parsedDays.isNotEmpty) {
-          _recurDays = parsedDays;
-        }
+        // Không pre-fill nhóm ca cũ lên form thêm mới để tránh hiểu lầm đang sửa trực tiếp;
+        // người dùng bấm nút Sửa (✏️) trên từng nhóm ca để chỉnh sửa.
+        _recurDays = [];
       }
       for (final c in job.candidateCriteria) {
         _criteria.add({
@@ -277,6 +367,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     _vacanciesController.dispose();
     _criterionNameController.dispose();
     _criterionValController.dispose();
+    _recurShiftNameController.dispose();
     _shiftDateController.dispose();
     _recurEndDateController.dispose();
     _shiftStartController.dispose();
@@ -340,11 +431,54 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     );
   }
 
-  bool _validateShiftInputs() {
-    final workDate = _shiftDateController.text.trim();
-    if (DateTime.tryParse(workDate) == null) {
+  (DateTime, DateTime)? _shiftInterval(Map<String, dynamic> s) {
+    final start = _parseLocalDateTime(
+      (s['workDate'] ?? '').toString(),
+      (s['startTime'] ?? '08:00').toString(),
+    );
+    if (start == null) return null;
+    final mins = _durationMinutes(
+      (s['startTime'] ?? '08:00').toString(),
+      (s['endTime'] ?? '12:00').toString(),
+    );
+    return (start, start.add(Duration(minutes: mins)));
+  }
+
+  bool _shiftsOverlap(Map<String, dynamic> a, Map<String, dynamic> b) {
+    final ia = _shiftInterval(a);
+    final ib = _shiftInterval(b);
+    if (ia == null || ib == null) return false;
+    return ia.$1.isBefore(ib.$2) && ib.$1.isBefore(ia.$2);
+  }
+
+  bool _validateShiftInputs({bool isRecurring = false}) {
+    final workDateRaw = _shiftDateController.text.trim();
+    final parsedDate = DateTime.tryParse(workDateRaw);
+    if (parsedDate == null) {
       _showNotice('Vui lòng chọn ngày làm việc hợp lệ.');
       return false;
+    }
+    final dateOnly = DateTime(parsedDate.year, parsedDate.month, parsedDate.day);
+    final vnToday = _vnToday();
+    if (dateOnly.isBefore(vnToday)) {
+      _showNotice(
+        isRecurring
+            ? 'Ngày bắt đầu lịch lặp không được ở trong quá khứ.'
+            : 'Ngày làm việc không được ở trong quá khứ.',
+      );
+      return false;
+    }
+    if (!isRecurring && dateOnly == vnToday) {
+      final vnNow = _vnNow();
+      final sp = _shortHHmm(_shiftStartController.text).split(':');
+      final startMin = int.parse(sp[0]) * 60 + int.parse(sp[1]);
+      final nowMin = vnNow.hour * 60 + vnNow.minute;
+      if (startMin <= nowMin) {
+        _showNotice(
+          'Giờ bắt đầu ca hôm nay đã trôi qua. Vui lòng chọn khung giờ trong tương lai.',
+        );
+        return false;
+      }
     }
     final duration =
         _durationMinutes(_shiftStartController.text, _shiftEndController.text);
@@ -360,25 +494,138 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     return true;
   }
 
+  void _startEditShift(int index) {
+    if (index < 0 || index >= _shifts.length) return;
+    final target = _shifts[index];
+    if (_isRestrictedChangesRequested ||
+        (_hasApplications && target['id'] != null)) {
+      _showNotice('Ca đã có ứng viên nên không thể chỉnh sửa.');
+      return;
+    }
+    setState(() {
+      _editingShiftIndex = index;
+      _shiftDateController.text = target['workDate'].toString();
+      _shiftStartController.text = _shortHHmm(target['startTime'].toString());
+      _shiftEndController.text = _shortHHmm(target['endTime'].toString());
+      _vacanciesController.text = '${target['vacancies'] ?? 1}';
+    });
+  }
+
+  void _cancelEditShift() {
+    setState(() {
+      _editingShiftIndex = null;
+      _shiftDateController.text =
+          _toIsoDate(DateTime.now().add(const Duration(days: 3)));
+      _shiftStartController.text = '08:00';
+      _shiftEndController.text = '12:00';
+      _vacanciesController.text = '2';
+    });
+  }
+
+  void _removeShiftAt(int index) {
+    if (index < 0 || index >= _shifts.length) return;
+    setState(() {
+      if (_editingShiftIndex == index) {
+        _editingShiftIndex = null;
+      } else if (_editingShiftIndex != null && index < _editingShiftIndex!) {
+        _editingShiftIndex = _editingShiftIndex! - 1;
+      }
+      _shifts.removeAt(index);
+    });
+  }
+
   void _addShift() {
-    if (_shifts.length >= 10) {
+    final isEditingShift = _editingShiftIndex != null &&
+        _editingShiftIndex! >= 0 &&
+        _editingShiftIndex! < _shifts.length;
+    if (!isEditingShift && _shifts.length >= 10) {
       _showNotice('Mỗi tin chỉ thiết lập tối đa 10 ca làm việc.');
       return;
     }
     if (!_validateShiftInputs()) return;
     final vac = int.tryParse(_vacanciesController.text.trim()) ?? 1;
+    final existingId = isEditingShift ? _shifts[_editingShiftIndex!]['id'] : null;
+    final candidate = <String, dynamic>{
+      'id': ?existingId,
+      'workDate': _shiftDateController.text.trim(),
+      'startTime': _normalizeTimeHHmmss(_shiftStartController.text),
+      'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
+      'vacancies': vac.clamp(1, 20),
+    };
+    for (int i = 0; i < _shifts.length; i++) {
+      if (isEditingShift && i == _editingShiftIndex) continue;
+      if (_shiftsOverlap(_shifts[i], candidate)) {
+        _showNotice('Khung giờ ca này bị trùng hoặc chồng lấn với ca đã thêm.');
+        return;
+      }
+    }
     setState(() {
-      _shifts.add({
-        'workDate': _shiftDateController.text.trim(),
-        'startTime': _normalizeTimeHHmmss(_shiftStartController.text),
-        'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
-        'vacancies': vac.clamp(1, 20),
-      });
+      if (isEditingShift) {
+        _shifts[_editingShiftIndex!] = candidate;
+        _editingShiftIndex = null;
+      } else {
+        _shifts.add(candidate);
+      }
+    });
+    if (isEditingShift) {
+      _showNotice('Đã cập nhật ca làm việc.', color: AppColors.success);
+    }
+  }
+
+  void _startEditRecurringShift(int index) {
+    if (index < 0 || index >= _recurringShifts.length) return;
+    final target = _recurringShifts[index];
+    if (_isRestrictedChangesRequested ||
+        (_hasApplications && target['id'] != null)) {
+      _showNotice('Nhóm ca đã có ứng viên nên không thể chỉnh sửa.');
+      return;
+    }
+    setState(() {
+      _editingRecurringIndex = index;
+      _recurShiftNameController.text = (target['shiftName'] ?? '').toString();
+      _shiftDateController.text = target['startDate'].toString();
+      _recurEndDateController.text = target['endDate'].toString();
+      _shiftStartController.text = _shortHHmm(target['startTime'].toString());
+      _shiftEndController.text = _shortHHmm(target['endTime'].toString());
+      _vacanciesController.text = '${target['vacancies'] ?? 1}';
+      _recurDays = _parseDaysOfWeek(target['daysOfWeek'].toString());
+    });
+  }
+
+  void _cancelEditRecurringShift() {
+    setState(() {
+      _editingRecurringIndex = null;
+      _recurShiftNameController.clear();
+      _shiftDateController.text =
+          _toIsoDate(DateTime.now().add(const Duration(days: 3)));
+      _recurEndDateController.text =
+          _toIsoDate(DateTime.now().add(const Duration(days: 30)));
+      _shiftStartController.text = '08:00';
+      _shiftEndController.text = '12:00';
+      _vacanciesController.text = '2';
+      _recurDays = [];
+    });
+  }
+
+  void _removeRecurringShiftAt(int index) {
+    if (index < 0 || index >= _recurringShifts.length) return;
+    setState(() {
+      if (_editingRecurringIndex == index) {
+        _editingRecurringIndex = null;
+        _recurShiftNameController.clear();
+      } else if (_editingRecurringIndex != null &&
+          index < _editingRecurringIndex!) {
+        _editingRecurringIndex = _editingRecurringIndex! - 1;
+      }
+      _recurringShifts.removeAt(index);
     });
   }
 
   void _addRecurringShift() {
-    if (_recurringShifts.length >= 10) {
+    final isEditingRecur = _editingRecurringIndex != null &&
+        _editingRecurringIndex! >= 0 &&
+        _editingRecurringIndex! < _recurringShifts.length;
+    if (!isEditingRecur && _recurringShifts.length >= 10) {
       _showNotice('Mỗi tin chỉ thiết lập tối đa 10 nhóm ca lặp lại.');
       return;
     }
@@ -386,27 +633,53 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _showNotice('Vui lòng chọn ít nhất 1 thứ làm việc trong tuần.');
       return;
     }
-    if (!_validateShiftInputs()) return;
+    if (!_validateShiftInputs(isRecurring: true)) return;
     final start = DateTime.tryParse(_shiftDateController.text.trim());
     final end = DateTime.tryParse(_recurEndDateController.text.trim());
     if (start == null || end == null || end.isBefore(start)) {
       _showNotice('Ngày kết thúc chu kỳ phải sau hoặc bằng ngày bắt đầu.');
       return;
     }
+    if (!_rangeContainsAnyWeekday(start, end, _recurDays)) {
+      _showNotice(
+        'Khoảng thời gian từ ngày bắt đầu đến ngày kết thúc không chứa thứ nào đã chọn.',
+      );
+      return;
+    }
+    final customName = _recurShiftNameController.text.trim();
+    if (customName.length > 100) {
+      _showNotice('Tên nhóm ca không được vượt quá 100 ký tự.');
+      return;
+    }
     final vac = int.tryParse(_vacanciesController.text.trim()) ?? 1;
     final sortedDays = [..._recurDays]..sort();
+    final existingId =
+        isEditingRecur ? _recurringShifts[_editingRecurringIndex!]['id'] : null;
+    final item = <String, dynamic>{
+      'id': ?existingId,
+      'shiftName': customName.isNotEmpty
+          ? customName
+          : 'Ca (${_shortHHmm(_shiftStartController.text)}-${_shortHHmm(_shiftEndController.text)})',
+      'daysOfWeek': '[${sortedDays.join(',')}]',
+      'startTime': _normalizeTimeHHmmss(_shiftStartController.text),
+      'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
+      'startDate': _shiftDateController.text.trim(),
+      'endDate': _recurEndDateController.text.trim(),
+      'vacancies': vac.clamp(1, 20),
+    };
     setState(() {
-      _recurringShifts.add({
-        'shiftName':
-            'Ca (${_shortHHmm(_shiftStartController.text)}-${_shortHHmm(_shiftEndController.text)})',
-        'daysOfWeek': '[${sortedDays.join(',')}]',
-        'startTime': _normalizeTimeHHmmss(_shiftStartController.text),
-        'endTime': _normalizeTimeHHmmss(_shiftEndController.text),
-        'startDate': _shiftDateController.text.trim(),
-        'endDate': _recurEndDateController.text.trim(),
-        'vacancies': vac.clamp(1, 20),
-      });
+      if (isEditingRecur) {
+        _recurringShifts[_editingRecurringIndex!] = item;
+        _editingRecurringIndex = null;
+      } else {
+        _recurringShifts.add(item);
+      }
+      _recurShiftNameController.clear();
+      _recurDays = [];
     });
+    if (isEditingRecur) {
+      _showNotice('Đã cập nhật nhóm ca lặp.', color: AppColors.success);
+    }
   }
 
   void _addCriterion() {
@@ -416,8 +689,12 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     final name = _criterionNameController.text.trim();
     final val = _criterionValController.text.trim();
-    if (name.isEmpty || val.isEmpty) {
-      _showNotice('Vui lòng nhập đầy đủ Tên tiêu chí và Mức yêu cầu.');
+    if (name.length < 2 || name.length > 150) {
+      _showNotice('Tên tiêu chí phải từ 2 đến 150 ký tự.');
+      return;
+    }
+    if (val.length < 2 || val.length > 500) {
+      _showNotice('Mức yêu cầu phải từ 2 đến 500 ký tự.');
       return;
     }
     final duplicate = _criteria.any(
@@ -478,32 +755,61 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       return;
     }
 
-    final isLockedAppliedRevision = _isEditing &&
-        widget.editingJob?.managerModerationStatus == 'CHANGES_REQUESTED' &&
-        _hasApplications;
+    if (_jobType == 1 && _editingShiftIndex != null) {
+      _showNotice(
+        'Bạn đang sửa dở Ca ${_editingShiftIndex! + 1}. Vui lòng bấm "Lưu thay đổi ca" hoặc "Hủy" trước khi lưu tin.',
+      );
+      return;
+    }
+    if (_jobType == 2 && _editingRecurringIndex != null) {
+      _showNotice(
+        'Bạn đang sửa dở nhóm ca #${_editingRecurringIndex! + 1}. Vui lòng bấm "Lưu thay đổi nhóm ca" hoặc "Hủy" trước khi lưu tin.',
+      );
+      return;
+    }
+
+    final isLockedAppliedRevision = _isRestrictedChangesRequested;
     final expiredAt = _parseLocalDateTime(
       _expiredDateController.text,
       _expiredTimeController.text,
     );
     final now = DateTime.now();
-    if (expiredAt == null ||
-        (!isLockedAppliedRevision && !expiredAt.isAfter(now))) {
-      _showNotice('Hạn đóng nhận hồ sơ phải nằm trong tương lai.');
-      return;
-    }
-    if (expiredAt.isAfter(now.add(const Duration(days: 60)))) {
-      _showNotice('Hạn nhận hồ sơ không được vượt quá 60 ngày kể từ hôm nay.');
-      return;
-    }
-
-    if (_jobType == 1 && _shifts.isEmpty && !_validateShiftInputs()) return;
-    if (_jobType == 2 && _recurringShifts.isEmpty) {
-      if (_recurDays.isEmpty || !_validateShiftInputs()) return;
-      final start = DateTime.tryParse(_shiftDateController.text.trim());
-      final end = DateTime.tryParse(_recurEndDateController.text.trim());
-      if (start == null || end == null || end.isBefore(start)) {
-        _showNotice('Ngày kết thúc chu kỳ phải sau hoặc bằng ngày bắt đầu.');
+    if (!isLockedAppliedRevision) {
+      if (expiredAt == null || !expiredAt.isAfter(now)) {
+        _showNotice('Hạn đóng nhận hồ sơ phải nằm trong tương lai.');
         return;
+      }
+      final lifetimeAnchor = (_isOpenEditing &&
+              widget.editingJob?.createdAtUtc.isNotEmpty == true)
+          ? (DateTime.tryParse(widget.editingJob!.createdAtUtc)?.toLocal() ??
+              now)
+          : now;
+      if (expiredAt.isAfter(lifetimeAnchor.add(const Duration(days: 60)))) {
+        _showNotice(
+          _isOpenEditing
+              ? 'Hạn nhận hồ sơ không được vượt quá 60 ngày kể từ ngày tạo tin.'
+              : 'Hạn nhận hồ sơ không được vượt quá 60 ngày kể từ hôm nay.',
+        );
+        return;
+      }
+
+      if (_jobType == 1 && _shifts.isEmpty && !_validateShiftInputs()) return;
+      if (_jobType == 2 && _recurringShifts.isEmpty) {
+        if (_recurDays.isEmpty || !_validateShiftInputs(isRecurring: true)) {
+          return;
+        }
+        final start = DateTime.tryParse(_shiftDateController.text.trim());
+        final end = DateTime.tryParse(_recurEndDateController.text.trim());
+        if (start == null || end == null || end.isBefore(start)) {
+          _showNotice('Ngày kết thúc chu kỳ phải sau hoặc bằng ngày bắt đầu.');
+          return;
+        }
+        if (!_rangeContainsAnyWeekday(start, end, _recurDays)) {
+          _showNotice(
+            'Khoảng thời gian từ ngày bắt đầu đến ngày kết thúc không chứa thứ nào đã chọn.',
+          );
+          return;
+        }
       }
     }
 
@@ -543,66 +849,101 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
               ])
         : <Map<String, dynamic>>[];
 
-    final expiredDateOnly =
-        DateTime(expiredAt.year, expiredAt.month, expiredAt.day);
-    if (_jobType == 1 && shiftsPayload.isNotEmpty) {
-      final shiftDates = shiftsPayload
-          .map((s) => DateTime.tryParse(s['workDate'].toString()))
-          .whereType<DateTime>()
-          .toList()
-        ..sort();
-      if (shiftDates.isNotEmpty && expiredDateOnly.isAfter(shiftDates.first)) {
-        _showNotice(
-          'Hạn nhận hồ sơ không được sau ngày làm việc sớm nhất (${_formatDisplayDate(_toIsoDate(shiftDates.first))}).',
-        );
-        return;
+    if (!isLockedAppliedRevision) {
+      if (_jobType == 1 && shiftsPayload.length > 1) {
+        for (int i = 0; i < shiftsPayload.length; i++) {
+          for (int j = i + 1; j < shiftsPayload.length; j++) {
+            if (_shiftsOverlap(shiftsPayload[i], shiftsPayload[j])) {
+              _showNotice('Các ca làm việc trong tin không được trùng hoặc chồng lấn giờ nhau.');
+              return;
+            }
+          }
+        }
       }
-    } else if (_jobType == 2 && recurringPayload.isNotEmpty) {
-      final startDates = recurringPayload
-          .map((r) => DateTime.tryParse(r['startDate'].toString()))
-          .whereType<DateTime>()
-          .toList()
-        ..sort();
-      if (startDates.isNotEmpty && expiredDateOnly.isAfter(startDates.first)) {
-        _showNotice(
-          'Hạn nhận hồ sơ không được sau ngày bắt đầu lịch lặp sớm nhất (${_formatDisplayDate(_toIsoDate(startDates.first))}).',
-        );
-        return;
+      if (_jobType == 2 && recurringPayload.isNotEmpty) {
+        for (final r in recurringPayload) {
+          final rs = DateTime.tryParse((r['startDate'] ?? '').toString());
+          final re = DateTime.tryParse((r['endDate'] ?? '').toString());
+          final rDays = _parseDaysOfWeek((r['daysOfWeek'] ?? '').toString());
+          if (rs == null ||
+              re == null ||
+              re.isBefore(rs) ||
+              !_rangeContainsAnyWeekday(rs, re, rDays)) {
+            _showNotice(
+              'Mỗi nhóm ca lặp cần có khoảng ngày hợp lệ và chứa ít nhất 1 thứ đã chọn.',
+            );
+            return;
+          }
+        }
+      }
+    }
+
+    if (!isLockedAppliedRevision && expiredAt != null) {
+      final expiredDateOnly =
+          DateTime(expiredAt.year, expiredAt.month, expiredAt.day);
+      if (_jobType == 1 && shiftsPayload.isNotEmpty) {
+        final shiftDates = shiftsPayload
+            .map((s) => DateTime.tryParse(s['workDate'].toString()))
+            .whereType<DateTime>()
+            .toList()
+          ..sort();
+        if (shiftDates.isNotEmpty && expiredDateOnly.isAfter(shiftDates.first)) {
+          _showNotice(
+            'Hạn nhận hồ sơ không được sau ngày làm việc sớm nhất (${_formatDisplayDate(_toIsoDate(shiftDates.first))}).',
+          );
+          return;
+        }
+      } else if (_jobType == 2 && recurringPayload.isNotEmpty) {
+        final startDates = recurringPayload
+            .map((r) => DateTime.tryParse(r['startDate'].toString()))
+            .whereType<DateTime>()
+            .toList()
+          ..sort();
+        if (startDates.isNotEmpty && expiredDateOnly.isAfter(startDates.first)) {
+          _showNotice(
+            'Hạn nhận hồ sơ không được sau ngày bắt đầu lịch lặp sớm nhất (${_formatDisplayDate(_toIsoDate(startDates.first))}).',
+          );
+          return;
+        }
       }
     }
 
     final provider = context.read<RecruiterProvider>();
     final resolvedAddress =
         _isRemote ? 'Làm việc trực tuyến (Online)' : _addressController.text;
-    if (_jobType == 1) {
-      DateTime? earliest;
-      for (final s in shiftsPayload) {
-        final dt = _parseLocalDateTime(
-          (s['workDate'] ?? '').toString(),
-          (s['startTime'] ?? '00:00').toString(),
-        );
-        if (dt != null && (earliest == null || dt.isBefore(earliest))) {
-          earliest = dt;
+    if (!isLockedAppliedRevision && expiredAt != null) {
+      if (_jobType == 1) {
+        DateTime? earliest;
+        for (final s in shiftsPayload) {
+          final dt = _parseLocalDateTime(
+            (s['workDate'] ?? '').toString(),
+            (s['startTime'] ?? '00:00').toString(),
+          );
+          if (dt != null && (earliest == null || dt.isBefore(earliest))) {
+            earliest = dt;
+          }
         }
-      }
-      if (earliest != null && expiredAt.isAfter(earliest)) {
-        _showNotice('Hạn đóng nhận hồ sơ phải trước hoặc bằng giờ bắt đầu ca sớm nhất.');
-        return;
-      }
-    } else if (_jobType == 2) {
-      DateTime? earliest;
-      for (final s in recurringPayload) {
-        final dt = _parseLocalDateTime(
-          (s['startDate'] ?? '').toString(),
-          (s['startTime'] ?? '00:00').toString(),
-        );
-        if (dt != null && (earliest == null || dt.isBefore(earliest))) {
-          earliest = dt;
+        if (earliest != null && expiredAt.isAfter(earliest)) {
+          _showNotice(
+              'Hạn đóng nhận hồ sơ phải trước hoặc bằng giờ bắt đầu ca sớm nhất.');
+          return;
         }
-      }
-      if (earliest != null && expiredAt.isAfter(earliest)) {
-        _showNotice('Hạn đóng nhận hồ sơ phải trước hoặc bằng ngày bắt đầu chu kỳ sớm nhất.');
-        return;
+      } else if (_jobType == 2) {
+        DateTime? earliest;
+        for (final s in recurringPayload) {
+          final dt = _parseLocalDateTime(
+            (s['startDate'] ?? '').toString(),
+            (s['startTime'] ?? '00:00').toString(),
+          );
+          if (dt != null && (earliest == null || dt.isBefore(earliest))) {
+            earliest = dt;
+          }
+        }
+        if (earliest != null && expiredAt.isAfter(earliest)) {
+          _showNotice(
+              'Hạn đóng nhận hồ sơ phải trước hoặc bằng ngày bắt đầu chu kỳ sớm nhất.');
+          return;
+        }
       }
     }
 
@@ -612,10 +953,11 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
             _deadlineTimeController.text,
           )
         : null;
-    if (_jobType == 3 &&
+    if (!isLockedAppliedRevision &&
+        _jobType == 3 &&
         (resolvedDeadline == null ||
-            (!isLockedAppliedRevision && !resolvedDeadline.isAfter(now)) ||
-            !resolvedDeadline.isAfter(expiredAt))) {
+            !resolvedDeadline.isAfter(now) ||
+            (expiredAt != null && !resolvedDeadline.isAfter(expiredAt)))) {
       _showNotice(
           'Hạn bàn giao dự án phải ở trong tương lai và sau hạn đóng nhận hồ sơ.');
       return;
@@ -655,8 +997,6 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         shifts: shiftsPayload,
         recurringShifts: recurringPayload,
         candidateCriteria: _criteria,
-        coverImageFile: _coverImageFile,
-        removeExistingCover: _removeExistingCover,
       );
     } else {
       ok = await provider.createJobPosting(
@@ -677,7 +1017,6 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         shifts: shiftsPayload,
         recurringShifts: recurringPayload,
         candidateCriteria: _criteria,
-        coverImageFile: _coverImageFile,
       );
     }
 
@@ -751,198 +1090,104 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       5: 'T6',
       6: 'T7',
       7: 'CN',
+      0: 'CN',
     };
-    final nums = raw
-        .replaceAll('[', '')
-        .replaceAll(']', '')
-        .split(',')
-        .map((e) => int.tryParse(e.trim()))
-        .whereType<int>()
-        .toList()
-      ..sort();
+    final nums = _parseDaysOfWeek(raw);
     return nums.map((n) => names[n] ?? 'T$n').join(', ');
   }
 
-  void _pickCoverImage() async {
-    final file = await CameraService().pickFromGallery();
-    if (file != null) {
-      setState(() {
-        _coverImageFile = file;
-        _removeExistingCover = false;
-      });
-    }
-  }
-
-  void _removeCoverImage() {
-    setState(() {
-      _coverImageFile = null;
-      _existingCoverImageUrl = null;
-      _removeExistingCover = true;
-    });
-  }
-
-  Widget _buildCoverImageSection() {
-    final hasImage = _coverImageFile != null ||
-        (_existingCoverImageUrl != null && _existingCoverImageUrl!.isNotEmpty);
-
+  Widget _buildCompactPickerField({
+    required TextEditingController controller,
+    required String label,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback? onTap,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Text(
-              'Ảnh bìa tin tuyển dụng',
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            const SizedBox(width: 6),
-            const Text(
-              '(Tùy chọn)',
-              style: TextStyle(
-                fontSize: 12,
-                color: AppColors.textSecondary,
-              ),
-            ),
-            const Spacer(),
-            if (hasImage)
-              TextButton.icon(
-                onPressed: _removeCoverImage,
-                icon: const Icon(Icons.delete_outline, size: 16, color: AppColors.error),
-                label: const Text(
-                  'Xóa ảnh',
-                  style: TextStyle(color: AppColors.error, fontSize: 12.5),
-                ),
-                style: TextButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  minimumSize: Size.zero,
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-          ],
+        Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
+            color: AppColors.textPrimary,
+          ),
         ),
-        const SizedBox(height: 8),
-        if (_coverImageFile != null) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Stack(
-              children: [
-                Image.file(
-                  _coverImageFile!,
-                  height: 180,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                ),
-                Positioned(
-                  bottom: 10,
-                  right: 10,
-                  child: ElevatedButton.icon(
-                    onPressed: _pickCoverImage,
-                    icon: const Icon(Icons.photo_library_outlined, size: 16),
-                    label: const Text('Thay đổi', style: TextStyle(fontSize: 12)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black.withValues(alpha: 0.7),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      minimumSize: Size.zero,
-                    ),
-                  ),
-                ),
-              ],
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          enabled: enabled,
+          readOnly: true,
+          onTap: onTap,
+          style: const TextStyle(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w500,
+            color: AppColors.textPrimary,
+          ),
+          decoration: InputDecoration(
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 11,
+              vertical: 14,
+            ),
+            suffixIcon: Icon(
+              icon,
+              size: 17,
+              color: AppColors.textSecondary,
+            ),
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 34,
+              minHeight: 34,
             ),
           ),
-        ] else if (_existingCoverImageUrl != null && _existingCoverImageUrl!.isNotEmpty) ...[
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: Stack(
-              children: [
-                Image.network(
-                  _existingCoverImageUrl!,
-                  height: 180,
-                  width: double.infinity,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    height: 140,
-                    color: AppColors.mist,
-                    child: const Center(
-                      child: Icon(Icons.broken_image_outlined, size: 36, color: AppColors.textMuted),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 10,
-                  right: 10,
-                  child: ElevatedButton.icon(
-                    onPressed: _pickCoverImage,
-                    icon: const Icon(Icons.photo_library_outlined, size: 16),
-                    label: const Text('Thay đổi', style: TextStyle(fontSize: 12)),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.black.withValues(alpha: 0.7),
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      minimumSize: Size.zero,
-                    ),
-                  ),
-                ),
-              ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildEditingShiftBanner({
+    required String title,
+    required VoidCallback onCancel,
+  }) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppColors.sky.withValues(alpha: 0.7),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.edit_rounded, size: 16, color: AppColors.primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              title,
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: AppColors.primary,
+              ),
             ),
           ),
-        ] else ...[
-          InkWell(
-            onTap: _pickCoverImage,
-            borderRadius: BorderRadius.circular(12),
-            child: Container(
-              height: 120,
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: AppColors.mist.withValues(alpha: 0.5),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: AppColors.border,
-                  width: 1.2,
-                  style: BorderStyle.solid,
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: AppColors.primary.withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.add_photo_alternate_outlined,
-                      size: 26,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Nhấn để chọn ảnh bìa (JPEG, PNG, WebP)',
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'Dung lượng tối đa 5MB • Giúp tin nổi bật hơn',
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
+          TextButton(
+            onPressed: onCancel,
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+            child: const Text(
+              'Hủy sửa',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
           ),
         ],
-      ],
+      ),
     );
   }
 
@@ -1049,26 +1294,40 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                 color: AppColors.warning),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: Text(
-                                (widget.editingJob!.moderationReason
-                                            ?.trim()
-                                            .isNotEmpty ??
-                                        false)
-                                    ? 'Yêu cầu chỉnh sửa từ Quản lý: ${widget.editingJob!.moderationReason!}'
-                                    : 'Quản lý yêu cầu bạn chỉnh sửa lại nội dung tin này trước khi duyệt lại.',
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.navy,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    (widget.editingJob!.moderationReason
+                                                ?.trim()
+                                                .isNotEmpty ??
+                                            false)
+                                        ? 'Yêu cầu chỉnh sửa từ Quản lý: ${widget.editingJob!.moderationReason!}'
+                                        : 'Quản lý yêu cầu bạn chỉnh sửa lại nội dung tin này trước khi duyệt lại.',
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.navy,
+                                    ),
+                                  ),
+                                  if (_isRestrictedChangesRequested) ...[
+                                    const SizedBox(height: 6),
+                                    const Text(
+                                      'Tin đã công khai và có ứng viên nộp đơn — bạn chỉ được phép chỉnh sửa Tiêu đề, Mô tả và Yêu cầu ứng viên. Các trường thông tin cốt lõi đã được khóa.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w500,
+                                        color: AppColors.navy,
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ],
                         ),
                       ),
                     ],
-                    _buildCoverImageSection(),
-                    const SizedBox(height: 16),
                     CustomTextField(
                       controller: _titleController,
                       label: 'Tiêu đề công việc',
@@ -1108,7 +1367,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                           ),
                         ),
                       ],
-                      onChanged: (val) => setState(() => _categoryId = val),
+                      onChanged: _isRestrictedChangesRequested
+                          ? null
+                          : (val) => setState(() => _categoryId = val),
                     ),
                     const SizedBox(height: 14),
                     const Text(
@@ -1131,6 +1392,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ? null
                               : (_) => setState(() {
                                     _jobType = 1;
+                                    _editingShiftIndex = null;
+                                    _editingRecurringIndex = null;
                                     _salaryType =
                                         _coerceSalaryType(1, _salaryType);
                                   }),
@@ -1142,6 +1405,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ? null
                               : (_) => setState(() {
                                     _jobType = 2;
+                                    _editingShiftIndex = null;
+                                    _editingRecurringIndex = null;
                                     _salaryType =
                                         _coerceSalaryType(2, _salaryType);
                                   }),
@@ -1153,6 +1418,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               ? null
                               : (_) => setState(() {
                                     _jobType = 3;
+                                    _editingShiftIndex = null;
+                                    _editingRecurringIndex = null;
                                     _salaryType = 'PROJECT';
                                   }),
                         ),
@@ -1178,6 +1445,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             controller: _salaryController,
                             label: 'Mức lương (VNĐ)',
                             hint: 'vd: 35000',
+                            enabled: !_isRestrictedChangesRequested,
                             keyboardType: TextInputType.number,
                             inputFormatters: [
                               FilteringTextInputFormatter.digitsOnly,
@@ -1204,9 +1472,12 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                   ),
                                 )
                                 .toList(),
-                            onChanged: (val) => setState(
-                              () => _salaryType = val ?? effectiveSalaryType,
-                            ),
+                            onChanged: _isRestrictedChangesRequested
+                                ? null
+                                : (val) => setState(
+                                      () => _salaryType =
+                                          val ?? effectiveSalaryType,
+                                    ),
                           ),
                         ),
                       ],
@@ -1230,7 +1501,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ),
                       ),
                       value: _isRemote,
-                      onChanged: (v) => setState(() => _isRemote = v),
+                      onChanged: _isRestrictedChangesRequested
+                          ? null
+                          : (v) => setState(() => _isRemote = v),
                     ),
                     if (!_isRemote) ...[
                       const SizedBox(height: 6),
@@ -1238,6 +1511,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         controller: _addressController,
                         label: 'Địa điểm làm việc',
                         hint: 'Số nhà, Đường, Quận/Huyện, TP',
+                        enabled: !_isRestrictedChangesRequested,
+                        maxLines: 2,
                         validator: (v) {
                           if (_isRemote) return null;
                           final addr = v?.trim() ?? '';
@@ -1246,6 +1521,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                           }
                           if (addr.length < 5) {
                             return 'Địa chỉ cần ít nhất 5 ký tự';
+                          }
+                          if (addr.length > 255) {
+                            return 'Địa chỉ tối đa 255 ký tự';
                           }
                           return null;
                         },
@@ -1262,21 +1540,24 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
+                      if (_editingShiftIndex != null)
+                        _buildEditingShiftBanner(
+                          title: 'Đang chỉnh sửa Ca ${_editingShiftIndex! + 1}',
+                          onCancel: _cancelEditShift,
+                        ),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
                             flex: 3,
-                            child: CustomTextField(
+                            child: _buildCompactPickerField(
                               controller: _shiftDateController,
                               label: 'Ngày làm việc',
-                              readOnly: true,
-                              onTap: () => _pickDate(_shiftDateController),
-                              suffixIcon: const Icon(
-                                Icons.calendar_today_outlined,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
+                              icon: Icons.calendar_today_outlined,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
+                                  ? null
+                                  : () => _pickDate(_shiftDateController),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1285,6 +1566,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             child: CustomTextField(
                               controller: _vacanciesController,
                               label: 'Số người cần',
+                              enabled: !_isRestrictedChangesRequested,
                               keyboardType: TextInputType.number,
                               inputFormatters: [
                                 FilteringTextInputFormatter.digitsOnly,
@@ -1303,45 +1585,62 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
-                            child: CustomTextField(
+                            child: _buildCompactPickerField(
                               controller: _shiftStartController,
                               label: 'Giờ bắt đầu',
-                              readOnly: true,
-                              onTap: () => _pickTime(_shiftStartController),
-                              suffixIcon: const Icon(
-                                Icons.access_time_rounded,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
+                              icon: Icons.access_time_rounded,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
+                                  ? null
+                                  : () => _pickTime(_shiftStartController),
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: CustomTextField(
+                            child: _buildCompactPickerField(
                               controller: _shiftEndController,
                               label: 'Giờ kết thúc',
-                              readOnly: true,
-                              onTap: () => _pickTime(_shiftEndController),
-                              suffixIcon: const Icon(
-                                Icons.access_time_rounded,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
+                              icon: Icons.access_time_rounded,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
+                                  ? null
+                                  : () => _pickTime(_shiftEndController),
                             ),
                           ),
                         ],
                       ),
+                      _buildShiftDurationPreview(),
                       const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton.icon(
-                          onPressed: _addShift,
-                          icon: const Icon(Icons.add_circle_outline, size: 18),
-                          label: const Text('Thêm ca vào danh sách'),
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_editingShiftIndex != null)
+                            FilledButton.icon(
+                              onPressed: _isRestrictedChangesRequested
+                                  ? null
+                                  : _addShift,
+                              icon: const Icon(Icons.check_rounded, size: 18),
+                              label: const Text('Lưu thay đổi ca'),
+                            )
+                          else
+                            OutlinedButton.icon(
+                              onPressed: _isRestrictedChangesRequested
+                                  ? null
+                                  : _addShift,
+                              icon: const Icon(Icons.add_circle_outline,
+                                  size: 18),
+                              label: const Text('Thêm ca vào danh sách'),
+                            ),
+                          if (_editingShiftIndex != null)
+                            OutlinedButton(
+                              onPressed: _cancelEditShift,
+                              child: const Text('Hủy'),
+                            ),
+                        ],
                       ),
                       if (_shifts.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         Text(
                           'Danh sách ca đã thêm (${_shifts.length} ca):',
                           style: const TextStyle(
@@ -1350,24 +1649,89 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             color: AppColors.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: _shifts
-                              .map(
-                                (s) => Chip(
-                                  label: Text(
-                                    '${_formatDisplayDate(s['workDate'].toString())} · ${_shortHHmm(s['startTime'].toString())}–${_shortHHmm(s['endTime'].toString())} (${s['vacancies']} người)',
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                  onDeleted: (_hasApplications &&
-                                          s['id'] != null)
-                                      ? null
-                                      : () => setState(() => _shifts.remove(s)),
+                        const SizedBox(height: 8),
+                        Column(
+                          children: List.generate(_shifts.length, (idx) {
+                            final s = _shifts[idx];
+                            final isRowEditing = _editingShiftIndex == idx;
+                            final isLocked = _isRestrictedChangesRequested ||
+                                (_hasApplications && s['id'] != null);
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isRowEditing
+                                    ? AppColors.sky.withValues(alpha: 0.45)
+                                    : AppColors.snow,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isRowEditing
+                                      ? AppColors.primary
+                                      : AppColors.border,
+                                  width: isRowEditing ? 1.5 : 1,
                                 ),
-                              )
-                              .toList(),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Ca ${idx + 1} · ${_formatDisplayDate(s['workDate'].toString())}',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${_shortHHmm(s['startTime'].toString())}–${_shortHHmm(s['endTime'].toString())} · ${s['vacancies']} người',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (!isLocked) ...[
+                                    IconButton(
+                                      tooltip: isRowEditing
+                                          ? 'Hủy sửa ca'
+                                          : 'Sửa ca',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => isRowEditing
+                                          ? _cancelEditShift()
+                                          : _startEditShift(idx),
+                                      icon: Icon(
+                                        isRowEditing
+                                            ? Icons.close_rounded
+                                            : Icons.edit_outlined,
+                                        size: 18,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Xóa ca',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => _removeShiftAt(idx),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                        color: AppColors.error,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          }),
                         ),
                       ],
                     ] else if (_jobType == 2) ...[
@@ -1380,74 +1744,31 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         ),
                       ),
                       const SizedBox(height: 10),
+                      if (_editingRecurringIndex != null)
+                        _buildEditingShiftBanner(
+                          title:
+                              'Đang chỉnh sửa nhóm ca #${_editingRecurringIndex! + 1}',
+                          onCancel: _cancelEditRecurringShift,
+                        ),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Expanded(
+                            flex: 3,
                             child: CustomTextField(
-                              controller: _shiftDateController,
-                              label: 'Từ ngày',
-                              readOnly: true,
-                              onTap: () => _pickDate(_shiftDateController),
-                              suffixIcon: const Icon(
-                                Icons.calendar_today_outlined,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
+                              controller: _recurShiftNameController,
+                              label: 'Tên nhóm ca (tùy chọn)',
+                              hint: 'vd: Ca sáng, Ca tối...',
+                              enabled: !_isRestrictedChangesRequested,
                             ),
                           ),
                           const SizedBox(width: 10),
                           Expanded(
-                            child: CustomTextField(
-                              controller: _recurEndDateController,
-                              label: 'Đến ngày',
-                              readOnly: true,
-                              onTap: () => _pickDate(_recurEndDateController),
-                              suffixIcon: const Icon(
-                                Icons.calendar_today_outlined,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: CustomTextField(
-                              controller: _shiftStartController,
-                              label: 'Giờ bắt đầu',
-                              readOnly: true,
-                              onTap: () => _pickTime(_shiftStartController),
-                              suffixIcon: const Icon(
-                                Icons.access_time_rounded,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: CustomTextField(
-                              controller: _shiftEndController,
-                              label: 'Giờ kết thúc',
-                              readOnly: true,
-                              onTap: () => _pickTime(_shiftEndController),
-                              suffixIcon: const Icon(
-                                Icons.access_time_rounded,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
+                            flex: 2,
                             child: CustomTextField(
                               controller: _vacanciesController,
-                              label: 'Số người',
+                              label: 'Số người cần',
+                              enabled: !_isRestrictedChangesRequested,
                               keyboardType: TextInputType.number,
                               inputFormatters: [
                                 FilteringTextInputFormatter.digitsOnly,
@@ -1461,6 +1782,65 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                           ),
                         ],
                       ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildCompactPickerField(
+                              controller: _shiftDateController,
+                              label: 'Từ ngày',
+                              icon: Icons.calendar_today_outlined,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
+                                  ? null
+                                  : () => _pickDate(_shiftDateController),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildCompactPickerField(
+                              controller: _recurEndDateController,
+                              label: 'Đến ngày',
+                              icon: Icons.calendar_today_outlined,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
+                                  ? null
+                                  : () => _pickDate(_recurEndDateController),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: _buildCompactPickerField(
+                              controller: _shiftStartController,
+                              label: 'Giờ bắt đầu',
+                              icon: Icons.access_time_rounded,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
+                                  ? null
+                                  : () => _pickTime(_shiftStartController),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _buildCompactPickerField(
+                              controller: _shiftEndController,
+                              label: 'Giờ kết thúc',
+                              icon: Icons.access_time_rounded,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
+                                  ? null
+                                  : () => _pickTime(_shiftEndController),
+                            ),
+                          ),
+                        ],
+                      ),
+                      _buildShiftDurationPreview(),
                       const SizedBox(height: 10),
                       const Text(
                         'Ngày làm trong tuần',
@@ -1481,31 +1861,53 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                           return FilterChip(
                             label: Text(label),
                             selected: selected,
-                            onSelected: (v) {
-                              setState(() {
-                                if (v) {
-                                  if (!_recurDays.contains(day)) {
-                                    _recurDays.add(day);
-                                  }
-                                } else {
-                                  _recurDays.remove(day);
-                                }
-                              });
-                            },
+                            onSelected: _isRestrictedChangesRequested
+                                ? null
+                                : (v) {
+                                    setState(() {
+                                      if (v) {
+                                        if (!_recurDays.contains(day)) {
+                                          _recurDays.add(day);
+                                        }
+                                      } else {
+                                        _recurDays.remove(day);
+                                      }
+                                    });
+                                  },
                           );
                         }),
                       ),
                       const SizedBox(height: 10),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: OutlinedButton.icon(
-                          onPressed: _addRecurringShift,
-                          icon: const Icon(Icons.add_circle_outline, size: 18),
-                          label: const Text('Thêm nhóm ca lặp'),
-                        ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          if (_editingRecurringIndex != null)
+                            FilledButton.icon(
+                              onPressed: _isRestrictedChangesRequested
+                                  ? null
+                                  : _addRecurringShift,
+                              icon: const Icon(Icons.check_rounded, size: 18),
+                              label: const Text('Lưu thay đổi nhóm ca'),
+                            )
+                          else
+                            OutlinedButton.icon(
+                              onPressed: _isRestrictedChangesRequested
+                                  ? null
+                                  : _addRecurringShift,
+                              icon: const Icon(Icons.add_circle_outline,
+                                  size: 18),
+                              label: const Text('Thêm nhóm ca lặp'),
+                            ),
+                          if (_editingRecurringIndex != null)
+                            OutlinedButton(
+                              onPressed: _cancelEditRecurringShift,
+                              child: const Text('Hủy'),
+                            ),
+                        ],
                       ),
                       if (_recurringShifts.isNotEmpty) ...[
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 12),
                         Text(
                           'Nhóm ca đã thêm (${_recurringShifts.length}):',
                           style: const TextStyle(
@@ -1514,26 +1916,102 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             color: AppColors.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: _recurringShifts
-                              .map(
-                                (r) => Chip(
-                                  label: Text(
-                                    '${_formatDaysLabel(r['daysOfWeek'].toString())} · ${_shortHHmm(r['startTime'].toString())}–${_shortHHmm(r['endTime'].toString())} (${r['vacancies']} người)',
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                  onDeleted: (_hasApplications &&
-                                          r['id'] != null)
-                                      ? null
-                                      : () => setState(
-                                            () => _recurringShifts.remove(r),
-                                          ),
+                        const SizedBox(height: 8),
+                        Column(
+                          children:
+                              List.generate(_recurringShifts.length, (idx) {
+                            final r = _recurringShifts[idx];
+                            final isRowEditing = _editingRecurringIndex == idx;
+                            final isLocked = _isRestrictedChangesRequested ||
+                                (_hasApplications && r['id'] != null);
+                            final name = (r['shiftName'] ?? '').toString().trim();
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color: isRowEditing
+                                    ? AppColors.sky.withValues(alpha: 0.45)
+                                    : AppColors.snow,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isRowEditing
+                                      ? AppColors.primary
+                                      : AppColors.border,
+                                  width: isRowEditing ? 1.5 : 1,
                                 ),
-                              )
-                              .toList(),
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          name.isNotEmpty
+                                              ? name
+                                              : 'Nhóm ca ${idx + 1}',
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${_formatDaysLabel(r['daysOfWeek'].toString())} · ${_shortHHmm(r['startTime'].toString())}–${_shortHHmm(r['endTime'].toString())} (${r['vacancies']} người)',
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.textSecondary,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          '${_formatDisplayDate(r['startDate'].toString())} → ${_formatDisplayDate(r['endDate'].toString())}',
+                                          style: const TextStyle(
+                                            fontSize: 11.5,
+                                            color: AppColors.textMuted,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (!isLocked) ...[
+                                    IconButton(
+                                      tooltip: isRowEditing
+                                          ? 'Hủy sửa nhóm ca'
+                                          : 'Sửa nhóm ca',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () => isRowEditing
+                                          ? _cancelEditRecurringShift()
+                                          : _startEditRecurringShift(idx),
+                                      icon: Icon(
+                                        isRowEditing
+                                            ? Icons.close_rounded
+                                            : Icons.edit_outlined,
+                                        size: 18,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'Xóa nhóm ca',
+                                      visualDensity: VisualDensity.compact,
+                                      onPressed: () =>
+                                          _removeRecurringShiftAt(idx),
+                                      icon: const Icon(
+                                        Icons.delete_outline_rounded,
+                                        size: 18,
+                                        color: AppColors.error,
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          }),
                         ),
                       ],
                     ] else ...[
@@ -1542,41 +2020,27 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         children: [
                           Expanded(
                             flex: 3,
-                            child: CustomTextField(
+                            child: _buildCompactPickerField(
                               controller: _deadlineController,
                               label: 'Ngày hạn bàn giao',
-                              readOnly: true,
-                              onTap: (isChangesRequested &&
-                                      (widget.editingJob?.totalApplications ??
-                                              0) >
-                                          0)
+                              icon: Icons.calendar_today_outlined,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
                                   ? null
                                   : () => _pickDate(_deadlineController),
-                              suffixIcon: const Icon(
-                                Icons.calendar_today_outlined,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             flex: 2,
-                            child: CustomTextField(
+                            child: _buildCompactPickerField(
                               controller: _deadlineTimeController,
                               label: 'Giờ bàn giao',
-                              readOnly: true,
-                              onTap: (isChangesRequested &&
-                                      (widget.editingJob?.totalApplications ??
-                                              0) >
-                                          0)
+                              icon: Icons.access_time_rounded,
+                              enabled: !_isRestrictedChangesRequested,
+                              onTap: _isRestrictedChangesRequested
                                   ? null
                                   : () => _pickTime(_deadlineTimeController),
-                              suffixIcon: const Icon(
-                                Icons.access_time_rounded,
-                                size: 18,
-                                color: AppColors.textSecondary,
-                              ),
                             ),
                           ),
                         ],
@@ -1585,6 +2049,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                       CustomTextField(
                         controller: _vacanciesController,
                         label: 'Số người cần tuyển (1 - 20)',
+                        enabled: !_isRestrictedChangesRequested,
                         keyboardType: TextInputType.number,
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
@@ -1602,39 +2067,27 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                       children: [
                         Expanded(
                           flex: 3,
-                          child: CustomTextField(
+                          child: _buildCompactPickerField(
                             controller: _expiredDateController,
                             label: 'Hạn nhận hồ sơ',
-                            readOnly: true,
-                            onTap: (isChangesRequested &&
-                                    (widget.editingJob?.totalApplications ?? 0) >
-                                        0)
+                            icon: Icons.event_available_outlined,
+                            enabled: !_isRestrictedChangesRequested,
+                            onTap: _isRestrictedChangesRequested
                                 ? null
                                 : () => _pickDate(_expiredDateController),
-                            suffixIcon: const Icon(
-                              Icons.event_available_outlined,
-                              size: 18,
-                              color: AppColors.textSecondary,
-                            ),
                           ),
                         ),
                         const SizedBox(width: 10),
                         Expanded(
                           flex: 2,
-                          child: CustomTextField(
+                          child: _buildCompactPickerField(
                             controller: _expiredTimeController,
                             label: 'Giờ đóng đơn',
-                            readOnly: true,
-                            onTap: (isChangesRequested &&
-                                    (widget.editingJob?.totalApplications ?? 0) >
-                                        0)
+                            icon: Icons.access_time_rounded,
+                            enabled: !_isRestrictedChangesRequested,
+                            onTap: _isRestrictedChangesRequested
                                 ? null
                                 : () => _pickTime(_expiredTimeController),
-                            suffixIcon: const Icon(
-                              Icons.access_time_rounded,
-                              size: 18,
-                              color: AppColors.textSecondary,
-                            ),
                           ),
                         ),
                       ],
@@ -1664,6 +2117,13 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                       label: 'Yêu cầu ứng viên (tùy chọn)',
                       hint: 'vd: Đúng giờ, giao tiếp lịch sự, ưu tiên sinh viên...',
                       maxLines: 2,
+                      validator: (v) {
+                        final t = v?.trim() ?? '';
+                        if (t.length > 2000) {
+                          return 'Yêu cầu ứng viên tối đa 2000 ký tự';
+                        }
+                        return null;
+                      },
                     ),
                     const SizedBox(height: 14),
                     const Text(

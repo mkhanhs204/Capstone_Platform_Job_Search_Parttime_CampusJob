@@ -493,7 +493,6 @@ class RecruiterJobSummaryDto {
   final int categoryId;
   final String categoryName;
   final String title;
-  final String? coverImageUrl;
   final bool urgent;
   final String address;
   final num? salary;
@@ -518,7 +517,6 @@ class RecruiterJobSummaryDto {
     required this.categoryId,
     required this.categoryName,
     required this.title,
-    this.coverImageUrl,
     required this.urgent,
     required this.address,
     this.salary,
@@ -545,7 +543,6 @@ class RecruiterJobSummaryDto {
       categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Khác').toString(),
       title: (json['title'] ?? '').toString(),
-      coverImageUrl: json['coverImageUrl'] as String?,
       urgent: json['urgent'] as bool? ?? false,
       address: (json['address'] ?? '').toString(),
       salary: json['salary'] as num?,
@@ -589,16 +586,17 @@ class RecruiterJobSummaryDto {
     return dt != null && dt.isBefore(DateTime.now().toUtc());
   }
 
-  /// Đồng bộ rule với Web/BE: cho sửa khi DRAFT, CHANGES_REQUESTED,
-  /// hoặc OPEN chưa có ứng viên và chưa hết hạn (chặn khi bị từ chối kiểm duyệt).
+  /// Đồng bộ rule với Web/BE: cho sửa khi DRAFT,
+  /// hoặc OPEN chưa hết hạn đang CHANGES_REQUESTED hoặc chưa có ứng viên (chặn khi bị từ chối kiểm duyệt).
   bool get canEditJob {
     if (managerModerationStatus == 'REJECTED' ||
         aiModerationStatus == 'REJECTED') {
       return false;
     }
-    if (managerModerationStatus == 'CHANGES_REQUESTED') return true;
     if (status == 'DRAFT') return true;
-    return status == 'OPEN' && totalApplications == 0 && !isExpired;
+    if (status != 'OPEN' || isExpired) return false;
+    if (managerModerationStatus == 'CHANGES_REQUESTED') return true;
+    return totalApplications == 0;
   }
 }
 
@@ -653,7 +651,6 @@ class RecruiterJobDetailDto {
   final int categoryId;
   final String categoryName;
   final String title;
-  final String? coverImageUrl;
   final String description;
   final String? requirements;
   final bool urgent;
@@ -692,7 +689,6 @@ class RecruiterJobDetailDto {
     required this.categoryId,
     required this.categoryName,
     required this.title,
-    this.coverImageUrl,
     required this.description,
     this.requirements,
     required this.urgent,
@@ -723,7 +719,6 @@ class RecruiterJobDetailDto {
       categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Khác').toString(),
       title: (json['title'] ?? '').toString(),
-      coverImageUrl: json['coverImageUrl'] as String?,
       description: (json['description'] ?? '').toString(),
       requirements: json['requirements'] as String?,
       urgent: json['urgent'] as bool? ?? false,
@@ -790,12 +785,30 @@ class CandidateCriterionEvalDto {
     this.aiReason,
   });
 
+  static String _normalizeMatchStatus(dynamic raw) {
+    if (raw is num) {
+      switch (raw.toInt()) {
+        case 0:
+          return 'MATCH';
+        case 1:
+          return 'NO_MATCH';
+        default:
+          return 'UNKNOWN';
+      }
+    }
+    final upper = (raw ?? 'UNKNOWN').toString().trim().toUpperCase();
+    if (upper == '0' || upper == 'MATCH') return 'MATCH';
+    if (upper == '1' || upper == 'NO_MATCH' || upper == 'NOMATCH') {
+      return 'NO_MATCH';
+    }
+    return 'UNKNOWN';
+  }
+
   factory CandidateCriterionEvalDto.fromJson(Map<String, dynamic> json) {
     return CandidateCriterionEvalDto(
       criterionId: (json['criterionId'] as num?)?.toInt() ?? 0,
       criterionName: (json['criterionName'] ?? '').toString(),
-      matchStatus:
-          (json['matchStatus'] ?? json['status'] ?? 'UNKNOWN').toString().toUpperCase(),
+      matchStatus: _normalizeMatchStatus(json['matchStatus'] ?? json['status']),
       isRequired: json['isRequired'] as bool? ?? false,
       aiReason: json['aiReason'] as String?,
     );
@@ -1009,22 +1022,33 @@ class CandidateWorkExperienceDto {
 class CandidateStatusHistoryDto {
   final String fromStatus;
   final String toStatus;
+  final String? reasonCode;
   final String? reason;
   final String changedAtUtc;
 
   const CandidateStatusHistoryDto({
     required this.fromStatus,
     required this.toStatus,
+    this.reasonCode,
     this.reason,
     required this.changedAtUtc,
   });
 
   factory CandidateStatusHistoryDto.fromJson(Map<String, dynamic> json) {
+    final code = (json['reasonCode'] as String?)?.trim();
+    final rawReason = (json['details'] as String?)?.trim().isNotEmpty == true
+        ? (json['details'] as String).trim()
+        : (json['reason'] as String?)?.trim().isNotEmpty == true
+            ? (json['reason'] as String).trim()
+            : code;
     return CandidateStatusHistoryDto(
-      fromStatus: _normalizeAppStatus(json['fromStatus']),
-      toStatus: _normalizeAppStatus(json['toStatus'] ?? json['status']),
-      reason: json['reason'] as String?,
-      changedAtUtc: (json['changedAtUtc'] ?? json['createdAtUtc'] ?? '').toString(),
+      fromStatus: _normalizeAppStatus(json['oldStatus'] ?? json['fromStatus']),
+      toStatus: _normalizeAppStatus(
+          json['newStatus'] ?? json['toStatus'] ?? json['status']),
+      reasonCode: (code != null && code.isNotEmpty) ? code : null,
+      reason: rawReason,
+      changedAtUtc:
+          (json['createdAtUtc'] ?? json['changedAtUtc'] ?? '').toString(),
     );
   }
 }
@@ -1058,6 +1082,29 @@ class CandidateHistoricalReviewDto {
   }
 }
 
+class CandidateSubmittedReviewDto {
+  final int id;
+  final int rating;
+  final String? comment;
+  final String? createdAtUtc;
+
+  const CandidateSubmittedReviewDto({
+    this.id = 0,
+    required this.rating,
+    this.comment,
+    this.createdAtUtc,
+  });
+
+  factory CandidateSubmittedReviewDto.fromJson(Map<String, dynamic> json) {
+    return CandidateSubmittedReviewDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      rating: (json['rating'] as num?)?.toInt() ?? 0,
+      comment: json['comment'] as String?,
+      createdAtUtc: json['createdAtUtc'] as String?,
+    );
+  }
+}
+
 class RecruiterCandidateDetailDto {
   final int applicationId;
   final int jobId;
@@ -1085,6 +1132,7 @@ class RecruiterCandidateDetailDto {
   final String? endTime;
   final String? workStartsAtUtc;
   final String? workEndsAtUtc;
+  final String? firstShiftEndsAtUtc;
   final String? offerExpiresAtUtc;
   final String? deadline;
   final String? recurringShiftName;
@@ -1097,6 +1145,7 @@ class RecruiterCandidateDetailDto {
   final List<CandidateWorkExperienceDto> workExperiences;
   final List<CandidateStatusHistoryDto> statusHistory;
   final bool hasReview;
+  final CandidateSubmittedReviewDto? review;
 
   bool get isSpecificShift => jobType == 1;
   bool get isRecurringParttime => jobType == 2;
@@ -1129,6 +1178,7 @@ class RecruiterCandidateDetailDto {
     this.endTime,
     this.workStartsAtUtc,
     this.workEndsAtUtc,
+    this.firstShiftEndsAtUtc,
     this.offerExpiresAtUtc,
     this.deadline,
     this.recurringShiftName,
@@ -1141,6 +1191,7 @@ class RecruiterCandidateDetailDto {
     this.workExperiences = const [],
     this.statusHistory = const [],
     this.hasReview = false,
+    this.review,
   });
 
   factory RecruiterCandidateDetailDto.fromJson(Map<String, dynamic> json) {
@@ -1151,6 +1202,10 @@ class RecruiterCandidateDetailDto {
       }
       return s.toString();
     }).where((s) => s.isNotEmpty).toList();
+    final rawReview = json['review'];
+    final parsedReview = rawReview is Map<String, dynamic>
+        ? CandidateSubmittedReviewDto.fromJson(rawReview)
+        : null;
 
     return RecruiterCandidateDetailDto(
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
@@ -1180,6 +1235,7 @@ class RecruiterCandidateDetailDto {
       endTime: json['endTime'] as String?,
       workStartsAtUtc: json['workStartsAtUtc'] as String?,
       workEndsAtUtc: json['workEndsAtUtc'] as String?,
+      firstShiftEndsAtUtc: json['firstShiftEndsAtUtc'] as String?,
       offerExpiresAtUtc: json['offerExpiresAtUtc'] as String?,
       deadline: json['deadline'] as String?,
       recurringShiftName: json['recurringShiftName'] as String?,
@@ -1207,7 +1263,8 @@ class RecruiterCandidateDetailDto {
                   CandidateStatusHistoryDto.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
-      hasReview: json['review'] != null || (json['hasReview'] as bool? ?? false),
+      hasReview: parsedReview != null || (json['hasReview'] as bool? ?? false),
+      review: parsedReview,
     );
   }
 }
@@ -1369,6 +1426,32 @@ String shortCandidateStatusLabel(String status) {
   }
 }
 
+/// Định dạng tiêu đề ca lặp tránh lặp khung giờ khi tên ca vốn đã có `HH:mm`.
+String formatRecurringShiftTitle(
+  String? shiftName,
+  String? startTime,
+  String? endTime, {
+  String separator = ' ',
+}) {
+  String hhmm(String? raw) {
+    if (raw == null || raw.isEmpty) return '--:--';
+    final parts = raw.split(':');
+    if (parts.length >= 2) {
+      return '${parts[0].padLeft(2, '0')}:${parts[1].padLeft(2, '0')}';
+    }
+    return raw;
+  }
+
+  final name = (shiftName != null && shiftName.trim().isNotEmpty)
+      ? shiftName.trim()
+      : 'Ca định kỳ';
+  if (RegExp(r'\d{1,2}:\d{2}').hasMatch(name)) {
+    return name;
+  }
+  final timeRange = '${hhmm(startTime)}–${hhmm(endTime)}';
+  return separator == ' ' ? '$name ($timeRange)' : '$name$separator$timeRange';
+}
+
 String formatShortShiftLabel({
   required int jobType,
   String? workDate,
@@ -1400,13 +1483,15 @@ String formatShortShiftLabel({
     final d = ddMM(deadline);
     return d.isNotEmpty ? 'Hạn $d' : 'Dự án / Deadline';
   }
-  final timeRange = '${hhmm(startTime)}–${hhmm(endTime)}';
   if (jobType == 2) {
-    final name = (recurringShiftName != null && recurringShiftName.trim().isNotEmpty)
-        ? recurringShiftName.trim()
-        : 'Ca định kỳ';
-    return '$name · $timeRange';
+    return formatRecurringShiftTitle(
+      recurringShiftName,
+      startTime,
+      endTime,
+      separator: ' · ',
+    );
   }
+  final timeRange = '${hhmm(startTime)}–${hhmm(endTime)}';
   final datePart = ddMM(workDate);
   return datePart.isNotEmpty ? '$datePart · $timeRange' : timeRange;
 }
@@ -1487,9 +1572,24 @@ WorkActionGuardResult evaluateWorkActionGuard({
   required int jobType,
   String? workStartsAtUtc,
   String? workEndsAtUtc,
+  String? firstShiftEndsAtUtc,
+  String? deadline,
   DateTime? nowUtc,
 }) {
+  final now = (nowUtc ?? DateTime.now().toUtc()).toUtc();
   if (jobType == 3) {
+    final parsedDeadline = deadline != null && deadline.isNotEmpty
+        ? DateTime.tryParse(deadline)?.toUtc()
+        : null;
+    if (parsedDeadline != null &&
+        now.isAfter(parsedDeadline.add(const Duration(hours: 72)))) {
+      return const WorkActionGuardResult(
+        canReportNoShow: false,
+        noShowDisabledReason: 'Tin dự án / Deadline không áp dụng báo vắng ca.',
+        canConfirmComplete: false,
+        completeDisabledReason: 'Đã quá 72 giờ kể từ hạn bàn giao dự án.',
+      );
+    }
     return const WorkActionGuardResult(
       canReportNoShow: false,
       noShowDisabledReason: 'Tin dự án / Deadline không áp dụng báo vắng ca.',
@@ -1497,13 +1597,16 @@ WorkActionGuardResult evaluateWorkActionGuard({
     );
   }
 
-  final now = (nowUtc ?? DateTime.now().toUtc()).toUtc();
   final startsAt = workStartsAtUtc != null && workStartsAtUtc.isNotEmpty
       ? DateTime.tryParse(workStartsAtUtc)?.toUtc()
       : null;
   final endsAt = workEndsAtUtc != null && workEndsAtUtc.isNotEmpty
       ? DateTime.tryParse(workEndsAtUtc)?.toUtc()
       : null;
+  final firstShiftEndsAt =
+      firstShiftEndsAtUtc != null && firstShiftEndsAtUtc.isNotEmpty
+          ? DateTime.tryParse(firstShiftEndsAtUtc)?.toUtc()
+          : null;
 
   if (startsAt != null && now.isBefore(startsAt)) {
     const reason = 'Chưa đến giờ bắt đầu ca làm.';
@@ -1525,6 +1628,19 @@ WorkActionGuardResult evaluateWorkActionGuard({
     );
   }
 
+  // RecurringParttime: cho phép hoàn thành sớm ngay sau buổi làm đầu tiên (firstShiftEndsAtUtc)
+  // SpecificShift: bắt buộc kết thúc ca (endsAt) mới cho hoàn thành
+  final minCompleteAt = jobType == 2 ? (firstShiftEndsAt ?? endsAt) : endsAt;
+  if (minCompleteAt != null && now.isBefore(minCompleteAt)) {
+    return WorkActionGuardResult(
+      canReportNoShow: true,
+      canConfirmComplete: false,
+      completeDisabledReason: jobType == 2
+          ? 'Chỉ có thể xác nhận hoàn thành sau khi kết thúc buổi làm đầu tiên.'
+          : 'Chỉ có thể xác nhận hoàn thành sau khi ca làm việc kết thúc.',
+    );
+  }
+
   return const WorkActionGuardResult(
     canReportNoShow: true,
     canConfirmComplete: true,
@@ -1541,11 +1657,36 @@ String? formatGenderVi(dynamic raw) {
   return raw.toString().trim();
 }
 
-/// Chuyển mã statusReason hệ thống sang mô tả tiếng Việt thân thiện (đồng bộ Web).
-String? formatApplicationStatusReasonVi(String? reason) {
-  if (reason == null || reason.trim().isEmpty) return null;
-  final r = reason.trim().toUpperCase();
-  switch (r) {
+/// Chuyển mã statusReason hoặc câu audit tiếng Anh hệ thống sang mô tả tiếng Việt thân thiện (đồng bộ Web).
+String? formatApplicationStatusReasonVi(String? reason, {String? reasonCode}) {
+  final trimmed = reason?.trim() ?? '';
+  final lower = trimmed.toLowerCase();
+
+  // 1. Dịch các câu audit tiếng Anh mặc định do Backend sinh ra
+  if (lower.contains('system expired the unanswered offer')) {
+    return 'Hệ thống tự động hủy lời mời do ứng viên không phản hồi trước thời hạn.';
+  }
+  if (lower.contains('system completed the shift after 72 hours') ||
+      lower.contains('system automatically marked the work shift as completed after 72 hours')) {
+    return 'Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca / lịch làm việc).';
+  }
+  if (lower.contains('recruiter confirmed that the candidate completed the scheduled work shift')) {
+    return 'Nhà tuyển dụng đã xác nhận ứng viên hoàn thành ca làm việc theo đúng lịch.';
+  }
+  if (lower == 'rejected by recruiter.') {
+    return 'Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển.';
+  }
+  if (lower.startsWith('job offer issued;')) {
+    return 'Đã gửi lời mời nhận việc và tạm giữ 1 vị trí cho ứng viên.';
+  }
+  if (lower.startsWith('job offer issued')) {
+    return 'Đã gửi lời mời nhận việc cho ứng viên.';
+  }
+
+  // 2. Tra cứu mã code chuẩn (nếu reason trùng mã code hoặc trống)
+  final codeKey = (trimmed.isNotEmpty ? trimmed : (reasonCode ?? '')).trim().toUpperCase();
+  if (codeKey.isEmpty) return null;
+  switch (codeKey) {
     case 'SHIFT_COMPLETED':
       return 'Đã hoàn thành ca làm việc theo đúng lịch hẹn.';
     case 'AUTO_COMPLETED_AFTER_72H':
@@ -1575,6 +1716,6 @@ String? formatApplicationStatusReasonVi(String? reason) {
     case 'MANUAL_WITHDRAWAL':
       return 'Ứng viên đã tự rút đơn ứng tuyển.';
     default:
-      return reason.trim();
+      return trimmed.isNotEmpty ? trimmed : null;
   }
 }

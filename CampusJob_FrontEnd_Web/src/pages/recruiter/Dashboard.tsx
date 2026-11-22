@@ -11,6 +11,7 @@ import {
   recruitersApi,
   type RecruiterDashboardDto,
 } from "../../api"
+import { getErrorMessage } from "../../api/client"
 
 type Range = "today" | "7d" | "30d"
 
@@ -18,7 +19,7 @@ const isJobOpen = (status: unknown, statusName?: unknown): boolean => {
   if (statusName != null && String(statusName).trim() !== "") {
     return String(statusName).trim().toUpperCase() === "OPEN"
   }
-  return status === 2 || String(status).trim().toUpperCase() === "OPEN"
+  return status === 1 || String(status).trim().toUpperCase() === "OPEN"
 }
 
 function Panel({ children, className = "" }: { children: ReactNode; className?: string }) {
@@ -84,9 +85,9 @@ function AnimatedNumber({ value, suffix = "" }: { value: number; suffix?: string
     let rafId = 0
 
     const tick = (now: number) => {
-      const elapsed = Math.min(1, (now - startTime) / duration)
+      const elapsed = Math.max(0, Math.min(1, (now - startTime) / duration))
       const eased = 1 - Math.pow(1 - elapsed, 3)
-      const current = Math.round(startVal + diff * eased)
+      const current = Math.max(0, Math.round(startVal + diff * eased))
       setDisplay(current)
       if (elapsed < 1) {
         rafId = requestAnimationFrame(tick)
@@ -357,10 +358,12 @@ export default function Dashboard() {
   const [dashboardData, setDashboardData] = useState<RecruiterDashboardDto | null>(null)
   const [serverPendingCands, setServerPendingCands] = useState<PendingCandidateView[]>([])
   const [serverPendingTotalCount, setServerPendingTotalCount] = useState<number>(0)
+  const [dashboardError, setDashboardError] = useState<string>("")
   const [loading, setLoading] = useState(false)
 
   const loadDashboardData = async (selectedRange: Range) => {
     setLoading(true)
+    setDashboardError("")
     try {
       ractions.fetchQuota().catch(() => {})
       const d = await recruitersApi.getDashboard(selectedRange)
@@ -372,7 +375,9 @@ export default function Dashboard() {
         }
       }
     } catch (err) {
-      console.warn("Could not load backend dashboard data, relying on local state:", err)
+      setDashboardError(
+        getErrorMessage(err) || "Không thể tải dữ liệu bảng điều khiển từ hệ thống. Vui lòng thử lại.",
+      )
     } finally {
       setLoading(false)
     }
@@ -382,22 +387,16 @@ export default function Dashboard() {
     void loadDashboardData(range)
   }, [range])
 
-  // Unified metrics (prioritizing real backend data, fallback to mock store)
+  // Real backend metrics (never fallback silently to fake mock data)
   const hasServerData = Boolean(dashboardData)
-  const openJobsCount = dashboardData
-    ? dashboardData.openJobsCount
-    : r.postings.filter((p) => isJobOpen(p.status)).length
-  const totalJobsCount = dashboardData
-    ? dashboardData.totalJobsCount
-    : r.postings.length
+  const openJobsCount = dashboardData?.openJobsCount ?? 0
+  const totalJobsCount = dashboardData?.totalJobsCount ?? 0
 
-  const pendingCandsCount = dashboardData
-    ? dashboardData.pendingApplicationsCount
-    : serverPendingTotalCount || r.cands.filter((c) => c.status === "PENDING").length
+  const pendingCandsCount = dashboardData?.pendingApplicationsCount ?? serverPendingTotalCount
 
   const normalQuota = dashboardData?.quota?.normalPostsRemaining ?? (r?.quota?.normal ?? 0)
   const urgentQuota = dashboardData?.quota?.urgentPostsRemaining ?? (r?.quota?.urgent ?? 0)
-  const lowQuota = normalQuota < 2
+  const lowQuota = hasServerData && (normalQuota < 2 || urgentQuota === 0)
 
   // Trend data from real backend (filtered by selected range)
   const rawTrends = dashboardData?.weeklyTrends ?? []
@@ -418,36 +417,22 @@ export default function Dashboard() {
     (["T2", "T3", "T4", "T5", "T6", "T7", "CN"][peakIdx] || "gần đây")
 
   // Status breakdown of candidates
-  const totalCandsCount = dashboardData
-    ? dashboardData.totalApplicationsCount || 1
-    : r.cands.length || 1
+  const totalCandsCount = dashboardData?.totalApplicationsCount ?? 0
 
-  const cPending = dashboardData
-    ? dashboardData.pendingApplicationsCount
-    : r.cands.filter((c) => c.status === "PENDING").length
+  const cPending = dashboardData?.pendingApplicationsCount ?? 0
 
-  const cOffered = dashboardData
-    ? dashboardData.offeredApplicationsCount
-    : r.cands.filter((c) => c.status === "OFFERED").length
+  const cOffered = dashboardData?.offeredApplicationsCount ?? 0
 
-  const cConfirmedOnly = dashboardData
-    ? dashboardData.confirmedApplicationsCount
-    : r.cands.filter((c) => c.status === "ACCEPTED").length
+  const cConfirmedOnly = dashboardData?.confirmedApplicationsCount ?? 0
 
-  const cCompleted = dashboardData
-    ? dashboardData.completedApplicationsCount
-    : r.cands.filter((c) => c.status === "COMPLETED").length
+  const cCompleted = dashboardData?.completedApplicationsCount ?? 0
 
   const cAccepted = cConfirmedOnly + cCompleted
 
-  const cRejected = dashboardData
-    ? dashboardData.rejectedApplicationsCount
-    : Math.max(0, totalCandsCount - cPending - cOffered - cAccepted)
+  const cRejected = dashboardData?.rejectedApplicationsCount ?? 0
 
   const approvalRate =
-    dashboardData
-      ? (totalCandsCount > 0 ? Math.round((cAccepted / totalCandsCount) * 100) : 0)
-      : (totalCandsCount > 1 ? Math.round((cAccepted / totalCandsCount) * 100) : 88)
+    totalCandsCount > 0 ? Math.round((cAccepted / totalCandsCount) * 100) : 0
 
   const donutTotal = Math.max(1, cPending + cOffered + cAccepted + cRejected)
 
@@ -511,6 +496,22 @@ export default function Dashboard() {
       intro="Theo dõi tình hình đăng tin, hồ sơ ứng viên và số dư lượt đăng của doanh nghiệp bạn."
       action={headerActions}
     >
+      {dashboardError && (
+        <div
+          role="alert"
+          className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-danger/30 bg-danger/10 px-5 py-3.5 text-sm font-medium text-danger"
+        >
+          <span>⚠️ {dashboardError}</span>
+          <button
+            type="button"
+            onClick={() => void loadDashboardData(range)}
+            className="rounded-xl bg-danger px-3.5 py-1.5 text-xs font-bold text-white transition hover:opacity-90 cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
       {/* 4 Modern KPI Cards */}
       <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 transition-opacity duration-200 ${loading ? "opacity-70" : "opacity-100"}`}>
         <Kpi

@@ -15,7 +15,6 @@ public record RecruiterJobSummaryDto
     public string Title { get; init; } = string.Empty;
     public bool Urgent { get; init; }
     public string Address { get; init; } = string.Empty;
-    public string? CoverImageUrl { get; init; }
     public decimal? Salary { get; init; }
     public SalaryType SalaryType { get; init; }
     public JobStatus Status { get; init; }

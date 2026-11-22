@@ -54,6 +54,44 @@ public class ReportCandidateNoShowHandlerTests
         Assert.Equal($"APP_STATUS:{application.Id}:NO_SHOW", _appRepo.AddedOutbox!.EventKey);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldThrowNoShowReasonTooShort_WhenReasonLessThan5Chars()
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("abc", job.Id, 1)));
+
+        Assert.Equal(ErrorCode.NoShowReasonTooShort, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOutcomeGracePeriodExpired_WhenShiftEndedOver72HoursAgo()
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+        var shiftEndVn = VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow.AddHours(-74));
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = job.Id,
+            WorkDate = DateOnly.FromDateTime(shiftEndVn.AddHours(-2)),
+            StartTime = new TimeSpan(shiftEndVn.AddHours(-2).Hour, shiftEndVn.AddHours(-2).Minute, 0),
+            EndTime = new TimeSpan(shiftEndVn.Hour, shiftEndVn.Minute, 0),
+            Vacancies = 3
+        };
+        var application = CreateApplication();
+        application.JobTimeSlot = shift;
+        application.JobTimeSlotId = shift.Id;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Ứng viên vắng mặt không báo trước", job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.OutcomeGracePeriodExpired, ex.ErrorCode);
+    }
+
     private ReportCandidateNoShowHandler CreateHandler()
     {
         return new ReportCandidateNoShowHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);

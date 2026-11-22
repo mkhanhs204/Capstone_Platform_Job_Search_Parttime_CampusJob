@@ -1264,9 +1264,7 @@ class _HomeJobCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final rawLogoUrl = (job.coverImageUrl?.isNotEmpty == true)
-        ? job.coverImageUrl
-        : job.companyAvatarUrl;
+    final rawLogoUrl = job.companyAvatarUrl;
     final logoUrl = (rawLogoUrl != null && rawLogoUrl.isNotEmpty)
         ? ApiClient.resolveMediaUrl(rawLogoUrl)
         : null;

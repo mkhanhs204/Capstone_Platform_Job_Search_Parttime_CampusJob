@@ -368,6 +368,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode JobNoLongerAcceptingOffers =
         new(3035, "Cannot confirm this offer because the job posting is no longer open.", ErrorType.Conflict);
 
+    public static readonly ErrorCode OutcomeGracePeriodExpired =
+        new(3036, "The 72-hour window after shift completion has expired. You can no longer manually confirm completion or report no-show.", ErrorType.Conflict);
+
+    public static readonly ErrorCode NoShowReasonTooShort =
+        new(3037, "The no-show reason must be at least 5 characters long.", ErrorType.Validation);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);

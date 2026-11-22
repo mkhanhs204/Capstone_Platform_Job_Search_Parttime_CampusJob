@@ -939,7 +939,7 @@ export function getApplicationStatusBadge(status: unknown, jobType?: unknown): [
     case "Rejected":
       return ["Đã từ chối", "bg-pink text-[#b4235a]"]
     case "NoShow":
-      return ["Vắng mặt (No-Show)", "bg-pink text-[#b4235a]"]
+      return ["Vắng mặt", "bg-pink text-[#b4235a]"]
     case "Withdrawn":
       return ["Đã rút đơn", "bg-mist text-ink-soft"]
     case "CancelledConflict":

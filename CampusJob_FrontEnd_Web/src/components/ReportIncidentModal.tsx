@@ -170,7 +170,7 @@ export default function ReportIncidentModal({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="rounded-md bg-brand/10 text-brand px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                  {targetTypeBadge} #{targetId}
+                  {targetTypeBadge}
                 </span>
               </div>
               <h3 className="font-semibold text-navy text-sm mt-0.5 truncate" title={targetTitle}>

@@ -430,7 +430,8 @@ export default function RJobs() {
             <select
               value={jobTypeFilter}
               onChange={(e) => {
-                setJobTypeFilter(e.target.value as "ALL" | JobType)
+                const raw = e.target.value
+                setJobTypeFilter(raw === "ALL" ? "ALL" : (Number(raw) as JobType))
                 setPage(1)
               }}
               aria-label="Lọc theo loại hình công việc"

@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -47,6 +48,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 throw new AppException(ErrorCode.NoShowReasonRequired);
 
             var normalizedReason = command.Reason.Trim();
+            if (normalizedReason.Length < 5)
+                throw new AppException(ErrorCode.NoShowReasonTooShort);
             if (normalizedReason.Length > 500)
                 throw new AppException(ErrorCode.NoShowReasonTooLong);
 
@@ -69,6 +72,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
             var recurringShift = application.JobRecurringShift;
             var timeSlot = application.JobTimeSlot;
             DateTime shiftStartUtc;
+            DateTime graceEndUtc;
             string shiftDesc;
             int vacancies;
 
@@ -77,12 +81,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 var schedule = VietnamTimeHelper.GetRecurringShiftWindowUtc(recurringShift)
                     ?? throw new AppException(ErrorCode.JobShiftNotFound);
                 shiftStartUtc = schedule.StartUtc;
+                graceEndUtc = schedule.EndUtc.Add(ApplicationAutoCompletionPolicy.GracePeriod);
                 shiftDesc = $"Nhóm ca: {recurringShift.ShiftName}";
                 vacancies = recurringShift.Vacancies;
             }
             else if (timeSlot != null)
             {
                 shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(timeSlot);
+                graceEndUtc = VietnamTimeHelper.GetShiftEndUtc(timeSlot).Add(ApplicationAutoCompletionPolicy.GracePeriod);
                 shiftDesc = $"Ngày {timeSlot.WorkDate:yyyy-MM-dd}";
                 vacancies = timeSlot.Vacancies;
             }
@@ -93,6 +99,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
 
             if (nowUtc < shiftStartUtc)
                 throw new AppException(ErrorCode.ShiftNotStartedCannotMarkOutcome);
+            if (nowUtc > graceEndUtc)
+                throw new AppException(ErrorCode.OutcomeGracePeriodExpired);
 
             var previousStatus = application.Status;
             await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
