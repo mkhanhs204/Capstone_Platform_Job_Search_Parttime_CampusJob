@@ -1,4 +1,5 @@
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using ApplicationEntity = CampusJob.Domain.Entities.Application;
@@ -20,6 +21,9 @@ public static class ApplicationAutoCompletionPolicy
 
         if (application.JobRecurringShift is { } recurring)
             return VietnamTimeHelper.GetRecurringShiftWindowUtc(recurring) is { } window && window.EndUtc <= cutoffUtc;
+
+        if (application.Job?.JobType == JobType.ProjectDeadline)
+            return ApplicationWorkMapping.AsUtc(application.Job.Deadline) is { } deadlineUtc && deadlineUtc <= cutoffUtc;
 
         return false;
     }

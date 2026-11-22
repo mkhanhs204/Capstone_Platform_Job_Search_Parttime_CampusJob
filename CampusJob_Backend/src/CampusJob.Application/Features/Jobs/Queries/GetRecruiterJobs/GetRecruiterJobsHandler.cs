@@ -51,7 +51,6 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs
                 Title = j.Title,
                 Urgent = j.Urgent,
                 Address = j.Address,
-                CoverImageUrl = j.CoverImageUrl,
                 Salary = j.Salary,
                 SalaryType = j.SalaryType,
                 Status = j.Status,

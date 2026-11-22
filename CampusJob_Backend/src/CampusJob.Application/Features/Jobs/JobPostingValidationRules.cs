@@ -230,7 +230,7 @@ public static class JobPostingValidationRules
 
         var shiftErrors = new List<string>();
         var nowUtc = DateTime.UtcNow;
-        var today = DateOnly.FromDateTime(nowUtc);
+        var today = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(nowUtc));
 
         // Kiem tra duplicate Id neu co
         var duplicateShiftIds = shifts
@@ -246,12 +246,22 @@ public static class JobPostingValidationRules
         for (int i = 0; i < shifts.Count; i++)
         {
             var shift = shifts[i];
+            var isValidTime = ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime);
 
-            // Ca moi khong duoc o qua khu
-            if ((isCreate || !shift.Id.HasValue) && shift.WorkDate < today)
-                shiftErrors.Add($"Shift #{i + 1}: WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
+            // Ca moi khong duoc o qua khu (theo gio Viet Nam) hoac da qua gio bat dau trong hom nay
+            if (isCreate || !shift.Id.HasValue)
+            {
+                if (shift.WorkDate < today)
+                {
+                    shiftErrors.Add($"Shift #{i + 1}: WorkDate ({shift.WorkDate:yyyy-MM-dd}) cannot be in the past.");
+                }
+                else if (isValidTime && VietnamTimeHelper.GetShiftStartUtc(shift.WorkDate, shift.StartTime) <= nowUtc)
+                {
+                    shiftErrors.Add($"Shift #{i + 1}: Shift start time ({shift.WorkDate:yyyy-MM-dd} {shift.StartTime:hh\\:mm}) must be in the future.");
+                }
+            }
 
-            if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
+            if (!isValidTime)
             {
                 shiftErrors.Add($"Shift #{i + 1}: StartTime ({shift.StartTime}) and EndTime ({shift.EndTime}) must be valid times within 00:00-24:00 and cannot be identical.");
             }
@@ -365,15 +375,22 @@ public static class JobPostingValidationRules
 
         if (!errors.ContainsKey("ExpiredAtUtc") && expiredAtUtc.HasValue && shifts is { Count: > 0 })
         {
-            var todayVn = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow));
-            var relevantShifts = shifts.Where(s => !s.Id.HasValue || s.WorkDate >= todayVn).ToList();
+            var nowUtc = DateTime.UtcNow;
+            var todayVn = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(nowUtc));
+            var relevantShifts = shifts
+                .Where(s => (!s.Id.HasValue || s.WorkDate >= todayVn)
+                    && s.WorkDate != DateOnly.MinValue
+                    && ShiftTimeRules.IsValidTimeBounds(s.StartTime, s.EndTime))
+                .ToList();
             if (relevantShifts.Count > 0)
             {
-                var earliestShiftDate = relevantShifts.Min(s => s.WorkDate);
-                var expiredVnDate = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(expiredAtUtc.Value));
-                if (expiredVnDate > earliestShiftDate)
+                var earliestShift = relevantShifts
+                    .Select(s => new { Shift = s, StartUtc = VietnamTimeHelper.GetShiftStartUtc(s.WorkDate, s.StartTime) })
+                    .OrderBy(x => x.StartUtc)
+                    .First();
+                if (expiredAtUtc.Value > earliestShift.StartUtc)
                 {
-                    errors["ExpiredAtUtc"] = [$"Application deadline cannot be after the earliest shift date ({earliestShiftDate:yyyy-MM-dd})."];
+                    errors["ExpiredAtUtc"] = [$"Application deadline cannot be after the earliest shift start time ({earliestShift.Shift.WorkDate:yyyy-MM-dd} {earliestShift.Shift.StartTime:hh\\:mm} VN)."];
                 }
             }
         }
@@ -389,14 +406,25 @@ public static class JobPostingValidationRules
         if (!errors.ContainsKey("ExpiredAtUtc") && expiredAtUtc.HasValue && recurringShifts is { Count: > 0 })
         {
             var todayVn = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow));
-            var relevantGroups = recurringShifts.Where(r => r.StartDate >= todayVn).ToList();
+            var relevantGroups = recurringShifts
+                .Where(r => (!r.Id.HasValue || r.StartDate >= todayVn)
+                    && ShiftTimeRules.IsValidTimeBounds(r.StartTime, r.EndTime))
+                .ToList();
             if (relevantGroups.Count > 0)
             {
-                var earliestStartDate = relevantGroups.Min(r => r.StartDate);
-                var expiredVnDate = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(expiredAtUtc.Value));
-                if (expiredVnDate > earliestStartDate)
+                var earliestFirstStarts = relevantGroups
+                    .Select(r =>
+                    {
+                        var workDates = VietnamTimeHelper.GetRecurringWorkDates(r.StartDate, r.EndDate, r.DaysOfWeek);
+                        var firstDate = workDates?.First ?? r.StartDate;
+                        return new { FirstDate = firstDate, StartTime = r.StartTime, StartUtc = VietnamTimeHelper.GetShiftStartUtc(firstDate, r.StartTime) };
+                    })
+                    .OrderBy(x => x.StartUtc)
+                    .First();
+
+                if (expiredAtUtc.Value > earliestFirstStarts.StartUtc)
                 {
-                    errors["ExpiredAtUtc"] = [$"Application deadline cannot be after the earliest recurring shift start date ({earliestStartDate:yyyy-MM-dd})."];
+                    errors["ExpiredAtUtc"] = [$"Application deadline cannot be after the earliest recurring shift start time ({earliestFirstStarts.FirstDate:yyyy-MM-dd} {earliestFirstStarts.StartTime:hh\\:mm} VN)."];
                 }
             }
         }
@@ -404,7 +432,8 @@ public static class JobPostingValidationRules
 
     public static void ValidateRecurringShifts<TRecurring>(
         IReadOnlyList<TRecurring>? recurringShifts,
-        Dictionary<string, string[]> errors) where TRecurring : IRecurringShiftInput
+        Dictionary<string, string[]> errors,
+        bool isCreate = true) where TRecurring : IRecurringShiftInput
     {
         if (recurringShifts is null || recurringShifts.Count == 0)
         {
@@ -418,6 +447,7 @@ public static class JobPostingValidationRules
             return;
         }
 
+        var todayVn = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow));
         var shiftErrors = new List<string>();
         for (int i = 0; i < recurringShifts.Count; i++)
         {
@@ -425,6 +455,11 @@ public static class JobPostingValidationRules
             if (!string.IsNullOrWhiteSpace(shift.ShiftName) && shift.ShiftName.Trim().Length > 100)
             {
                 shiftErrors.Add($"Recurring shift #{i + 1}: Shift name cannot exceed 100 characters.");
+            }
+
+            if ((isCreate || !shift.Id.HasValue) && shift.StartDate < todayVn)
+            {
+                shiftErrors.Add($"Recurring shift #{i + 1}: StartDate ({shift.StartDate:yyyy-MM-dd}) cannot be in the past.");
             }
 
             if (!HasValidRecurringDays(shift.DaysOfWeek))
@@ -563,9 +598,9 @@ public static class JobPostingValidationRules
             errors["Vacancies"] = [$"Vacancies for project-based job must be between {MinShiftVacancies} and {MaxShiftVacancies}."];
         }
 
-        if (deadline.HasValue && expiredAtUtc.HasValue && expiredAtUtc.Value > deadline.Value)
+        if (deadline.HasValue && expiredAtUtc.HasValue && expiredAtUtc.Value >= deadline.Value)
         {
-            errors["ExpiredAtUtc"] = ["Application deadline cannot be after the project delivery deadline."];
+            errors["ExpiredAtUtc"] = ["Application deadline must be strictly before the project delivery deadline."];
         }
     }
 

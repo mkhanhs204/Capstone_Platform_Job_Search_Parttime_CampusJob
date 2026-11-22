@@ -1,4 +1,5 @@
-import { normalizeJobType, formatDaysOfWeekVi } from "../api/recruiters"
+import { normalizeJobType, formatDaysOfWeekVi, recruitersApi } from "../api/recruiters"
+import { getErrorMessage } from "../api/client"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   APPLICATION_STATUS_META,
@@ -98,8 +99,16 @@ export default function JobDetail({ id }: { id: number }) {
 
   const [reason, setReason] = useState("")
   const [detail, setDetail] = useState("")
+  const [submittingReport, setSubmittingReport] = useState(false)
   const [err, setErr] = useState("")
   const [done, setDone] = useState("")
+  const [doneKind, setDoneKind] = useState<"apply" | "report">("apply")
+
+  const isOwnJob = Boolean(
+    user?.id &&
+      jobDetail?.recruiter?.id &&
+      user.id.toLowerCase() === jobDetail.recruiter.id.toLowerCase(),
+  )
 
   const isProjectJob = normalizeJobType(jobDetail?.jobType) === 3
   const isRecurringJob = normalizeJobType(jobDetail?.jobType) === 2
@@ -439,7 +448,7 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   const close = () => {
-    if (submittingApply) return
+    if (submittingApply || submittingReport) return
     setModal(null)
     setErr("")
   }
@@ -515,6 +524,7 @@ export default function JobDetail({ id }: { id: number }) {
 
       setModal(null)
       setNote("")
+      setDoneKind("apply")
       setDone(
         `Đã gửi đơn ứng tuyển #${createdId} cho công việc này ở trạng thái Đang chờ duyệt.`,
       )
@@ -532,11 +542,36 @@ export default function JobDetail({ id }: { id: number }) {
     }
   }
 
-  const submitReport = () => {
+  const submitReport = async () => {
+    if (submittingReport) return
     if (!reason) return setErr("Vui lòng chọn lý do báo cáo.")
-    actions.report(jobDetail.id, reason)
-    close()
-    setDone("Cảm ơn bạn, báo cáo đã được gửi tới quản trị viên.")
+    if (isOwnJob) {
+      return setErr("Bạn không thể báo cáo tin tuyển dụng của chính mình.")
+    }
+    const trimmedDetail = detail.trim()
+    const combinedReason = trimmedDetail ? `${reason}: ${trimmedDetail}` : reason
+    if (combinedReason.length > 1000) {
+      return setErr("Nội dung báo cáo không được vượt quá 1000 ký tự.")
+    }
+
+    setErr("")
+    setSubmittingReport(true)
+    try {
+      await recruitersApi.createReport({
+        targetType: "JOB",
+        targetId: String(jobDetail.id),
+        reason: combinedReason,
+      })
+      setModal(null)
+      setReason("")
+      setDetail("")
+      setDoneKind("report")
+      setDone("Cảm ơn bạn, báo cáo vi phạm đã được gửi tới Quản trị viên để xem xét.")
+    } catch (error) {
+      setErr(getErrorMessage(error) || "Không thể gửi báo cáo vi phạm. Vui lòng thử lại.")
+    } finally {
+      setSubmittingReport(false)
+    }
   }
 
   const scrollToSection = (id: string, tab: typeof activeTab) => {
@@ -751,7 +786,6 @@ export default function JobDetail({ id }: { id: number }) {
                 </svg>
               </div>
               <div className="min-w-0">
-                <p className="text-xs text-gray-500 font-medium">Địa điểm</p>
                 <p className="text-xs text-gray-500 font-medium">
                   {isRemoteJob ? "Nơi làm việc" : "Địa điểm"}
                 </p>
@@ -1213,22 +1247,26 @@ export default function JobDetail({ id }: { id: number }) {
                 >
                   {isProjectJob ? "Xem dự án" : isRecurringJob ? "Xem lịch làm" : "Xem ca làm"}
                 </button>
-                {user ? (
-                  <button
-                    type="button"
-                    onClick={() => setModal("report")}
-                    className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
-                  >
-                    Báo cáo tin
-                  </button>
-                ) : (
-                  <a
-                    href={gate}
-                    className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition"
-                  >
-                    Báo cáo tin
-                  </a>
-                )}
+                {!isOwnJob &&
+                  (user ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setErr("")
+                        setModal("report")
+                      }}
+                      className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
+                    >
+                      Báo cáo tin
+                    </button>
+                  ) : (
+                    <a
+                      href={gate}
+                      className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition"
+                    >
+                      Báo cáo tin
+                    </a>
+                  ))}
               </div>
 
               {done && (
@@ -1237,9 +1275,11 @@ export default function JobDetail({ id }: { id: number }) {
                   className="mt-4 rounded-2xl bg-white/20 p-3 text-center text-xs font-semibold backdrop-blur-xs"
                 >
                   <p>{done}</p>
-                  <a href="#/applications" className="mt-1 inline-block text-amber-300 underline font-bold">
-                    Xem danh sách đơn ứng tuyển →
-                  </a>
+                  {doneKind === "apply" && (
+                    <a href="#/applications" className="mt-1 inline-block text-amber-300 underline font-bold">
+                      Xem danh sách đơn ứng tuyển →
+                    </a>
+                  )}
                 </div>
               )}
             </div>
@@ -1562,21 +1602,23 @@ export default function JobDetail({ id }: { id: number }) {
               value={detail}
               onChange={(e) => setDetail(e.target.value)}
               rows={3}
+              maxLength={900}
+              disabled={submittingReport}
               className={`${areaCls} mt-4`}
               placeholder="Mô tả thêm (không bắt buộc)"
               aria-label="Mô tả thêm"
             />
             {err && (
-              <p role="alert" className="mt-3 text-sm text-danger">
+              <p role="alert" className="mt-3 rounded-2xl bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
                 {err}
               </p>
             )}
             <div className="mt-6 flex justify-end gap-3">
-              <Button type="button" variant="ghost" onClick={close}>
+              <Button type="button" variant="ghost" disabled={submittingReport} onClick={close}>
                 Hủy
               </Button>
-              <Button type="button" onClick={submitReport}>
-                Gửi báo cáo
+              <Button type="button" disabled={submittingReport} onClick={() => void submitReport()}>
+                {submittingReport ? "Đang gửi báo cáo..." : "Gửi báo cáo"}
               </Button>
             </div>
           </Modal>

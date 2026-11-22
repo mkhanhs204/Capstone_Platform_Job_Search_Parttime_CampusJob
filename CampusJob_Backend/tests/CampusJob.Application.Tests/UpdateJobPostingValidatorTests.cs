@@ -104,8 +104,25 @@ public class UpdateJobPostingValidatorTests
 
         var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
 
-        Assert.Equal("Application deadline cannot be after the project delivery deadline.",
+        Assert.Equal("Application deadline must be strictly before the project delivery deadline.",
             Assert.Single(error.Errors["ExpiredAtUtc"]));
+    }
+
+    [Fact]
+    public void Validate_RejectsApplicationDeadlineEqualToProjectDeliveryDeadline()
+    {
+        var deadline = DateTime.UtcNow.AddDays(8);
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000,
+            Deadline = deadline,
+            ExpiredAtUtc = deadline
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.Contains("ExpiredAtUtc", error.Errors.Keys);
     }
 
     private static UpdateJobPostingCommand CreateValidCommand()

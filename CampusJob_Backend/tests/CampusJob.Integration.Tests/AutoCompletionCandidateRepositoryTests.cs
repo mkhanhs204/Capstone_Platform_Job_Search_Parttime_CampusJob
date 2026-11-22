@@ -126,6 +126,53 @@ public class AutoCompletionCandidateRepositoryTests
         Assert.Empty(context.ChangeTracker.Entries());
     }
 
+    [Fact]
+    public async Task ScanIncludesEligibleProjectDeadlineAndFiltersOutFutureDeadlines()
+    {
+        await using var context = Context();
+        var overdueProjectJob = new Job
+        {
+            Id = 501,
+            RecruiterId = "rec-1",
+            CategoryId = 1,
+            Title = "Dự án quá hạn 72h",
+            Description = "Mô tả",
+            Address = "Online",
+            Location = new NetTopologySuite.Geometries.Point(105.8, 21.0) { SRID = 4326 },
+            Salary = 500000m,
+            JobType = JobType.ProjectDeadline,
+            Deadline = Cutoff
+        };
+        var futureProjectJob = new Job
+        {
+            Id = 502,
+            RecruiterId = "rec-1",
+            CategoryId = 1,
+            Title = "Dự án chưa quá hạn",
+            Description = "Mô tả",
+            Address = "Online",
+            Location = new NetTopologySuite.Geometries.Point(105.8, 21.0) { SRID = 4326 },
+            Salary = 500000m,
+            JobType = JobType.ProjectDeadline,
+            Deadline = Cutoff.AddMinutes(1)
+        };
+        var eligibleApp = new JobApplication { Id = 201, JobId = 501, JobSeekerId = "seeker-1" };
+        eligibleApp.MoveToTestStatus(ApplicationStatus.Confirmed);
+        var ineligibleApp = new JobApplication { Id = 202, JobId = 502, JobSeekerId = "seeker-2" };
+        ineligibleApp.MoveToTestStatus(ApplicationStatus.Confirmed);
+
+        context.Jobs.AddRange(overdueProjectJob, futureProjectJob);
+        context.Applications.AddRange(eligibleApp, ineligibleApp);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var repository = new ApplicationRepository(context);
+        var results = await repository.GetConfirmedApplicationsOverdueForCompletionAsync(Cutoff, batchSize: 10);
+
+        Assert.Equal(new long[] { 201 }, results.Select(r => r.Id));
+        Assert.Empty(context.ChangeTracker.Entries());
+    }
+
     private static CampusJobDbContext Context() => new(new DbContextOptionsBuilder<CampusJobDbContext>()
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 

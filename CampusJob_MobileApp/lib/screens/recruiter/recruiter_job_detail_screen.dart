@@ -1,10 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/network/api_client.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
@@ -52,14 +50,16 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
       job.status == 'OPEN' &&
       !_isExpired(job) &&
       !_isRejected(job) &&
+      job.aiModerationStatus != 'PENDING' &&
       job.managerModerationStatus != 'PENDING' &&
       job.managerModerationStatus != 'CHANGES_REQUESTED';
 
   bool _canEdit(RecruiterJobDetailDto job) {
     if (_isRejected(job)) return false;
-    if (job.managerModerationStatus == 'CHANGES_REQUESTED') return true;
     if (job.status == 'DRAFT') return true;
-    return job.status == 'OPEN' && job.totalApplications == 0 && !_isExpired(job);
+    if (job.status != 'OPEN' || _isExpired(job)) return false;
+    if (job.managerModerationStatus == 'CHANGES_REQUESTED') return true;
+    return job.totalApplications == 0;
   }
 
   Future<void> _confirmToggleHidden(RecruiterJobDetailDto job) async {
@@ -230,7 +230,39 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                           : () {
                               final n = nameCtrl.text.trim();
                               final v = valCtrl.text.trim();
-                              if (n.isEmpty || v.isEmpty) return;
+                              if (n.length < 2 || n.length > 150) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Tên tiêu chí phải từ 2 đến 150 ký tự.'),
+                                    backgroundColor: AppColors.warning,
+                                  ),
+                                );
+                                return;
+                              }
+                              if (v.length < 2 || v.length > 500) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Mô tả tiêu chí phải từ 2 đến 500 ký tự.'),
+                                    backgroundColor: AppColors.warning,
+                                  ),
+                                );
+                                return;
+                              }
+                              final isDup = items.any((it) =>
+                                  it['criterionName']
+                                      .toString()
+                                      .trim()
+                                      .toLowerCase() ==
+                                  n.toLowerCase());
+                              if (isDup) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Tiêu chí "$n" đã tồn tại.'),
+                                    backgroundColor: AppColors.warning,
+                                  ),
+                                );
+                                return;
+                              }
                               setModalState(() {
                                 items.add({
                                   'criterionName': n,
@@ -367,7 +399,32 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
         ],
       ),
       body: job == null
-          ? const Center(child: CircularProgressIndicator())
+          ? (rec.isLoadingJobDetail || rec.jobDetailError == null
+              ? const Center(child: CircularProgressIndicator())
+              : Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.error_outline_rounded,
+                            size: 42, color: AppColors.error),
+                        const SizedBox(height: 12),
+                        Text(
+                          rec.jobDetailError!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: AppColors.textSecondary),
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton.icon(
+                          onPressed: _reload,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Thử lại'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ))
           : RefreshIndicator(
               onRefresh: _reload,
               child: SingleChildScrollView(
@@ -378,27 +435,6 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      if (job.coverImageUrl != null &&
-                          job.coverImageUrl!.isNotEmpty) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(16),
-                          child: AspectRatio(
-                            aspectRatio: 16 / 7,
-                            child: CachedNetworkImage(
-                              imageUrl:
-                                  ApiClient.resolveMediaUrl(job.coverImageUrl!),
-                              fit: BoxFit.cover,
-                              errorWidget: (_, _, _) => Container(
-                                color: AppColors.sky,
-                                alignment: Alignment.center,
-                                child: const Icon(Icons.image_not_supported,
-                                    color: AppColors.primary),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                      ],
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
@@ -618,7 +654,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                         ),
                                         const SizedBox(height: 6),
                                         Text(
-                                          'Đã chốt: ${s.confirmedCount}/${s.vacancies} • Đang mời: ${s.activeOfferedCount} • Còn trống: ${(s.vacancies - s.confirmedCount).clamp(0, s.vacancies)}',
+                                          'Đã chốt: ${s.confirmedCount}/${s.vacancies} • Đang mời: ${s.activeOfferedCount} • Còn trống: ${(s.vacancies - s.confirmedCount - s.activeOfferedCount).clamp(0, s.vacancies)}',
                                           style: const TextStyle(
                                             fontSize: 12,
                                             color: AppColors.textSecondary,
@@ -645,7 +681,11 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                                 CrossAxisAlignment.start,
                                             children: [
                                               Text(
-                                                '${r.shiftName} (${DateFormatter.formatShiftDuration(r.startTime, r.endTime)})',
+                                                formatRecurringShiftTitle(
+                                                  r.shiftName,
+                                                  r.startTime,
+                                                  r.endTime,
+                                                ),
                                                 style: const TextStyle(
                                                   fontWeight: FontWeight.w700,
                                                 ),

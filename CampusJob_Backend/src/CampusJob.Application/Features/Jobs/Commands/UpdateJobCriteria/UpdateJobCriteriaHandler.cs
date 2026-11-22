@@ -58,8 +58,12 @@ public class UpdateJobCriteriaHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        if (job.Status is JobStatus.Closed or JobStatus.Expired)
+        if (job.Status is JobStatus.Closed or JobStatus.Expired
+            || job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
+            || job.AiModerationStatus == JobAiModerationStatus.Rejected)
             throw new AppException(ErrorCode.JobStatusNotEditable);
+
+        var previousModerationStatus = job.ManagerModerationStatus;
 
         var incomingCriteria = command.Criteria ?? Array.Empty<JobCriterionInputDto>();
 
@@ -104,6 +108,14 @@ public class UpdateJobCriteriaHandler
                 recruiterId,
                 cancellationToken);
             await JobAiModeration.ApplyResultAsync(job, moderationResult.Value, _moderationPolicies, cancellationToken);
+
+            // Khong cho phep sua tieu chi de bo qua trang thai cho Manager duyet / yeu cau chinh sua
+            if (previousModerationStatus is JobManagerModerationStatus.Pending or JobManagerModerationStatus.ChangesRequested
+                && job.AiModerationStatus != JobAiModerationStatus.Rejected
+                && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+            {
+                job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+            }
         }
         else if (job.Status == JobStatus.Draft)
         {

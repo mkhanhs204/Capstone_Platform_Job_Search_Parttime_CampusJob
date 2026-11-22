@@ -492,7 +492,15 @@ public partial class ApplicationRepository : IApplicationRepository
                        (application.JobTimeSlot.WorkDate.AddDays(application.JobTimeSlot.EndTime < application.JobTimeSlot.StartTime ? 1 : 0) == cutoffDate && application.JobTimeSlot.EndTime <= cutoffTime)))
                      ||
                      (application.JobRecurringShift != null &&
-                      application.JobRecurringShift.EndDate <= recurringMaxEndDate)))
+                      application.JobRecurringShift.EndDate <= recurringMaxEndDate)
+                     ||
+                     (application.JobTimeSlot == null &&
+                      application.JobRecurringShift == null &&
+                      _dbContext.Jobs.Any(job =>
+                          job.Id == application.JobId &&
+                          job.JobType == JobType.ProjectDeadline &&
+                          job.Deadline != null &&
+                          job.Deadline <= shiftEndedBeforeUtc))))
                 // Keyset continuation lets a scheduler advance past failed candidates within a scan.
                 .OrderBy(application => application.Id)
                 .Take(batchSize)
@@ -505,6 +513,7 @@ public partial class ApplicationRepository : IApplicationRepository
             {
                 cursor = candidate.Id;
                 if (candidate.JobTimeSlot != null ||
+                    candidate.JobRecurringShift == null ||
                     CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications.ApplicationAutoCompletionPolicy.IsEligible(candidate, nowUtc))
                 {
                     eligible.Add(candidate);

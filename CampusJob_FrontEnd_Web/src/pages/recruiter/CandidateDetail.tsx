@@ -76,6 +76,12 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
   if (text === "Rejected by recruiter." || reasonCode === "RECRUITER_REJECTED") {
     return text === "Rejected by recruiter." ? "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển." : text
   }
+  if (text.includes("System expired the unanswered offer")) {
+    return "Hệ thống tự động hủy lời mời do ứng viên không phản hồi trước thời hạn."
+  }
+  if (text.startsWith("Job offer issued;")) {
+    return "Đã gửi lời mời nhận việc và tạm giữ 1 vị trí cho ứng viên."
+  }
   if (text.startsWith("Job offer issued. Expires at")) {
     const timeMatch = text.match(/Expires at\s+([^\s]+)/i)
     if (timeMatch && timeMatch[1]) {
@@ -134,10 +140,10 @@ function formatDateVi(iso: string | null | undefined): string {
 
 function formatAiTaskStatus(status: unknown): [string, string] {
   const upper = String(status ?? "").toUpperCase()
-  if (status === 0 || status === "0" || upper === "NOT_REQUIRED") {
+  if (upper === "NOT_REQUIRED" || upper === "") {
     return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
   }
-  if (upper === "PENDING") {
+  if (status === 0 || status === "0" || upper === "PENDING") {
     return ["Đang chờ phân tích AI", "bg-butter text-[#8a6a00]"]
   }
   if (status === 1 || status === "1" || upper === "PROCESSING") {
@@ -1536,12 +1542,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           : ""
                       const baseLabel = sib.recurringShiftName ? sib.recurringShiftName : dateLabel
                       const pillLabel = timeRange ? `${baseLabel} (${timeRange})` : baseLabel
+                      const sibStatusLabel = getApplicationStatusBadge(sib.status, jobType)[0]
                       return (
                         <a
                           key={sib.applicationId}
                           href={`#/r/candidate/${jobId}/${sib.applicationId}`}
                           className={`rounded-md border px-2 py-0.5 text-[11px] transition ${badgeCls}`}
-                          title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatus}`}
+                          title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatusLabel}`}
                         >
                           {pillLabel}
                         </a>
@@ -1741,11 +1748,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       <span className="grid size-5 place-items-center rounded-full bg-[#12793a] text-white text-[11px]">
                         ✓
                       </span>
-                      <span>Ca làm việc đã hoàn thành</span>
+                      <span>
+                        {isProject
+                          ? "Dự án đã nghiệm thu hoàn thành"
+                          : isRecurring
+                          ? "Kỳ làm việc đã hoàn thành"
+                          : "Ca làm việc đã hoàn thành"}
+                      </span>
                     </div>
                     <p className="text-xs text-navy/85 leading-relaxed">
                       {detail.statusReason === "AUTO_COMPLETED_AFTER_72H"
-                        ? "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+                        ? isProject
+                          ? "Hệ thống tự động xác nhận hoàn thành sau 72 giờ kể từ hạn bàn giao dự án."
+                          : "Hệ thống tự động xác nhận hoàn thành sau 72 giờ kể từ khi kết thúc ca làm."
+                        : isProject
+                        ? "Ứng viên đã bàn giao sản phẩm và được nghiệm thu hoàn thành theo đúng thỏa thuận."
                         : "Ứng viên đã đến nhận ca và hoàn thành công việc theo đúng thỏa thuận."}
                     </p>
                     {detail.completedAtUtc && (
@@ -2133,7 +2150,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           targetType="APPLICATION"
           targetId={detail.applicationId}
           targetTitle={detail.fullName || "Ứng viên"}
-          targetSubtitle={`Đơn ứng tuyển #${detail.applicationId} • Vị trí: ${detail.jobTitle || `Tin #${detail.jobId}`}`}
+          targetSubtitle={`Vị trí: ${detail.jobTitle || "Tin tuyển dụng"}`}
           onSuccess={() => {
             setActionSuccess("Đã gửi báo cáo vi phạm tới Ban quản trị thành công. Hệ thống sẽ xem xét và xử lý.")
           }}

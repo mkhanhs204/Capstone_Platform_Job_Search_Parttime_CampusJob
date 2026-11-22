@@ -633,6 +633,7 @@ class _RecruiterJobCard extends StatelessWidget {
               ),
               if (isOpen &&
                   !job.isExpired &&
+                  job.aiModerationStatus != 'PENDING' &&
                   job.managerModerationStatus != 'PENDING' &&
                   job.managerModerationStatus != 'CHANGES_REQUESTED' &&
                   job.managerModerationStatus != 'REJECTED' &&
@@ -682,20 +683,6 @@ class _RecruiterJobCard extends StatelessWidget {
                 ),
             ],
           ),
-          if (job.coverImageUrl?.isNotEmpty == true) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.network(
-                job.coverImageUrl!,
-                height: 120,
-                width: double.infinity,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    const SizedBox.shrink(),
-              ),
-            ),
-          ],
           const SizedBox(height: 10),
           Text(
             job.title,
