@@ -294,6 +294,17 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   }
 
   useEffect(() => {
+    setReviewsData(null)
+    setReviewsError("")
+    setShowReviewsModal(false)
+    setShowReviewModal(false)
+    setIsReportModalOpen(false)
+    setActionPrompt("")
+    setActionError("")
+    setActionSuccess("")
+    setReason("")
+    setRating(5)
+    setReviewComment("")
     void fetchDetail()
   }, [jobId, applicationId])
 
@@ -487,8 +498,12 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const canComplete = isProject || (isRecurring
     ? firstShiftEndMs !== null && nowMs >= firstShiftEndMs
     : isShiftEnded)
-  const isGraceExpired = !isProject && shiftEndMs !== null
-    && nowMs >= shiftEndMs + 72 * 60 * 60 * 1000
+  const projectDeadlineMs = isProject && detail.deadline ? Date.parse(detail.deadline) : NaN
+  const graceAnchorMs = isProject
+    ? (Number.isFinite(projectDeadlineMs) ? projectDeadlineMs : null)
+    : shiftEndMs
+  const isGraceExpired = graceAnchorMs !== null
+    && nowMs >= graceAnchorMs + 72 * 60 * 60 * 1000
   const canReportNoShow = !isProject && !isGraceExpired
     && shiftStartMs !== null && nowMs >= shiftStartMs
 
@@ -496,7 +511,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const shiftConfirmed = detail.shiftConfirmedCount || 0
   const shiftOffered = detail.shiftActiveOfferedCount || 0
   const shiftAvailable = Math.max(0, shiftVacancies - shiftConfirmed - shiftOffered)
-  const isShiftFull = shiftVacancies > 0 && shiftConfirmed >= shiftVacancies
+  const isShiftFull = shiftVacancies > 0 && shiftAvailable <= 0
   const shiftFillPct = shiftVacancies > 0 ? Math.min(100, Math.round((shiftConfirmed / shiftVacancies) * 100)) : 0
 
   const matchedCount = (detail.criteriaEvaluations || []).filter(
@@ -1791,6 +1806,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         type="button"
                         onClick={() => {
                           setActionError("")
+                          setRating(5)
+                          setReviewComment("")
                           setShowReviewModal(true)
                         }}
                         className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-md shadow-[#5b34c9]/20 font-bold"

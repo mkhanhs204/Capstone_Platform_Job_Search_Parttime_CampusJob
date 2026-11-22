@@ -140,6 +140,17 @@ export default function RJobDetail({ id }: { id: number }) {
     try {
       await recruitersApi.closeJob(job.id)
       setJob((prev) => (prev ? { ...prev, status: "Closed" } : prev))
+      setCriteriaMgmt((prev) =>
+        prev
+          ? {
+              ...prev,
+              jobStatus: "CLOSED",
+              isLocked: true,
+              lockReason: "Tin tuyển dụng đã đóng nên không thể chỉnh sửa tiêu chí sàng lọc AI.",
+            }
+          : prev
+      )
+      setEditingCriteria(false)
       setVisibilitySuccessMsg("Đã đóng tin tuyển dụng thành công. Tin tuyển dụng đã dừng nhận hồ sơ ứng tuyển mới.")
       setConfirmCloseModal(false)
     } catch (e) {
@@ -207,19 +218,26 @@ export default function RJobDetail({ id }: { id: number }) {
     try {
       const updated = await recruitersApi.updateJobCriteria(job.id, draftCriteria)
       setCriteriaMgmt(updated)
-      setJob((prev) =>
-        prev
-          ? {
-              ...prev,
-              candidateCriteria: updated.criteria.map((c) => ({
-                id: c.id,
-                criterionName: c.criterionName,
-                criterionValue: c.criterionValue,
-                isRequired: c.isRequired,
-              })),
-            }
-          : prev
-      )
+      try {
+        const refreshedJob = await recruitersApi.getJobDetail(job.id)
+        setJob(refreshedJob)
+      } catch {
+        setJob((prev) =>
+          prev
+            ? {
+                ...prev,
+                aiModerationStatus: updated.aiModerationStatus ?? prev.aiModerationStatus,
+                managerModerationStatus: updated.managerModerationStatus ?? prev.managerModerationStatus,
+                candidateCriteria: updated.criteria.map((c) => ({
+                  id: c.id,
+                  criterionName: c.criterionName,
+                  criterionValue: c.criterionValue,
+                  isRequired: c.isRequired,
+                })),
+              }
+            : prev
+        )
+      }
       setEditingCriteria(false)
       setCritSuccess("Đã cập nhật bộ tiêu chí sàng lọc AI thành công.")
     } catch (e) {
@@ -283,10 +301,12 @@ export default function RJobDetail({ id }: { id: number }) {
   const aiBadge = getAiModerationBadge(job.aiModerationStatus)
   const mgrBadge = getManagerModerationBadge(job.managerModerationStatus)
   const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
+  const isMgrApproved = mgrBadge[0] === "Quản trị đã duyệt"
   const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
   const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
   const isAiScanning = aiBadge[0] === "AI: Đang quét"
   const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
+  const isAiFlaggedPending = isAiFlagged && !isMgrApproved
   const isAiRejected = aiBadge[0] === "AI: Từ chối"
 
   const isEditable =
@@ -304,7 +324,9 @@ export default function RJobDetail({ id }: { id: number }) {
     : isProject && job.deadline
     ? new Date(job.deadline)
     : null
-  const isExpired = Boolean(effectiveExpiredAt && effectiveExpiredAt.getTime() < Date.now())
+  const isExpired =
+    normStatus !== "Draft" &&
+    (normStatus === "Expired" || Boolean(effectiveExpiredAt && effectiveExpiredAt.getTime() < Date.now()))
 
   const { canToggleVisibility, canCloseJob } = getJobActionPermissions({
     normStatus,
@@ -361,7 +383,7 @@ export default function RJobDetail({ id }: { id: number }) {
     !isChangesRequested &&
     !isMgrRejected &&
     !isMgrPending &&
-    !isAiFlagged &&
+    !isAiFlaggedPending &&
     !isAiRejected &&
     !isAiScanning
 
@@ -1102,7 +1124,7 @@ export default function RJobDetail({ id }: { id: number }) {
               )
             }
 
-            if (isAiFlagged) {
+            if (isAiFlaggedPending) {
               return (
                 <div className="rounded-2xl border border-amber-200 bg-butter/25 p-4 text-xs space-y-2">
                   <div className="flex items-center gap-2 font-bold text-[#8a6a00]">
@@ -1334,7 +1356,15 @@ export default function RJobDetail({ id }: { id: number }) {
                 <div className="space-y-2.5 border-t border-rule pt-4 text-xs">
                   <div className="flex items-center justify-between">
                     <span className="text-ink-soft">Hiển thị bảng tin</span>
-                    {job.isHidden ? (
+                    {normStatus === "Closed" ? (
+                      <span className="rounded-full bg-pink px-2.5 py-0.5 text-xs font-bold text-[#b4235a]">
+                        Đã đóng
+                      </span>
+                    ) : isExpired ? (
+                      <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-bold text-danger">
+                        Đã hết hạn
+                      </span>
+                    ) : job.isHidden ? (
                       <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
                         Đang tạm ẩn
                       </span>
@@ -1342,11 +1372,11 @@ export default function RJobDetail({ id }: { id: number }) {
                       <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 border border-amber-300">
                         Tạm giữ: Cần chỉnh sửa
                       </span>
-                    ) : isMgrRejected ? (
+                    ) : isMgrRejected || isAiRejected ? (
                       <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-bold text-white">
                         Bị từ chối
                       </span>
-                    ) : isMgrPending || isAiFlagged ? (
+                    ) : isMgrPending || isAiFlaggedPending ? (
                       <span className="rounded-full bg-butter px-2.5 py-0.5 text-xs font-bold text-[#8a6a00]">
                         Chờ Quản trị duyệt
                       </span>

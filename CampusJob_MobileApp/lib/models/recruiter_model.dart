@@ -495,6 +495,8 @@ class RecruiterJobSummaryDto {
   final String title;
   final bool urgent;
   final String address;
+  final double? latitude;
+  final double? longitude;
   final num? salary;
   final String? salaryType;
   final String status;
@@ -519,6 +521,8 @@ class RecruiterJobSummaryDto {
     required this.title,
     required this.urgent,
     required this.address,
+    this.latitude,
+    this.longitude,
     this.salary,
     this.salaryType,
     required this.status,
@@ -545,6 +549,8 @@ class RecruiterJobSummaryDto {
       title: (json['title'] ?? '').toString(),
       urgent: json['urgent'] as bool? ?? false,
       address: (json['address'] ?? '').toString(),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
       salary: json['salary'] as num?,
       salaryType: parseSalaryTypeValue(json['salaryType']),
       status: _normalizeJobStatus(json['status']),
@@ -655,6 +661,8 @@ class RecruiterJobDetailDto {
   final String? requirements;
   final bool urgent;
   final String address;
+  final double? latitude;
+  final double? longitude;
   final num? salary;
   final String? salaryType;
   final String status;
@@ -693,6 +701,8 @@ class RecruiterJobDetailDto {
     this.requirements,
     required this.urgent,
     required this.address,
+    this.latitude,
+    this.longitude,
     this.salary,
     this.salaryType,
     required this.status,
@@ -723,6 +733,8 @@ class RecruiterJobDetailDto {
       requirements: json['requirements'] as String?,
       urgent: json['urgent'] as bool? ?? false,
       address: (json['address'] ?? '').toString(),
+      latitude: (json['latitude'] as num?)?.toDouble(),
+      longitude: (json['longitude'] as num?)?.toDouble(),
       salary: json['salary'] as num?,
       salaryType: parseSalaryTypeValue(json['salaryType']),
       status: _normalizeJobStatus(json['status']),
@@ -1072,7 +1084,7 @@ class CandidateHistoricalReviewDto {
 
   factory CandidateHistoricalReviewDto.fromJson(Map<String, dynamic> json) {
     return CandidateHistoricalReviewDto(
-      id: (json['id'] as num?)?.toInt() ?? 0,
+      id: ((json['reviewId'] ?? json['id']) as num?)?.toInt() ?? 0,
       recruiterName: (json['recruiterName'] ?? json['companyName'] ?? 'Nhà tuyển dụng').toString(),
       jobTitle: (json['jobTitle'] ?? '').toString(),
       rating: (json['rating'] as num?)?.toInt() ?? 0,
@@ -1097,7 +1109,7 @@ class CandidateSubmittedReviewDto {
 
   factory CandidateSubmittedReviewDto.fromJson(Map<String, dynamic> json) {
     return CandidateSubmittedReviewDto(
-      id: (json['id'] as num?)?.toInt() ?? 0,
+      id: ((json['reviewId'] ?? json['id']) as num?)?.toInt() ?? 0,
       rating: (json['rating'] as num?)?.toInt() ?? 0,
       comment: json['comment'] as String?,
       createdAtUtc: json['createdAtUtc'] as String?,
@@ -1607,6 +1619,16 @@ WorkActionGuardResult evaluateWorkActionGuard({
       firstShiftEndsAtUtc != null && firstShiftEndsAtUtc.isNotEmpty
           ? DateTime.tryParse(firstShiftEndsAtUtc)?.toUtc()
           : null;
+
+  if (startsAt == null && endsAt == null && firstShiftEndsAt == null) {
+    const reason = 'Chưa xác định được mốc thời gian ca làm việc.';
+    return const WorkActionGuardResult(
+      canReportNoShow: false,
+      noShowDisabledReason: reason,
+      canConfirmComplete: false,
+      completeDisabledReason: reason,
+    );
+  }
 
   if (startsAt != null && now.isBefore(startsAt)) {
     const reason = 'Chưa đến giờ bắt đầu ca làm.';

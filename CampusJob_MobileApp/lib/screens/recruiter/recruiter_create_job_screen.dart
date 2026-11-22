@@ -831,13 +831,15 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         : <Map<String, dynamic>>[];
 
     final sortedDays = [..._recurDays]..sort();
+    final customFallbackName = _recurShiftNameController.text.trim();
     final recurringPayload = _jobType == 2
         ? (_recurringShifts.isNotEmpty
             ? _recurringShifts
             : [
                 {
-                  'shiftName':
-                      'Ca (${_shortHHmm(_shiftStartController.text)}-${_shortHHmm(_shiftEndController.text)})',
+                  'shiftName': customFallbackName.isNotEmpty
+                      ? customFallbackName
+                      : 'Ca (${_shortHHmm(_shiftStartController.text)}-${_shortHHmm(_shiftEndController.text)})',
                   'daysOfWeek':
                       '[${(sortedDays.isEmpty ? [1, 2, 3, 4, 5] : sortedDays).join(',')}]',
                   'startTime': _normalizeTimeHHmmss(_shiftStartController.text),
@@ -909,8 +911,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
 
     final provider = context.read<RecruiterProvider>();
-    final resolvedAddress =
-        _isRemote ? 'Làm việc trực tuyến (Online)' : _addressController.text;
+    final trimmedAddr = _addressController.text.trim();
+    final resolvedAddress = _isRemote
+        ? (trimmedAddr.isNotEmpty ? trimmedAddr : 'Làm việc trực tuyến (Online)')
+        : trimmedAddr;
     if (!isLockedAppliedRevision && expiredAt != null) {
       if (_jobType == 1) {
         DateTime? earliest;
@@ -978,6 +982,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
     final bool ok;
     if (_isEditing) {
+      final keepExistingCoords =
+          resolvedAddress == widget.editingJob!.address.trim();
       ok = await provider.updateJobPosting(
         jobId: widget.editingJob!.id,
         categoryId: _categoryId!,
@@ -986,6 +992,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         requirements: _requirementsController.text,
         urgent: _urgent,
         address: resolvedAddress,
+        latitude: keepExistingCoords ? widget.editingJob!.latitude : null,
+        longitude: keepExistingCoords ? widget.editingJob!.longitude : null,
         salary: salary,
         salaryType: _salaryType,
         jobType: _jobType,
@@ -1237,9 +1245,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             horizontal: 12, vertical: 10),
                         margin: const EdgeInsets.only(bottom: 14),
                         decoration: BoxDecoration(
-                          color: (rec.quota!.normalPostsRemaining <= 0 ||
-                                  (_urgent &&
-                                      rec.quota!.urgentPostsRemaining <= 0))
+                          color: (_urgent
+                                  ? rec.quota!.urgentPostsRemaining <= 0
+                                  : rec.quota!.normalPostsRemaining <= 0)
                               ? AppColors.errorLight
                               : AppColors.sky.withValues(alpha: 0.55),
                           borderRadius: BorderRadius.circular(12),
@@ -1572,6 +1580,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                 FilteringTextInputFormatter.digitsOnly,
                               ],
                               validator: (v) {
+                                if (_shifts.isNotEmpty &&
+                                    (v == null || v.trim().isEmpty)) {
+                                  return null;
+                                }
                                 final n = int.tryParse(v?.trim() ?? '') ?? 0;
                                 if (n < 1 || n > 20) return 'Từ 1 - 20';
                                 return null;
@@ -1774,6 +1786,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                 FilteringTextInputFormatter.digitsOnly,
                               ],
                               validator: (v) {
+                                if (_recurringShifts.isNotEmpty &&
+                                    (v == null || v.trim().isEmpty)) {
+                                  return null;
+                                }
                                 final n = int.tryParse(v?.trim() ?? '') ?? 0;
                                 if (n < 1 || n > 20) return '1 - 20';
                                 return null;

@@ -539,9 +539,11 @@ export default function RJobs() {
                 const mgrBadge = getManagerModerationBadge(p.managerModerationStatus)
                 // Trạng thái kiểm duyệt
                 const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
+                const isMgrApproved = mgrBadge[0] === "Quản trị đã duyệt"
                 const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
                 const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
                 const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
+                const isAiFlaggedPending = isAiFlagged && !isMgrApproved
                 const isAiScanning = aiBadge[0] === "AI: Đang quét"
                 const isAiRejected = aiBadge[0] === "AI: Từ chối"
 
@@ -551,10 +553,12 @@ export default function RJobs() {
                   (normStatus === "Draft" ||
                     (normStatus === "Open" && ((p.totalApplications ?? 0) === 0 || isChangesRequested)))
 
-                const isExpired = Boolean(
-                  normStatus === "Expired" ||
-                    (p.expiredAtUtc && new Date(p.expiredAtUtc).getTime() < Date.now())
-                )
+                const isExpired =
+                  normStatus !== "Draft" &&
+                  Boolean(
+                    normStatus === "Expired" ||
+                      (p.expiredAtUtc && new Date(p.expiredAtUtc).getTime() < Date.now())
+                  )
                 const isNearDeadline = Boolean(
                   p.expiredAtUtc &&
                     !isExpired &&
@@ -580,11 +584,11 @@ export default function RJobs() {
                   primaryBadge = ["Đã hết hạn", "bg-danger/10 text-danger border border-danger/20 font-semibold"]
                 } else if (isChangesRequested) {
                   primaryBadge = ["⚠️ Tạm giữ: Cần chỉnh sửa", "bg-amber-100 text-amber-900 border border-amber-300 font-bold"]
-                } else if (isMgrRejected) {
+                } else if (isMgrRejected || isAiRejected) {
                   primaryBadge = ["⛔ Bị từ chối", "bg-danger text-white font-bold"]
                 } else if (isMgrPending) {
                   primaryBadge = ["⏳ Tạm giữ: Chờ duyệt", "bg-butter text-[#8a6a00] font-semibold"]
-                } else if (isAiFlagged) {
+                } else if (isAiFlaggedPending) {
                   primaryBadge = ["⚠️ AI cảnh báo", "bg-pink text-[#b4235a] font-semibold"]
                 } else if (isAiScanning) {
                   primaryBadge = ["🤖 Đang quét AI", "bg-butter text-[#8a6a00] font-semibold"]

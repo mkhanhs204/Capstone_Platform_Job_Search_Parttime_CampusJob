@@ -718,6 +718,14 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                 onRefresh: _loadData,
                 child: rec.isLoadingCandidates
                     ? const Center(child: CircularProgressIndicator())
+                    : rec.candidatesError != null && rec.candidates.isEmpty
+                        ? EmptyState(
+                            icon: Icons.error_outline_rounded,
+                            title: 'Không thể tải danh sách ứng viên',
+                            description: rec.candidatesError!,
+                            buttonText: 'Thử lại',
+                            onButtonPressed: _loadData,
+                          )
                     : rec.candidates.isEmpty
                         ? EmptyState(
                             icon: Icons.people_outline_rounded,

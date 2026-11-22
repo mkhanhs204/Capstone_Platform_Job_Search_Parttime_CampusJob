@@ -145,6 +145,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
   Future<void> _showEditCriteriaDialog(RecruiterJobDetailDto job) async {
     final items = job.candidateCriteria
         .map((c) => <String, dynamic>{
+              if (c.id > 0) 'id': c.id,
               'criterionName': c.criterionName,
               'criterionValue': c.criterionValue,
               'isRequired': c.isRequired,
@@ -447,11 +448,13 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
                                   StatusBadge(
-                                    status: job.status == 'CLOSED'
-                                        ? 'CLOSED'
-                                        : (_isExpired(job)
-                                            ? 'EXPIRED'
-                                            : job.status),
+                                    status: job.status == 'DRAFT'
+                                        ? 'DRAFT'
+                                        : job.status == 'CLOSED'
+                                            ? 'CLOSED'
+                                            : (_isExpired(job)
+                                                ? 'EXPIRED'
+                                                : job.status),
                                   ),
                                   _SmallTag(
                                     label: jobTypeBadgeLabel(job.jobType),
@@ -470,10 +473,25 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                       bg: AppColors.mist,
                                       fg: AppColors.textSecondary,
                                     ),
-                                  if (job.managerModerationStatus !=
+                                  if (job.managerModerationStatus ==
+                                          'REJECTED' ||
+                                      job.aiModerationStatus == 'REJECTED')
+                                    const _SmallTag(
+                                      label: 'Bị từ chối',
+                                      bg: AppColors.errorLight,
+                                      fg: AppColors.error,
+                                    )
+                                  else if (job.managerModerationStatus !=
                                       'NOT_REQUIRED')
                                     StatusBadge(
                                         status: job.managerModerationStatus),
+                                  if (job.aiModerationStatus == 'FLAGGED' &&
+                                      job.managerModerationStatus != 'APPROVED')
+                                    const _SmallTag(
+                                      label: 'AI cảnh báo',
+                                      bg: AppColors.warningLight,
+                                      fg: AppColors.warning,
+                                    ),
                                 ],
                               ),
                               const SizedBox(height: 10),

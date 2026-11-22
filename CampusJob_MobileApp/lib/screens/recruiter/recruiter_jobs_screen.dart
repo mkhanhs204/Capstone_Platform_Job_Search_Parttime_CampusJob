@@ -527,8 +527,10 @@ class _RecruiterJobCard extends StatelessWidget {
     final isEditable = job.canEditJob;
     final needsRevision = job.managerModerationStatus == 'CHANGES_REQUESTED';
     final isPendingModeration = job.managerModerationStatus == 'PENDING';
-    final isRejectedModeration = job.managerModerationStatus == 'REJECTED';
-    final isAiFlagged = job.aiModerationStatus == 'FLAGGED';
+    final isRejectedModeration = job.managerModerationStatus == 'REJECTED' ||
+        job.aiModerationStatus == 'REJECTED';
+    final isAiFlagged = job.aiModerationStatus == 'FLAGGED' &&
+        job.managerModerationStatus != 'APPROVED';
 
     return RecruiterSurfaceCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -602,7 +604,22 @@ class _RecruiterJobCard extends StatelessWidget {
                     if (isPendingModeration)
                       const StatusBadge(status: 'PENDING_REVIEW'),
                     if (isRejectedModeration)
-                      const StatusBadge(status: 'REJECTED'),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.dangerSoft,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Bị từ chối',
+                          style: TextStyle(
+                            color: RecruiterPalette.danger,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     if (isAiFlagged)
                       Container(
                         padding: const EdgeInsets.symmetric(

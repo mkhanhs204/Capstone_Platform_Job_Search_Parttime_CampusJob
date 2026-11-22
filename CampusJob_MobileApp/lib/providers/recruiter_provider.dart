@@ -496,7 +496,19 @@ class RecruiterProvider extends ChangeNotifier {
         params['jobRecurringShiftId'] = recurringShiftId;
       }
       if (status != null && status.isNotEmpty && status != 'ALL') {
-        params['status'] = status;
+        const statusToApiEnum = <String, String>{
+          'PENDING': 'Pending',
+          'OFFERED': 'Offered',
+          'CONFIRMED': 'Confirmed',
+          'COMPLETED': 'Completed',
+          'NO_SHOW': 'NoShow',
+          'REJECTED': 'Rejected',
+          'DECLINED': 'Declined',
+          'OFFER_EXPIRED': 'OfferExpired',
+          'WITHDRAWN': 'Withdrawn',
+          'CANCELLED_CONFLICT': 'CancelledConflict',
+        };
+        params['status'] = statusToApiEnum[status.toUpperCase()] ?? status;
       }
       if (keyword != null && keyword.trim().isNotEmpty) {
         params['keyword'] = keyword.trim();

@@ -11,6 +11,7 @@ import {
   categoriesApi,
   type CategoryDto,
   formatDaysOfWeekVi,
+  getAiModerationBadge,
   getErrorMessage,
   getValidationErrors,
   getManagerModerationBadge,
@@ -416,8 +417,12 @@ export default function JobForm({ id }: { id?: number }) {
                   vacancies: r.vacancies,
                   confirmedCount: r.confirmedCount,
                   activeOfferedCount: r.activeOfferedCount,
-                  totalApplications: (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0),
-                  hasApplications: (r.confirmedCount ?? 0) > 0 || (r.activeOfferedCount ?? 0) > 0,
+                  totalApplications:
+                    r.totalApplications ?? (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0),
+                  hasApplications:
+                    (r.totalApplications ?? 0) > 0 ||
+                    (r.confirmedCount ?? 0) > 0 ||
+                    (r.activeOfferedCount ?? 0) > 0,
                 }
               })
             )
@@ -461,6 +466,7 @@ export default function JobForm({ id }: { id?: number }) {
   const isExistingOpenJob = normStatus === "Open"
   const isExistingExpired = Boolean(
     existingJob &&
+      !isExistingDraft &&
       (normStatus === "Expired" ||
         (existingJob.expiredAtUtc && new Date(existingJob.expiredAtUtc).getTime() <= Date.now()))
   )
@@ -468,9 +474,14 @@ export default function JobForm({ id }: { id?: number }) {
   const isChangesRequested = existingJob
     ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
     : false
+  const isModerationRejected = existingJob
+    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản trị từ chối" ||
+      getAiModerationBadge(existingJob.aiModerationStatus)[0] === "AI: Từ chối"
+    : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
   const isRestrictedChangesRequested = isExistingOpenJob && jobHasApplications && isChangesRequested
-  const isCoreTermsLocked = isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested
+  const isFormReadOnly = isExistingClosedOrExpired || isLockedByApplications || isModerationRejected
+  const isCoreTermsLocked = isFormReadOnly || isRestrictedChangesRequested
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -1243,6 +1254,11 @@ export default function JobForm({ id }: { id?: number }) {
       scrollToMsg()
       return
     }
+    if (isModerationRejected) {
+      setMsg("Tin tuyển dụng đã bị từ chối kiểm duyệt nên không thể chỉnh sửa nội dung.")
+      scrollToMsg()
+      return
+    }
     if (isLockedByApplications) {
       setMsg("Tin tuyển dụng đã có ứng viên nộp hồ sơ nên không thể chỉnh sửa. Bạn chỉ có thể quản lý ứng viên hoặc đóng tin.")
       scrollToMsg()
@@ -1443,6 +1459,18 @@ export default function JobForm({ id }: { id?: number }) {
           </div>
         )}
 
+        {isModerationRejected && (
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs space-y-2">
+            <div className="flex items-center gap-2 font-bold text-danger text-sm">
+              <span>⛔</span>
+              <span>Tin tuyển dụng đã bị từ chối kiểm duyệt</span>
+            </div>
+            <p className="text-ink leading-relaxed">
+              Tin tuyển dụng này đã bị từ chối kiểm duyệt nên không thể chỉnh sửa lại. Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
+            </p>
+          </div>
+        )}
+
         {isExistingClosedOrExpired && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
             <div className="flex items-center gap-2 font-bold text-amber-900 text-sm">
@@ -1630,7 +1658,7 @@ export default function JobForm({ id }: { id?: number }) {
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px] items-start">
             {/* ===================== CỘT CHÍNH (MAIN CONTENT) ===================== */}
             <div className="space-y-6 min-w-0">
-              <fieldset disabled={isExistingClosedOrExpired || isLockedByApplications} className="space-y-6 min-w-0">
+              <fieldset disabled={isFormReadOnly} className="space-y-6 min-w-0">
               {/* 1. Thông tin vị trí & Loại hình tuyển dụng */}
               <div id="sec-info" className={activeStep === "INFO" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
               <Card title="1. Thông tin vị trí & Hình thức tuyển dụng">
@@ -3084,7 +3112,7 @@ export default function JobForm({ id }: { id?: number }) {
                     <input
                       type="checkbox"
                       checked={urgent}
-                      disabled={isExistingOpenJob}
+                      disabled={isExistingOpenJob || isFormReadOnly}
                       onChange={(e) => {
                         setUrgent(e.target.checked)
                         setMsg("")
@@ -3236,12 +3264,16 @@ export default function JobForm({ id }: { id?: number }) {
                 <div className="space-y-2 pt-2">
                   <Button
                     type="submit"
-                    disabled={submitting || isExistingClosedOrExpired || isLockedByApplications}
+                    disabled={submitting || isFormReadOnly}
                     className="w-full !py-2.5 text-sm font-bold shadow-md hover:shadow-lg transition"
                   >
                     {submitting
                       ? "Đang xử lý..."
-                      : isExistingClosedOrExpired
+                      : isModerationRejected
+                      ? "⛔ Bị từ chối - Khóa chỉnh sửa"
+                      : normStatus === "Closed"
+                      ? "🔒 Tin đã đóng - Khóa chỉnh sửa"
+                      : isExistingExpired
                       ? "🔒 Đã hết hạn nộp - Khóa chỉnh sửa"
                       : isLockedByApplications
                       ? "🔒 Đã có ứng viên - Khóa chỉnh sửa"
@@ -3252,7 +3284,7 @@ export default function JobForm({ id }: { id?: number }) {
                       : "Đăng tin tuyển dụng ngay"}
                   </Button>
 
-                  {!isExistingOpenJob && !isExistingClosedOrExpired && (
+                  {!isExistingOpenJob && !isFormReadOnly && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -3291,7 +3323,7 @@ export default function JobForm({ id }: { id?: number }) {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {!isExistingOpenJob && !isExistingClosedOrExpired && (
+              {!isExistingOpenJob && !isFormReadOnly && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -3304,12 +3336,12 @@ export default function JobForm({ id }: { id?: number }) {
               )}
               <Button
                 type="submit"
-                disabled={submitting || isExistingClosedOrExpired}
+                disabled={submitting || isFormReadOnly}
                 className="!py-2 !px-4 text-xs font-bold shadow-sm"
               >
                 {submitting
                   ? "Đang xử lý..."
-                  : isExistingClosedOrExpired
+                  : isFormReadOnly
                   ? "Đã khóa"
                   : id
                   ? isExistingOpenJob

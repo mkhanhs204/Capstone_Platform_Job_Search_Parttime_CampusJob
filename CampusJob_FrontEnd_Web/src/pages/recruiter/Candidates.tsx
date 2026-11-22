@@ -372,7 +372,7 @@ export default function Candidates() {
     const groupedMap = new Map<string, JobCandidateItemDto>()
     const groupMaxAppliedAt = new Map<string, number>()
     const groupMinAppliedAt = new Map<string, number>()
-    for (const item of allMatchedCandidates) {
+    const getGroupKey = (item: JobCandidateItemDto) => {
       const itemJobType =
         item.jobType !== undefined && item.jobType !== null
           ? normalizeJobType(item.jobType)
@@ -381,10 +381,13 @@ export default function Candidates() {
           : item.jobRecurringShiftId
           ? JobType.RecurringParttime
           : JobType.SpecificShift
-      const key =
-        itemJobType === JobType.ProjectDeadline
-          ? `app_${item.applicationId}`
-          : `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+      return itemJobType === JobType.ProjectDeadline
+        ? `app_${item.applicationId}`
+        : `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+    }
+
+    for (const item of allMatchedCandidates) {
+      const key = getGroupKey(item)
       const appliedMs = Date.parse(item.appliedAtUtc || "") || 0
       const prevMax = groupMaxAppliedAt.get(key)
       if (prevMax === undefined || appliedMs > prevMax) {
@@ -414,19 +417,6 @@ export default function Candidates() {
       })
     }
 
-    const q = debouncedKeyword.trim().toLowerCase()
-    if (q) {
-      list = list.filter((c) => {
-        const jobTitle = jobs.find((j) => j.id === (c.jobId || selectedJobId))?.title || ""
-        const skillsText = (c.skills || []).join(" ")
-        return (
-          (c.fullName || "").toLowerCase().includes(q) ||
-          skillsText.toLowerCase().includes(q) ||
-          jobTitle.toLowerCase().includes(q)
-        )
-      })
-    }
-
     const getAiRatio = (c: JobCandidateItemDto) =>
       c.totalCriteriaCount > 0 ? c.matchedCriteriaCount / c.totalCriteriaCount : -1
 
@@ -443,17 +433,17 @@ export default function Candidates() {
         return (b.completedShiftsCount ?? 0) - (a.completedShiftsCount ?? 0)
       }
       if (sortBy === "OLDEST") {
-        const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
-        const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+        const keyA = getGroupKey(a)
+        const keyB = getGroupKey(b)
         return (groupMinAppliedAt.get(keyA) ?? 0) - (groupMinAppliedAt.get(keyB) ?? 0)
       }
-      const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
-      const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+      const keyA = getGroupKey(a)
+      const keyB = getGroupKey(b)
       return (groupMaxAppliedAt.get(keyB) ?? 0) - (groupMaxAppliedAt.get(keyA) ?? 0)
     })
 
     return list
-  }, [allMatchedCandidates, jobs, selectedJobId, jobTypeFilter, debouncedKeyword, sortBy])
+  }, [allMatchedCandidates, jobs, selectedJobId, jobTypeFilter, sortBy])
 
   const computedTotalCount = filteredCandidates.length
   const computedTotalPages = Math.max(1, Math.ceil(computedTotalCount / pageSize))

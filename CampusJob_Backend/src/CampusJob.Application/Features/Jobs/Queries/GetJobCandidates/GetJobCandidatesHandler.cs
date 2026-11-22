@@ -66,7 +66,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 throw new AppException(ErrorCode.InvalidAiMatchFilterMode);
 
             bool matchAllCriteria = normalizedMatchMode == "AND";
-            var effectiveCriterionIds = new HashSet<long>();
+            var selectedCriterionIds = new HashSet<long>();
+            var requiredCriterionIds = new HashSet<long>();
 
             if (query.MatchedCriterionIds is { Count: > 0 })
             {
@@ -76,7 +77,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     if (!jobCriterionIds.Contains(criterionId))
                         throw new AppException(ErrorCode.JobCriterionNotFound);
 
-                    effectiveCriterionIds.Add(criterionId);
+                    selectedCriterionIds.Add(criterionId);
                 }
             }
 
@@ -84,26 +85,53 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             {
                 foreach (var reqCriterion in job.JobCandidateCriteria.Where(c => c.IsRequired))
                 {
-                    effectiveCriterionIds.Add(reqCriterion.Id);
+                    requiredCriterionIds.Add(reqCriterion.Id);
                 }
             }
 
-            IReadOnlyCollection<long>? criterionFilterList = effectiveCriterionIds.Count > 0
-                ? effectiveCriterionIds.ToList()
-                : null;
+            (IReadOnlyList<Domain.Entities.Application> applications, int totalCount) pagedResult;
+            if (requiredCriterionIds.Count > 0 && selectedCriterionIds.Count > 0 && !matchAllCriteria)
+            {
+                // Tach rieng: bat buoc phai dat TAT CA tieu chi (*), VA dat it nhat 1 (OR) trong cac tieu chi chon them
+                pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                    query.JobId,
+                    query.JobTimeSlotId,
+                    query.Status,
+                    query.Keyword,
+                    selectedCriterionIds.ToList(),
+                    false,
+                    query.AiScreeningStatus,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken,
+                    query.JobRecurringShiftId,
+                    requiredCriterionIds.ToList());
+            }
+            else
+            {
+                var combinedIds = new HashSet<long>(selectedCriterionIds);
+                combinedIds.UnionWith(requiredCriterionIds);
+                bool effectiveMatchAll = requiredCriterionIds.Count > 0 && selectedCriterionIds.Count == 0
+                    ? true
+                    : matchAllCriteria;
+                IReadOnlyCollection<long>? criterionFilterList = combinedIds.Count > 0
+                    ? combinedIds.ToList()
+                    : null;
 
-            var (applications, totalCount) = await _applicationRepository.GetJobCandidatesPagedAsync(
-                query.JobId,
-                query.JobTimeSlotId,
-                query.Status,
-                query.Keyword,
-                criterionFilterList,
-                matchAllCriteria,
-                query.AiScreeningStatus,
-                pageNumber,
-                pageSize,
-                cancellationToken,
-                query.JobRecurringShiftId);
+                pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                    query.JobId,
+                    query.JobTimeSlotId,
+                    query.Status,
+                    query.Keyword,
+                    criterionFilterList,
+                    effectiveMatchAll,
+                    query.AiScreeningStatus,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken,
+                    query.JobRecurringShiftId);
+            }
+            var (applications, totalCount) = pagedResult;
 
             if (applications.Count == 0)
             {
