@@ -73,13 +73,24 @@ function canCompleteCandidateShift(item: JobCandidateItemDto, jobType: JobType):
     }
     return true
   }
+  const workEndsMs = item.workEndsAtUtc ? Date.parse(item.workEndsAtUtc) : NaN
+  const firstShiftEndsMs = item.firstShiftEndsAtUtc ? Date.parse(item.firstShiftEndsAtUtc) : NaN
+  if (jobType === JobType.RecurringParttime) {
+    const minCompleteMs = Number.isFinite(firstShiftEndsMs) ? firstShiftEndsMs : workEndsMs
+    if (!Number.isFinite(minCompleteMs) || now < minCompleteMs) return false
+    if (Number.isFinite(workEndsMs) && now > workEndsMs + GRACE_PERIOD_MS) return false
+    return true
+  }
+  if (Number.isFinite(workEndsMs)) {
+    if (now < workEndsMs) return false
+    if (now > workEndsMs + GRACE_PERIOD_MS) return false
+    return true
+  }
   if (item.workDate && item.startTime && item.endTime) {
     const interval = getShiftIntervalMs(item.workDate, item.startTime, item.endTime)
     if (!interval) return false
     if (now < interval.endMs) return false
-    if (jobType === JobType.SpecificShift && now > interval.endMs + GRACE_PERIOD_MS) {
-      return false
-    }
+    if (now > interval.endMs + GRACE_PERIOD_MS) return false
     return true
   }
   return false

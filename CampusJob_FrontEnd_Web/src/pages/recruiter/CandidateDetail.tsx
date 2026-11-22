@@ -1604,7 +1604,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         className="w-full justify-center"
                       >
                         {isShiftFull
-                          ? isProject
+                          ? shiftConfirmed < shiftVacancies
+                            ? "Đang giữ đủ chỗ (Chờ phản hồi)"
+                            : isProject
                             ? "Đã đủ chỉ tiêu tuyển"
                             : isRecurring
                             ? "Kỳ làm việc đã đủ người"

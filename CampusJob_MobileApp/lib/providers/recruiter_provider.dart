@@ -445,6 +445,7 @@ class RecruiterProvider extends ChangeNotifier {
 
   /// Đóng tin tuyển dụng (POST /api/jobs/{id}/close)
   Future<bool> closeJobPosting(int jobId) async {
+    if (_isSubmitting) return false;
     _isSubmitting = true;
     _errorMessage = null;
     notifyListeners();

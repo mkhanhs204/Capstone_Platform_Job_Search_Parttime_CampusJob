@@ -37,6 +37,8 @@ Future<void> showReportDialog(
   String selectedReason = presets.first;
   final customCtrl = TextEditingController();
   bool useCustom = false;
+  bool submitting = false;
+  String? inlineError;
 
   await showDialog<void>(
     context: context,
@@ -67,20 +69,42 @@ Future<void> showReportDialog(
                   color: AppColors.textSecondary,
                 ),
               ),
+              if (inlineError != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppColors.errorLight,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    inlineError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.error,
+                    ),
+                  ),
+                ),
+              ],
               const SizedBox(height: 12),
               RadioGroup<String>(
                 groupValue: useCustom ? 'CUSTOM' : selectedReason,
-                onChanged: (v) {
-                  if (v == null) return;
-                  setModalState(() {
-                    if (v == 'CUSTOM') {
-                      useCustom = true;
-                    } else {
-                      useCustom = false;
-                      selectedReason = v;
-                    }
-                  });
-                },
+                onChanged: submitting
+                    ? (_) {}
+                    : (v) {
+                        if (v == null) return;
+                        setModalState(() {
+                          inlineError = null;
+                          if (v == 'CUSTOM') {
+                            useCustom = true;
+                          } else {
+                            useCustom = false;
+                            selectedReason = v;
+                          }
+                        });
+                      },
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -105,8 +129,14 @@ Future<void> showReportDialog(
                 const SizedBox(height: 6),
                 TextField(
                   controller: customCtrl,
+                  enabled: !submitting,
                   maxLines: 3,
-                  maxLength: 500,
+                  maxLength: 1000,
+                  onChanged: (_) {
+                    if (inlineError != null) {
+                      setModalState(() => inlineError = null);
+                    }
+                  },
                   decoration: const InputDecoration(
                     hintText: 'Mô tả chi tiết lý do báo cáo...',
                   ),
@@ -117,49 +147,53 @@ Future<void> showReportDialog(
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx),
+            onPressed: submitting ? null : () => Navigator.pop(ctx),
             child: const Text('Hủy'),
           ),
-          Consumer<ApplicationProvider>(
-            builder: (context, appProvider, _) => ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-              onPressed: appProvider.isSubmitting
-                  ? null
-                  : () async {
-                      final reason =
-                          useCustom ? customCtrl.text.trim() : selectedReason;
-                      if (reason.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Vui lòng nhập lý do báo cáo.'),
-                            backgroundColor: AppColors.warning,
-                          ),
-                        );
-                        return;
-                      }
-                      final ok = await appProvider.submitReport(
-                        targetType: targetType,
-                        targetId: targetId,
-                        reason: reason,
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: submitting
+                ? null
+                : () async {
+                    final reason =
+                        useCustom ? customCtrl.text.trim() : selectedReason;
+                    if (reason.isEmpty) {
+                      setModalState(
+                        () => inlineError = 'Vui lòng nhập lý do báo cáo.',
                       );
-                      if (!ctx.mounted) return;
+                      return;
+                    }
+                    setModalState(() {
+                      submitting = true;
+                      inlineError = null;
+                    });
+                    final appProvider = context.read<ApplicationProvider>();
+                    final ok = await appProvider.submitReport(
+                      targetType: targetType,
+                      targetId: targetId,
+                      reason: reason,
+                    );
+                    if (!ctx.mounted) return;
+                    if (ok) {
                       Navigator.pop(ctx);
                       if (!context.mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
+                        const SnackBar(
                           content: Text(
-                            ok
-                                ? 'Đã gửi báo cáo vi phạm. Quản lý sẽ xem xét trong thời gian sớm nhất.'
-                                : (appProvider.errorMessage ??
-                                    'Không thể gửi báo cáo.'),
+                            'Đã gửi báo cáo vi phạm. Quản lý sẽ xem xét trong thời gian sớm nhất.',
                           ),
-                          backgroundColor:
-                              ok ? AppColors.success : AppColors.error,
+                          backgroundColor: AppColors.success,
                         ),
                       );
-                    },
-              child: const Text('Gửi báo cáo'),
-            ),
+                    } else {
+                      setModalState(() {
+                        submitting = false;
+                        inlineError = appProvider.errorMessage ??
+                            'Không thể gửi báo cáo. Vui lòng thử lại.';
+                      });
+                    }
+                  },
+            child: Text(submitting ? 'Đang gửi...' : 'Gửi báo cáo'),
           ),
         ],
       ),

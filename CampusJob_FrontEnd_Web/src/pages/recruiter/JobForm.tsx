@@ -499,6 +499,46 @@ export default function JobForm({ id }: { id?: number }) {
     return vn.toISOString().slice(0, 10)
   }
 
+  const getVietnamShiftStartMs = (isoDate: string, hhmm: string): number => {
+    const shortTime = toShortTime(hhmm)
+    return Date.parse(`${isoDate}T${shortTime}:00+07:00`)
+  }
+
+  const getFirstRecurringDateIso = (
+    startDate: string,
+    endDate: string,
+    daysOfWeek: number[]
+  ): string | null => {
+    if (!startDate || !endDate || endDate < startDate || daysOfWeek.length === 0) return null
+    const daySet = new Set(daysOfWeek.map((d) => (d === 0 ? 7 : d)))
+    const firstUtc = new Date(`${startDate}T00:00:00Z`)
+    const lastUtc = new Date(`${endDate}T00:00:00Z`)
+    const totalDays = Math.floor((lastUtc.getTime() - firstUtc.getTime()) / 86_400_000) + 1
+    const maxOffset = Math.min(totalDays - 1, 6)
+    for (let offset = 0; offset <= maxOffset; offset++) {
+      const cur = new Date(firstUtc.getTime() + offset * 86_400_000)
+      const isoDay = ((cur.getUTCDay() + 6) % 7) + 1
+      if (daySet.has(isoDay)) {
+        return cur.toISOString().slice(0, 10)
+      }
+    }
+    return null
+  }
+
+  const areDuplicateRecurringGroups = (
+    a: { startDate: string; endDate: string; daysOfWeek: number[]; startTime: string; endTime: string },
+    b: { startDate: string; endDate: string; daysOfWeek: number[]; startTime: string; endTime: string }
+  ): boolean => {
+    const dateRangesOverlap = a.startDate <= b.endDate && b.startDate <= a.endDate
+    if (!dateRangesOverlap) return false
+    if (toShortTime(a.startTime) !== toShortTime(b.startTime) || toShortTime(a.endTime) !== toShortTime(b.endTime)) {
+      return false
+    }
+    const normDaysA = Array.from(new Set(a.daysOfWeek.map((d) => (d === 0 ? 7 : d)))).sort((x, y) => x - y).join(",")
+    const normDaysB = Array.from(new Set(b.daysOfWeek.map((d) => (d === 0 ? 7 : d)))).sort((x, y) => x - y).join(",")
+    return normDaysA === normDaysB
+  }
+
   const cancelEditShift = () => {
     setEditingShiftIndex(null)
     setNewShiftDate("")
@@ -557,6 +597,13 @@ export default function JobForm({ id }: { id?: number }) {
     }
     const normStart = toTimeSpanString(newShiftStart)
     const normEnd = toTimeSpanString(newShiftEnd)
+    if (newShiftDate === todayStr && getVietnamShiftStartMs(newShiftDate, normStart) <= Date.now()) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Giờ bắt đầu ca làm việc trong hôm nay đã trôi qua. Vui lòng chọn khung giờ trong tương lai.",
+      }))
+      return
+    }
     if (normStart === normEnd) {
       setErr((prev) => ({ ...prev, shift: "Giờ bắt đầu và giờ kết thúc không được trùng nhau." }))
       return
@@ -787,14 +834,34 @@ export default function JobForm({ id }: { id?: number }) {
       setErr((prev) => ({ ...prev, shift: "Ngày kết thúc không được trước ngày bắt đầu." }))
       return
     }
-    const firstDate = new Date(`${newRecurStartDate}T00:00:00Z`)
-    const lastDate = new Date(`${newRecurEndDate}T00:00:00Z`)
-    const daysInRange = (lastDate.getTime() - firstDate.getTime()) / 86_400_000 + 1
-    const weekdaysInRange = Array.from({ length: Math.min(daysInRange, 7) }, (_, offset) =>
-      (firstDate.getUTCDay() + offset + 6) % 7 + 1,
-    )
-    if (!normalizedDays.some((day) => weekdaysInRange.includes(day))) {
+    const firstRecurringIso = getFirstRecurringDateIso(newRecurStartDate, newRecurEndDate, normalizedDays)
+    if (!firstRecurringIso) {
       setErr((prev) => ({ ...prev, shift: "Khoảng ngày đã chọn phải có ít nhất một buổi làm theo các thứ đã chọn." }))
+      return
+    }
+    if (firstRecurringIso === todayStr && getVietnamShiftStartMs(firstRecurringIso, normStart) <= Date.now()) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Buổi làm đầu tiên của nhóm ca diễn ra trong hôm nay nhưng giờ bắt đầu đã trôi qua.",
+      }))
+      return
+    }
+    const candidateRecur = {
+      startDate: newRecurStartDate,
+      endDate: newRecurEndDate,
+      daysOfWeek: normalizedDays,
+      startTime: normStart,
+      endTime: normEnd,
+    }
+    const duplicateRecur = recurringShifts.find((existing, idx) => {
+      if (isEditingRecur && idx === editingRecurIndex) return false
+      return areDuplicateRecurringGroups(existing, candidateRecur)
+    })
+    if (duplicateRecur) {
+      setErr((prev) => ({
+        ...prev,
+        shift: `Nhóm ca này trùng hệt lịch (các thứ, khung giờ và giai đoạn) với "${duplicateRecur.shiftName || "nhóm ca đã có"}". Bạn có thể tăng số người cần tuyển trên nhóm ca đó thay vì tạo trùng.`,
+      }))
       return
     }
     const vac = typeof newRecurVacancies === "number" ? newRecurVacancies : Number(newRecurVacancies)
@@ -1118,22 +1185,35 @@ export default function JobForm({ id }: { id?: number }) {
     }
     if (scheduleMode === "SPECIFIC" && shifts.length > 0) {
       const todayStr = getTodayVietnamIsoDate()
-      const upcomingShiftDates = shifts.map((s) => s.workDate).filter((wd) => wd >= todayStr).sort()
-      const targetShiftDate = upcomingShiftDates[0] ?? shifts.map((s) => s.workDate).sort()[0]
-      if (targetShiftDate && targetShiftDate >= todayStr && dDate > targetShiftDate) {
-        const formattedEarliest = targetShiftDate.split("-").reverse().join("/")
-        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`
+      const relevantShifts = shifts.filter((s) => !s.id || s.workDate >= todayStr)
+      if (relevantShifts.length > 0) {
+        const earliest = relevantShifts
+          .map((s) => ({ shift: s, startMs: getVietnamShiftStartMs(s.workDate, s.startTime) }))
+          .sort((a, b) => a.startMs - b.startMs)[0]
+        if (earliest && d.getTime() > earliest.startMs) {
+          const formattedEarliest = earliest.shift.workDate.split("-").reverse().join("/")
+          return `Hạn đóng nhận hồ sơ không được sau giờ bắt đầu ca sớm nhất (${toShortTime(earliest.shift.startTime)} ngày ${formattedEarliest}).`
+        }
       }
     } else if (scheduleMode === "RECURRING" && recurringShifts.length > 0) {
-      const earliestStartDate = recurringShifts.map((r) => r.startDate).sort()[0]
-      if (dDate > earliestStartDate) {
-        const formattedEarliest = earliestStartDate.split("-").reverse().join("/")
-        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc (${formattedEarliest}).`
+      const todayStr = getTodayVietnamIsoDate()
+      const relevantGroups = recurringShifts.filter((r) => !r.id || r.startDate >= todayStr)
+      if (relevantGroups.length > 0) {
+        const earliest = relevantGroups
+          .map((r) => {
+            const firstIso = getFirstRecurringDateIso(r.startDate, r.endDate, r.daysOfWeek) ?? r.startDate
+            return { firstIso, startTime: r.startTime, startMs: getVietnamShiftStartMs(firstIso, r.startTime) }
+          })
+          .sort((a, b) => a.startMs - b.startMs)[0]
+        if (earliest && d.getTime() > earliest.startMs) {
+          const formattedEarliest = earliest.firstIso.split("-").reverse().join("/")
+          return `Hạn đóng nhận hồ sơ không được sau buổi làm đầu tiên của lịch lặp (${toShortTime(earliest.startTime)} ngày ${formattedEarliest}).`
+        }
       }
     } else if (scheduleMode === "DEADLINE") {
       const delivery = parseDeadline(projectDeadlineDate, projectDeadlineTime)
-      if (delivery && d.getTime() > delivery.getTime()) {
-        return "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
+      if (delivery && d.getTime() >= delivery.getTime()) {
+        return "Hạn đóng nhận hồ sơ phải trước hạn hoàn thành bàn giao dự án."
       }
     }
     return undefined
@@ -1367,15 +1447,32 @@ export default function JobForm({ id }: { id?: number }) {
         await recruitersApi.updateJob(id, {
           ...payloadCommon, publishNow: publish, candidateCriteria: updateCriteria,
         })
+        if (publish && isExistingDraft) {
+          void ractions.fetchQuota()
+        }
         window.location.hash = `#/r/job/${id}`
       } else {
-        await recruitersApi.createJob({
+        const created: any = await recruitersApi.createJob({
           ...payloadCommon,
           publishNow: publish,
           candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
             criterionName, criterionValue, isRequired,
           })),
         })
+        if (publish) {
+          void ractions.fetchQuota()
+        }
+        try {
+          const mgrStatus = String(created?.managerModerationStatus ?? "").toUpperCase()
+          const flashText = !publish
+            ? `Đã lưu bản nháp "${title.trim()}" thành công.`
+            : mgrStatus === "PENDING" || mgrStatus === "1"
+            ? `Đã tạo tin "${title.trim()}". Tin đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.`
+            : `Đã đăng tin tuyển dụng "${title.trim()}" thành công!`
+          sessionStorage.setItem("recruiter_jobs_flash", flashText)
+        } catch {
+          // ignore storage access issues
+        }
         window.location.hash = "#/r/jobs"
       }
     } catch (e) {
@@ -2243,7 +2340,7 @@ export default function JobForm({ id }: { id?: number }) {
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc <span className="text-danger">*</span></label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={newShiftDate}
                           onChange={(e) => {
                             setNewShiftDate(e.target.value)
@@ -2403,7 +2500,7 @@ export default function JobForm({ id }: { id?: number }) {
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Từ ngày *</label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={newRecurStartDate}
                           onChange={(e) => {
                             setNewRecurStartDate(e.target.value)
@@ -2420,7 +2517,7 @@ export default function JobForm({ id }: { id?: number }) {
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Đến ngày *</label>
                         <input
                           type="date"
-                          min={newRecurStartDate || new Date().toISOString().slice(0, 10)}
+                          min={newRecurStartDate || getTodayVietnamIsoDate()}
                           value={newRecurEndDate}
                           onChange={(e) => {
                             setNewRecurEndDate(e.target.value)
@@ -2578,7 +2675,7 @@ export default function JobForm({ id }: { id?: number }) {
                         </label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={projectDeadlineDate}
                           aria-label="Ngày bàn giao"
                           aria-invalid={Boolean(err.projectDeadline)}
@@ -3202,7 +3299,7 @@ export default function JobForm({ id }: { id?: number }) {
                     <div>
                       <input
                         type="date"
-                        min={new Date().toISOString().slice(0, 10)}
+                        min={getTodayVietnamIsoDate()}
                         value={deadlineDate}
                         aria-label="Ngày đóng nhận hồ sơ"
                         aria-invalid={Boolean(err.deadline)}

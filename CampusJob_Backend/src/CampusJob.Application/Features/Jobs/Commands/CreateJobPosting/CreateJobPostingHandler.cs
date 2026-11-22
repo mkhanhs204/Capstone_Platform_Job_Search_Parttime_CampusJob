@@ -124,9 +124,22 @@ public class CreateJobPostingHandler(
             }).ToList() ?? []
         };
 
-        // External AI calls must complete before opening the database transaction.
+        // Pre-check quota before invoking external AI moderation to avoid wasting AI calls when out of quota.
+        // Quota is still re-checked and decremented inside the transaction below to guard against races.
         if (command.PublishNow)
         {
+            var preCheckQuota = await recruiterRepository.GetQuotaByRecruiterIdAsync(recruiterId, cancellationToken);
+            if (command.Urgent)
+            {
+                if (preCheckQuota is null || preCheckQuota.UrgentPostsRemaining < 1)
+                    throw new AppException(ErrorCode.InsufficientUrgentQuota);
+            }
+            else
+            {
+                if (preCheckQuota is null || preCheckQuota.NormalPostsRemaining < 1)
+                    throw new AppException(ErrorCode.InsufficientNormalQuota);
+            }
+
             var result = await analyzeJobHandler.HandleAsync(
                 JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
             await JobAiModeration.ApplyResultAsync(job, result.Value, moderationPolicies, cancellationToken);

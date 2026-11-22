@@ -57,9 +57,10 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
 
   Future<void> _loadJobs() async {
     final isHiddenFilter = _statusFilter == 'HIDDEN';
+    final isExpiredFilter = _statusFilter == 'EXPIRED';
     await context.read<RecruiterProvider>().fetchMyJobs(
           keyword: _searchController.text,
-          status: isHiddenFilter ? 'ALL' : _statusFilter,
+          status: (isHiddenFilter || isExpiredFilter) ? 'ALL' : _statusFilter,
           isHidden: isHiddenFilter ? true : null,
         );
   }
@@ -127,12 +128,15 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
   }
 
   void _confirmCloseJob(RecruiterJobSummaryDto job) {
+    final appsWarning = job.totalApplications > 0
+        ? '\n\nTin này hiện có ${job.totalApplications} đơn ứng tuyển (${job.totalConfirmed} đã chốt). Các đơn đã xác nhận vẫn tiếp tục được theo dõi và đánh giá bình thường.'
+        : '';
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Đóng tin tuyển dụng?'),
         content: Text(
-          'Bạn có chắc chắn muốn đóng tin "${job.title}"? Sinh viên sẽ không thể nộp đơn mới.',
+          'Bạn có chắc chắn muốn đóng tin "${job.title}"? Sinh viên sẽ không thể nộp đơn mới. Thao tác này không thể hoàn tác.$appsWarning',
         ),
         actions: [
           TextButton(
@@ -174,7 +178,8 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
       }
       if (_statusFilter == 'DRAFT' && j.status != 'DRAFT') return false;
       if (_statusFilter == 'CLOSED' && j.status != 'CLOSED') return false;
-      if (_statusFilter == 'EXPIRED' && (!j.isExpired || j.status == 'CLOSED')) {
+      if (_statusFilter == 'EXPIRED' &&
+          (!j.isExpired || j.status == 'CLOSED' || j.status == 'DRAFT')) {
         return false;
       }
       if (_jobTypeFilter != null && j.jobType != _jobTypeFilter) return false;
@@ -820,35 +825,38 @@ class _RecruiterJobCard extends StatelessWidget {
           const Divider(height: 22, color: RecruiterPalette.borderSubtle),
           Row(
             children: [
-              Expanded(
-                flex: isEditable ? 6 : 1,
-                child: FilledButton.tonalIcon(
-                  onPressed: onViewCandidates,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: RecruiterPalette.brandSoft,
-                    foregroundColor: RecruiterPalette.brandDark,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side:
-                          const BorderSide(color: RecruiterPalette.brandBorder),
+              if (job.status != 'DRAFT')
+                Expanded(
+                  flex: isEditable ? 6 : 1,
+                  child: FilledButton.tonalIcon(
+                    onPressed: onViewCandidates,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: RecruiterPalette.brandSoft,
+                      foregroundColor: RecruiterPalette.brandDark,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: const BorderSide(
+                            color: RecruiterPalette.brandBorder),
+                      ),
+                    ),
+                    icon: const Icon(CupertinoIcons.person_2, size: 16),
+                    label: Text(
+                      'Xem ứng viên (${job.totalApplications})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
-                  icon: const Icon(CupertinoIcons.person_2, size: 16),
-                  label: Text(
-                    'Xem ứng viên (${job.totalApplications})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
                 ),
-              ),
               if (isEditable) ...[
-                const SizedBox(width: 8),
+                if (job.status != 'DRAFT') const SizedBox(width: 8),
                 Expanded(
-                  flex: needsRevision ? 6 : 4,
+                  flex: job.status == 'DRAFT'
+                      ? 1
+                      : (needsRevision ? 6 : 4),
                   child: needsRevision
                       ? FilledButton.icon(
                           key: Key('edit_job_button_${job.id}'),

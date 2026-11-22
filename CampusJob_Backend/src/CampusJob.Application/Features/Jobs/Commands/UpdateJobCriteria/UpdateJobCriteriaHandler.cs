@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -24,6 +25,7 @@ public class UpdateJobCriteriaHandler
     private readonly UpdateJobCriteriaValidator _validator;
     private readonly AnalyzeJobHandler _analyzeJobHandler;
     private readonly IContentModerationPolicyRepository? _moderationPolicies;
+    private readonly IModerationNotificationService? _moderationNotifications;
 
     public UpdateJobCriteriaHandler(
         ICurrentUser currentUser,
@@ -31,7 +33,8 @@ public class UpdateJobCriteriaHandler
         IUnitOfWork unitOfWork,
         UpdateJobCriteriaValidator validator,
         AnalyzeJobHandler analyzeJobHandler,
-        IContentModerationPolicyRepository? moderationPolicies = null)
+        IContentModerationPolicyRepository? moderationPolicies = null,
+        IModerationNotificationService? moderationNotifications = null)
     {
         _currentUser = currentUser;
         _jobRepository = jobRepository;
@@ -39,6 +42,7 @@ public class UpdateJobCriteriaHandler
         _validator = validator;
         _analyzeJobHandler = analyzeJobHandler;
         _moderationPolicies = moderationPolicies;
+        _moderationNotifications = moderationNotifications;
     }
 
     public async Task<Result<JobCriteriaManagementDto>> HandleAsync(
@@ -126,6 +130,34 @@ public class UpdateJobCriteriaHandler
         }
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        if (_moderationNotifications is not null && job.Status == JobStatus.Open)
+        {
+            try
+            {
+                bool wasUnderModerationReview = previousModerationStatus is JobManagerModerationStatus.ChangesRequested
+                    or JobManagerModerationStatus.Pending;
+                if (wasUnderModerationReview)
+                {
+                    await _moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
+                        job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousModerationStatus, cancellationToken);
+                    if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
+                    {
+                        await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                    }
+                }
+                else if (previousModerationStatus != JobManagerModerationStatus.Pending
+                    && job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
+                {
+                    await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                    await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                }
+            }
+            catch
+            {
+                // Best-effort notification; do not fail criteria update after DB commit.
+            }
+        }
 
         var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
         return Result<JobCriteriaManagementDto>.Success(GetJobCriteriaHandler.MapToDto(updatedJob));

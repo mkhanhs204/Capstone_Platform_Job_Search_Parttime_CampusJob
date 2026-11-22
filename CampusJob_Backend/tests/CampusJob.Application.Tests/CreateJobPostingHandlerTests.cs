@@ -483,7 +483,8 @@ public class CreateJobPostingHandlerTests
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientNormalQuota.Code, ex.ErrorCode.Code);
-        Assert.True(_unitOfWork.TransactionRolledBack);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.Equal(0, _aiClient.Calls);
     }
 
     [Fact]
@@ -495,7 +496,8 @@ public class CreateJobPostingHandlerTests
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientNormalQuota.Code, ex.ErrorCode.Code);
-        Assert.True(_unitOfWork.TransactionRolledBack);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.Equal(0, _aiClient.Calls);
     }
 
     [Fact]
@@ -528,7 +530,8 @@ public class CreateJobPostingHandlerTests
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientUrgentQuota.Code, ex.ErrorCode.Code);
-        Assert.True(_unitOfWork.TransactionRolledBack);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.Equal(0, _aiClient.Calls);
     }
 
     [Fact]
@@ -540,7 +543,8 @@ public class CreateJobPostingHandlerTests
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.InsufficientUrgentQuota.Code, ex.ErrorCode.Code);
-        Assert.True(_unitOfWork.TransactionRolledBack);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.Equal(0, _aiClient.Calls);
     }
 
     [Fact]

@@ -35,6 +35,7 @@ class _RecruiterCandidateDetailScreenState
     extends State<RecruiterCandidateDetailScreen> {
   late int _activeApplicationId;
   late List<RecruiterCandidateItemDto> _siblings;
+  bool _loadingCv = false;
 
   @override
   void initState() {
@@ -85,88 +86,164 @@ class _RecruiterCandidateDetailScreenState
         .fetchCandidateDetail(widget.jobId, nextApplicationId);
   }
 
+  static String _starRatingLabel(int rating) {
+    if (rating >= 5) return 'Xuất sắc';
+    if (rating == 4) return 'Tốt';
+    if (rating == 3) return 'Đạt yêu cầu';
+    if (rating == 2) return 'Cần cải thiện';
+    return 'Không hài lòng';
+  }
+
   Future<void> _showHistoricalReviewsSheet(RecruiterCandidateDetailDto c) async {
-    final reviews = await context
-        .read<RecruiterProvider>()
-        .fetchCandidateHistoricalReviews(widget.jobId, _activeApplicationId);
-    if (!mounted) return;
-    showModalBottomSheet<void>(
+    final rec = context.read<RecruiterProvider>();
+    bool isLoading = true;
+    String? errorMsg;
+    List<CandidateHistoricalReviewDto> reviews = const [];
+
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Đánh giá từ NTD trước (${reviews.length})',
-                style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(height: 10),
-              if (reviews.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 16),
-                  child: Text('Chưa có đánh giá chi tiết từ nhà tuyển dụng trước.'),
-                )
-              else
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(ctx).size.height * 0.55,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) {
+          Future<void> loadReviews() async {
+            setSheetState(() {
+              isLoading = true;
+              errorMsg = null;
+            });
+            final list = await rec.fetchCandidateHistoricalReviews(
+              widget.jobId,
+              _activeApplicationId,
+            );
+            if (!ctx.mounted) return;
+            setSheetState(() {
+              isLoading = false;
+              reviews = list;
+              errorMsg = rec.errorMessage;
+            });
+          }
+
+          if (isLoading && reviews.isEmpty && errorMsg == null) {
+            Future.microtask(() async {
+              final list = await rec.fetchCandidateHistoricalReviews(
+                widget.jobId,
+                _activeApplicationId,
+              );
+              if (!ctx.mounted) return;
+              setSheetState(() {
+                isLoading = false;
+                reviews = list;
+                errorMsg = rec.errorMessage;
+              });
+            });
+          }
+
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    isLoading
+                        ? 'Đánh giá từ NTD trước'
+                        : 'Đánh giá từ NTD trước (${reviews.length})',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: reviews.length,
-                    separatorBuilder: (_, _) => const Divider(height: 16),
-                    itemBuilder: (_, i) {
-                      final r = reviews[i];
-                      return Column(
+                  const SizedBox(height: 10),
+                  if (isLoading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 28),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  else if (errorMsg != null && reviews.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  r.recruiterName,
-                                  style: const TextStyle(
-                                      fontWeight: FontWeight.w700),
-                                ),
-                              ),
-                              Text(
-                                '${r.rating}/5 ⭐',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.navy,
-                                ),
-                              ),
-                            ],
+                          Text(
+                            errorMsg!,
+                            style: const TextStyle(
+                              color: AppColors.error,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
-                          if (r.jobTitle.isNotEmpty)
-                            Text(
-                              '${r.jobTitle} • ${DateFormatter.formatDate(r.createdAtUtc)}',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          if (r.comment != null && r.comment!.trim().isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(r.comment!),
-                            ),
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: loadReviews,
+                            icon: const Icon(Icons.refresh_rounded, size: 16),
+                            label: const Text('Thử lại'),
+                          ),
                         ],
-                      );
-                    },
-                  ),
-                ),
-            ],
-          ),
-        ),
+                      ),
+                    )
+                  else if (reviews.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 16),
+                      child: Text(
+                          'Chưa có đánh giá chi tiết từ nhà tuyển dụng trước.'),
+                    )
+                  else
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(ctx).size.height * 0.55,
+                      ),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        itemCount: reviews.length,
+                        separatorBuilder: (_, _) => const Divider(height: 16),
+                        itemBuilder: (_, i) {
+                          final r = reviews[i];
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      r.recruiterName,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w700),
+                                    ),
+                                  ),
+                                  Text(
+                                    '${r.rating}/5 ⭐',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.navy,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (r.jobTitle.isNotEmpty)
+                                Text(
+                                  '${r.jobTitle} • ${DateFormatter.formatDate(r.createdAtUtc)}',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              if (r.comment != null &&
+                                  r.comment!.trim().isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(r.comment!),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          );
+        },
       ),
     );
   }
@@ -184,6 +261,7 @@ class _RecruiterCandidateDetailScreenState
             hintText: 'vd: Đã đủ nhân sự cho ca làm này',
           ),
           maxLines: 3,
+          maxLength: 500,
         ),
         actions: [
           TextButton(
@@ -276,64 +354,207 @@ class _RecruiterCandidateDetailScreenState
   Future<void> _showReviewDialog() async {
     int rating = 5;
     final commentController = TextEditingController();
-    final submitted = await showDialog<({int rating, String comment})>(
+    bool submitting = false;
+    String? inlineError;
+    final submittedOk = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Đánh giá ứng viên'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: List.generate(5, (i) {
-                  final star = i + 1;
-                  return IconButton(
-                    icon: Icon(
-                      star <= rating
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      color: AppColors.sunDeep,
-                      size: 32,
-                    ),
-                    onPressed: () => setDialogState(() => rating = star),
-                  );
-                }),
-              ),
-              TextField(
-                controller: commentController,
-                decoration: const InputDecoration(
-                  labelText: 'Nhận xét thái độ & hiệu quả làm việc',
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (i) {
+                    final star = i + 1;
+                    return IconButton(
+                      icon: Icon(
+                        star <= rating
+                            ? Icons.star_rounded
+                            : Icons.star_border_rounded,
+                        color: AppColors.sunDeep,
+                        size: 32,
+                      ),
+                      onPressed: submitting
+                          ? null
+                          : () => setDialogState(() => rating = star),
+                    );
+                  }),
                 ),
-                maxLines: 3,
-              ),
-            ],
+                Text(
+                  '$rating/5 sao — ${_starRatingLabel(rating)}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.navy,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                if (inlineError != null) ...[
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 10),
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.errorLight,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      inlineError!,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.error,
+                      ),
+                    ),
+                  ),
+                ],
+                TextField(
+                  controller: commentController,
+                  enabled: !submitting,
+                  decoration: const InputDecoration(
+                    labelText: 'Nhận xét thái độ & hiệu quả làm việc',
+                    hintText: 'Tối đa 1000 ký tự (không bắt buộc)...',
+                  ),
+                  maxLines: 3,
+                  maxLength: 1000,
+                  onChanged: (_) {
+                    if (inlineError != null) {
+                      setDialogState(() => inlineError = null);
+                    }
+                  },
+                ),
+              ],
+            ),
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: submitting ? null : () => Navigator.pop(ctx, false),
               child: const Text('Hủy'),
             ),
             ElevatedButton(
-              onPressed: () => Navigator.pop(
-                ctx,
-                (rating: rating, comment: commentController.text.trim()),
-              ),
-              child: const Text('Gửi đánh giá'),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final trimmed = commentController.text.trim();
+                      if (trimmed.length > 1000) {
+                        setDialogState(
+                          () => inlineError =
+                              'Nhận xét không được vượt quá 1000 ký tự.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        submitting = true;
+                        inlineError = null;
+                      });
+                      final rec = context.read<RecruiterProvider>();
+                      final ok = await rec.submitCandidateReview(
+                        jobId: widget.jobId,
+                        applicationId: _activeApplicationId,
+                        rating: rating,
+                        comment: trimmed,
+                      );
+                      if (!ctx.mounted) return;
+                      if (ok) {
+                        Navigator.pop(ctx, true);
+                      } else {
+                        setDialogState(() {
+                          submitting = false;
+                          inlineError = rec.errorMessage ??
+                              'Không thể gửi đánh giá. Vui lòng thử lại.';
+                        });
+                      }
+                    },
+              child: Text(submitting ? 'Đang gửi...' : 'Gửi đánh giá'),
             ),
           ],
         ),
       ),
     );
     commentController.dispose();
-    if (submitted == null || !mounted) return;
-    final ok = await context.read<RecruiterProvider>().submitCandidateReview(
-          jobId: widget.jobId,
-          applicationId: _activeApplicationId,
-          rating: submitted.rating,
-          comment: submitted.comment,
-        );
-    _showResultSnack(ok, 'Đã gửi đánh giá ứng viên thành công!');
+    if (submittedOk == true && mounted) {
+      await _refreshSiblingsIfNeeded();
+      _showResultSnack(true, 'Đã gửi đánh giá ứng viên thành công!');
+    }
+  }
+
+  Future<void> _confirmAndSendOffer(RecruiterCandidateDetailDto c) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận gửi lời mời?'),
+        content: Text(
+          c.isProjectDeadline
+              ? 'Hệ thống sẽ giữ 1 chỉ tiêu và gửi lời mời nhận dự án cho ${c.fullName}.'
+              : c.isRecurringParttime
+                  ? 'Hệ thống sẽ tạm giữ 1 vị trí và gửi lời mời tham gia nhóm ca cho ${c.fullName}.'
+                  : 'Hệ thống sẽ tạm giữ 1 chỗ trong ca làm và gửi lời mời cho ${c.fullName}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xác nhận gửi'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final rec = context.read<RecruiterProvider>();
+    final ok = await rec.sendCandidateOffer(widget.jobId, _activeApplicationId);
+    if (ok) {
+      await _refreshSiblingsIfNeeded();
+    }
+    _showResultSnack(ok, 'Đã gửi lời mời tới ứng viên!');
+  }
+
+  Future<void> _confirmAndComplete(RecruiterCandidateDetailDto c) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          c.isProjectDeadline
+              ? 'Nghiệm thu & Hoàn thành dự án?'
+              : 'Xác nhận hoàn thành công việc?',
+        ),
+        content: Text(
+          c.isProjectDeadline
+              ? 'Xác nhận ${c.fullName} đã bàn giao sản phẩm và hoàn thành dự án? Thao tác này không thể hoàn tác.'
+              : 'Xác nhận ${c.fullName} đã hoàn thành ca làm việc theo đúng thỏa thuận? Thao tác này không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xác nhận hoàn thành'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final rec = context.read<RecruiterProvider>();
+    final ok = await rec.confirmCandidateCompletion(
+      widget.jobId,
+      _activeApplicationId,
+    );
+    if (ok) {
+      await _refreshSiblingsIfNeeded();
+    }
+    _showResultSnack(
+      ok,
+      c.isProjectDeadline
+          ? 'Đã nghiệm thu & hoàn thành dự án!'
+          : 'Đã xác nhận ứng viên hoàn thành!',
+    );
   }
 
   void _showResultSnack(bool ok, String successMsg) {
@@ -983,30 +1204,40 @@ class _RecruiterCandidateDetailScreenState
                               children: [
                                 FilledButton.icon(
                                   key: const Key('view_cv_pdf_button'),
-                                  onPressed: (c.cvSnapshotUrl != null &&
+                                  onPressed: (!_loadingCv &&
+                                          c.cvSnapshotUrl != null &&
                                           c.cvSnapshotUrl!.trim().isNotEmpty)
                                       ? () async {
-                                          final messenger = ScaffoldMessenger.of(context);
-                                          final signedUrl = await rec
-                                              .fetchCandidateCvAccessUrl(
-                                            widget.jobId,
-                                            _activeApplicationId,
-                                          );
-                                          if (!mounted) return;
-                                          if (signedUrl != null &&
-                                              signedUrl.isNotEmpty) {
-                                            await _openExternalUrl(signedUrl);
-                                          } else {
-                                            messenger.showSnackBar(
-                                              SnackBar(
-                                                content: Text(
-                                                  rec.errorMessage ??
-                                                      'Không thể tạo liên kết bảo mật để xem CV.',
-                                                ),
-                                                backgroundColor:
-                                                    AppColors.error,
-                                              ),
+                                          final messenger =
+                                              ScaffoldMessenger.of(context);
+                                          setState(() => _loadingCv = true);
+                                          try {
+                                            final signedUrl = await rec
+                                                .fetchCandidateCvAccessUrl(
+                                              widget.jobId,
+                                              _activeApplicationId,
                                             );
+                                            if (!mounted) return;
+                                            if (signedUrl != null &&
+                                                signedUrl.isNotEmpty) {
+                                              await _openExternalUrl(signedUrl);
+                                            } else {
+                                              messenger.showSnackBar(
+                                                SnackBar(
+                                                  content: Text(
+                                                    rec.errorMessage ??
+                                                        'Không thể tạo liên kết bảo mật để xem CV.',
+                                                  ),
+                                                  backgroundColor:
+                                                      AppColors.error,
+                                                ),
+                                              );
+                                            }
+                                          } finally {
+                                            if (mounted) {
+                                              setState(
+                                                  () => _loadingCv = false);
+                                            }
                                           }
                                         }
                                       : null,
@@ -1014,14 +1245,27 @@ class _RecruiterCandidateDetailScreenState
                                     backgroundColor: AppColors.error,
                                     foregroundColor: Colors.white,
                                   ),
-                                  icon: const Icon(
-                                      Icons.picture_as_pdf_rounded,
-                                      size: 18),
+                                  icon: _loadingCv
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.picture_as_pdf_rounded,
+                                          size: 18),
                                   label: Text(
-                                    (c.cvSnapshotUrl != null &&
-                                            c.cvSnapshotUrl!.trim().isNotEmpty)
-                                        ? 'Xem CV (PDF)'
-                                        : 'Không kèm CV (PDF)',
+                                    _loadingCv
+                                        ? 'Đang mở CV...'
+                                        : (c.cvSnapshotUrl != null &&
+                                                c.cvSnapshotUrl!
+                                                    .trim()
+                                                    .isNotEmpty)
+                                            ? 'Xem CV (PDF)'
+                                            : 'Không kèm CV (PDF)',
                                   ),
                                 ),
                                 OutlinedButton.icon(
@@ -1385,15 +1629,7 @@ class _RecruiterCandidateDetailScreenState
                               child: ElevatedButton.icon(
                                 onPressed: rec.isSubmitting
                                     ? null
-                                    : () async {
-                                        final ok = await rec.sendCandidateOffer(
-                                            widget.jobId, _activeApplicationId);
-                                        if (ok) {
-                                          await _refreshSiblingsIfNeeded();
-                                        }
-                                        _showResultSnack(
-                                            ok, 'Đã gửi lời mời tới ứng viên!');
-                                      },
+                                    : () => _confirmAndSendOffer(c),
                                 icon: const Icon(Icons.send_rounded, size: 18),
                                 label: const Text('Gửi lời mời nhận việc'),
                               ),
@@ -1459,20 +1695,7 @@ class _RecruiterCandidateDetailScreenState
                                 onPressed: rec.isSubmitting ||
                                         !guard.canConfirmComplete
                                     ? null
-                                    : () async {
-                                        final ok = await rec
-                                            .confirmCandidateCompletion(
-                                                widget.jobId,
-                                                _activeApplicationId);
-                                        if (ok) {
-                                          await _refreshSiblingsIfNeeded();
-                                        }
-                                        _showResultSnack(
-                                            ok,
-                                            c.isProjectDeadline
-                                                ? 'Đã nghiệm thu & hoàn thành dự án!'
-                                                : 'Đã xác nhận ứng viên hoàn thành!');
-                                      },
+                                    : () => _confirmAndComplete(c),
                                 icon: const Icon(Icons.verified_rounded,
                                     size: 18),
                                 label: Text(c.isProjectDeadline

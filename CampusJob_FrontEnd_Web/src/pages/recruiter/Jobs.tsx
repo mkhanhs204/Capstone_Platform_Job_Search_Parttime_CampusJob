@@ -43,7 +43,18 @@ export default function RJobs() {
 
   const [actionJobId, setActionJobId] = useState<number | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
-  const [successMsg, setSuccessMsg] = useState("")
+  const [successMsg, setSuccessMsg] = useState(() => {
+    try {
+      const flash = sessionStorage.getItem("recruiter_jobs_flash")
+      if (flash) {
+        sessionStorage.removeItem("recruiter_jobs_flash")
+        return flash
+      }
+    } catch {
+      // ignore storage access issues
+    }
+    return ""
+  })
   const [confirmModal, setConfirmModal] = useState<{ job: RecruiterJobSummaryDto; nextHidden: boolean } | null>(null)
   const [confirmCloseModal, setConfirmCloseModal] = useState<RecruiterJobSummaryDto | null>(null)
   const [openMenuJobId, setOpenMenuJobId] = useState<number | null>(null)
@@ -252,6 +263,7 @@ export default function RJobs() {
       setReloadVersion((version) => version + 1)
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
+      setConfirmModal(null)
     } finally {
       setActionLoading(false)
       setActionJobId(null)
@@ -272,6 +284,7 @@ export default function RJobs() {
       setReloadVersion((version) => version + 1)
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
+      setConfirmCloseModal(null)
     } finally {
       setActionLoading(false)
       setActionJobId(null)
@@ -572,6 +585,7 @@ export default function RJobs() {
                   isMgrPending,
                   isMgrRejected,
                   isAiScanning,
+                  isAiRejected,
                 })
 
                 // Xác định Badge trạng thái cốt lõi duy nhất (tránh nhạt nhòa, không mâu thuẫn)

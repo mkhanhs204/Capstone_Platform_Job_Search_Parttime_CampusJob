@@ -187,7 +187,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
             }
             catch
             {
-                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                using var rollbackCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await _unitOfWork.RollbackTransactionAsync(rollbackCts.Token);
                 throw;
             }
         }

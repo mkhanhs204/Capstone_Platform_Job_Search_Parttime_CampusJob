@@ -84,21 +84,52 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     return DateTime(vn.year, vn.month, vn.day);
   }
 
-  static bool _rangeContainsAnyWeekday(
+  static DateTime? _firstRecurringDate(
     DateTime start,
     DateTime end,
     List<int> daysOfWeek,
   ) {
-    if (daysOfWeek.isEmpty || end.isBefore(start)) return false;
+    if (daysOfWeek.isEmpty || end.isBefore(start)) return null;
     final daySet = daysOfWeek.toSet();
     final diffDays = end.difference(start).inDays;
     final limit = diffDays >= 6 ? 6 : diffDays;
     for (int i = 0; i <= limit; i++) {
-      if (daySet.contains(start.add(Duration(days: i)).weekday)) {
-        return true;
+      final candidate = start.add(Duration(days: i));
+      if (daySet.contains(candidate.weekday)) {
+        return DateTime(candidate.year, candidate.month, candidate.day);
       }
     }
-    return false;
+    return null;
+  }
+
+  static bool _rangeContainsAnyWeekday(
+    DateTime start,
+    DateTime end,
+    List<int> daysOfWeek,
+  ) =>
+      _firstRecurringDate(start, end, daysOfWeek) != null;
+
+  bool _areDuplicateRecurringGroups(
+    Map<String, dynamic> a,
+    Map<String, dynamic> b,
+  ) {
+    final aStart = DateTime.tryParse((a['startDate'] ?? '').toString());
+    final aEnd = DateTime.tryParse((a['endDate'] ?? '').toString());
+    final bStart = DateTime.tryParse((b['startDate'] ?? '').toString());
+    final bEnd = DateTime.tryParse((b['endDate'] ?? '').toString());
+    if (aStart == null || aEnd == null || bStart == null || bEnd == null) {
+      return false;
+    }
+    if (aStart.isAfter(bEnd) || bStart.isAfter(aEnd)) return false;
+    if (_shortHHmm((a['startTime'] ?? '').toString()) !=
+            _shortHHmm((b['startTime'] ?? '').toString()) ||
+        _shortHHmm((a['endTime'] ?? '').toString()) !=
+            _shortHHmm((b['endTime'] ?? '').toString())) {
+      return false;
+    }
+    final daysA = _parseDaysOfWeek((a['daysOfWeek'] ?? '').toString()).join(',');
+    final daysB = _parseDaysOfWeek((b['daysOfWeek'] ?? '').toString()).join(',');
+    return daysA.isNotEmpty && daysA == daysB;
   }
 
   static List<int> _parseDaysOfWeek(String raw) {
@@ -344,7 +375,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final rec = context.read<RecruiterProvider>();
-      await rec.fetchCategories();
+      await Future.wait([
+        rec.fetchCategories(),
+        if (rec.quota == null) rec.fetchDashboard(),
+      ]);
       if (mounted && rec.categories.isNotEmpty && _categoryId == null) {
         setState(() => _categoryId = rec.categories.first.categoryId);
       }
@@ -640,11 +674,24 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _showNotice('Ngày kết thúc chu kỳ phải sau hoặc bằng ngày bắt đầu.');
       return;
     }
-    if (!_rangeContainsAnyWeekday(start, end, _recurDays)) {
+    final firstDate = _firstRecurringDate(start, end, _recurDays);
+    if (firstDate == null) {
       _showNotice(
         'Khoảng thời gian từ ngày bắt đầu đến ngày kết thúc không chứa thứ nào đã chọn.',
       );
       return;
+    }
+    if (firstDate == _vnToday()) {
+      final vnNow = _vnNow();
+      final sp = _shortHHmm(_shiftStartController.text).split(':');
+      final startMin = int.parse(sp[0]) * 60 + int.parse(sp[1]);
+      final nowMin = vnNow.hour * 60 + vnNow.minute;
+      if (startMin <= nowMin) {
+        _showNotice(
+          'Buổi làm đầu tiên diễn ra hôm nay nhưng giờ bắt đầu đã trôi qua.',
+        );
+        return;
+      }
     }
     final customName = _recurShiftNameController.text.trim();
     if (customName.length > 100) {
@@ -667,6 +714,15 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       'endDate': _recurEndDateController.text.trim(),
       'vacancies': vac.clamp(1, 20),
     };
+    for (int i = 0; i < _recurringShifts.length; i++) {
+      if (isEditingRecur && i == _editingRecurringIndex) continue;
+      if (_areDuplicateRecurringGroups(_recurringShifts[i], item)) {
+        _showNotice(
+          'Nhóm ca lặp này trùng hệt lịch (thứ, khung giờ và giai đoạn) với nhóm ca đã có.',
+        );
+        return;
+      }
+    }
     setState(() {
       if (isEditingRecur) {
         _recurringShifts[_editingRecurringIndex!] = item;
@@ -863,7 +919,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         }
       }
       if (_jobType == 2 && recurringPayload.isNotEmpty) {
-        for (final r in recurringPayload) {
+        for (int i = 0; i < recurringPayload.length; i++) {
+          final r = recurringPayload[i];
           final rs = DateTime.tryParse((r['startDate'] ?? '').toString());
           final re = DateTime.tryParse((r['endDate'] ?? '').toString());
           final rDays = _parseDaysOfWeek((r['daysOfWeek'] ?? '').toString());
@@ -876,36 +933,14 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
             );
             return;
           }
-        }
-      }
-    }
-
-    if (!isLockedAppliedRevision && expiredAt != null) {
-      final expiredDateOnly =
-          DateTime(expiredAt.year, expiredAt.month, expiredAt.day);
-      if (_jobType == 1 && shiftsPayload.isNotEmpty) {
-        final shiftDates = shiftsPayload
-            .map((s) => DateTime.tryParse(s['workDate'].toString()))
-            .whereType<DateTime>()
-            .toList()
-          ..sort();
-        if (shiftDates.isNotEmpty && expiredDateOnly.isAfter(shiftDates.first)) {
-          _showNotice(
-            'Hạn nhận hồ sơ không được sau ngày làm việc sớm nhất (${_formatDisplayDate(_toIsoDate(shiftDates.first))}).',
-          );
-          return;
-        }
-      } else if (_jobType == 2 && recurringPayload.isNotEmpty) {
-        final startDates = recurringPayload
-            .map((r) => DateTime.tryParse(r['startDate'].toString()))
-            .whereType<DateTime>()
-            .toList()
-          ..sort();
-        if (startDates.isNotEmpty && expiredDateOnly.isAfter(startDates.first)) {
-          _showNotice(
-            'Hạn nhận hồ sơ không được sau ngày bắt đầu lịch lặp sớm nhất (${_formatDisplayDate(_toIsoDate(startDates.first))}).',
-          );
-          return;
+          for (int j = i + 1; j < recurringPayload.length; j++) {
+            if (_areDuplicateRecurringGroups(r, recurringPayload[j])) {
+              _showNotice(
+                'Các nhóm ca lặp trong tin không được trùng hệt lịch (thứ, khung giờ và giai đoạn) nhau.',
+              );
+              return;
+            }
+          }
         }
       }
     }
@@ -916,9 +951,15 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         ? (trimmedAddr.isNotEmpty ? trimmedAddr : 'Làm việc trực tuyến (Online)')
         : trimmedAddr;
     if (!isLockedAppliedRevision && expiredAt != null) {
+      final vnToday = _vnToday();
       if (_jobType == 1) {
         DateTime? earliest;
         for (final s in shiftsPayload) {
+          final wd = DateTime.tryParse((s['workDate'] ?? '').toString());
+          if (s['id'] != null && wd != null) {
+            final wdOnly = DateTime(wd.year, wd.month, wd.day);
+            if (wdOnly.isBefore(vnToday)) continue;
+          }
           final dt = _parseLocalDateTime(
             (s['workDate'] ?? '').toString(),
             (s['startTime'] ?? '00:00').toString(),
@@ -935,8 +976,21 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       } else if (_jobType == 2) {
         DateTime? earliest;
         for (final s in recurringPayload) {
+          final rs = DateTime.tryParse((s['startDate'] ?? '').toString());
+          final re = DateTime.tryParse((s['endDate'] ?? '').toString());
+          if (s['id'] != null && rs != null) {
+            final rsOnly = DateTime(rs.year, rs.month, rs.day);
+            if (rsOnly.isBefore(vnToday)) continue;
+          }
+          final rDays = _parseDaysOfWeek((s['daysOfWeek'] ?? '').toString());
+          final firstMatch = (rs != null && re != null)
+              ? _firstRecurringDate(rs, re, rDays)
+              : rs;
+          final targetDateStr = firstMatch != null
+              ? _toIsoDate(firstMatch)
+              : (s['startDate'] ?? '').toString();
           final dt = _parseLocalDateTime(
-            (s['startDate'] ?? '').toString(),
+            targetDateStr,
             (s['startTime'] ?? '00:00').toString(),
           );
           if (dt != null && (earliest == null || dt.isBefore(earliest))) {
@@ -945,7 +999,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         }
         if (earliest != null && expiredAt.isAfter(earliest)) {
           _showNotice(
-              'Hạn đóng nhận hồ sơ phải trước hoặc bằng ngày bắt đầu chu kỳ sớm nhất.');
+              'Hạn đóng nhận hồ sơ phải trước hoặc bằng buổi làm đầu tiên của lịch lặp.');
           return;
         }
       }
@@ -1033,7 +1087,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       final successText = _isEditing
           ? (widget.editingJob!.managerModerationStatus == 'CHANGES_REQUESTED'
               ? 'Đã cập nhật & gửi duyệt lại thành công!'
-              : 'Cập nhật tin tuyển dụng thành công!')
+              : (!_isOpenEditing && _publishNow
+                  ? 'Xuất bản tin tuyển dụng thành công!'
+                  : 'Cập nhật tin tuyển dụng thành công!'))
           : (_publishNow
               ? 'Đăng tin tuyển dụng thành công!'
               : 'Đã lưu tin ở dạng bản nháp.');
@@ -2293,7 +2349,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               _isEditing
                                   ? (isChangesRequested
                                       ? 'Lưu & Gửi duyệt lại'
-                                      : 'Cập nhật tin tuyển dụng')
+                                      : (!_isOpenEditing && _publishNow
+                                          ? 'Xuất bản tin tuyển dụng'
+                                          : 'Cập nhật tin tuyển dụng'))
                                   : (_publishNow
                                       ? 'Đăng tin tuyển dụng'
                                       : 'Lưu bản nháp'),

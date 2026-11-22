@@ -335,6 +335,7 @@ export default function RJobDetail({ id }: { id: number }) {
     isMgrPending,
     isMgrRejected,
     isAiScanning,
+    isAiRejected,
   })
 
   const totalVacancies = isRecurring

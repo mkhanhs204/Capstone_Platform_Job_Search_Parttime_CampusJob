@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 using System;
@@ -168,6 +169,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 DateOnly workDate;
                 TimeSpan startTime;
                 TimeSpan endTime;
+                DateTime? workStartsAtUtc = null;
+                DateTime? workEndsAtUtc = null;
+                DateTime? firstShiftEndsAtUtc = null;
+                DateTime? projectDeadline = null;
 
                 if (a.JobRecurringShiftId.HasValue && capacityByRecurringShiftId.TryGetValue(a.JobRecurringShiftId.Value, out var recCap))
                 {
@@ -176,6 +181,13 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     workDate = a.JobRecurringShift?.StartDate ?? DateOnly.MinValue;
                     startTime = a.JobRecurringShift?.StartTime ?? TimeSpan.Zero;
                     endTime = a.JobRecurringShift?.EndTime ?? TimeSpan.Zero;
+                    if (a.JobRecurringShift is not null)
+                    {
+                        var window = VietnamTimeHelper.GetRecurringShiftWindowUtc(a.JobRecurringShift);
+                        workStartsAtUtc = window?.StartUtc;
+                        workEndsAtUtc = window?.EndUtc;
+                        firstShiftEndsAtUtc = VietnamTimeHelper.GetRecurringFirstShiftEndUtc(a.JobRecurringShift);
+                    }
                 }
                 else if (a.JobTimeSlotId.HasValue && capacityBySlotId.TryGetValue(a.JobTimeSlotId.Value, out var slotCap))
                 {
@@ -184,12 +196,20 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     workDate = a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue;
                     startTime = a.JobTimeSlot?.StartTime ?? TimeSpan.Zero;
                     endTime = a.JobTimeSlot?.EndTime ?? TimeSpan.Zero;
+                    if (a.JobTimeSlot is not null)
+                    {
+                        var interval = VietnamTimeHelper.GetShiftIntervalUtc(a.JobTimeSlot.WorkDate, a.JobTimeSlot.StartTime, a.JobTimeSlot.EndTime);
+                        workStartsAtUtc = interval.StartUtc;
+                        workEndsAtUtc = interval.EndUtc;
+                        firstShiftEndsAtUtc = interval.EndUtc;
+                    }
                 }
                 else if (job.JobType == JobType.ProjectDeadline || a.Job?.JobType == JobType.ProjectDeadline)
                 {
                     cap = (jobConfirmedCount, jobActiveOfferedCount, Math.Max(0, job.Vacancies - (jobConfirmedCount + jobActiveOfferedCount)));
                     vacancies = job.Vacancies;
-                    workDate = job.Deadline.HasValue ? DateOnly.FromDateTime(job.Deadline.Value) : DateOnly.MinValue;
+                    projectDeadline = (a.Job ?? job).Deadline;
+                    workDate = projectDeadline.HasValue ? DateOnly.FromDateTime(projectDeadline.Value) : DateOnly.MinValue;
                     startTime = TimeSpan.Zero;
                     endTime = TimeSpan.Zero;
                 }
@@ -246,6 +266,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     WorkDate = workDate,
                     StartTime = startTime,
                     EndTime = endTime,
+                    Deadline = projectDeadline,
+                    WorkStartsAtUtc = workStartsAtUtc,
+                    WorkEndsAtUtc = workEndsAtUtc,
+                    FirstShiftEndsAtUtc = firstShiftEndsAtUtc,
 
                     // Thong ke suc chua ca lam
                     ShiftVacancies = vacancies,

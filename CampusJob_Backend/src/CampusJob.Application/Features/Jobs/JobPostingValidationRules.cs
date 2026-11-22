@@ -447,7 +447,8 @@ public static class JobPostingValidationRules
             return;
         }
 
-        var todayVn = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow));
+        var nowUtc = DateTime.UtcNow;
+        var todayVn = DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(nowUtc));
         var shiftErrors = new List<string>();
         for (int i = 0; i < recurringShifts.Count; i++)
         {
@@ -462,17 +463,31 @@ public static class JobPostingValidationRules
                 shiftErrors.Add($"Recurring shift #{i + 1}: StartDate ({shift.StartDate:yyyy-MM-dd}) cannot be in the past.");
             }
 
-            if (!HasValidRecurringDays(shift.DaysOfWeek))
+            var validDays = HasValidRecurringDays(shift.DaysOfWeek);
+            var validTime = ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime);
+            (DateOnly First, DateOnly Last)? workDates = null;
+
+            if (!validDays)
             {
                 shiftErrors.Add($"Recurring shift #{i + 1}: DaysOfWeek must be a non-empty JSON array of integers from 1 to 7.");
             }
-            else if (shift.StartDate <= shift.EndDate
-                && VietnamTimeHelper.GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek) is null)
+            else if (shift.StartDate <= shift.EndDate)
             {
-                shiftErrors.Add($"Recurring shift #{i + 1}: The selected weekdays must occur at least once in the date range.");
+                workDates = VietnamTimeHelper.GetRecurringWorkDates(shift.StartDate, shift.EndDate, shift.DaysOfWeek);
+                if (workDates is null)
+                {
+                    shiftErrors.Add($"Recurring shift #{i + 1}: The selected weekdays must occur at least once in the date range.");
+                }
+                else if ((isCreate || !shift.Id.HasValue)
+                    && validTime
+                    && workDates.Value.First == todayVn
+                    && VietnamTimeHelper.GetShiftStartUtc(workDates.Value.First, shift.StartTime) <= nowUtc)
+                {
+                    shiftErrors.Add($"Recurring shift #{i + 1}: First shift start time ({workDates.Value.First:yyyy-MM-dd} {shift.StartTime:hh\\:mm}) must be in the future.");
+                }
             }
 
-            if (!ShiftTimeRules.IsValidTimeBounds(shift.StartTime, shift.EndTime))
+            if (!validTime)
             {
                 shiftErrors.Add($"Recurring shift #{i + 1}: StartTime ({shift.StartTime}) and EndTime ({shift.EndTime}) must be valid times within 00:00-24:00 and cannot be identical.");
             }
@@ -493,6 +508,34 @@ public static class JobPostingValidationRules
             if (shift.Vacancies < MinShiftVacancies || shift.Vacancies > MaxShiftVacancies)
             {
                 shiftErrors.Add($"Recurring shift #{i + 1}: Vacancies must be an integer between {MinShiftVacancies} and {MaxShiftVacancies}.");
+            }
+        }
+
+        // Chi chan nhom ca lap trung het lich (cung DaysOfWeek, StartTime, EndTime va giao khoang ngay)
+        // Cho phep linh hoat cac nhom ca goi dau gio cao diem hoac khac thu cung khung gio.
+        for (int i = 0; i < recurringShifts.Count; i++)
+        {
+            var a = recurringShifts[i];
+            if (!HasValidRecurringDays(a.DaysOfWeek) || !ShiftTimeRules.IsValidTimeBounds(a.StartTime, a.EndTime) || a.EndDate < a.StartDate)
+                continue;
+
+            var daysA = NormalizeRecurringDays(a.DaysOfWeek);
+            for (int j = i + 1; j < recurringShifts.Count; j++)
+            {
+                var b = recurringShifts[j];
+                if (!HasValidRecurringDays(b.DaysOfWeek) || !ShiftTimeRules.IsValidTimeBounds(b.StartTime, b.EndTime) || b.EndDate < b.StartDate)
+                    continue;
+
+                var daysB = NormalizeRecurringDays(b.DaysOfWeek);
+                bool dateRangesOverlap = a.StartDate <= b.EndDate && b.StartDate <= a.EndDate;
+                if (dateRangesOverlap
+                    && a.StartTime == b.StartTime
+                    && a.EndTime == b.EndTime
+                    && string.Equals(daysA, daysB, StringComparison.Ordinal))
+                {
+                    shiftErrors.Add(
+                        $"Recurring shift #{i + 1} and Recurring shift #{j + 1} have identical schedule ({a.StartTime:hh\\:mm}-{a.EndTime:hh\\:mm}) on overlapping dates.");
+                }
             }
         }
 
