@@ -152,6 +152,19 @@ class ScheduleProvider extends ChangeNotifier {
           _scheduleOverview = JobSeekerScheduleOverviewDto.fromJson(
             response.data as Map<String, dynamic>,
           );
+        } else if (response.data is List<dynamic>) {
+          final updatedWeekly = (response.data as List<dynamic>)
+              .whereType<Map<String, dynamic>>()
+              .map(WeeklyDayScheduleDto.fromJson)
+              .toList();
+          if (_scheduleOverview != null) {
+            _scheduleOverview = JobSeekerScheduleOverviewDto(
+              jobSeekerId: _scheduleOverview!.jobSeekerId,
+              availableGridSlots: _scheduleOverview!.availableGridSlots,
+              weeklySchedule: updatedWeekly,
+              specificBusyDates: _scheduleOverview!.specificBusyDates,
+            );
+          }
         }
         _hasUnsavedWeeklyChanges = false;
         _isSaving = false;
@@ -202,7 +215,10 @@ class ScheduleProvider extends ChangeNotifier {
           final updatedDates = [
             ..._scheduleOverview!.specificBusyDates,
             created,
-          ]..sort((a, b) => a.busyDate.compareTo(b.busyDate));
+          ]..sort((a, b) {
+              final dateCmp = a.busyDate.compareTo(b.busyDate);
+              return dateCmp != 0 ? dateCmp : a.startTime.compareTo(b.startTime);
+            });
           _scheduleOverview = JobSeekerScheduleOverviewDto(
             jobSeekerId: _scheduleOverview!.jobSeekerId,
             availableGridSlots: _scheduleOverview!.availableGridSlots,

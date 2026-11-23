@@ -25,10 +25,15 @@ class JobCard extends StatelessWidget {
     final logoUrl = (rawLogoUrl != null && rawLogoUrl.isNotEmpty)
         ? ApiClient.resolveMediaUrl(rawLogoUrl)
         : null;
-    final shiftLabel = DateFormatter.formatShiftDuration(
+    final rawShiftLabel = DateFormatter.formatShiftDuration(
       job.nextStartTime,
       job.nextEndTime,
     );
+    final shiftLabel = job.jobType == 3
+        ? (job.deadline != null && job.deadline!.isNotEmpty
+            ? 'Hạn: ${DateFormatter.formatDate(job.deadline)}'
+            : 'Giờ linh hoạt')
+        : rawShiftLabel;
     final isClosedOrExpired = job.isExpired ||
         (job.jobStatus != null &&
             job.jobStatus!.trim().isNotEmpty &&
@@ -223,7 +228,7 @@ class JobCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        'Phù hợp ${(job.matchScore! <= 1.0 ? job.matchScore! * 100 : job.matchScore!).round().clamp(0, 100)}%',
+                        'Phù hợp ${job.matchScore!.round().clamp(0, 100)}%',
                         style: const TextStyle(
                           color: AppColors.primary,
                           fontSize: 11,
@@ -286,6 +291,46 @@ class JobCard extends StatelessWidget {
                     ),
                 ],
               ),
+              if (job.scoreExplanation != null) ...[
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final item in [
+                      (
+                        '📍 Khoảng cách ${(job.scoreExplanation!.distanceScore * 100).round()}%',
+                      ),
+                      (
+                        '💰 Lương ${(job.scoreExplanation!.salaryScore * 100).round()}%',
+                      ),
+                      (
+                        '🏷️ Ngành ${(job.scoreExplanation!.categoryScore * 100).round()}%',
+                      ),
+                      (
+                        '⏰ Lịch ${(job.scoreExplanation!.scheduleScore * 100).round()}%',
+                      ),
+                    ])
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.snow,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: AppColors.divider),
+                        ),
+                        child: Text(
+                          item.$1,
+                          style: const TextStyle(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
               if (job.matchHighlights.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Wrap(

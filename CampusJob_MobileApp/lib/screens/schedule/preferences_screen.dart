@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/push_notification_service.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../providers/job_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 
@@ -25,6 +26,20 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   int _highMatchAlertThreshold = 80;
   final Set<int> _selectedCategoryIds = {};
   bool _loadedSuccessfully = false;
+  bool _isDirty = false;
+
+  double get _distanceSliderMax =>
+      _maxDistanceKm > 50.0 ? _maxDistanceKm.ceilToDouble().clamp(50.0, 500.0) : 50.0;
+  double get _salarySliderMax =>
+      _minSalarySlider > 100000.0
+          ? _minSalarySlider.ceilToDouble().clamp(100000.0, 100000000.0)
+          : 100000.0;
+  double get _salarySliderMin =>
+      _minSalarySlider < 20000.0
+          ? _minSalarySlider.floorToDouble().clamp(1.0, 20000.0)
+          : 20000.0;
+  double _weightSliderMax(double val) =>
+      val > 3.0 ? val.ceilToDouble().clamp(3.0, 99.99) : 3.0;
 
   @override
   void initState() {
@@ -43,18 +58,20 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     if (ok && prefs != null) {
       setState(() {
         _loadedSuccessfully = true;
-        _maxDistanceKm = prefs.maxDistanceKm.clamp(1.0, 50.0);
+        _isDirty = false;
+        // Không tự cắt cụt giá trị hợp lệ từ Backend (<= 500 km, <= 100M VND/h, weight <= 99.99)
+        _maxDistanceKm = prefs.maxDistanceKm.clamp(0.01, 500.0);
         if (prefs.expectedSalaryMin != null && prefs.expectedSalaryMin! > 0) {
           _enableMinSalary = true;
           _minSalarySlider =
-              prefs.expectedSalaryMin!.toDouble().clamp(20000.0, 100000.0);
+              prefs.expectedSalaryMin!.toDouble().clamp(0.01, 100000000.0);
         } else {
           _enableMinSalary = false;
         }
-        _weightDistance = prefs.weightDistance.clamp(0.0, 3.0);
-        _weightSalary = prefs.weightSalary.clamp(0.0, 3.0);
-        _weightCategory = prefs.weightCategory.clamp(0.0, 3.0);
-        _weightSchedule = prefs.weightSchedule.clamp(0.0, 3.0);
+        _weightDistance = prefs.weightDistance.clamp(0.0, 99.99);
+        _weightSalary = prefs.weightSalary.clamp(0.0, 99.99);
+        _weightCategory = prefs.weightCategory.clamp(0.0, 99.99);
+        _weightSchedule = prefs.weightSchedule.clamp(0.0, 99.99);
         _highMatchAlertEnabled = prefs.highMatchAlertEnabled;
         _highMatchAlertThreshold = prefs.highMatchAlertThreshold.clamp(50, 95);
         _selectedCategoryIds
@@ -66,13 +83,14 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
 
   void _resetDefaults() {
     setState(() {
+      _isDirty = true;
       _maxDistanceKm = 10.0;
       _enableMinSalary = false;
       _minSalarySlider = 30000;
       _weightDistance = 1.0;
       _weightSalary = 1.0;
       _weightCategory = 1.0;
-      _weightSchedule = 1.5;
+      _weightSchedule = 1.0;
       _highMatchAlertEnabled = false;
       _highMatchAlertThreshold = 80;
       _selectedCategoryIds.clear();
@@ -108,6 +126,8 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     if (!mounted) return;
 
     if (success) {
+      setState(() => _isDirty = false);
+      context.read<JobProvider>().fetchMatchingJobs();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Đã cập nhật tiêu chí tìm việc thành công!'),
@@ -161,12 +181,15 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
           ],
         ),
         Slider(
-          value: value,
+          value: value.clamp(0.0, _weightSliderMax(value)),
           min: 0.0,
-          max: 3.0,
-          divisions: 30,
+          max: _weightSliderMax(value),
+          divisions: (_weightSliderMax(value) * 10).round(),
           activeColor: color,
-          onChanged: onChanged,
+          onChanged: (v) {
+            _isDirty = true;
+            onChanged(v);
+          },
         ),
       ],
     );
@@ -180,7 +203,34 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     final totalWeight =
         _weightDistance + _weightSalary + _weightCategory + _weightSchedule;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_isDirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Thay đổi chưa được lưu'),
+            content: const Text(
+              'Bạn có thay đổi tiêu chí tìm việc chưa lưu. Bạn có chắc muốn rời khỏi trang và hủy các thay đổi này?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Ở lại'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Hủy thay đổi'),
+              ),
+            ],
+          ),
+        );
+        if (discard == true && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Tiêu chí tìm việc (Matching)'),
         actions: [
@@ -219,7 +269,31 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                   ),
                 )
               : RefreshIndicator(
-                  onRefresh: _loadPreferences,
+                  onRefresh: () async {
+                    if (_isDirty) {
+                      final discard = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Tải lại sẽ mất thay đổi chưa lưu'),
+                          content: const Text(
+                            'Bạn có thay đổi tiêu chí chưa lưu. Tiếp tục tải lại từ máy chủ?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Hủy'),
+                            ),
+                            ElevatedButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Tải lại'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (discard != true) return;
+                    }
+                    await _loadPreferences();
+                  },
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(
@@ -248,13 +322,16 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                             ],
                           ),
                           Slider(
-                            value: _maxDistanceKm,
+                            value: _maxDistanceKm.clamp(1.0, _distanceSliderMax),
                             min: 1,
-                            max: 50,
-                            divisions: 49,
+                            max: _distanceSliderMax,
+                            divisions: (_distanceSliderMax - 1).round().clamp(1, 500),
                             activeColor: AppColors.primary,
                             onChanged: (val) {
-                              setState(() => _maxDistanceKm = val);
+                              setState(() {
+                                _isDirty = true;
+                                _maxDistanceKm = val;
+                              });
                             },
                           ),
                           const SizedBox(height: 12),
@@ -263,8 +340,10 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             value: _enableMinSalary,
-                            onChanged: (v) =>
-                                setState(() => _enableMinSalary = v),
+                            onChanged: (v) => setState(() {
+                              _isDirty = true;
+                              _enableMinSalary = v;
+                            }),
                             title: const Text(
                               'Đặt mức lương tối thiểu (quy đổi giờ)',
                               style: TextStyle(
@@ -283,13 +362,17 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                           ),
                           if (_enableMinSalary)
                             Slider(
-                              value: _minSalarySlider,
-                              min: 20000,
-                              max: 100000,
+                              value: _minSalarySlider.clamp(
+                                  _salarySliderMin, _salarySliderMax),
+                              min: _salarySliderMin,
+                              max: _salarySliderMax,
                               divisions: 16,
                               activeColor: AppColors.secondary,
                               onChanged: (val) {
-                                setState(() => _minSalarySlider = val);
+                                setState(() {
+                                  _isDirty = true;
+                                  _minSalarySlider = val;
+                                });
                               },
                             ),
                           const SizedBox(height: 16),
@@ -620,6 +703,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                     ),
                   ),
                 ),
+      ),
     );
   }
 }

@@ -34,6 +34,8 @@ public interface IJobRepository
         => throw new NotImplementedException();
     Task<bool> HasActiveOffersForJobForUpdateAsync(long jobId, DateTime nowUtc, CancellationToken cancellationToken = default)
         => Task.FromResult(false);
+    Task<bool> HasApplicationsForJobForUpdateAsync(long jobId, CancellationToken cancellationToken = default)
+        => Task.FromResult(false);
     Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
     Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default) => Task.FromResult<(IReadOnlyList<Job> Items, int TotalCount)>((Array.Empty<Job>(), 0));
     Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, RecruiterJobModerationFilter? moderationFilter, bool publicOnly, int pageNumber, int pageSize, CancellationToken cancellationToken = default)
