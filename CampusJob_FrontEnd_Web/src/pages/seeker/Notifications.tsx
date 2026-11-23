@@ -8,6 +8,9 @@ import { actions, useStore } from "../../store"
 
 function getNotifVisual(title: string) {
   const lower = (title || "").toLowerCase()
+  if (lower.includes("việc làm phù hợp") || lower.includes("việc làm mới phù hợp") || lower.includes("match")) {
+    return { icon: "🔥", tint: "bg-orange-100 text-orange-700" }
+  }
   if (lower.includes("lời mời") || lower.includes("offer") || lower.includes("chấp nhận") || lower.includes("duyệt")) {
     return { icon: "🎉", tint: "bg-mint text-[#12793a]" }
   }

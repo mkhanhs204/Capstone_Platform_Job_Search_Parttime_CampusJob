@@ -169,6 +169,15 @@ class ApiEndpoints {
   static const String unreadNotificationsCount = '/notifications/unread-count';
   static String markNotificationRead(int id) => '/notifications/$id/mark-read';
   static const String markAllNotificationsRead = '/notifications/mark-all-read';
+  static const String notificationDevices = '/notifications/devices';
+
+  static String notificationHubUrl(String apiBaseUrl) {
+    final trimmed = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final root = trimmed.endsWith('/api')
+        ? trimmed.substring(0, trimmed.length - 4)
+        : trimmed;
+    return '$root/hubs/notifications';
+  }
 
   // --- Reports & Reviews ---
   static const String reports = '/reports';

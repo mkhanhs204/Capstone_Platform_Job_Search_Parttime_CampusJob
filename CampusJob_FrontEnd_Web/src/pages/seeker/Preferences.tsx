@@ -30,7 +30,8 @@ export default function Preferences() {
   const [weightSalary, setWeightSalary] = useState<number>(1.0)
   const [weightCategory, setWeightCategory] = useState<number>(1.0)
   const [weightSchedule, setWeightSchedule] = useState<number>(1.5)
-  const [alertEnabled, setAlertEnabled] = useState<boolean>(prefs.alert ?? true)
+  const [alertEnabled, setAlertEnabled] = useState<boolean>(false)
+  const [alertThreshold, setAlertThreshold] = useState<number>(80)
   const [currentAddress, setCurrentAddress] = useState<string | null>(null)
 
   // Tính tổng số giờ nhận việc trong tuần từ Lịch cá nhân
@@ -82,6 +83,9 @@ export default function Preferences() {
         } else if (savedScheduleWeight !== null && !isNaN(Number(savedScheduleWeight))) {
           setWeightSchedule(Number(savedScheduleWeight))
         }
+        setAlertEnabled(Boolean(data.highMatchAlertEnabled ?? false))
+        const rawThreshold = Number(data.highMatchAlertThreshold ?? 80)
+        setAlertThreshold(Number.isFinite(rawThreshold) ? Math.min(95, Math.max(50, Math.round(rawThreshold))) : 80)
       })
       .catch((err) => {
         if (!isMounted) return
@@ -168,6 +172,8 @@ export default function Preferences() {
     setWeightSalary(1.0)
     setWeightCategory(1.0)
     setWeightSchedule(1.5)
+    setAlertEnabled(false)
+    setAlertThreshold(80)
     setFeedback({ type: "success", text: "Đã đặt lại các thông số về mặc định (chưa lưu)." })
   }
 
@@ -196,6 +202,8 @@ export default function Preferences() {
       weightSalary,
       weightCategory,
       weightSchedule,
+      highMatchAlertEnabled: alertEnabled,
+      highMatchAlertThreshold: alertThreshold,
       preferredCategoryIds: selectedCategoryIds,
     }
 
@@ -570,11 +578,65 @@ export default function Preferences() {
               <div className="flex-1">
                 <p className="font-semibold text-navy">Báo khi có việc làm mới phù hợp</p>
                 <p className="text-sm text-ink-soft">
-                  Tự động gửi thông báo khi có công việc mới đạt Match Score cao theo các tiêu chí trên.
+                  Hệ thống tự động quét ngầm và gửi thông báo chuông (cùng Push Notification trên điện thoại) khi có việc làm mới vượt ngưỡng phù hợp bạn chọn.
                 </p>
               </div>
               <Toggle on={alertEnabled} onChange={setAlertEnabled} label="Báo việc mới" />
             </div>
+
+            {alertEnabled && (
+              <div className="mt-4 rounded-2xl border border-brand/20 bg-brand/5 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-navy">
+                      Ngưỡng điểm Match Score tối thiểu
+                    </p>
+                    <p className="text-xs text-ink-soft">
+                      Chỉ báo khi công việc đạt mức độ phù hợp <strong>trên {alertThreshold}%</strong>.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center rounded-full bg-brand px-3 py-1 text-sm font-bold text-white shadow-xs">
+                    &gt; {alertThreshold}%
+                  </span>
+                </div>
+
+                <input
+                  type="range"
+                  min={50}
+                  max={95}
+                  step={5}
+                  value={alertThreshold}
+                  onChange={(e) => setAlertThreshold(Number(e.target.value))}
+                  aria-label="Ngưỡng điểm Match Score tối thiểu"
+                  className="w-full accent-brand"
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-ink-soft">50% (Nhiều tin hơn)</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[70, 80, 85, 90].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAlertThreshold(preset)}
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                          alertThreshold === preset
+                            ? "bg-navy text-white"
+                            : "bg-white text-ink-soft border border-rule hover:border-brand hover:text-brand"
+                        }`}
+                      >
+                        &gt; {preset}%
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-ink-soft">95% (Rất sát)</span>
+                </div>
+
+                <p className="text-[11px] text-ink-soft leading-relaxed">
+                  💡 Nếu có nhiều công việc mới cùng vượt ngưỡng trong một đợt quét, hệ thống sẽ tự động gộp thành 1 thông báo để tránh làm phiền — bấm vào để mở ngay danh sách đã lọc sẵn.
+                </p>
+              </div>
+            )}
           </Card>
         </div>
 
@@ -619,6 +681,12 @@ export default function Preferences() {
             <div>
               <span className="text-white/70">Ưu tiên hàng đầu:</span>
               <p className="font-semibold">{topPriorityLabel}</p>
+            </div>
+            <div>
+              <span className="text-white/70">Cảnh báo việc mới:</span>
+              <p className="font-semibold">
+                {alertEnabled ? `🔔 Bật (phù hợp > ${alertThreshold}%)` : "🔕 Đang tắt"}
+              </p>
             </div>
           </div>
 

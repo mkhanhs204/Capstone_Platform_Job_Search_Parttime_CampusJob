@@ -19,6 +19,8 @@ export interface JobSeekerPreferencesDto {
   weightSalary: number
   weightCategory: number
   weightSchedule?: number
+  highMatchAlertEnabled?: boolean
+  highMatchAlertThreshold?: number
   preferredCategories: PreferredCategoryItemDto[]
   availableCategories: CategoryOptionDto[]
 }
@@ -30,6 +32,8 @@ export interface UpdateJobSeekerPreferencesCommand {
   weightSalary: number
   weightCategory: number
   weightSchedule?: number
+  highMatchAlertEnabled?: boolean
+  highMatchAlertThreshold?: number
   preferredCategoryIds: number[]
 }
 

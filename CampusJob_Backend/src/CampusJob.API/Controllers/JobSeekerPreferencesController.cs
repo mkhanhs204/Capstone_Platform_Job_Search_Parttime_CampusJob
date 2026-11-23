@@ -64,6 +64,7 @@ public class JobSeekerPreferencesController : ControllerBase
         [FromQuery] int limit = 10,
         [FromQuery] double? lat = null,
         [FromQuery] double? lng = null,
+        [FromQuery] double? minScore = null,
         CancellationToken cancellationToken = default)
     {
         var query = new GetMatchingJobsQuery(Latitude: lat, Longitude: lng, Limit: limit);
@@ -72,6 +73,12 @@ public class JobSeekerPreferencesController : ControllerBase
         {
             return Unauthorized(new { message = result.Error });
         }
-        return Ok(result.Value);
+
+        var items = result.Value;
+        if (minScore.HasValue)
+        {
+            items = items.Where(j => j.MatchScore > minScore.Value).ToList();
+        }
+        return Ok(items);
     }
 }

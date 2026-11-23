@@ -305,6 +305,8 @@ class ScheduleProvider extends ChangeNotifier {
     required double weightSalary,
     required double weightCategory,
     double weightSchedule = 1.0,
+    bool? highMatchAlertEnabled,
+    int? highMatchAlertThreshold,
     required List<int> preferredCategoryIds,
   }) async {
     final epoch = _sessionEpoch;
@@ -322,6 +324,8 @@ class ScheduleProvider extends ChangeNotifier {
           'weightSalary': weightSalary,
           'weightCategory': weightCategory,
           'weightSchedule': weightSchedule,
+          'highMatchAlertEnabled': ?highMatchAlertEnabled,
+          'highMatchAlertThreshold': ?highMatchAlertThreshold,
           'preferredCategoryIds': preferredCategoryIds,
         },
       );

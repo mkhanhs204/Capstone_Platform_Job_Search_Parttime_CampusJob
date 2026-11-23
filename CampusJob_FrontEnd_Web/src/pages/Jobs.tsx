@@ -190,8 +190,26 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             ? "saved"
             : "all"
 
+  const parseMinScoreParam = (sp: URLSearchParams): number | null => {
+    const raw = sp.get("minScore")
+    if (!raw) return null
+    const num = Number(raw)
+    return Number.isFinite(num) && num > 0 && num <= 100 ? num : null
+  }
+
+  const parseAlertJobsParam = (sp: URLSearchParams): number[] => {
+    const raw = sp.get("alertJobs")
+    if (!raw) return []
+    return raw
+      .split(",")
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isFinite(n) && n > 0)
+  }
+
   const initialQ = params.get("q") ?? ""
   const [activeTab, setActiveTab] = useState<"all" | "urgent" | "featured" | "matching" | "saved">(initialTab)
+  const [minMatchScore, setMinMatchScore] = useState<number | null>(() => parseMinScoreParam(params))
+  const [alertJobIds, setAlertJobIds] = useState<number[]>(() => parseAlertJobsParam(params))
   const [q, setQ] = useState(initialQ)
   const [debouncedQ, setDebouncedQ] = useState(initialQ)
   const [provinceCode, setProvinceCode] = useState(
@@ -377,6 +395,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     setOnlyUrgent(t === "urgent")
     setTs(params.get("time") === "evening" ? ["Buổi tối"] : [])
     if (t === "matching") setSort("match")
+    setMinMatchScore(parseMinScoreParam(params))
+    setAlertJobIds(parseAlertJobsParam(params))
 
     const paramQ = params.get("q") ?? ""
     if (paramQ !== q) {
@@ -809,9 +829,14 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     })
   }, [jobItems, matchingMap])
 
-  // Lọc danh sách AI Matching theo bộ lọc trên trang
+  const alertJobIdSet = useMemo(() => new Set(alertJobIds), [alertJobIds])
+
+  // Lọc danh sách AI Matching theo bộ lọc trên trang (hỗ trợ lọc sâu từ thông báo gộp minScore + alertJobs)
   const filteredMatchingJobs = useMemo(() => {
-    return matchingJobs.filter((m) => {
+    const filtered = matchingJobs.filter((m) => {
+      if (minMatchScore != null && Number(m.matchScore ?? 0) <= minMatchScore) {
+        return false
+      }
       if (debouncedQ.trim()) {
         const hay = fold(`${m.title} ${m.companyName} ${m.category || ""} ${m.address || ""}`)
         if (!fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
@@ -833,7 +858,17 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [matchingJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, jobKind, remoteFilter, selectedProvinceName, selectedDistrictName])
+
+    if (alertJobIdSet.size === 0) return filtered
+
+    // Ưu tiên đẩy các công việc mới từ đợt thông báo lên đầu, sau đó sắp xếp theo Match Score giảm dần
+    return [...filtered].sort((a, b) => {
+      const aAlert = alertJobIdSet.has(Number(a.jobId)) ? 1 : 0
+      const bAlert = alertJobIdSet.has(Number(b.jobId)) ? 1 : 0
+      if (aAlert !== bAlert) return bAlert - aAlert
+      return Number(b.matchScore ?? 0) - Number(a.matchScore ?? 0)
+    })
+  }, [matchingJobs, minMatchScore, alertJobIdSet, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, jobKind, remoteFilter, selectedProvinceName, selectedDistrictName])
 
   // Lọc danh sách việc làm đã theo dõi (saved)
   const filteredSavedJobs = useMemo(() => {
@@ -928,7 +963,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         urgent: Boolean(m.urgent),
         matchScore: m.matchScore,
         distanceKm: m.distanceKm,
-        highlights: m.explanation?.highlights || [],
+        highlights: alertJobIdSet.has(Number(m.jobId))
+          ? ["🔥 Mới phù hợp", ...(m.explanation?.highlights || [])]
+          : m.explanation?.highlights || [],
         nextStartTime: m.nextStartTime,
         nextEndTime: m.nextEndTime,
         availableShiftsCount: m.availableShiftsCount,
@@ -1514,6 +1551,47 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 )}
               </button>
             </div>
+
+            {/* BANNER LỌC TỪ THÔNG BÁO VIỆC LÀM PHÙ HỢP CAO */}
+            {activeTab === "matching" && minMatchScore != null && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50 via-amber-50/70 to-purple-50/60 px-4 py-3 text-sm shadow-2xs">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-orange-500 px-2.5 py-0.5 text-xs font-bold text-white">
+                    🔥 Thông báo việc mới
+                  </span>
+                  <span className="font-semibold text-navy">
+                    Đang lọc: Việc làm phù hợp &gt; {minMatchScore}%
+                  </span>
+                  <span className="text-xs text-slate-600">
+                    ({filteredMatchingJobs.length} việc đang tuyển
+                    {alertJobIds.length > 0
+                      ? ` • ${filteredMatchingJobs.filter((j) => alertJobIdSet.has(Number(j.jobId))).length} việc mới từ thông báo`
+                      : ""}
+                    )
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <a
+                    href="#/preferences"
+                    className="rounded-full border border-orange-300 bg-white px-3 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-50 transition"
+                  >
+                    Chỉnh ngưỡng
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMinMatchScore(null)
+                      setAlertJobIds([])
+                      setPage(1)
+                      window.location.hash = "#/jobs?tab=matching"
+                    }}
+                    className="rounded-full bg-navy px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800 transition cursor-pointer"
+                  >
+                    Xem tất cả
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* CHIPS LỌC ĐANG ÁP DỤNG */}
             {chips.length > 0 && (

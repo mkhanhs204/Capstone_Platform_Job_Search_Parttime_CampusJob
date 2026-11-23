@@ -15,9 +15,15 @@ public sealed class NotificationOutboxOptions
     public int StuckProcessingTimeoutMinutes { get => (int)Math.Ceiling(LeaseSeconds / 60d); set => LeaseSeconds = checked(value * 60); }
     public bool EnableRealtimeDelivery { get; set; } = true;
     public bool EnableEmailDelivery { get; set; } = true;
+    public bool EnablePushDelivery { get; set; } = false;
 
-    public bool IsValid() => IntervalSeconds is >= 1 and <= 300 && BatchSize is >= 1 and <= 500
-        && DeliveryTimeoutSeconds is >= 1 and <= 300 && CompletionTimeoutSeconds is >= 1 and <= 60
-        && MaxAttempts is >= 0 and <= 10
-        && LeaseSeconds is <= 3600 && LeaseSeconds >= (DeliveryTimeoutSeconds + CompletionTimeoutSeconds) * (EnableRealtimeDelivery && EnableEmailDelivery ? 2 : 1) + CompletionTimeoutSeconds + 5;
+    public bool IsValid()
+    {
+        var enabledChannels = (EnableRealtimeDelivery ? 1 : 0) + (EnableEmailDelivery ? 1 : 0) + (EnablePushDelivery ? 1 : 0);
+        var channelFactor = Math.Max(1, enabledChannels);
+        return IntervalSeconds is >= 1 and <= 300 && BatchSize is >= 1 and <= 500
+            && DeliveryTimeoutSeconds is >= 1 and <= 300 && CompletionTimeoutSeconds is >= 1 and <= 60
+            && MaxAttempts is >= 0 and <= 10
+            && LeaseSeconds is <= 3600 && LeaseSeconds >= (DeliveryTimeoutSeconds + CompletionTimeoutSeconds) * channelFactor + CompletionTimeoutSeconds + 5;
+    }
 }

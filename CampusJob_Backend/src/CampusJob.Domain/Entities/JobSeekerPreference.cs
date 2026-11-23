@@ -13,5 +13,7 @@ public class JobSeekerPreference
     public decimal WeightSalary { get; set; } = 1.00m;
     public decimal WeightCategory { get; set; } = 1.00m;
     public decimal WeightSchedule { get; set; } = 1.00m;
+    public bool HighMatchAlertEnabled { get; set; } = false;
+    public int HighMatchAlertThreshold { get; set; } = 80;
     public JobSeeker JobSeeker { get; set; } = null!;
 }

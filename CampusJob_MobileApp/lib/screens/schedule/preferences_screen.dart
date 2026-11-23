@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/push_notification_service.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
@@ -20,6 +21,8 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   double _weightSalary = 1.0;
   double _weightCategory = 1.0;
   double _weightSchedule = 1.5;
+  bool _highMatchAlertEnabled = false;
+  int _highMatchAlertThreshold = 80;
   final Set<int> _selectedCategoryIds = {};
   bool _loadedSuccessfully = false;
 
@@ -52,6 +55,8 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
         _weightSalary = prefs.weightSalary.clamp(0.0, 3.0);
         _weightCategory = prefs.weightCategory.clamp(0.0, 3.0);
         _weightSchedule = prefs.weightSchedule.clamp(0.0, 3.0);
+        _highMatchAlertEnabled = prefs.highMatchAlertEnabled;
+        _highMatchAlertThreshold = prefs.highMatchAlertThreshold.clamp(50, 95);
         _selectedCategoryIds
           ..clear()
           ..addAll(prefs.preferredCategories.map((c) => c.categoryId));
@@ -68,6 +73,8 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       _weightSalary = 1.0;
       _weightCategory = 1.0;
       _weightSchedule = 1.5;
+      _highMatchAlertEnabled = false;
+      _highMatchAlertThreshold = 80;
       _selectedCategoryIds.clear();
     });
   }
@@ -93,6 +100,8 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       weightSalary: double.parse(_weightSalary.toStringAsFixed(1)),
       weightCategory: double.parse(_weightCategory.toStringAsFixed(1)),
       weightSchedule: double.parse(_weightSchedule.toStringAsFixed(1)),
+      highMatchAlertEnabled: _highMatchAlertEnabled,
+      highMatchAlertThreshold: _highMatchAlertThreshold,
       preferredCategoryIds: _selectedCategoryIds.toList(),
     );
 
@@ -445,6 +454,145 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                               }).toList(),
                             ),
                           ],
+                          const SizedBox(height: 20),
+
+                          // Cảnh báo việc làm mới phù hợp cao (Chuông + Push điện thoại)
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: _highMatchAlertEnabled
+                                    ? AppColors.primary.withValues(alpha: 0.45)
+                                    : AppColors.border,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text(
+                                    'Báo khi có việc làm mới phù hợp',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  subtitle: const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Hệ thống chạy ngầm và gửi thông báo chuông kèm Push ngoài màn hình điện thoại khi có việc mới đạt điểm phù hợp cao.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  value: _highMatchAlertEnabled,
+                                  activeTrackColor: AppColors.primary,
+                                  onChanged: (val) async {
+                                    final messenger =
+                                        ScaffoldMessenger.of(context);
+                                    setState(() => _highMatchAlertEnabled = val);
+                                    if (val) {
+                                      final granted = await PushNotificationService
+                                          .instance
+                                          .requestPermission();
+                                      if (!granted && mounted) {
+                                        messenger.showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Bạn chưa cấp quyền thông báo điện thoại. Hãy bật quyền trong Cài đặt để nhận Push ngoài màn hình.',
+                                            ),
+                                            backgroundColor: AppColors.warning,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                                if (_highMatchAlertEnabled) ...[
+                                  const Divider(height: 18),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Ngưỡng Match Score tối thiểu:',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primary,
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: Text(
+                                          '> $_highMatchAlertThreshold%',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Slider(
+                                    value: _highMatchAlertThreshold.toDouble(),
+                                    min: 50,
+                                    max: 95,
+                                    divisions: 9,
+                                    label: '> $_highMatchAlertThreshold%',
+                                    activeColor: AppColors.primary,
+                                    onChanged: (v) => setState(
+                                      () => _highMatchAlertThreshold = v.round(),
+                                    ),
+                                  ),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [70, 80, 85, 90].map((preset) {
+                                      final selected =
+                                          _highMatchAlertThreshold == preset;
+                                      return ChoiceChip(
+                                        label: Text('> $preset%'),
+                                        selected: selected,
+                                        selectedColor: AppColors.primary,
+                                        labelStyle: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: selected
+                                              ? Colors.white
+                                              : AppColors.textPrimary,
+                                        ),
+                                        onSelected: (_) => setState(
+                                          () =>
+                                              _highMatchAlertThreshold = preset,
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Nếu có nhiều việc mới cùng vượt ngưỡng, hệ thống sẽ gộp thành 1 thông báo — chạm vào để xem danh sách đã lọc sẵn.',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                           const SizedBox(height: 24),
 
                           SizedBox(

@@ -90,22 +90,34 @@ public class JobSeekerRepository : IJobSeekerRepository
             existingPref.WeightSalary = preference.WeightSalary;
             existingPref.WeightCategory = preference.WeightCategory;
             existingPref.WeightSchedule = preference.WeightSchedule;
+            existingPref.HighMatchAlertEnabled = preference.HighMatchAlertEnabled;
+            existingPref.HighMatchAlertThreshold = preference.HighMatchAlertThreshold;
         }
 
-        var existingCategories = await _dbContext.JobSeekerPreferredCategories.Where(pc => pc.JobSeekerId == preference.JobSeekerId).ToListAsync(cancellationToken);
+        var desiredCategoryIds = preferredCategoryIds.Distinct().ToHashSet();
+        var existingCategories = await _dbContext.JobSeekerPreferredCategories
+            .Where(pc => pc.JobSeekerId == preference.JobSeekerId)
+            .ToListAsync(cancellationToken);
 
-        if (existingCategories.Count > 0)
+        var toRemove = existingCategories
+            .Where(pc => !desiredCategoryIds.Contains(pc.CategoryId))
+            .ToList();
+        if (toRemove.Count > 0)
         {
-            _dbContext.JobSeekerPreferredCategories.RemoveRange(existingCategories);
+            _dbContext.JobSeekerPreferredCategories.RemoveRange(toRemove);
         }
 
-        foreach (var categoryId in preferredCategoryIds.Distinct())
+        var existingCategoryIdSet = existingCategories.Select(pc => pc.CategoryId).ToHashSet();
+        foreach (var categoryId in desiredCategoryIds)
         {
-            await _dbContext.JobSeekerPreferredCategories.AddAsync(new JobSeekerPreferredCategory
+            if (!existingCategoryIdSet.Contains(categoryId))
             {
-                JobSeekerId = preference.JobSeekerId,
-                CategoryId = categoryId
-            }, cancellationToken);
+                await _dbContext.JobSeekerPreferredCategories.AddAsync(new JobSeekerPreferredCategory
+                {
+                    JobSeekerId = preference.JobSeekerId,
+                    CategoryId = categoryId
+                }, cancellationToken);
+            }
         }
     }
 
