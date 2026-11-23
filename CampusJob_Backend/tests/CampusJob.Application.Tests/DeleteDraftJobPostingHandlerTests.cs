@@ -1,4 +1,5 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting;
@@ -12,8 +13,9 @@ public class DeleteDraftJobPostingHandlerTests
 {
     private readonly FakeCurrentUser _currentUser = new();
     private readonly FakeJobRepository _jobRepo = new();
+    private readonly FakeFileStorage _storage = new();
 
-    private DeleteDraftJobPostingHandler CreateHandler() => new(_currentUser, _jobRepo);
+    private DeleteDraftJobPostingHandler CreateHandler() => new(_currentUser, _jobRepo, _storage);
 
     [Fact]
     public async Task HandleAsync_ShouldThrowAuthenticationRequired_WhenUnauthenticated()
@@ -66,6 +68,44 @@ public class DeleteDraftJobPostingHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(42, result.Value.JobId);
         Assert.Same(draft, _jobRepo.DeletedJob);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldCleanUpStoredCoverImage_AndSwallowStorageErrors_WhenDraftHasCover()
+    {
+        var draft = new Job
+        {
+            Id = 43,
+            RecruiterId = "recruiter_1",
+            Status = JobStatus.Draft,
+            CoverImageUrl = "https://cdn.test/draft-cover-43.png"
+        };
+        _jobRepo.JobToReturn = draft;
+
+        var result = await CreateHandler().HandleAsync(new DeleteDraftJobPostingCommand(43));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("https://cdn.test/draft-cover-43.png", _storage.DeletedFileUrl);
+
+        _storage.ThrowOnDelete = true;
+        var secondResult = await CreateHandler().HandleAsync(new DeleteDraftJobPostingCommand(43));
+        Assert.True(secondResult.IsSuccess);
+    }
+
+    private sealed class FakeFileStorage : IFileStorage
+    {
+        public string? DeletedFileUrl { get; private set; }
+        public bool ThrowOnDelete { get; set; }
+
+        public Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType, CancellationToken cancellationToken = default)
+            => Task.FromResult("https://cdn.test/" + fileName);
+
+        public Task DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default)
+        {
+            if (ThrowOnDelete) throw new IOException("Storage unreachable");
+            DeletedFileUrl = fileUrl;
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeCurrentUser : ICurrentUser

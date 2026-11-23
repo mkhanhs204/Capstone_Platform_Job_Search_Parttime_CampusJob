@@ -1,3 +1,4 @@
+import '../core/utils/date_formatter.dart';
 import 'job_model.dart';
 
 String _normalizeStatusUpper(dynamic val, {List<String>? enumOrder, String fallback = 'PENDING'}) {
@@ -595,7 +596,7 @@ class RecruiterJobSummaryDto {
   bool get isExpired {
     if (status == 'EXPIRED') return true;
     if (expiredAtUtc == null || expiredAtUtc!.isEmpty) return false;
-    final dt = DateTime.tryParse(expiredAtUtc!)?.toUtc();
+    final dt = DateFormatter.tryParseUtc(expiredAtUtc);
     return dt != null && dt.isBefore(DateTime.now().toUtc());
   }
 

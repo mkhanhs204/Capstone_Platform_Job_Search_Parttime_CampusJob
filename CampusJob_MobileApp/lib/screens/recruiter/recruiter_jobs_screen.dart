@@ -86,6 +86,9 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
         builder: (_) => RecruiterCreateJobScreen(editingJob: detail),
       ),
     );
+    if (mounted) {
+      await _loadJobs();
+    }
   }
 
   Future<void> _confirmToggleHidden(RecruiterJobSummaryDto job) async {

@@ -34,6 +34,9 @@ class RecruiterProvider extends ChangeNotifier {
   bool _isLoadingPackages = false;
   bool _isSubmitting = false;
   String? _errorMessage;
+  String? _coverUploadWarning;
+
+  String? get coverUploadWarning => _coverUploadWarning;
 
   RecruiterDashboardDto? get dashboard => _dashboard;
   RecruiterProfileDto? get profile => _profile;
@@ -396,6 +399,7 @@ class RecruiterProvider extends ChangeNotifier {
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
+    _coverUploadWarning = null;
     notifyListeners();
 
     try {
@@ -424,10 +428,14 @@ class RecruiterProvider extends ChangeNotifier {
       final res = await _dio.post(ApiEndpoints.jobs, data: payload);
       if (res.statusCode == 200 || res.statusCode == 201) {
         final jobId = (res.data is Map<String, dynamic>)
-            ? (res.data['jobId'] as num?)?.toInt()
+            ? ((res.data['jobId'] ?? res.data['id']) as num?)?.toInt()
             : null;
         if (jobId != null && coverImageFile != null) {
-          await uploadJobCover(jobId, coverImageFile);
+          final coverOk = await uploadJobCover(jobId, coverImageFile);
+          if (!coverOk) {
+            _coverUploadWarning = _errorMessage ??
+                'Đã tạo tin tuyển dụng nhưng tải ảnh bìa thất bại.';
+          }
         }
         await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
@@ -471,6 +479,7 @@ class RecruiterProvider extends ChangeNotifier {
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
+    _coverUploadWarning = null;
     notifyListeners();
 
     try {
@@ -505,13 +514,27 @@ class RecruiterProvider extends ChangeNotifier {
           _selectedJobDetail =
               RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
         }
+        bool coverOk = true;
+        String? coverErr;
         if (coverImageFile != null) {
-          await uploadJobCover(jobId, coverImageFile);
+          coverOk = await uploadJobCover(jobId, coverImageFile);
+          coverErr = _errorMessage;
         } else if (removeExistingCover) {
-          await removeJobCover(jobId);
+          coverOk = await removeJobCover(jobId);
+          coverErr = _errorMessage;
+        }
+        if (coverImageFile != null || removeExistingCover) {
+          await fetchJobManageDetail(jobId);
         }
         await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
+        if (!coverOk) {
+          _errorMessage = coverErr ??
+              'Đã lưu thông tin tin tuyển dụng nhưng chưa cập nhật được ảnh bìa.';
+          _isSubmitting = false;
+          notifyListeners();
+          return false;
+        }
         _isSubmitting = false;
         notifyListeners();
         return true;
@@ -528,7 +551,7 @@ class RecruiterProvider extends ChangeNotifier {
   /// Tải ảnh bìa tin tuyển dụng (PUT /api/jobs/{jobId}/cover-image)
   Future<bool> uploadJobCover(int jobId, File file) async {
     try {
-      final name = file.path.split(Platform.pathSeparator).last;
+      final name = file.path.split(RegExp(r'[/\\]')).last;
       final formData = FormData.fromMap({
         'file': await MultipartFile.fromFile(file.path, filename: name),
       });

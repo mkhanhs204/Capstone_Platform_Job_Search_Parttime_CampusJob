@@ -8,6 +8,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/camera_service.dart';
 import '../../core/services/location_service.dart';
+import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
@@ -340,7 +341,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _isRemote = job.isRemote;
       _publishNow = job.status.toUpperCase() == 'OPEN';
       if (job.deadline != null && job.deadline!.isNotEmpty) {
-        final dl = DateTime.tryParse(job.deadline!)?.toLocal();
+        final dl = DateFormatter.tryParseLocal(job.deadline);
         if (dl != null) {
           _deadlineController.text = _toIsoDate(dl);
           _deadlineTimeController.text =
@@ -350,7 +351,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         }
       }
       if (job.expiredAtUtc != null && job.expiredAtUtc!.isNotEmpty) {
-        final exp = DateTime.tryParse(job.expiredAtUtc!)?.toLocal();
+        final exp = DateFormatter.tryParseLocal(job.expiredAtUtc);
         if (exp != null) {
           _expiredDateController.text = _toIsoDate(exp);
           _expiredTimeController.text =
@@ -1520,7 +1521,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     final lifetimeAnchor = (_isOpenEditing &&
             widget.editingJob?.createdAtUtc.isNotEmpty == true)
-        ? (DateTime.tryParse(widget.editingJob!.createdAtUtc)?.toLocal() ?? now)
+        ? (DateFormatter.tryParseLocal(widget.editingJob!.createdAtUtc) ?? now)
         : now;
     if (expiredAt.isAfter(lifetimeAnchor.add(const Duration(days: 60)))) {
       _showNotice(
@@ -1862,25 +1863,39 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
     if (!mounted) return;
     if (ok) {
+      if (!_isEditing &&
+          provider.coverUploadWarning != null &&
+          provider.coverUploadWarning!.isNotEmpty) {
+        _showNotice(
+          '${provider.coverUploadWarning!} Bạn có thể vào Sửa tin để tải lại ảnh bìa.',
+          color: AppColors.warning,
+        );
+        Navigator.pop(context, true);
+        return;
+      }
       final successText = _isEditing
           ? (widget.editingJob!.managerModerationStatus == 'CHANGES_REQUESTED'
               ? 'Đã cập nhật & gửi duyệt lại thành công!'
               : (!_isOpenEditing && _publishNow
                   ? 'Xuất bản tin tuyển dụng thành công!'
-                  : 'Cập nhật tin tuyển dụng thành công!'))
+                  : (!_isOpenEditing && !_publishNow
+                      ? 'Đã cập nhật bản nháp thành công!'
+                      : 'Cập nhật tin tuyển dụng thành công!')))
           : (_publishNow
               ? 'Đăng tin tuyển dụng thành công!'
               : 'Đã lưu tin ở dạng bản nháp.');
       _showNotice(successText, color: AppColors.success);
       Navigator.pop(context, true);
     } else {
-      _showNotice(
-        provider.errorMessage ??
-            (_isEditing
-                ? 'Không thể cập nhật tin tuyển dụng.'
-                : 'Không thể tạo tin tuyển dụng.'),
-        color: AppColors.error,
-      );
+      final errMsg = provider.errorMessage ??
+          (_isEditing
+              ? 'Không thể cập nhật tin tuyển dụng.'
+              : 'Không thể tạo tin tuyển dụng.');
+      if (errMsg.startsWith('Tải ảnh bìa thất bại') ||
+          errMsg.startsWith('Xóa ảnh bìa thất bại')) {
+        _goToStep(0);
+      }
+      _showNotice(errMsg, color: AppColors.error);
     }
   }
 
@@ -2455,7 +2470,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     setState(() {
       _coverImageFile = null;
       _existingCoverImageUrl = null;
-      _removeExistingCover = true;
+      _removeExistingCover =
+          widget.editingJob?.coverImageUrl?.trim().isNotEmpty == true;
     });
   }
 
@@ -2647,7 +2663,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                 ? 'Lưu & Gửi duyệt lại'
                 : (!_isOpenEditing && _publishNow
                     ? 'Xuất bản tin tuyển dụng'
-                    : 'Cập nhật tin tuyển dụng'))
+                    : (!_isOpenEditing && !_publishNow
+                        ? 'Lưu bản nháp'
+                        : 'Cập nhật tin tuyển dụng')))
             : (_publishNow ? 'Đăng tin tuyển dụng' : 'Lưu bản nháp'));
 
     return Scaffold(

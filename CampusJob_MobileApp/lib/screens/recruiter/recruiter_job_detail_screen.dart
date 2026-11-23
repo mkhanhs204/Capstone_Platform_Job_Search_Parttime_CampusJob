@@ -68,7 +68,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
   bool _isExpired(RecruiterJobDetailDto job) {
     if (job.status == 'EXPIRED') return true;
     if (job.expiredAtUtc == null || job.expiredAtUtc!.isEmpty) return false;
-    final dt = DateTime.tryParse(job.expiredAtUtc!)?.toUtc();
+    final dt = DateFormatter.tryParseUtc(job.expiredAtUtc);
     return dt != null && dt.isBefore(DateTime.now().toUtc());
   }
 

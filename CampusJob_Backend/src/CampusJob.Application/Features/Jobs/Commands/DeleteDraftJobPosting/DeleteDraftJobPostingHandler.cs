@@ -1,14 +1,18 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting;
 
 public class DeleteDraftJobPostingHandler(
     ICurrentUser currentUser,
-    IJobRepository jobRepository)
+    IJobRepository jobRepository,
+    IFileStorage? storage = null,
+    ILogger<DeleteDraftJobPostingHandler>? logger = null)
 {
     public async Task<Result<DeleteDraftJobPostingResultDto>> HandleAsync(
         DeleteDraftJobPostingCommand command,
@@ -30,7 +34,21 @@ public class DeleteDraftJobPostingHandler(
         if (job.Status != JobStatus.Draft)
             throw new AppException(ErrorCode.OnlyDraftJobCanBeDeleted);
 
+        var coverImageUrl = job.CoverImageUrl;
         await jobRepository.DeleteAsync(job, cancellationToken);
+
+        if (!string.IsNullOrWhiteSpace(coverImageUrl) && storage is not null)
+        {
+            try
+            {
+                using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await storage.DeleteFileAsync(coverImageUrl, timeout.Token);
+            }
+            catch (Exception ex)
+            {
+                logger?.LogWarning(ex, "Unable to clean up cover image for deleted draft job {JobId}.", job.Id);
+            }
+        }
 
         return Result<DeleteDraftJobPostingResultDto>.Success(new DeleteDraftJobPostingResultDto
         {

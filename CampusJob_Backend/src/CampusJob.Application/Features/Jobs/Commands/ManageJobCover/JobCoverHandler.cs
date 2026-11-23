@@ -88,7 +88,10 @@ public sealed class JobCoverHandler(
             ?? throw new AppException(ErrorCode.JobNotFound);
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
-        if (job.Status is JobStatus.Closed or JobStatus.Expired)
+        if (job.Status is JobStatus.Closed or JobStatus.Expired ||
+            (job.Status == JobStatus.Open && job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow) ||
+            job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
+            job.AiModerationStatus == JobAiModerationStatus.Rejected)
             throw new AppException(ErrorCode.JobStatusNotEditable);
 
         return job;
