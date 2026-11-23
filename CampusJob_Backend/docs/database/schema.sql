@@ -373,6 +373,7 @@ CREATE TABLE jobs (
     title VARCHAR(150) NOT NULL,  
     description TEXT NOT NULL,  
     requirements TEXT NULL,  
+    cover_image_url VARCHAR(2048) NULL,  
     -- REVISED: capacity is managed per job_time_slots.vacancies, not jobs.vacancies.  
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  

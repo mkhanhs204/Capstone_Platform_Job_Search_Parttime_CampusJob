@@ -27,6 +27,7 @@ export interface ModerationJobDto {
   isRemote?: boolean
   deadline?: string | null
   vacancies?: number
+  coverImageUrl?: string | null
   recurringShifts?: Array<{
     id: number
     shiftName: string
@@ -881,6 +882,7 @@ function JobModerationCard({
     type: "REJECTED",
   ) => void
 }) {
+  const [imgFailed, setImgFailed] = useState(false)
   const statusInfo = getJobStatusInfo(job)
   const lifecycle = getJobLifecycleState(job)
   const isPending = statusInfo.key === "PENDING"
@@ -1110,6 +1112,22 @@ function JobModerationCard({
                 <p className="line-clamp-2 flex-1 text-sm leading-relaxed text-slate-600">
                   {job.description || "Chưa có mô tả chi tiết."}
                 </p>
+
+                {job.coverImageUrl && !imgFailed && (
+                  <button
+                    type="button"
+                    onClick={() => onView(job)}
+                    className="group/img relative h-16 w-22 shrink-0 overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100 cursor-pointer"
+                    title="Nhấp để xem chi tiết tin"
+                  >
+                    <img
+                      src={job.coverImageUrl}
+                      alt={job.title}
+                      onError={() => setImgFailed(true)}
+                      className="size-full object-cover transition-transform duration-300 group-hover/img:scale-105"
+                    />
+                  </button>
+                )}
               </div>
             </div>
           </div>
@@ -1498,6 +1516,7 @@ function JobDetailModal({
     type: "REJECTED",
   ) => void
 }) {
+  const [imgFailed, setImgFailed] = useState(false)
   const statusInfo = getJobStatusInfo(job)
   const lifecycle = getJobLifecycleState(job)
   const [jobTypeLabel, jobTypeBadgeCls] = getJobTypeBadge(job.jobType)
@@ -1594,6 +1613,17 @@ function JobDetailModal({
 
         {/* Scrollable Body */}
         <div className="custom-scrollbar flex-1 space-y-5 overflow-y-auto px-6 py-5">
+          {job.coverImageUrl && !imgFailed && (
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-100">
+              <img
+                src={job.coverImageUrl}
+                alt="Ảnh bìa tin cần kiểm duyệt"
+                onError={() => setImgFailed(true)}
+                className="max-h-60 w-full object-cover"
+              />
+            </div>
+          )}
+
           {/* Quick Fact Grid */}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3">

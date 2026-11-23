@@ -102,7 +102,7 @@ public class GetJobDetailHandler
             isSaved,
             hasApplied
         ) {
-            JobType=job.JobType, IsRemote=job.IsRemote, Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType=job.SalaryType,
+            JobType=job.JobType, IsRemote=job.IsRemote, CoverImageUrl=job.CoverImageUrl, Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(job.Deadline), SalaryType=job.SalaryType,
             Vacancies=job.JobType == JobType.RecurringParttime ? job.RecurringShifts.Sum(r => r.Vacancies) : job.JobType == JobType.SpecificShift ? job.JobTimeSlots.Sum(r => r.Vacancies) : job.Vacancies,
             RemainingVacancies = job.JobType == CampusJob.Domain.Enums.JobType.ProjectDeadline && CampusJob.Application.Features.Offers.OfferDeadlinePolicy.GetMaximumDeadlineUtc(new(){Job=job,JobId=job.Id},now).HasValue ? new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot([],[],job.Applications.ToArray()).Capacity(job,now,false).Available : 0,
             RecurringShifts=job.RecurringShifts.Select(r=>{var stats=r.GetCapacityStats(now); return new JobRecurringShiftDto(r.Id,r.JobId,r.ShiftName,r.DaysOfWeek,r.StartTime,r.EndTime,r.StartDate,r.EndDate,r.Vacancies,stats.ConfirmedCount,stats.ActiveOfferedCount,JobAvailability.Remaining(new(){Job=job,JobId=job.Id,JobRecurringShift=r,JobRecurringShiftId=r.Id},now));}).ToArray()
