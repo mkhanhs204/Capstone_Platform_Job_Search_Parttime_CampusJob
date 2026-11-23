@@ -101,6 +101,13 @@ apiClient.interceptors.response.use(
       const expectedToken: string | null = originalRequest.expectedAccessToken !== undefined
         ? originalRequest.expectedAccessToken
         : typeof authorization === "string" && authorization.startsWith("Bearer ") ? authorization.slice(7) : null
+
+      // Anonymous guest requests (no access token sent and none stored) must NOT trigger
+      // /api/Auth/refresh-token or force-redirect the guest to /#/login.
+      if (!expectedToken) {
+        return Promise.reject(error)
+      }
+
       if (localStorage.getItem("cjs_access_token") !== expectedToken) {
         // A second response may arrive after another request already refreshed this same session.
         if (lastRefresh?.previous === expectedToken && localStorage.getItem("cjs_access_token") === lastRefresh.current) {

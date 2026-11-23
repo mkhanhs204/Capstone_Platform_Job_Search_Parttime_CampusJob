@@ -8,8 +8,13 @@ import '../../widgets/custom_text_field.dart';
 
 class VerifyEmailOtpScreen extends StatefulWidget {
   final String email;
+  final int initialCooldownSeconds;
 
-  const VerifyEmailOtpScreen({super.key, required this.email});
+  const VerifyEmailOtpScreen({
+    super.key,
+    required this.email,
+    this.initialCooldownSeconds = 0,
+  });
 
   @override
   State<VerifyEmailOtpScreen> createState() => _VerifyEmailOtpScreenState();
@@ -28,6 +33,21 @@ class _VerifyEmailOtpScreenState extends State<VerifyEmailOtpScreen> {
   void initState() {
     super.initState();
     _emailController = TextEditingController(text: widget.email.trim());
+    if (widget.initialCooldownSeconds > 0) {
+      _resendCooldown = widget.initialCooldownSeconds;
+      _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (!mounted) {
+          timer.cancel();
+          return;
+        }
+        if (_resendCooldown <= 1) {
+          timer.cancel();
+          setState(() => _resendCooldown = 0);
+        } else {
+          setState(() => _resendCooldown--);
+        }
+      });
+    }
   }
 
   @override

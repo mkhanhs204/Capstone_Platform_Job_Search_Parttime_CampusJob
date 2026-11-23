@@ -2,6 +2,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Authentication.Commands.ResetPassword;
 
@@ -41,6 +42,9 @@ public class ResetPasswordHandler
 
         var user = await _userRepository.GetByEmailWithRoleAsync(normalizedEmail, cancellationToken)
             ?? throw new AppException(ErrorCode.InvalidOrExpireOtp);
+
+        if (user.AccountStatus is AccountStatus.Blocked or AccountStatus.Suspended or AccountStatus.Deactivated)
+            throw new AppException(ErrorCode.AccountBlockedOrInactive);
 
         // Tăng auth_version để thu hồi mọi thiết bị đang đăng nhập bằng mật khẩu cũ
         await _authSessionService.RevokeAllUserSessionsAsync(user.Id, cancellationToken);

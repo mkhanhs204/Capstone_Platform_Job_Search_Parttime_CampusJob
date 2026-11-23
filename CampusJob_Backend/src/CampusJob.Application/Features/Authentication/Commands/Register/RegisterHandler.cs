@@ -55,8 +55,17 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
 
             if (existingUserByUsername is not null)
             {
-                // Nếu tài khoản đã được kích hoạt hoặc trạng thái khác -> Báo lỗi Username đã có người sử dụng
-                if (existingUserByUsername.AccountStatus != AccountStatus.PendingVerification)
+                var requestedRole = await _userRepository.GetRoleByNameAsync(normalizedRole, cancellationToken)
+                    ?? throw new AppException(ErrorCode.InvalidRegistrationRole);
+                var existingRoleName = existingUserByUsername.Role?.Name?.Trim().ToUpperInvariant();
+
+                // Chặn ghi đè nếu tài khoản không còn ở PendingVerification, đã từng xác minh email,
+                // thuộc role đặc quyền (MANAGER/ADMIN), hoặc khác AccountType đang đăng ký.
+                if (existingUserByUsername.AccountStatus != AccountStatus.PendingVerification
+                    || existingUserByUsername.EmailVerifiedAtUtc is not null
+                    || (existingRoleName is not null && existingRoleName != "JOBSEEKER" && existingRoleName != "RECRUITER")
+                    || (existingRoleName is not null && existingRoleName != normalizedRole)
+                    || existingUserByUsername.RoleId != requestedRole.Id)
                 {
                     throw new AppException(ErrorCode.UsernameAlreadyExists);
                 }

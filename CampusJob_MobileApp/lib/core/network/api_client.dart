@@ -14,6 +14,9 @@ class ApiClient {
   late final Dio dio;
   final SecureStorage _storage = SecureStorage();
   Completer<String?>? _refreshCompleter;
+  String? _refreshingForToken;
+  String? _lastRefreshedFromToken;
+  String? _lastRefreshedToToken;
   VoidCallback? onSessionExpired;
 
   ApiClient._internal() {
@@ -48,18 +51,35 @@ class ApiClient {
     _storage.saveBaseUrl(newUrl);
   }
 
-  static bool _shouldSkipAuthRefresh(String path) {
+  /// Các endpoint công khai không cần gắn header Authorization: Bearer.
+  /// Lưu ý: /auth/logout và /auth/logout-all BẮT BUỘC phải gửi Bearer token để server thu hồi phiên Redis!
+  static bool shouldSkipAuthHeader(String path) {
     final lower = path.toLowerCase();
     return lower.contains('/auth/login') ||
         lower.contains('/auth/register') ||
         lower.contains('/auth/refresh-token') ||
-        lower.contains('/auth/logout') ||
-        lower.contains('/auth/logout-all') ||
         lower.contains('/auth/google/') ||
         lower.contains('/auth/verify-email') ||
         lower.contains('/auth/resend-otp') ||
         lower.contains('/auth/forgot-password') ||
         lower.contains('/auth/reset-password');
+  }
+
+  /// Các endpoint không nên tự động gọi refresh-token khi gặp 401 (tránh vòng lặp hoặc refresh khi đang đăng xuất).
+  static bool shouldSkipAuthRefresh(String path) {
+    final lower = path.toLowerCase();
+    return shouldSkipAuthHeader(path) ||
+        lower.contains('/auth/logout') ||
+        lower.contains('/auth/logout-all');
+  }
+
+  /// Trả về true nếu lỗi khi gọi /auth/refresh-token là lỗi mạng/server tạm thời
+  /// (KHÔNG được xóa SecureStorage hoặc ép đăng xuất người dùng).
+  static bool isTransientRefreshError(Object error) {
+    if (error is! DioException) return true;
+    final status = error.response?.statusCode;
+    if (status == 401 || status == 403) return false;
+    return true;
   }
 
   static dynamic _lookupCaseInsensitive(Map map, List<String> candidates) {
@@ -91,19 +111,25 @@ class ApiClient {
     return ErrorLocalizer.localize(fromShared, appCode: appCode);
   }
 
-  Future<String?> _refreshAccessToken() async {
+  Future<String?> _refreshAccessToken(String expectedToken) async {
     if (_refreshCompleter != null) {
-      return _refreshCompleter!.future;
+      if (_refreshingForToken == expectedToken) {
+        return _refreshCompleter!.future;
+      }
+      return null;
     }
 
     final completer = Completer<String?>();
     _refreshCompleter = completer;
+    _refreshingForToken = expectedToken;
 
     try {
       final refreshToken = await _storage.getRefreshToken();
       if (refreshToken == null || refreshToken.isEmpty) {
-        await _storage.clearAuthSession();
-        onSessionExpired?.call();
+        if (await _storage.getAccessToken() == expectedToken) {
+          await _storage.clearAuthSession();
+          onSessionExpired?.call();
+        }
         completer.complete(null);
         return null;
       }
@@ -124,6 +150,13 @@ class ApiClient {
             : null;
 
         if (newAccessToken != null && newAccessToken.isNotEmpty) {
+          // Bảo vệ trước race condition: nếu người dùng vừa đăng xuất hoặc đổi tài khoản trong lúc refresh thì không ghi đè
+          if (await _storage.getAccessToken() != expectedToken) {
+            completer.complete(null);
+            return null;
+          }
+          _lastRefreshedFromToken = expectedToken;
+          _lastRefreshedToToken = newAccessToken;
           await _storage.saveAccessToken(newAccessToken);
           if (newRefreshToken != null && newRefreshToken.isNotEmpty) {
             await _storage.saveRefreshToken(newRefreshToken);
@@ -133,17 +166,25 @@ class ApiClient {
         }
       }
 
-      await _storage.clearAuthSession();
-      onSessionExpired?.call();
+      if (await _storage.getAccessToken() == expectedToken) {
+        await _storage.clearAuthSession();
+        onSessionExpired?.call();
+      }
       completer.complete(null);
       return null;
-    } catch (_) {
-      await _storage.clearAuthSession();
-      onSessionExpired?.call();
+    } catch (e) {
+      // Chỉ xóa phiên và ép đăng xuất khi server từ chối rõ ràng (401/403).
+      // Lỗi mạng tạm thời (timeout, mất mạng, 5xx) KHÔNG được xóa SecureStorage!
+      if (!isTransientRefreshError(e) &&
+          await _storage.getAccessToken() == expectedToken) {
+        await _storage.clearAuthSession();
+        onSessionExpired?.call();
+      }
       if (!completer.isCompleted) completer.complete(null);
       return null;
     } finally {
       _refreshCompleter = null;
+      _refreshingForToken = null;
     }
   }
 
@@ -153,7 +194,7 @@ class ApiClient {
         onRequest: (options, handler) async {
           try {
             if (!options.headers.containsKey('Authorization') &&
-                !_shouldSkipAuthRefresh(options.path)) {
+                !shouldSkipAuthHeader(options.path)) {
               final token = await _storage.getAccessToken();
               if (token != null && token.isNotEmpty) {
                 options.headers['Authorization'] = 'Bearer $token';
@@ -167,13 +208,42 @@ class ApiClient {
           // Xử lý tự động refresh token một lần duy nhất (single-flight) khi gặp 401
           if (error.response?.statusCode == 401 &&
               !alreadyRetried &&
-              !_shouldSkipAuthRefresh(error.requestOptions.path)) {
-            final newAccessToken = await _refreshAccessToken();
-            if (newAccessToken != null && newAccessToken.isNotEmpty) {
+              !shouldSkipAuthRefresh(error.requestOptions.path)) {
+            final authHeader =
+                error.requestOptions.headers['Authorization']?.toString() ?? '';
+            final sentToken = authHeader.startsWith('Bearer ')
+                ? authHeader.substring(7).trim()
+                : '';
+
+            // Request khách (không gửi Bearer token) không kích hoạt refresh
+            if (sentToken.isEmpty) {
+              return handler.next(error);
+            }
+
+            final currentToken = await _storage.getAccessToken();
+            String? tokenForRetry;
+
+            if (currentToken == null || currentToken.isEmpty) {
+              // Người dùng đã đăng xuất trước khi response 401 trả về -> bỏ qua, không gọi onSessionExpired
+              return handler.next(error);
+            } else if (currentToken != sentToken) {
+              // Nếu một request song song vừa xoay vòng đúng phiên này, dùng ngay token mới để retry
+              if (_lastRefreshedFromToken == sentToken &&
+                  _lastRefreshedToToken == currentToken) {
+                tokenForRetry = currentToken;
+              } else {
+                // Đã đổi sang phiên/tài khoản khác -> tuyệt đối không replay chéo tài khoản
+                return handler.next(error);
+              }
+            } else {
+              tokenForRetry = await _refreshAccessToken(sentToken);
+            }
+
+            if (tokenForRetry != null && tokenForRetry.isNotEmpty) {
               try {
                 final opts = error.requestOptions;
                 final retryHeaders = Map<String, dynamic>.from(opts.headers);
-                retryHeaders['Authorization'] = 'Bearer $newAccessToken';
+                retryHeaders['Authorization'] = 'Bearer $tokenForRetry';
                 final retryExtra = Map<String, dynamic>.from(opts.extra);
                 retryExtra['_retry'] = true;
 
@@ -252,7 +322,7 @@ class ApiClient {
         case DioExceptionType.badResponse:
           final code = error.response?.statusCode;
           if (code == 401) {
-            if (_shouldSkipAuthRefresh(error.requestOptions.path)) {
+            if (shouldSkipAuthRefresh(error.requestOptions.path)) {
               return 'Tài khoản hoặc mật khẩu không chính xác.';
             }
             return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';

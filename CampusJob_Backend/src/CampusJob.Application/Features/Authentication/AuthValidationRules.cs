@@ -12,24 +12,31 @@ namespace CampusJob.Application.Features.Authentication;
 public static class AuthValidationRules
 {
     public const int MinPasswordLength = 8;
+    public const int MaxPasswordLength = 128;
     public const int MaxEmailLength = 100;
     public const int MinUsernameLength = 4;
     public const int MaxUsernameLength = 30;
     public const int MaxFullNameLength = 100;
     public const int MaxPhoneLength = 20;
+    public const int MaxCompanyNameLength = 255;
 
     private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex PhoneRegex = new(@"^\+?[0-9]{9,15}$", RegexOptions.Compiled);
+    private static readonly Regex UsernameRegex = new(@"^[a-zA-Z0-9_.-]+$", RegexOptions.Compiled);
 
     public static bool IsValidEmail(string? email) =>
         !string.IsNullOrWhiteSpace(email)
         && email.Trim().Length <= MaxEmailLength
         && EmailRegex.IsMatch(email.Trim());
 
-    public static bool IsValidPhone(string? phone) =>
-        !string.IsNullOrWhiteSpace(phone)
-        && phone.Trim().Length <= MaxPhoneLength
-        && PhoneRegex.IsMatch(phone.Trim());
+    public static bool IsValidPhone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone))
+            return false;
+
+        var compact = phone.Trim().Replace(" ", string.Empty);
+        return compact.Length <= MaxPhoneLength && PhoneRegex.IsMatch(compact);
+    }
 
     public static string NormalizeVietnamPhone(string? phone)
     {
@@ -49,6 +56,7 @@ public static class AuthValidationRules
     public static bool IsStrongPassword(string? password) =>
         !string.IsNullOrWhiteSpace(password)
         && password.Length >= MinPasswordLength
+        && password.Length <= MaxPasswordLength
         && password.Any(char.IsDigit)
         && password.Any(ch => !char.IsLetterOrDigit(ch));
 
@@ -58,12 +66,17 @@ public static class AuthValidationRules
         var errors = new Dictionary<string, string[]>();
         if (string.IsNullOrWhiteSpace(command.FullName))
             errors[nameof(command.FullName)] = new[] { "This field is required." };
-        else if (command.FullName.Length > MaxFullNameLength)
+        else if (command.FullName.Trim().Length > MaxFullNameLength)
             errors[nameof(command.FullName)] = new[] { $"The input exceeds the maximum length of {MaxFullNameLength} characters." };
-        if (string.IsNullOrWhiteSpace(command.Username))
+
+        var trimmedUsername = command.Username?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(trimmedUsername))
             errors[nameof(command.Username)] = new[] { "This field is required." };
-        else if (command.Username.Length < MinUsernameLength || command.Username.Length > MaxUsernameLength)
+        else if (trimmedUsername.Length < MinUsernameLength || trimmedUsername.Length > MaxUsernameLength)
             errors[nameof(command.Username)] = new[] { $"Username must be between {MinUsernameLength} and {MaxUsernameLength} characters." };
+        else if (!UsernameRegex.IsMatch(trimmedUsername))
+            errors[nameof(command.Username)] = new[] { "Username may only contain letters, numbers, underscores, dots, and hyphens." };
+
         if (!IsValidEmail(command.Email))
             errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
 
@@ -77,7 +90,7 @@ public static class AuthValidationRules
             errors[nameof(command.PhoneNumber)] = new[] { "Invalid phone number format. Please enter 9-15 digits." };
 
         if (!IsStrongPassword(command.Password))
-            errors[nameof(command.Password)] = new[] { "Password must be at least 8 characters long and include a number and a special character." };
+            errors[nameof(command.Password)] = new[] { $"Password must be between {MinPasswordLength} and {MaxPasswordLength} characters long and include a number and a special character." };
         if (command.Password != command.ConfirmPassword)
             errors[nameof(command.ConfirmPassword)] = new[] { "Passwords do not match." };
         if (!command.AgreeTerms)
@@ -87,6 +100,8 @@ public static class AuthValidationRules
             errors[nameof(command.AccountType)] = new[] { "Public registration only permits JOBSEEKER or RECRUITER." };
         if (role == "RECRUITER" && string.IsNullOrWhiteSpace(command.CompanyName))
             errors[nameof(command.CompanyName)] = new[] { "Company name is required for Recruiter registration." };
+        else if (role == "RECRUITER" && command.CompanyName!.Trim().Length > MaxCompanyNameLength)
+            errors[nameof(command.CompanyName)] = new[] { $"Company name must not exceed {MaxCompanyNameLength} characters." };
         if (errors.Count > 0)
             throw new ValidationException(errors);
     }

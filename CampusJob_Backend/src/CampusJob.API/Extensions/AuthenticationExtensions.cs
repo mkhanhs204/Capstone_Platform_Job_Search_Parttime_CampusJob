@@ -55,25 +55,28 @@ public static class AuthenticationExtensions
                     var sessionId = principal?.FindFirstValue("sid");
                     var avClaim = principal?.FindFirstValue("av");
 
-                    if (!string.IsNullOrWhiteSpace(sessionId) && !string.IsNullOrWhiteSpace(userId))
+                    if (string.IsNullOrWhiteSpace(sessionId) || string.IsNullOrWhiteSpace(userId))
                     {
-                        if (!long.TryParse(avClaim, out var tokenAuthVersion))
-                        {
-                            context.Fail("Invalid auth_version claim.");
-                            return;
-                        }
+                        context.Fail("Missing required session or subject claim.");
+                        return;
+                    }
 
-                        var sessionService = context.HttpContext.RequestServices.GetRequiredService<IAuthSessionService>();
-                        var isValid = await sessionService.ValidateRequestSessionAsync(
-                            sessionId,
-                            userId,
-                            tokenAuthVersion,
-                            context.HttpContext.RequestAborted);
+                    if (!long.TryParse(avClaim, out var tokenAuthVersion))
+                    {
+                        context.Fail("Invalid auth_version claim.");
+                        return;
+                    }
 
-                        if (!isValid)
-                        {
-                            context.Fail("Session has been revoked or expired.");
-                        }
+                    var sessionService = context.HttpContext.RequestServices.GetRequiredService<IAuthSessionService>();
+                    var isValid = await sessionService.ValidateRequestSessionAsync(
+                        sessionId,
+                        userId,
+                        tokenAuthVersion,
+                        context.HttpContext.RequestAborted);
+
+                    if (!isValid)
+                    {
+                        context.Fail("Session has been revoked or expired.");
                     }
                 }
             };

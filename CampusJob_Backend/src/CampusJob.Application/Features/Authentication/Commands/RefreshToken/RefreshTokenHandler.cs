@@ -4,6 +4,8 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Authentication.DTOs;
 using CampusJob.Domain.Enums;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace CampusJob.Application.Features.Authentication.Commands.RefreshToken
 {
@@ -20,15 +22,38 @@ namespace CampusJob.Application.Features.Authentication.Commands.RefreshToken
             _authSessionService = authSessionService;
         }
 
+        private static bool FixedTimeHashEquals(string? left, string? right)
+        {
+            if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right))
+                return false;
+
+            var leftBytes = Encoding.UTF8.GetBytes(left);
+            var rightBytes = Encoding.UTF8.GetBytes(right);
+            return leftBytes.Length == rightBytes.Length
+                && CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
+        }
+
         public async Task<Result<AuthTokensResultDto>> HandleAsync(RefreshTokenCommand command, CancellationToken cancellationToken = default)
         {
-            if (!_tokenService.TryParseRefreshToken(command.RefreshToken, out var sessionId, out var incomingHash)) throw new AppException(ErrorCode.InvalidToken);
+            if (!_tokenService.TryParseRefreshToken(command.RefreshToken, out var sessionId, out var incomingHash))
+                throw new AppException(ErrorCode.InvalidToken);
 
             var session = await _authSessionService.GetSessionAsync(sessionId, cancellationToken);
-
             var nowUtc = DateTime.UtcNow;
 
-            if (session == null || session.ExpiresAtUtc < nowUtc) throw new AppException(ErrorCode.TokenExpired);
+            if (session == null || session.ExpiresAtUtc < nowUtc)
+                throw new AppException(ErrorCode.TokenExpired);
+
+            // Xác thực hash trước khi truy vấn DB (chống status oracle 403) và phân biệt
+            // token cũ bị dùng lại (reuse -> thu hồi phiên) với secret ngẫu nhiên giả mạo (chống DoS phiên).
+            if (!FixedTimeHashEquals(session.RefreshTokenHash, incomingHash))
+            {
+                if (FixedTimeHashEquals(session.PreviousRefreshTokenHash, incomingHash))
+                {
+                    await _authSessionService.RevokeSessionAsync(sessionId, session.UserId, cancellationToken);
+                }
+                throw new AppException(ErrorCode.InvalidToken);
+            }
 
             var currentAuthVersion = await _authSessionService.GetOrCreateUserAuthVersionAsync(session.UserId, cancellationToken);
 
@@ -57,7 +82,7 @@ namespace CampusJob.Application.Features.Authentication.Commands.RefreshToken
 
             if (!rotatedSuccess)
             {
-                // Phát hiện Refresh Token cũ bị mang ra dùng lại -> Xóa phiên 
+                // Phát hiện Refresh Token cũ bị mang ra dùng lại trong race condition -> Xóa phiên
                 await _authSessionService.RevokeSessionAsync(sessionId, session.UserId, cancellationToken);
                 throw new AppException(ErrorCode.InvalidToken);
             }

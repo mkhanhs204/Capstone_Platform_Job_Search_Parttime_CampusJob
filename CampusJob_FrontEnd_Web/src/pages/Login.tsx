@@ -69,9 +69,10 @@ export default function Login({ next }: { next: string | null }) {
       me: "#/me",
     }
 
+    const isRecruiterDeepLink = Boolean(next && (next === "r" || next.startsWith("r-") || next.startsWith("r/")))
     const target =
       userRole === "recruiter"
-        ? (next && destinations[next]) || "#/"
+        ? (isRecruiterDeepLink ? `#/${next}` : (next && destinations[next]) || "#/")
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"

@@ -78,7 +78,7 @@ public sealed class CompleteGoogleLoginHandler(
         var account = new User
         {
             Id = userId,
-            Username = $"google_{Guid.NewGuid():N}",
+            Username = $"g_{Guid.NewGuid():N}"[..24],
             Email = ticket.Identity.Email,
             GoogleSubject = ticket.Identity.Subject,
             PasswordHash = null,

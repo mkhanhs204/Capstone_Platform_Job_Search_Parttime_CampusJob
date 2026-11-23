@@ -7,12 +7,13 @@ import { actions } from "../../store"
 
 export default function Account() {
   const [pw, setPw] = useState({ cur: "", next: "", again: "" })
+  const [staySignedIn, setStaySignedIn] = useState(true)
   const [e, setE] = useState<Record<string, string>>({})
   const [ok, setOk] = useState("")
   const [saving, setSaving] = useState(false)
 
   const isStrongPassword = (p: string) =>
-    p.length >= 8 && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p)
+    p.length >= 8 && p.length <= 128 && /\d/.test(p) && /[^\p{L}\p{Nd}]/u.test(p)
 
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
@@ -35,12 +36,21 @@ export default function Account() {
         currentPassword: pw.cur,
         newPassword: pw.next,
         confirmNewPassword: pw.again,
-        staySignedIn: true,
+        staySignedIn,
       })
       if (res.accessToken && res.stayedSignedIn) {
         localStorage.setItem("cjs_access_token", res.accessToken)
+        setOk(res.message || "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.")
+      } else {
+        const notice = res.message || "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."
+        setOk(notice)
+        sessionStorage.setItem("cjs_auth_notice", notice)
+        setTimeout(() => {
+          localStorage.removeItem("cjs_access_token")
+          localStorage.removeItem("cjs_user")
+          window.dispatchEvent(new Event("cjs-session-expired"))
+        }, 1200)
       }
-      setOk(res.message || "Đổi mật khẩu thành công.")
       setPw({ cur: "", next: "", again: "" })
       setTimeout(() => setOk(""), 5000)
     } catch (err) {
@@ -67,6 +77,15 @@ export default function Account() {
             <PasswordField label="Mật khẩu hiện tại" autoComplete="current-password" value={pw.cur} onChange={(x) => setPw({ ...pw, cur: x.target.value })} error={e.cur} />
             <PasswordField label="Mật khẩu mới" hint="Ít nhất 8 ký tự, gồm số và ký tự đặc biệt." autoComplete="new-password" value={pw.next} onChange={(x) => setPw({ ...pw, next: x.target.value })} error={e.next} />
             <PasswordField label="Nhập lại mật khẩu mới" autoComplete="new-password" value={pw.again} onChange={(x) => setPw({ ...pw, again: x.target.value })} error={e.again} />
+            <label className="flex items-start gap-2.5 text-sm text-ink-soft cursor-pointer">
+              <input
+                type="checkbox"
+                checked={staySignedIn}
+                onChange={(ev) => setStaySignedIn(ev.target.checked)}
+                className="mt-1 accent-[var(--color-brand)]"
+              />
+              <span>Duy trì đăng nhập trên thiết bị này (các thiết bị khác sẽ bị đăng xuất)</span>
+            </label>
             {ok && <p role="status" className="rounded-2xl bg-mint px-4 py-2.5 text-sm font-semibold text-[#12793a]">{ok}</p>}
             <div><Button type="submit" disabled={saving}>{saving ? "Đang cập nhật..." : "Cập nhật mật khẩu"}</Button></div>
           </form>

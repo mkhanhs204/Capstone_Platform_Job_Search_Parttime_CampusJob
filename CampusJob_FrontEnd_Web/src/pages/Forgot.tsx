@@ -14,11 +14,11 @@ export default function Forgot() {
   const [pw, setPw] = useState("")
   const [pw2, setPw2] = useState("")
   const [pwErr, setPwErr] = useState<{ a?: string; b?: string; otp?: string }>({})
-  const [wait, setWait] = useState(59)
+  const [wait, setWait] = useState(60)
   const [pending, setPending] = useState(false)
 
   useEffect(() => {
-    if (step !== "sent" || wait <= 0) return
+    if ((step !== "sent" && step !== "reset") || wait <= 0) return
     const t = setTimeout(() => setWait(wait - 1), 1000)
     return () => clearTimeout(t)
   }, [step, wait])
@@ -26,11 +26,11 @@ export default function Forgot() {
   const rules = [
     ["Tối thiểu 8 ký tự (khuyến nghị 12 ký tự)", pw.length >= 8],
     ["Bao gồm ít nhất một chữ số (0–9)", /\d/.test(pw)],
-    ["Bao gồm ít nhất một ký tự đặc biệt (!, @, #, $, ...)", /[^a-zA-Z0-9]/.test(pw)],
+    ["Bao gồm ít nhất một ký tự đặc biệt (!, @, #, $, ...)", /[^\p{L}\p{Nd}]/u.test(pw)],
   ] as const
-  const isStrongPassword = (p: string) => p.length >= 8 && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p)
+  const isStrongPassword = (p: string) => p.length >= 8 && p.length <= 128 && /\d/.test(p) && /[^\p{L}\p{Nd}]/u.test(p)
   const strength = rules.filter((r) => r[1]).length + (pw.length >= 12 ? 1 : 0)
-  const label = ["Chưa nhập", "Yếu", "Trung bình", "Mạnh"][pw ? Math.max(1, strength) : 0]
+  const label = ["Chưa nhập", "Yếu", "Trung bình", "Mạnh"][pw ? Math.min(3, Math.max(1, strength)) : 0]
 
   const steps = [
     ["Xác nhận tài khoản", "Nhập email tài khoản CJS"],
@@ -40,23 +40,18 @@ export default function Forgot() {
 
   async function sendEmail(e: React.FormEvent) {
     e.preventDefault()
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setErr("Vui lòng nhập email đã đăng ký đúng định dạng.")
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr("Vui lòng nhập email đã đăng ký đúng định dạng.")
     setErr("")
     setServerError("")
+    setInfoMessage("")
     setPending(true)
 
     try {
       await authApi.forgotPassword({ email: email.trim() })
-      setWait(59)
+      setWait(60)
       setStep("sent")
     } catch (error) {
-      const msg = getErrorMessage(error)
-      if (msg.includes("Không thể kết nối đến máy chủ")) {
-        setWait(59)
-        setStep("sent")
-        return
-      }
-      setServerError(msg)
+      setServerError(getErrorMessage(error))
     } finally {
       setPending(false)
     }
@@ -66,10 +61,11 @@ export default function Forgot() {
     if (wait > 0 || pending) return
     setPending(true)
     setServerError("")
+    setInfoMessage("")
     try {
       await authApi.forgotPassword({ email: email.trim() })
-      setWait(59)
-      setInfoMessage("Đã gửi lại mã hướng dẫn đến email của bạn.")
+      setWait(60)
+      setInfoMessage("Đã gửi lại mã OTP đặt lại mật khẩu đến email của bạn.")
     } catch (error) {
       setServerError(getErrorMessage(error))
     } finally {
@@ -111,12 +107,7 @@ export default function Forgot() {
         setPwErr((prev) => ({ ...prev, otp: fieldErrors.otpcode }))
       }
 
-      const msg = getErrorMessage(error)
-      if (msg.includes("Không thể kết nối đến máy chủ")) {
-        setStep("done")
-        return
-      }
-      setServerError(msg)
+      setServerError(getErrorMessage(error))
     } finally {
       setPending(false)
     }
@@ -150,7 +141,7 @@ export default function Forgot() {
           </ol>
           <ul className="mt-4 space-y-4 border-t border-rule pt-6 text-sm">
             <li><strong className="block">Bảo mật tài khoản đa lớp</strong><span className="text-ink-soft">Liên kết xác thực an toàn chỉ gửi về email hợp lệ đã được xác minh trên hệ thống.</span></li>
-            <li><strong className="block">Thời hạn liên kết 15 phút</strong><span className="text-ink-soft">Đường dẫn khôi phục có hiệu lực giới hạn nhằm bảo vệ thông tin cá nhân.</span></li>
+            <li><strong className="block">Thời hạn mã OTP 5 phút</strong><span className="text-ink-soft">Mã khôi phục có hiệu lực giới hạn 5 phút nhằm bảo vệ thông tin cá nhân.</span></li>
             <li><strong className="block">Không chia sẻ thông tin</strong><span className="text-ink-soft">CJS không bao giờ yêu cầu bạn cung cấp mật khẩu qua điện thoại hoặc tin nhắn.</span></li>
           </ul>
         </>
@@ -186,7 +177,7 @@ export default function Forgot() {
             <p className="text-xs text-ink-soft">Email nhận hướng dẫn:</p>
             <p className="font-semibold break-all">{email}</p>
           </div>
-          <NoteBar><strong className="text-ink">Lưu ý bảo mật:</strong> Mã OTP có hiệu lực trong 15 phút. Không chia sẻ mã này cho bất kỳ ai.</NoteBar>
+          <NoteBar><strong className="text-ink">Lưu ý bảo mật:</strong> Mã OTP có hiệu lực trong 5 phút. Không chia sẻ mã này cho bất kỳ ai.</NoteBar>
           <Button className="w-full" onClick={() => setStep("reset")}>Tiếp tục nhập mã OTP & mật khẩu mới →</Button>
           <p className="text-center text-xs text-ink-soft">
             {wait > 0 ? `Gửi lại mã (${wait}s)` : <button type="button" onClick={handleResendInstructions} disabled={pending} className="font-semibold text-brand underline underline-offset-4">Gửi lại mã</button>}
@@ -199,7 +190,22 @@ export default function Forgot() {
         <form onSubmit={reset} noValidate className="space-y-5">
           <h2 className="font-display text-3xl font-bold tracking-tight">Tạo mật khẩu mới</h2>
           <p className="text-sm text-ink-soft">Nhập mã OTP 6 số nhận được từ email và thiết lập mật khẩu mới.</p>
-          <p className="text-sm"><span className="text-ink-soft">Tài khoản thao tác:</span> <strong>{email}</strong></p>
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <p className="truncate"><span className="text-ink-soft">Tài khoản thao tác:</span> <strong>{email}</strong></p>
+            <button
+              type="button"
+              onClick={() => {
+                setOtpCode("")
+                setPwErr({})
+                setServerError("")
+                setInfoMessage("")
+                setStep("email")
+              }}
+              className="shrink-0 text-xs font-semibold text-brand underline underline-offset-4"
+            >
+              Đổi email
+            </button>
+          </div>
           
           <Field
             label="Mã xác nhận (OTP 6 số) *"
@@ -225,6 +231,9 @@ export default function Forgot() {
           </ul>
           <PasswordField label="Xác nhận mật khẩu mới *" placeholder="Nhập lại mật khẩu mới" autoComplete="new-password" value={pw2} onChange={(e) => setPw2(e.target.value)} error={pwErr.b} />
           <Button type="submit" disabled={pending} className="w-full">{pending ? "Đang cập nhật…" : "Đặt lại mật khẩu →"}</Button>
+          <p className="text-center text-xs text-ink-soft">
+            {wait > 0 ? `Gửi lại mã OTP (${wait}s)` : <button type="button" onClick={handleResendInstructions} disabled={pending} className="font-semibold text-brand underline underline-offset-4">Gửi lại mã OTP</button>}
+          </p>
           {back}
         </form>
       )}

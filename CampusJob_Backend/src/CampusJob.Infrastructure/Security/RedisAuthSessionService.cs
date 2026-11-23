@@ -2,6 +2,7 @@
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using Microsoft.Extensions.Configuration;
+using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 namespace CampusJob.Infrastructure.Security
@@ -10,6 +11,9 @@ namespace CampusJob.Infrastructure.Security
     {
         private readonly ICacheService _cache;
         private readonly string _pepper;
+        private static readonly ConcurrentDictionary<string, SemaphoreSlim> KeyLocks = new(StringComparer.Ordinal);
+
+        private static SemaphoreSlim GetLock(string key) => KeyLocks.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
 
         private const int MaxOtpAttempts = 5;
         private const int MaxConcurrentSessionsPerUser = 5;
@@ -45,7 +49,7 @@ namespace CampusJob.Infrastructure.Security
 
             if (existing != null && (nowUtc - existing.CreatedAtUtc).TotalSeconds < 60) throw new AppException(ErrorCode.OtpRateLimitExceeded);
 
-            var otpCode = RandomNumberGenerator.GetInt32(100000, 999999).ToString("D6");
+            var otpCode = RandomNumberGenerator.GetInt32(100000, 1_000_000).ToString("D6");
 
             //lưu bản băm HMAC-SHA256  hạn 5 phút
             var entry = new OtpCacheEntry(
@@ -81,37 +85,46 @@ namespace CampusJob.Infrastructure.Security
         public async Task<bool> VerifyAndConsumeOtpAsync(string email, OtpPurpose purpose, string otpCode, CancellationToken cancellationToken = default)
         {
             var key = OtpKey(purpose, email);
-            var entry = await _cache.GetAsync<OtpCacheEntry>(key, cancellationToken);
-            var nowUtc = DateTime.UtcNow;
-
-            if (entry == null || entry.ExpiresAtUtc <= nowUtc)
+            var gate = GetLock(key);
+            await gate.WaitAsync(cancellationToken);
+            try
             {
-                return false;
-            }
+                var entry = await _cache.GetAsync<OtpCacheEntry>(key, cancellationToken);
+                var nowUtc = DateTime.UtcNow;
 
-            var expectedHash = ComputeHmac($"{email}:{purpose}:{otpCode}");
-
-            var isMatch = CryptographicOperations.FixedTimeEquals(
-                Encoding.UTF8.GetBytes(entry.OtpHash),
-                Encoding.UTF8.GetBytes(expectedHash));
-
-            if (!isMatch)
-            {
-                var nextAttempts = entry.FailedAttempts + 1;
-                if (nextAttempts >= MaxOtpAttempts)
+                if (entry == null || entry.ExpiresAtUtc <= nowUtc)
                 {
-                    await _cache.RemoveAsync(key, cancellationToken);
-                }
-                else
-                {
-                    await _cache.SetAsync(key, entry with { FailedAttempts = nextAttempts }, entry.ExpiresAtUtc - nowUtc, cancellationToken);
+                    return false;
                 }
 
-                return false;
-            }
+                var expectedHash = ComputeHmac($"{email}:{purpose}:{otpCode}");
 
-            await _cache.RemoveAsync(key, cancellationToken);
-            return true;
+                var isMatch = CryptographicOperations.FixedTimeEquals(
+                    Encoding.UTF8.GetBytes(entry.OtpHash),
+                    Encoding.UTF8.GetBytes(expectedHash));
+
+                if (!isMatch)
+                {
+                    var nextAttempts = entry.FailedAttempts + 1;
+                    if (nextAttempts >= MaxOtpAttempts)
+                    {
+                        await _cache.RemoveAsync(key, cancellationToken);
+                    }
+                    else
+                    {
+                        await _cache.SetAsync(key, entry with { FailedAttempts = nextAttempts }, entry.ExpiresAtUtc - nowUtc, cancellationToken);
+                    }
+
+                    return false;
+                }
+
+                await _cache.RemoveAsync(key, cancellationToken);
+                return true;
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
 
         public async Task CreateSessionAsync(AuthSessionData session, CancellationToken cancellationToken = default)
@@ -252,22 +265,34 @@ namespace CampusJob.Infrastructure.Security
 
         public async Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default)
         {
-            var session = await GetSessionAsync(sessionId, cancellationToken);
-            if (session == null || session.ExpiresAtUtc <= nowUtc) return false;
-
-            var oldBytes = Encoding.UTF8.GetBytes(session.RefreshTokenHash);
-            var incomingBytes = Encoding.UTF8.GetBytes(expectedOldHash);
-
-            if (!CryptographicOperations.FixedTimeEquals(oldBytes, incomingBytes)) return false;
-
-            var updatedSession = session with
+            var lockKey = SessionKey(sessionId);
+            var gate = GetLock(lockKey);
+            await gate.WaitAsync(cancellationToken);
+            try
             {
-                RefreshTokenHash = newHash,
-                LastRotatedAtUtc = nowUtc,
-            };
+                var session = await GetSessionAsync(sessionId, cancellationToken);
+                if (session == null || session.ExpiresAtUtc <= nowUtc) return false;
 
-            await _cache.SetAsync(SessionKey(sessionId), updatedSession, session.ExpiresAtUtc - nowUtc, cancellationToken);
-            return true;
+                var oldBytes = Encoding.UTF8.GetBytes(session.RefreshTokenHash);
+                var incomingBytes = Encoding.UTF8.GetBytes(expectedOldHash);
+
+                if (oldBytes.Length != incomingBytes.Length || !CryptographicOperations.FixedTimeEquals(oldBytes, incomingBytes))
+                    return false;
+
+                var updatedSession = session with
+                {
+                    PreviousRefreshTokenHash = session.RefreshTokenHash,
+                    RefreshTokenHash = newHash,
+                    LastRotatedAtUtc = nowUtc,
+                };
+
+                await _cache.SetAsync(lockKey, updatedSession, session.ExpiresAtUtc - nowUtc, cancellationToken);
+                return true;
+            }
+            finally
+            {
+                gate.Release();
+            }
         }
 
         public async Task<int> PurgeExpiredUserSessionsAsync(string userId, CancellationToken cancellationToken = default)

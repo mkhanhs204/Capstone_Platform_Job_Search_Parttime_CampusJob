@@ -95,7 +95,9 @@ class AuthProvider extends ChangeNotifier {
               ? rawData['user'] as Map<String, dynamic>
               : rawData;
           final fetchedUser = UserAuthDto.fromJson(userMap);
-          if (!fetchedUser.isAllowedLoginRole) {
+          final statusUpper = fetchedUser.accountStatus.trim().toUpperCase();
+          final isActive = statusUpper.isEmpty || statusUpper == 'ACTIVE';
+          if (!fetchedUser.isAllowedLoginRole || !isActive) {
             await _clearDisallowedSession();
             _isGuest = true;
             _isInitialized = true;
@@ -107,8 +109,9 @@ class AuthProvider extends ChangeNotifier {
           await _storage.saveCachedUser(jsonEncode(_currentUser!.toJson()));
         }
       } catch (e) {
-        if (e is DioException && e.response?.statusCode == 401) {
-          await _storage.clearAuthSession();
+        final status = e is DioException ? e.response?.statusCode : null;
+        if (status == 401 || status == 403) {
+          await _safeClearAuthSession();
           _currentUser = null;
           _isGuest = true;
         }
@@ -543,14 +546,15 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       final normalizedRole = accountType.trim().toUpperCase();
+      final cleanedPhone =
+          phoneNumber.trim().replaceAll(RegExp(r'[\s\-]'), '');
       final response = await _dio.post(
         ApiEndpoints.register,
         data: {
           'fullName': fullName.trim(),
           'username': username.trim(),
           'email': email.trim(),
-          'phoneNumber':
-              phoneNumber.trim().isEmpty ? null : phoneNumber.trim(),
+          'phoneNumber': cleanedPhone.isEmpty ? null : cleanedPhone,
           'accountType': normalizedRole,
           'companyName': normalizedRole == 'RECRUITER'
               ? (companyName?.trim() ?? '')
