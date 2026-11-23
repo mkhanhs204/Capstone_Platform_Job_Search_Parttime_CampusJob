@@ -6,6 +6,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Reviews.DTOs;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -49,10 +50,19 @@ public class GetCandidateHistoricalReviewsHandler
         if (app is null)
             throw new AppException(ErrorCode.ApplicationNotFound);
 
-        var reviews = await _reviewRepository.GetCandidateHistoricalReviewsAsync(
+        var pageNumber = query.PageNumber < 1 ? 1 : query.PageNumber;
+        var pageSize = query.PageSize <= 0 ? 20 : Math.Min(query.PageSize, 50);
+        var skip = (pageNumber - 1) * pageSize;
+
+        var fetched = await _reviewRepository.GetCandidateHistoricalReviewsAsync(
             jobSeekerId: app.JobSeekerId,
             currentRecruiterId: recruiterId,
+            skip: skip,
+            take: pageSize + 1,
             cancellationToken: cancellationToken);
+
+        var hasMore = fetched.Count > pageSize;
+        var reviews = hasMore ? fetched.Take(pageSize).ToList() : fetched;
 
         var reputationMap = await _applicationRepository.GetCandidatesReputationStatsAsync(new[] { app.JobSeekerId }, cancellationToken);
         reputationMap.TryGetValue(app.JobSeekerId, out var rep);
@@ -61,6 +71,9 @@ public class GetCandidateHistoricalReviewsHandler
         {
             AverageRating = rep.AverageRating,
             TotalReviewsCount = rep.TotalReviews,
+            PageNumber = pageNumber,
+            PageSize = pageSize,
+            HasMore = hasMore,
             Reviews = reviews
         };
 

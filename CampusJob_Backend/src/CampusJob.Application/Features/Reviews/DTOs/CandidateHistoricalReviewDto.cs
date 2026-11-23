@@ -21,5 +21,8 @@ public record CandidateHistoricalReviewsResponseDto
 {
     public double? AverageRating { get; init; }
     public int TotalReviewsCount { get; init; }
+    public int PageNumber { get; init; } = 1;
+    public int PageSize { get; init; } = 20;
+    public bool HasMore { get; init; }
     public IReadOnlyList<CandidateHistoricalReviewDto> Reviews { get; init; } = Array.Empty<CandidateHistoricalReviewDto>();
 }

@@ -1,5 +1,6 @@
 using CampusJob.Application.Features.Analytics.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
@@ -27,16 +28,18 @@ public sealed partial class AnalyticsRepository
         var rangeAppsQuery = appsQuery.Where(a => a.AppliedAtUtc >= rangeStartUtc && a.AppliedAtUtc < rangeEndUtc);
 
         var nowUtc = DateTime.UtcNow;
-        var openJobsCount = await jobsQuery.CountAsync(
-            j => j.Status == JobStatus.Open
+        var activeOpenJobsQuery = jobsQuery
+            .Where(j => j.Status == JobStatus.Open
                 && !j.IsHidden
-                && j.AiModerationStatus != JobAiModerationStatus.Rejected
-                && j.ManagerModerationStatus != JobManagerModerationStatus.Rejected
-                && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc),
-            cancellationToken);
+                && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc))
+            .Where(JobPublicationRules.ModerationApproved);
+
+        var openJobsCount = await activeOpenJobsQuery.CountAsync(cancellationToken);
         var totalJobsCount = await jobsQuery.CountAsync(cancellationToken);
 
-        var pendingCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
+        // Hồ sơ chờ xử lý (backlog hiện hành) luôn đếm toàn bộ đơn đang Pending, không phụ thuộc khoảng thời gian xem biểu đồ.
+        var pendingCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
+        var rangePendingCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
         var offeredCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Offered, cancellationToken);
         var confirmedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Confirmed, cancellationToken);
         var completedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Completed, cancellationToken);
@@ -75,7 +78,7 @@ public sealed partial class AnalyticsRepository
             ))
             .ToListAsync(cancellationToken);
 
-        var recentJobs = await jobsQuery
+        var recentJobs = await activeOpenJobsQuery
             .OrderByDescending(j => j.CreatedAtUtc)
             .Take(5)
             .Select(j => new RecruiterDashboardRecentJobDto(
@@ -184,7 +187,8 @@ public sealed partial class AnalyticsRepository
             quotaDto,
             recentPendingCandidates,
             recentJobs,
-            weeklyTrends
+            weeklyTrends,
+            rangePendingCount
         );
     }
 }

@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { recruitersApi } from "../api"
+import { getErrorMessage, recruitersApi } from "../api"
 import { Button } from "./ui"
 import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
@@ -111,8 +111,7 @@ export default function ReportIncidentModal({
       }, 1200)
     } catch (err: any) {
       console.warn("Failed to create report:", err)
-      const msg = err?.response?.data?.Detail || err?.response?.data?.message || "Không thể gửi báo cáo lúc này. Vui lòng thử lại sau."
-      setErrorMsg(msg)
+      setErrorMsg(getErrorMessage(err))
     } finally {
       setLoading(false)
     }

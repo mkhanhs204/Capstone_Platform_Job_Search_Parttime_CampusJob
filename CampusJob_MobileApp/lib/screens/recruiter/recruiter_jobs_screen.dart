@@ -127,12 +127,15 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
   }
 
   void _confirmCloseJob(RecruiterJobSummaryDto job) {
+    final appsWarning = job.totalApplications > 0
+        ? '\n\nTin này hiện có ${job.totalApplications} đơn ứng tuyển (${job.totalConfirmed} đã chốt). Các đơn đã xác nhận vẫn tiếp tục được theo dõi và đánh giá bình thường.'
+        : '';
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Đóng tin tuyển dụng?'),
         content: Text(
-          'Bạn có chắc chắn muốn đóng tin "${job.title}"? Sinh viên sẽ không thể nộp đơn mới.',
+          'Bạn có chắc chắn muốn đóng tin "${job.title}"? Sinh viên sẽ không thể nộp đơn mới. Thao tác này không thể hoàn tác.$appsWarning',
         ),
         actions: [
           TextButton(
@@ -174,7 +177,8 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
       }
       if (_statusFilter == 'DRAFT' && j.status != 'DRAFT') return false;
       if (_statusFilter == 'CLOSED' && j.status != 'CLOSED') return false;
-      if (_statusFilter == 'EXPIRED' && (!j.isExpired || j.status == 'CLOSED')) {
+      if (_statusFilter == 'EXPIRED' &&
+          (!j.isExpired || j.status == 'CLOSED' || j.status == 'DRAFT')) {
         return false;
       }
       if (_jobTypeFilter != null && j.jobType != _jobTypeFilter) return false;
@@ -196,308 +200,350 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
 
     return Scaffold(
       backgroundColor: RecruiterPalette.canvas,
-      appBar: AppBar(
-        backgroundColor: RecruiterPalette.surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, color: RecruiterPalette.border),
-        ),
-        title: const Text(
-          'Tin tuyển dụng',
-          style: TextStyle(
-            fontSize: 16.5,
-            fontWeight: FontWeight.w700,
-            color: RecruiterPalette.ink,
-          ),
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 12),
-            child: FilledButton.icon(
-              style: FilledButton.styleFrom(
-                backgroundColor: RecruiterPalette.brand,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                minimumSize: const Size(0, 36),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              ),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => const RecruiterCreateJobScreen(),
-                ),
-              ).then((_) => _loadJobs()),
-              icon: const Icon(CupertinoIcons.plus, size: 15),
-              label: const Text(
-                'Đăng tin',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        ],
-      ),
       body: ResponsiveContainer(
         maxWidth: 1040,
-        child: Column(
-          children: [
-            Container(
-              decoration: const BoxDecoration(
-                color: RecruiterPalette.surface,
-                border: Border(
-                  bottom: BorderSide(color: RecruiterPalette.border),
+        child: RefreshIndicator(
+          onRefresh: _loadJobs,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverAppBar(
+                floating: true,
+                snap: true,
+                pinned: false,
+                backgroundColor: RecruiterPalette.surface,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                bottom: const PreferredSize(
+                  preferredSize: Size.fromHeight(1),
+                  child: Divider(height: 1, color: RecruiterPalette.border),
                 ),
-              ),
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 42,
-                          child: TextField(
-                            controller: _searchController,
-                            style: const TextStyle(fontSize: 13.5),
-                            decoration: InputDecoration(
-                              hintText: 'Tìm tin tuyển dụng...',
-                              hintStyle: const TextStyle(
-                                fontSize: 13.5,
-                                color: RecruiterPalette.inkMuted,
-                              ),
-                              filled: true,
-                              fillColor: RecruiterPalette.surfaceSubtle,
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 12, vertical: 0),
-                              prefixIcon: const Icon(
-                                CupertinoIcons.search,
-                                size: 17,
-                                color: RecruiterPalette.inkMuted,
-                              ),
-                              prefixIconConstraints: const BoxConstraints(
-                                minWidth: 38,
-                                minHeight: 42,
-                              ),
-                              suffixIcon: _searchController.text.isNotEmpty
-                                  ? IconButton(
-                                      padding: EdgeInsets.zero,
-                                      icon: const Icon(
-                                        CupertinoIcons.xmark_circle_fill,
-                                        size: 16,
-                                        color: RecruiterPalette.inkMuted,
-                                      ),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() {});
-                                        _loadJobs();
-                                      },
-                                    )
-                                  : null,
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(11),
-                                borderSide: const BorderSide(
-                                    color: RecruiterPalette.border),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(11),
-                                borderSide: const BorderSide(
-                                  color: RecruiterPalette.brand,
-                                  width: 1.4,
-                                ),
-                              ),
-                            ),
-                            onChanged: (_) => setState(() {}),
-                            onSubmitted: (_) => _loadJobs(),
-                          ),
+                title: const Text(
+                  'Tin tuyển dụng',
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w700,
+                    color: RecruiterPalette.ink,
+                  ),
+                ),
+                actions: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: RecruiterPalette.brand,
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 8),
+                        minimumSize: const Size(0, 36),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      RecruiterFilterMenuButton(
-                        menuKey: const Key('recruiter_job_status_dropdown'),
-                        selectedKey: _statusFilter,
-                        options: _filters,
-                        onChanged: (next) {
-                          setState(() => _statusFilter = next);
-                          _loadJobs();
-                        },
+                      onPressed: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RecruiterCreateJobScreen(),
+                        ),
+                      ).then((_) => _loadJobs()),
+                      icon: const Icon(CupertinoIcons.plus, size: 15),
+                      label: const Text(
+                        'Đăng tin',
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w600),
                       ),
-                      const SizedBox(width: 6),
-                      RecruiterSortIconButton(
-                        selectedKey: _sortBy,
-                        options: _sortOptions,
-                        onChanged: (next) => setState(() => _sortBy = next),
+                    ),
+                  ),
+                ],
+              ),
+              SliverToBoxAdapter(
+                child: Container(
+                  decoration: const BoxDecoration(
+                    color: RecruiterPalette.surface,
+                    border: Border(
+                      bottom: BorderSide(color: RecruiterPalette.border),
+                    ),
+                  ),
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 42,
+                              child: TextField(
+                                controller: _searchController,
+                                style: const TextStyle(fontSize: 13.5),
+                                decoration: InputDecoration(
+                                  hintText: 'Tìm tin tuyển dụng...',
+                                  hintStyle: const TextStyle(
+                                    fontSize: 13.5,
+                                    color: RecruiterPalette.inkMuted,
+                                  ),
+                                  filled: true,
+                                  fillColor: RecruiterPalette.surfaceSubtle,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                      horizontal: 12, vertical: 0),
+                                  prefixIcon: const Icon(
+                                    CupertinoIcons.search,
+                                    size: 17,
+                                    color: RecruiterPalette.inkMuted,
+                                  ),
+                                  prefixIconConstraints: const BoxConstraints(
+                                    minWidth: 38,
+                                    minHeight: 42,
+                                  ),
+                                  suffixIcon: _searchController.text.isNotEmpty
+                                      ? IconButton(
+                                          padding: EdgeInsets.zero,
+                                          icon: const Icon(
+                                            CupertinoIcons.xmark_circle_fill,
+                                            size: 16,
+                                            color: RecruiterPalette.inkMuted,
+                                          ),
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() {});
+                                            _loadJobs();
+                                          },
+                                        )
+                                      : null,
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                    borderSide: const BorderSide(
+                                        color: RecruiterPalette.border),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                    borderSide: const BorderSide(
+                                      color: RecruiterPalette.brand,
+                                      width: 1.4,
+                                    ),
+                                  ),
+                                ),
+                                onChanged: (_) => setState(() {}),
+                                onSubmitted: (_) => _loadJobs(),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          RecruiterFilterMenuButton(
+                            menuKey: const Key('recruiter_job_status_dropdown'),
+                            selectedKey: _statusFilter,
+                            options: _filters,
+                            onChanged: (next) {
+                              setState(() => _statusFilter = next);
+                              _loadJobs();
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          RecruiterSortIconButton(
+                            selectedKey: _sortBy,
+                            options: _sortOptions,
+                            onChanged: (next) => setState(() => _sortBy = next),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: RecruiterPalette.border),
+                        ),
+                        child: Row(
+                          children: [
+                            for (final entry in <(int?, String)>[
+                              (null, 'Mọi loại'),
+                              (1, 'Ca lẻ'),
+                              (2, 'Định kỳ'),
+                              (3, 'Dự án'),
+                            ])
+                              Expanded(
+                                child: InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () =>
+                                      setState(() => _jobTypeFilter = entry.$1),
+                                  child: AnimatedContainer(
+                                    duration: const Duration(milliseconds: 140),
+                                    padding:
+                                        const EdgeInsets.symmetric(vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: _jobTypeFilter == entry.$1
+                                          ? RecruiterPalette.brand
+                                          : Colors.transparent,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      entry.$2,
+                                      textAlign: TextAlign.center,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: _jobTypeFilter == entry.$1
+                                            ? FontWeight.w600
+                                            : FontWeight.w500,
+                                        color: _jobTypeFilter == entry.$1
+                                            ? Colors.white
+                                            : RecruiterPalette.inkSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: RecruiterPalette.surfaceSubtle,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: RecruiterPalette.border),
-                    ),
-                    child: Row(
-                      children: [
-                        for (final entry in <(int?, String)>[
-                          (null, 'Mọi loại'),
-                          (1, 'Ca lẻ'),
-                          (2, 'Định kỳ'),
-                          (3, 'Dự án'),
-                        ])
-                          Expanded(
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(8),
-                              onTap: () =>
-                                  setState(() => _jobTypeFilter = entry.$1),
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 140),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 7),
-                                decoration: BoxDecoration(
-                                  color: _jobTypeFilter == entry.$1
-                                      ? RecruiterPalette.brand
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Text(
-                                  entry.$2,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: _jobTypeFilter == entry.$1
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                    color: _jobTypeFilter == entry.$1
-                                        ? Colors.white
-                                        : RecruiterPalette.inkSecondary,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ],
+                ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      '${visibleJobs.length} tin tuyển dụng • ${_sortBy == 'NEWEST' ? 'Mới nhất' : 'Nhiều ứng viên'}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: RecruiterPalette.inkSecondary,
-                      ),
-                    ),
-                  ),
-                  if (_searchController.text.isNotEmpty ||
-                      _statusFilter != 'ALL' ||
-                      _jobTypeFilter != null ||
-                      _sortBy != 'NEWEST')
-                    InkWell(
-                      borderRadius: BorderRadius.circular(6),
-                      onTap: () {
-                        _searchController.clear();
-                        setState(() {
-                          _statusFilter = 'ALL';
-                          _jobTypeFilter = null;
-                          _sortBy = 'NEWEST';
-                        });
-                        _loadJobs();
-                      },
-                      child: const Padding(
-                        padding:
-                            EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+                  child: Row(
+                    children: [
+                      Expanded(
                         child: Text(
-                          'Đặt lại',
-                          style: TextStyle(
+                          '${visibleJobs.length} tin tuyển dụng • ${_sortBy == 'NEWEST' ? 'Mới nhất' : 'Nhiều ứng viên'}',
+                          style: const TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: RecruiterPalette.brand,
+                            color: RecruiterPalette.inkSecondary,
                           ),
                         ),
                       ),
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: RefreshIndicator(
-                onRefresh: _loadJobs,
-                child: rec.isLoadingJobs
-                    ? const Center(child: CircularProgressIndicator())
-                    : (rec.errorMessage != null && rec.myJobs.isEmpty)
-                        ? EmptyState(
-                            icon: Icons.error_outline_rounded,
-                            title: 'Không thể tải tin tuyển dụng',
-                            description: rec.errorMessage!,
-                            buttonText: 'Thử lại',
-                            onButtonPressed: _loadJobs,
-                          )
-                        : visibleJobs.isEmpty
-                            ? EmptyState(
-                                icon: Icons.post_add_rounded,
-                                title: 'Chưa có tin tuyển dụng nào',
-                                description:
-                                    'Tạo tin tuyển dụng mới để AI tự động đề xuất các ứng viên phù hợp nhất.',
-                                buttonText: 'Đăng tin ngay',
-                                onButtonPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) =>
-                                        const RecruiterCreateJobScreen(),
-                                  ),
-                                ),
-                              )
-                            : ListView.builder(
-                                padding: const EdgeInsets.all(16),
-                                itemCount: visibleJobs.length,
-                                itemBuilder: (context, index) {
-                                  final job = visibleJobs[index];
-                                  return _RecruiterJobCard(
-                                    job: job,
-                                    onOpenDetail: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            RecruiterJobDetailScreen(
-                                                jobId: job.id),
-                                      ),
-                                    ).then((_) => _loadJobs()),
-                                    onViewCandidates: () => Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) =>
-                                            RecruiterCandidatesScreen(
-                                          initialJobId: job.id,
-                                          initialJobTitle: job.title,
-                                        ),
-                                      ),
-                                    ),
-                                    onEditJob: () => _editJob(job),
-                                    onToggleHidden: () =>
-                                        _confirmToggleHidden(job),
-                                    onCloseJob: () => _confirmCloseJob(job),
-                                  );
-                                },
+                      if (_searchController.text.isNotEmpty ||
+                          _statusFilter != 'ALL' ||
+                          _jobTypeFilter != null ||
+                          _sortBy != 'NEWEST')
+                        InkWell(
+                          borderRadius: BorderRadius.circular(6),
+                          onTap: () {
+                            _searchController.clear();
+                            setState(() {
+                              _statusFilter = 'ALL';
+                              _jobTypeFilter = null;
+                              _sortBy = 'NEWEST';
+                            });
+                            _loadJobs();
+                          },
+                          child: const Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            child: Text(
+                              'Đặt lại',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: RecruiterPalette.brand,
                               ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-          ],
+              if (rec.isLoadingJobs)
+                const SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (rec.errorMessage != null && rec.myJobs.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Không thể tải tin tuyển dụng',
+                    description: rec.errorMessage!,
+                    buttonText: 'Thử lại',
+                    onButtonPressed: _loadJobs,
+                  ),
+                )
+              else if (visibleJobs.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.post_add_rounded,
+                    title: 'Chưa có tin tuyển dụng nào',
+                    description:
+                        'Tạo tin tuyển dụng mới để AI tự động đề xuất các ứng viên phù hợp nhất.',
+                    buttonText: 'Đăng tin ngay',
+                    onButtonPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const RecruiterCreateJobScreen(),
+                      ),
+                    ),
+                  ),
+                )
+              else
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                  sliver: SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) {
+                        final job = visibleJobs[index];
+                        return _RecruiterJobCard(
+                          job: job,
+                          onOpenDetail: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  RecruiterJobDetailScreen(jobId: job.id),
+                            ),
+                          ).then((_) => _loadJobs()),
+                          onViewCandidates: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => RecruiterCandidatesScreen(
+                                initialJobId: job.id,
+                                initialJobTitle: job.title,
+                              ),
+                            ),
+                          ),
+                          onEditJob: () => _editJob(job),
+                          onToggleHidden: () => _confirmToggleHidden(job),
+                          onCloseJob: () => _confirmCloseJob(job),
+                        );
+                      },
+                      childCount: visibleJobs.length,
+                    ),
+                  ),
+                ),
+              if (!rec.isLoadingJobs && rec.hasMoreMyJobs)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                    child: Center(
+                      child: OutlinedButton.icon(
+                        onPressed: rec.isLoadingMoreJobs
+                            ? null
+                            : () => rec.loadMoreMyJobs(),
+                        icon: rec.isLoadingMoreJobs
+                            ? const SizedBox(
+                                width: 15,
+                                height: 15,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.expand_more_rounded, size: 18),
+                        label: Text(
+                          rec.isLoadingMoreJobs
+                              ? 'Đang tải thêm...'
+                              : 'Tải thêm tin (${rec.myJobs.length}/${rec.myJobsTotalCount})',
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -527,8 +573,10 @@ class _RecruiterJobCard extends StatelessWidget {
     final isEditable = job.canEditJob;
     final needsRevision = job.managerModerationStatus == 'CHANGES_REQUESTED';
     final isPendingModeration = job.managerModerationStatus == 'PENDING';
-    final isRejectedModeration = job.managerModerationStatus == 'REJECTED';
-    final isAiFlagged = job.aiModerationStatus == 'FLAGGED';
+    final isRejectedModeration = job.managerModerationStatus == 'REJECTED' ||
+        job.aiModerationStatus == 'REJECTED';
+    final isAiFlagged = job.aiModerationStatus == 'FLAGGED' &&
+        job.managerModerationStatus != 'APPROVED';
 
     return RecruiterSurfaceCard(
       margin: const EdgeInsets.only(bottom: 12),
@@ -602,7 +650,22 @@ class _RecruiterJobCard extends StatelessWidget {
                     if (isPendingModeration)
                       const StatusBadge(status: 'PENDING_REVIEW'),
                     if (isRejectedModeration)
-                      const StatusBadge(status: 'REJECTED'),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.dangerSoft,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Bị từ chối',
+                          style: TextStyle(
+                            color: RecruiterPalette.danger,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
                     if (isAiFlagged)
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -803,35 +866,38 @@ class _RecruiterJobCard extends StatelessWidget {
           const Divider(height: 22, color: RecruiterPalette.borderSubtle),
           Row(
             children: [
-              Expanded(
-                flex: isEditable ? 6 : 1,
-                child: FilledButton.tonalIcon(
-                  onPressed: onViewCandidates,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: RecruiterPalette.brandSoft,
-                    foregroundColor: RecruiterPalette.brandDark,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      side:
-                          const BorderSide(color: RecruiterPalette.brandBorder),
+              if (job.status != 'DRAFT')
+                Expanded(
+                  flex: isEditable ? 6 : 1,
+                  child: FilledButton.tonalIcon(
+                    onPressed: onViewCandidates,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: RecruiterPalette.brandSoft,
+                      foregroundColor: RecruiterPalette.brandDark,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 10),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        side: const BorderSide(
+                            color: RecruiterPalette.brandBorder),
+                      ),
+                    ),
+                    icon: const Icon(CupertinoIcons.person_2, size: 16),
+                    label: Text(
+                      'Xem ứng viên (${job.totalApplications})',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
                     ),
                   ),
-                  icon: const Icon(CupertinoIcons.person_2, size: 16),
-                  label: Text(
-                    'Xem ứng viên (${job.totalApplications})',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w600),
-                  ),
                 ),
-              ),
               if (isEditable) ...[
-                const SizedBox(width: 8),
+                if (job.status != 'DRAFT') const SizedBox(width: 8),
                 Expanded(
-                  flex: needsRevision ? 6 : 4,
+                  flex: job.status == 'DRAFT'
+                      ? 1
+                      : (needsRevision ? 6 : 4),
                   child: needsRevision
                       ? FilledButton.icon(
                           key: Key('edit_job_button_${job.id}'),

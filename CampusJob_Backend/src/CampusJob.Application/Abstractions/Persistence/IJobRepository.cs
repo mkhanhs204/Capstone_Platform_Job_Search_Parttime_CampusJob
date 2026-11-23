@@ -54,4 +54,7 @@ public interface IJobRepository
 
     Task IncrementViewCountAsync(long jobId, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
+
+    Task<string?> GetLatestModerationReasonAsync(long jobId, CancellationToken cancellationToken = default)
+        => Task.FromResult<string?>(null);
 }

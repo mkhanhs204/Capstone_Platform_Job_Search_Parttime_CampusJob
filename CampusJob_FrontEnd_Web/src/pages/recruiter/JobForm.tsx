@@ -11,6 +11,7 @@ import {
   categoriesApi,
   type CategoryDto,
   formatDaysOfWeekVi,
+  getAiModerationBadge,
   getErrorMessage,
   getValidationErrors,
   getManagerModerationBadge,
@@ -416,8 +417,12 @@ export default function JobForm({ id }: { id?: number }) {
                   vacancies: r.vacancies,
                   confirmedCount: r.confirmedCount,
                   activeOfferedCount: r.activeOfferedCount,
-                  totalApplications: (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0),
-                  hasApplications: (r.confirmedCount ?? 0) > 0 || (r.activeOfferedCount ?? 0) > 0,
+                  totalApplications:
+                    r.totalApplications ?? (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0),
+                  hasApplications:
+                    (r.totalApplications ?? 0) > 0 ||
+                    (r.confirmedCount ?? 0) > 0 ||
+                    (r.activeOfferedCount ?? 0) > 0,
                 }
               })
             )
@@ -461,6 +466,7 @@ export default function JobForm({ id }: { id?: number }) {
   const isExistingOpenJob = normStatus === "Open"
   const isExistingExpired = Boolean(
     existingJob &&
+      !isExistingDraft &&
       (normStatus === "Expired" ||
         (existingJob.expiredAtUtc && new Date(existingJob.expiredAtUtc).getTime() <= Date.now()))
   )
@@ -468,9 +474,14 @@ export default function JobForm({ id }: { id?: number }) {
   const isChangesRequested = existingJob
     ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
     : false
+  const isModerationRejected = existingJob
+    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản trị từ chối" ||
+      getAiModerationBadge(existingJob.aiModerationStatus)[0] === "AI: Từ chối"
+    : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
   const isRestrictedChangesRequested = isExistingOpenJob && jobHasApplications && isChangesRequested
-  const isCoreTermsLocked = isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested
+  const isFormReadOnly = isExistingClosedOrExpired || isLockedByApplications || isModerationRejected
+  const isCoreTermsLocked = isFormReadOnly || isRestrictedChangesRequested
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -486,6 +497,46 @@ export default function JobForm({ id }: { id?: number }) {
   const getTodayVietnamIsoDate = (): string => {
     const vn = new Date(Date.now() + 7 * 60 * 60 * 1000)
     return vn.toISOString().slice(0, 10)
+  }
+
+  const getVietnamShiftStartMs = (isoDate: string, hhmm: string): number => {
+    const shortTime = toShortTime(hhmm)
+    return Date.parse(`${isoDate}T${shortTime}:00+07:00`)
+  }
+
+  const getFirstRecurringDateIso = (
+    startDate: string,
+    endDate: string,
+    daysOfWeek: number[]
+  ): string | null => {
+    if (!startDate || !endDate || endDate < startDate || daysOfWeek.length === 0) return null
+    const daySet = new Set(daysOfWeek.map((d) => (d === 0 ? 7 : d)))
+    const firstUtc = new Date(`${startDate}T00:00:00Z`)
+    const lastUtc = new Date(`${endDate}T00:00:00Z`)
+    const totalDays = Math.floor((lastUtc.getTime() - firstUtc.getTime()) / 86_400_000) + 1
+    const maxOffset = Math.min(totalDays - 1, 6)
+    for (let offset = 0; offset <= maxOffset; offset++) {
+      const cur = new Date(firstUtc.getTime() + offset * 86_400_000)
+      const isoDay = ((cur.getUTCDay() + 6) % 7) + 1
+      if (daySet.has(isoDay)) {
+        return cur.toISOString().slice(0, 10)
+      }
+    }
+    return null
+  }
+
+  const areDuplicateRecurringGroups = (
+    a: { startDate: string; endDate: string; daysOfWeek: number[]; startTime: string; endTime: string },
+    b: { startDate: string; endDate: string; daysOfWeek: number[]; startTime: string; endTime: string }
+  ): boolean => {
+    const dateRangesOverlap = a.startDate <= b.endDate && b.startDate <= a.endDate
+    if (!dateRangesOverlap) return false
+    if (toShortTime(a.startTime) !== toShortTime(b.startTime) || toShortTime(a.endTime) !== toShortTime(b.endTime)) {
+      return false
+    }
+    const normDaysA = Array.from(new Set(a.daysOfWeek.map((d) => (d === 0 ? 7 : d)))).sort((x, y) => x - y).join(",")
+    const normDaysB = Array.from(new Set(b.daysOfWeek.map((d) => (d === 0 ? 7 : d)))).sort((x, y) => x - y).join(",")
+    return normDaysA === normDaysB
   }
 
   const cancelEditShift = () => {
@@ -546,6 +597,13 @@ export default function JobForm({ id }: { id?: number }) {
     }
     const normStart = toTimeSpanString(newShiftStart)
     const normEnd = toTimeSpanString(newShiftEnd)
+    if (newShiftDate === todayStr && getVietnamShiftStartMs(newShiftDate, normStart) <= Date.now()) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Giờ bắt đầu ca làm việc trong hôm nay đã trôi qua. Vui lòng chọn khung giờ trong tương lai.",
+      }))
+      return
+    }
     if (normStart === normEnd) {
       setErr((prev) => ({ ...prev, shift: "Giờ bắt đầu và giờ kết thúc không được trùng nhau." }))
       return
@@ -776,14 +834,34 @@ export default function JobForm({ id }: { id?: number }) {
       setErr((prev) => ({ ...prev, shift: "Ngày kết thúc không được trước ngày bắt đầu." }))
       return
     }
-    const firstDate = new Date(`${newRecurStartDate}T00:00:00Z`)
-    const lastDate = new Date(`${newRecurEndDate}T00:00:00Z`)
-    const daysInRange = (lastDate.getTime() - firstDate.getTime()) / 86_400_000 + 1
-    const weekdaysInRange = Array.from({ length: Math.min(daysInRange, 7) }, (_, offset) =>
-      (firstDate.getUTCDay() + offset + 6) % 7 + 1,
-    )
-    if (!normalizedDays.some((day) => weekdaysInRange.includes(day))) {
+    const firstRecurringIso = getFirstRecurringDateIso(newRecurStartDate, newRecurEndDate, normalizedDays)
+    if (!firstRecurringIso) {
       setErr((prev) => ({ ...prev, shift: "Khoảng ngày đã chọn phải có ít nhất một buổi làm theo các thứ đã chọn." }))
+      return
+    }
+    if (firstRecurringIso === todayStr && getVietnamShiftStartMs(firstRecurringIso, normStart) <= Date.now()) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Buổi làm đầu tiên của nhóm ca diễn ra trong hôm nay nhưng giờ bắt đầu đã trôi qua.",
+      }))
+      return
+    }
+    const candidateRecur = {
+      startDate: newRecurStartDate,
+      endDate: newRecurEndDate,
+      daysOfWeek: normalizedDays,
+      startTime: normStart,
+      endTime: normEnd,
+    }
+    const duplicateRecur = recurringShifts.find((existing, idx) => {
+      if (isEditingRecur && idx === editingRecurIndex) return false
+      return areDuplicateRecurringGroups(existing, candidateRecur)
+    })
+    if (duplicateRecur) {
+      setErr((prev) => ({
+        ...prev,
+        shift: `Nhóm ca này trùng hệt lịch (các thứ, khung giờ và giai đoạn) với "${duplicateRecur.shiftName || "nhóm ca đã có"}". Bạn có thể tăng số người cần tuyển trên nhóm ca đó thay vì tạo trùng.`,
+      }))
       return
     }
     const vac = typeof newRecurVacancies === "number" ? newRecurVacancies : Number(newRecurVacancies)
@@ -1107,22 +1185,35 @@ export default function JobForm({ id }: { id?: number }) {
     }
     if (scheduleMode === "SPECIFIC" && shifts.length > 0) {
       const todayStr = getTodayVietnamIsoDate()
-      const upcomingShiftDates = shifts.map((s) => s.workDate).filter((wd) => wd >= todayStr).sort()
-      const targetShiftDate = upcomingShiftDates[0] ?? shifts.map((s) => s.workDate).sort()[0]
-      if (targetShiftDate && targetShiftDate >= todayStr && dDate > targetShiftDate) {
-        const formattedEarliest = targetShiftDate.split("-").reverse().join("/")
-        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`
+      const relevantShifts = shifts.filter((s) => !s.id || s.workDate >= todayStr)
+      if (relevantShifts.length > 0) {
+        const earliest = relevantShifts
+          .map((s) => ({ shift: s, startMs: getVietnamShiftStartMs(s.workDate, s.startTime) }))
+          .sort((a, b) => a.startMs - b.startMs)[0]
+        if (earliest && d.getTime() > earliest.startMs) {
+          const formattedEarliest = earliest.shift.workDate.split("-").reverse().join("/")
+          return `Hạn đóng nhận hồ sơ không được sau giờ bắt đầu ca sớm nhất (${toShortTime(earliest.shift.startTime)} ngày ${formattedEarliest}).`
+        }
       }
     } else if (scheduleMode === "RECURRING" && recurringShifts.length > 0) {
-      const earliestStartDate = recurringShifts.map((r) => r.startDate).sort()[0]
-      if (dDate > earliestStartDate) {
-        const formattedEarliest = earliestStartDate.split("-").reverse().join("/")
-        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc (${formattedEarliest}).`
+      const todayStr = getTodayVietnamIsoDate()
+      const relevantGroups = recurringShifts.filter((r) => !r.id || r.startDate >= todayStr)
+      if (relevantGroups.length > 0) {
+        const earliest = relevantGroups
+          .map((r) => {
+            const firstIso = getFirstRecurringDateIso(r.startDate, r.endDate, r.daysOfWeek) ?? r.startDate
+            return { firstIso, startTime: r.startTime, startMs: getVietnamShiftStartMs(firstIso, r.startTime) }
+          })
+          .sort((a, b) => a.startMs - b.startMs)[0]
+        if (earliest && d.getTime() > earliest.startMs) {
+          const formattedEarliest = earliest.firstIso.split("-").reverse().join("/")
+          return `Hạn đóng nhận hồ sơ không được sau buổi làm đầu tiên của lịch lặp (${toShortTime(earliest.startTime)} ngày ${formattedEarliest}).`
+        }
       }
     } else if (scheduleMode === "DEADLINE") {
       const delivery = parseDeadline(projectDeadlineDate, projectDeadlineTime)
-      if (delivery && d.getTime() > delivery.getTime()) {
-        return "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
+      if (delivery && d.getTime() >= delivery.getTime()) {
+        return "Hạn đóng nhận hồ sơ phải trước hạn hoàn thành bàn giao dự án."
       }
     }
     return undefined
@@ -1243,6 +1334,11 @@ export default function JobForm({ id }: { id?: number }) {
       scrollToMsg()
       return
     }
+    if (isModerationRejected) {
+      setMsg("Tin tuyển dụng đã bị từ chối kiểm duyệt nên không thể chỉnh sửa nội dung.")
+      scrollToMsg()
+      return
+    }
     if (isLockedByApplications) {
       setMsg("Tin tuyển dụng đã có ứng viên nộp hồ sơ nên không thể chỉnh sửa. Bạn chỉ có thể quản lý ứng viên hoặc đóng tin.")
       scrollToMsg()
@@ -1351,15 +1447,32 @@ export default function JobForm({ id }: { id?: number }) {
         await recruitersApi.updateJob(id, {
           ...payloadCommon, publishNow: publish, candidateCriteria: updateCriteria,
         })
+        if (publish && isExistingDraft) {
+          void ractions.fetchQuota()
+        }
         window.location.hash = `#/r/job/${id}`
       } else {
-        await recruitersApi.createJob({
+        const created: any = await recruitersApi.createJob({
           ...payloadCommon,
           publishNow: publish,
           candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
             criterionName, criterionValue, isRequired,
           })),
         })
+        if (publish) {
+          void ractions.fetchQuota()
+        }
+        try {
+          const mgrStatus = String(created?.managerModerationStatus ?? "").toUpperCase()
+          const flashText = !publish
+            ? `Đã lưu bản nháp "${title.trim()}" thành công.`
+            : mgrStatus === "PENDING" || mgrStatus === "1"
+            ? `Đã tạo tin "${title.trim()}". Tin đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.`
+            : `Đã đăng tin tuyển dụng "${title.trim()}" thành công!`
+          sessionStorage.setItem("recruiter_jobs_flash", flashText)
+        } catch {
+          // ignore storage access issues
+        }
         window.location.hash = "#/r/jobs"
       }
     } catch (e) {
@@ -1439,6 +1552,30 @@ export default function JobForm({ id }: { id?: number }) {
             </p>
             <p className="text-amber-900 leading-relaxed">
               Vui lòng rà soát lại tiêu đề, mô tả, mức lương hoặc yêu cầu công việc theo quy chuẩn rồi bấm <b>Lưu cập nhật tin</b> để gửi duyệt lại.
+            </p>
+            {existingJob.moderationReason && (
+              <div className="rounded-xl border border-amber-300/80 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                <span className="font-bold text-amber-900">Ghi chú từ Quản trị viên: </span>
+                <span>{existingJob.moderationReason}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {isModerationRejected && (
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs space-y-2">
+            <div className="flex items-center gap-2 font-bold text-danger text-sm">
+              <span>⛔</span>
+              <span>Tin tuyển dụng đã bị từ chối kiểm duyệt</span>
+            </div>
+            {existingJob?.moderationReason && (
+              <div className="rounded-xl border border-danger/25 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                <span className="font-bold text-danger">Lý do từ chối: </span>
+                <span>{existingJob.moderationReason}</span>
+              </div>
+            )}
+            <p className="text-ink leading-relaxed">
+              Tin tuyển dụng này đã bị từ chối kiểm duyệt nên không thể chỉnh sửa lại. Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
             </p>
           </div>
         )}
@@ -1630,7 +1767,7 @@ export default function JobForm({ id }: { id?: number }) {
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px] items-start">
             {/* ===================== CỘT CHÍNH (MAIN CONTENT) ===================== */}
             <div className="space-y-6 min-w-0">
-              <fieldset disabled={isExistingClosedOrExpired || isLockedByApplications} className="space-y-6 min-w-0">
+              <fieldset disabled={isFormReadOnly} className="space-y-6 min-w-0">
               {/* 1. Thông tin vị trí & Loại hình tuyển dụng */}
               <div id="sec-info" className={activeStep === "INFO" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
               <Card title="1. Thông tin vị trí & Hình thức tuyển dụng">
@@ -2215,7 +2352,7 @@ export default function JobForm({ id }: { id?: number }) {
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc <span className="text-danger">*</span></label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={newShiftDate}
                           onChange={(e) => {
                             setNewShiftDate(e.target.value)
@@ -2375,7 +2512,7 @@ export default function JobForm({ id }: { id?: number }) {
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Từ ngày *</label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={newRecurStartDate}
                           onChange={(e) => {
                             setNewRecurStartDate(e.target.value)
@@ -2392,7 +2529,7 @@ export default function JobForm({ id }: { id?: number }) {
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Đến ngày *</label>
                         <input
                           type="date"
-                          min={newRecurStartDate || new Date().toISOString().slice(0, 10)}
+                          min={newRecurStartDate || getTodayVietnamIsoDate()}
                           value={newRecurEndDate}
                           onChange={(e) => {
                             setNewRecurEndDate(e.target.value)
@@ -2550,7 +2687,7 @@ export default function JobForm({ id }: { id?: number }) {
                         </label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={projectDeadlineDate}
                           aria-label="Ngày bàn giao"
                           aria-invalid={Boolean(err.projectDeadline)}
@@ -3084,7 +3221,7 @@ export default function JobForm({ id }: { id?: number }) {
                     <input
                       type="checkbox"
                       checked={urgent}
-                      disabled={isExistingOpenJob}
+                      disabled={isExistingOpenJob || isFormReadOnly}
                       onChange={(e) => {
                         setUrgent(e.target.checked)
                         setMsg("")
@@ -3174,7 +3311,7 @@ export default function JobForm({ id }: { id?: number }) {
                     <div>
                       <input
                         type="date"
-                        min={new Date().toISOString().slice(0, 10)}
+                        min={getTodayVietnamIsoDate()}
                         value={deadlineDate}
                         aria-label="Ngày đóng nhận hồ sơ"
                         aria-invalid={Boolean(err.deadline)}
@@ -3236,12 +3373,16 @@ export default function JobForm({ id }: { id?: number }) {
                 <div className="space-y-2 pt-2">
                   <Button
                     type="submit"
-                    disabled={submitting || isExistingClosedOrExpired || isLockedByApplications}
+                    disabled={submitting || isFormReadOnly}
                     className="w-full !py-2.5 text-sm font-bold shadow-md hover:shadow-lg transition"
                   >
                     {submitting
                       ? "Đang xử lý..."
-                      : isExistingClosedOrExpired
+                      : isModerationRejected
+                      ? "⛔ Bị từ chối - Khóa chỉnh sửa"
+                      : normStatus === "Closed"
+                      ? "🔒 Tin đã đóng - Khóa chỉnh sửa"
+                      : isExistingExpired
                       ? "🔒 Đã hết hạn nộp - Khóa chỉnh sửa"
                       : isLockedByApplications
                       ? "🔒 Đã có ứng viên - Khóa chỉnh sửa"
@@ -3252,7 +3393,7 @@ export default function JobForm({ id }: { id?: number }) {
                       : "Đăng tin tuyển dụng ngay"}
                   </Button>
 
-                  {!isExistingOpenJob && !isExistingClosedOrExpired && (
+                  {!isExistingOpenJob && !isFormReadOnly && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -3291,7 +3432,7 @@ export default function JobForm({ id }: { id?: number }) {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {!isExistingOpenJob && !isExistingClosedOrExpired && (
+              {!isExistingOpenJob && !isFormReadOnly && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -3304,12 +3445,12 @@ export default function JobForm({ id }: { id?: number }) {
               )}
               <Button
                 type="submit"
-                disabled={submitting || isExistingClosedOrExpired}
+                disabled={submitting || isFormReadOnly}
                 className="!py-2 !px-4 text-xs font-bold shadow-sm"
               >
                 {submitting
                   ? "Đang xử lý..."
-                  : isExistingClosedOrExpired
+                  : isFormReadOnly
                   ? "Đã khóa"
                   : id
                   ? isExistingOpenJob

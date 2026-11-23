@@ -38,7 +38,7 @@ public class CloseJobPostingHandler
         if (job is null)
             throw new AppException(ErrorCode.JobNotFound);
 
-        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.Ordinal))
+        if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
         if (job.Status != JobStatus.Open)

@@ -197,13 +197,19 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [reviewComment, setReviewComment] = useState("")
   const [showReviewModal, setShowReviewModal] = useState(false)
 
-  // Lịch sử đánh giá từ các NTD khác (Lazy Loading)
+  // Lịch sử đánh giá từ các NTD khác (Lazy Loading + Phân trang)
   const [showReviewsModal, setShowReviewsModal] = useState(false)
   const [reviewsData, setReviewsData] = useState<CandidateHistoricalReviewsResponseDto | null>(null)
   const [reviewsLoading, setReviewsLoading] = useState(false)
+  const [reviewsLoadingMore, setReviewsLoadingMore] = useState(false)
   const [reviewsError, setReviewsError] = useState("")
   const [reEvaluatingAi, setReEvaluatingAi] = useState(false)
   const [leftTab, setLeftTab] = useState<"OVERVIEW" | "AI" | "EXPERIENCE" | "ALL">("OVERVIEW")
+
+  const isAiInProgressStatus = (status: unknown): boolean => {
+    const upper = String(status ?? "").trim().toUpperCase()
+    return upper === "PENDING" || upper === "PROCESSING" || upper === "0" || upper === "1"
+  }
 
   const handleReEvaluateAi = async (silent = false) => {
     if (!jobId || !applicationId || reEvaluatingAi) return
@@ -216,9 +222,22 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       const updated = await recruitersApi.reEvaluateCandidateAi(jobId, applicationId)
       setDetail(updated)
       if (!silent) {
-        setActionSuccess(
-          "AI đã phân tích lại toàn bộ hồ sơ ứng viên (Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm, Uy tín, CV & Portfolio)."
-        )
+        const aiUpper = String(updated.aiScreeningStatus ?? "").trim().toUpperCase()
+        if (aiUpper === "COMPLETED" || aiUpper === "2") {
+          setActionSuccess(
+            "AI đã phân tích lại toàn bộ hồ sơ ứng viên (Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm, Uy tín, CV & Portfolio)."
+          )
+        } else if (isAiInProgressStatus(aiUpper)) {
+          setActionSuccess(
+            "Đã đưa yêu cầu chấm lại AI vào hàng chờ. Hệ thống đang phân tích và sẽ tự động cập nhật kết quả..."
+          )
+        } else if (aiUpper === "FAILED" || aiUpper === "3") {
+          setActionError(
+            "AI tạm thời gián đoạn khi phân tích lại hồ sơ này. Vui lòng thử lại sau ít phút."
+          )
+        } else {
+          setActionSuccess("Đã cập nhật trạng thái sàng lọc AI cho hồ sơ ứng viên.")
+        }
       }
     } catch (e) {
       if (!silent) {
@@ -235,7 +254,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       setReviewsLoading(true)
       setReviewsError("")
       try {
-        const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+        const res = await recruitersApi.getCandidateReviews(jobId, applicationId, {
+          pageNumber: 1,
+          pageSize: 20,
+        })
         setReviewsData(res)
       } catch (e) {
         setReviewsError(getErrorMessage(e))
@@ -249,12 +271,41 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setReviewsLoading(true)
     setReviewsError("")
     try {
-      const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+      const res = await recruitersApi.getCandidateReviews(jobId, applicationId, {
+        pageNumber: 1,
+        pageSize: 20,
+      })
       setReviewsData(res)
     } catch (e) {
       setReviewsError(getErrorMessage(e))
     } finally {
       setReviewsLoading(false)
+    }
+  }
+
+  const handleLoadMoreReviews = async () => {
+    if (!reviewsData?.hasMore || reviewsLoadingMore || reviewsLoading) return
+    const nextPage = (reviewsData.pageNumber ?? 1) + 1
+    setReviewsLoadingMore(true)
+    setReviewsError("")
+    try {
+      const res = await recruitersApi.getCandidateReviews(jobId, applicationId, {
+        pageNumber: nextPage,
+        pageSize: reviewsData.pageSize ?? 20,
+      })
+      setReviewsData((prev) => {
+        if (!prev) return res
+        const seen = new Set(prev.reviews.map((r) => r.reviewId))
+        const appended = (res.reviews || []).filter((r) => !seen.has(r.reviewId))
+        return {
+          ...res,
+          reviews: [...prev.reviews, ...appended],
+        }
+      })
+    } catch (e) {
+      setReviewsError(getErrorMessage(e))
+    } finally {
+      setReviewsLoadingMore(false)
     }
   }
 
@@ -294,8 +345,48 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   }
 
   useEffect(() => {
+    setReviewsData(null)
+    setReviewsError("")
+    setShowReviewsModal(false)
+    setShowReviewModal(false)
+    setIsReportModalOpen(false)
+    setActionPrompt("")
+    setActionError("")
+    setActionSuccess("")
+    setReason("")
+    setRating(5)
+    setReviewComment("")
     void fetchDetail()
   }, [jobId, applicationId])
+
+  // Tự động cập nhật ngầm khi trạng thái AI Screening đang PENDING / PROCESSING
+  useEffect(() => {
+    if (!detail || !isAiInProgressStatus(detail.aiScreeningStatus)) return
+    let cancelled = false
+    let ticks = 0
+    const timer = window.setInterval(async () => {
+      ticks += 1
+      if (ticks > 12) {
+        window.clearInterval(timer)
+        return
+      }
+      try {
+        const latest = await recruitersApi.getCandidateApplicationDetail(jobId, applicationId)
+        if (cancelled) return
+        setDetail(latest)
+        if (!isAiInProgressStatus(latest.aiScreeningStatus)) {
+          window.clearInterval(timer)
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời trong quá trình polling
+      }
+    }, 5000)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [jobId, applicationId, detail?.aiScreeningStatus])
 
   const otherPendingSiblings = useMemo(
     () =>
@@ -487,8 +578,12 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const canComplete = isProject || (isRecurring
     ? firstShiftEndMs !== null && nowMs >= firstShiftEndMs
     : isShiftEnded)
-  const isGraceExpired = !isProject && shiftEndMs !== null
-    && nowMs >= shiftEndMs + 72 * 60 * 60 * 1000
+  const projectDeadlineMs = isProject && detail.deadline ? Date.parse(detail.deadline) : NaN
+  const graceAnchorMs = isProject
+    ? (Number.isFinite(projectDeadlineMs) ? projectDeadlineMs : null)
+    : shiftEndMs
+  const isGraceExpired = graceAnchorMs !== null
+    && nowMs >= graceAnchorMs + 72 * 60 * 60 * 1000
   const canReportNoShow = !isProject && !isGraceExpired
     && shiftStartMs !== null && nowMs >= shiftStartMs
 
@@ -496,7 +591,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const shiftConfirmed = detail.shiftConfirmedCount || 0
   const shiftOffered = detail.shiftActiveOfferedCount || 0
   const shiftAvailable = Math.max(0, shiftVacancies - shiftConfirmed - shiftOffered)
-  const isShiftFull = shiftVacancies > 0 && shiftConfirmed >= shiftVacancies
+  const isShiftFull = shiftVacancies > 0 && shiftAvailable <= 0
   const shiftFillPct = shiftVacancies > 0 ? Math.min(100, Math.round((shiftConfirmed / shiftVacancies) * 100)) : 0
 
   const matchedCount = (detail.criteriaEvaluations || []).filter(
@@ -1589,7 +1684,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         className="w-full justify-center"
                       >
                         {isShiftFull
-                          ? isProject
+                          ? shiftConfirmed < shiftVacancies
+                            ? "Đang giữ đủ chỗ (Chờ phản hồi)"
+                            : isProject
                             ? "Đã đủ chỉ tiêu tuyển"
                             : isRecurring
                             ? "Kỳ làm việc đã đủ người"
@@ -1791,6 +1888,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         type="button"
                         onClick={() => {
                           setActionError("")
+                          setRating(5)
+                          setReviewComment("")
                           setShowReviewModal(true)
                         }}
                         className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-md shadow-[#5b34c9]/20 font-bold"
@@ -1808,6 +1907,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           {formatDateVi(detail.review.createdAtUtc)}
                         </span>
                       </div>
+                      {detail.review.isHidden && (
+                        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-800">
+                          ⚠️ Đánh giá này đang bị quản trị viên ẩn khỏi hồ sơ công khai.
+                        </div>
+                      )}
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-2">
                           <div className="text-base font-bold text-[#b88700]">
@@ -2087,6 +2191,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     )}
                   </div>
                 ))}
+                {reviewsData.hasMore && (
+                  <div className="pt-2 text-center">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={reviewsLoadingMore}
+                      onClick={() => void handleLoadMoreReviews()}
+                      className="text-xs font-bold text-brand"
+                    >
+                      {reviewsLoadingMore
+                        ? "Đang tải thêm đánh giá..."
+                        : `Xem thêm đánh giá (${reviewsData.reviews.length}/${reviewsData.totalReviewsCount})`}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>

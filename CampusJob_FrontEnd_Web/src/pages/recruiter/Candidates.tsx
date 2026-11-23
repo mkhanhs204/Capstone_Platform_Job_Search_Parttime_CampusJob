@@ -73,13 +73,24 @@ function canCompleteCandidateShift(item: JobCandidateItemDto, jobType: JobType):
     }
     return true
   }
+  const workEndsMs = item.workEndsAtUtc ? Date.parse(item.workEndsAtUtc) : NaN
+  const firstShiftEndsMs = item.firstShiftEndsAtUtc ? Date.parse(item.firstShiftEndsAtUtc) : NaN
+  if (jobType === JobType.RecurringParttime) {
+    const minCompleteMs = Number.isFinite(firstShiftEndsMs) ? firstShiftEndsMs : workEndsMs
+    if (!Number.isFinite(minCompleteMs) || now < minCompleteMs) return false
+    if (Number.isFinite(workEndsMs) && now > workEndsMs + GRACE_PERIOD_MS) return false
+    return true
+  }
+  if (Number.isFinite(workEndsMs)) {
+    if (now < workEndsMs) return false
+    if (now > workEndsMs + GRACE_PERIOD_MS) return false
+    return true
+  }
   if (item.workDate && item.startTime && item.endTime) {
     const interval = getShiftIntervalMs(item.workDate, item.startTime, item.endTime)
     if (!interval) return false
     if (now < interval.endMs) return false
-    if (jobType === JobType.SpecificShift && now > interval.endMs + GRACE_PERIOD_MS) {
-      return false
-    }
+    if (now > interval.endMs + GRACE_PERIOD_MS) return false
     return true
   }
   return false
@@ -191,6 +202,8 @@ export default function Candidates() {
       setRecurringShifts([])
       setJobCriteria([])
       setSelectedCriterionIds([])
+      setOnlyRequiredMatched(false)
+      setMatchMode("AND")
       setSelectedJobType(JobType.SpecificShift)
       return
     }
@@ -205,6 +218,8 @@ export default function Candidates() {
         setRecurringShifts(job.recurringShifts || [])
         setJobCriteria(job.candidateCriteria || [])
         setSelectedCriterionIds([])
+        setOnlyRequiredMatched(false)
+        setMatchMode("AND")
       })
       .catch(() => {
         if (!active) return
@@ -271,7 +286,7 @@ export default function Candidates() {
     try {
       let fullList: JobCandidateItemDto[] = []
       if (selectedJobId > 0) {
-        const res = await recruitersApi.getJobCandidates(selectedJobId, {
+        const queryBase = {
           jobTimeSlotId:
             selectedJobType === JobType.SpecificShift && selectedShiftId > 0 ? selectedShiftId : undefined,
           jobRecurringShiftId:
@@ -283,10 +298,34 @@ export default function Candidates() {
           matchedCriterionIds: selectedCriterionIds.length > 0 ? selectedCriterionIds : undefined,
           matchMode: selectedCriterionIds.length > 0 ? matchMode : undefined,
           onlyRequiredCriteriaMatched: onlyRequiredMatched ? true : undefined,
+        }
+        const firstPage = await recruitersApi.getJobCandidates(selectedJobId, {
+          ...queryBase,
           pageNumber: 1,
-          pageSize: 100,
+          pageSize: 50,
         })
-        fullList = (res.items || []).map((item) => ({
+        const merged = [...(firstPage.items || [])]
+        if ((firstPage.totalPages || 1) > 1) {
+          const maxPages = Math.min(firstPage.totalPages || 1, 10)
+          const extraPages = await Promise.all(
+            Array.from({ length: maxPages - 1 }, (_, idx) =>
+              recruitersApi
+                .getJobCandidates(selectedJobId, { ...queryBase, pageNumber: idx + 2, pageSize: 50 })
+                .then((r) => r.items || [])
+                .catch(() => [] as JobCandidateItemDto[]),
+            ),
+          )
+          const seen = new Set(merged.map((it) => it.applicationId))
+          for (const pageItems of extraPages) {
+            for (const it of pageItems) {
+              if (!seen.has(it.applicationId)) {
+                seen.add(it.applicationId)
+                merged.push(it)
+              }
+            }
+          }
+        }
+        fullList = merged.map((item) => ({
           ...item,
           jobId: item.jobId || selectedJobId,
         }))
@@ -372,7 +411,7 @@ export default function Candidates() {
     const groupedMap = new Map<string, JobCandidateItemDto>()
     const groupMaxAppliedAt = new Map<string, number>()
     const groupMinAppliedAt = new Map<string, number>()
-    for (const item of allMatchedCandidates) {
+    const getGroupKey = (item: JobCandidateItemDto) => {
       const itemJobType =
         item.jobType !== undefined && item.jobType !== null
           ? normalizeJobType(item.jobType)
@@ -381,10 +420,13 @@ export default function Candidates() {
           : item.jobRecurringShiftId
           ? JobType.RecurringParttime
           : JobType.SpecificShift
-      const key =
-        itemJobType === JobType.ProjectDeadline
-          ? `app_${item.applicationId}`
-          : `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+      return itemJobType === JobType.ProjectDeadline
+        ? `app_${item.applicationId}`
+        : `${item.jobId || selectedJobId}_${item.jobSeekerId}`
+    }
+
+    for (const item of allMatchedCandidates) {
+      const key = getGroupKey(item)
       const appliedMs = Date.parse(item.appliedAtUtc || "") || 0
       const prevMax = groupMaxAppliedAt.get(key)
       if (prevMax === undefined || appliedMs > prevMax) {
@@ -414,19 +456,6 @@ export default function Candidates() {
       })
     }
 
-    const q = debouncedKeyword.trim().toLowerCase()
-    if (q) {
-      list = list.filter((c) => {
-        const jobTitle = jobs.find((j) => j.id === (c.jobId || selectedJobId))?.title || ""
-        const skillsText = (c.skills || []).join(" ")
-        return (
-          (c.fullName || "").toLowerCase().includes(q) ||
-          skillsText.toLowerCase().includes(q) ||
-          jobTitle.toLowerCase().includes(q)
-        )
-      })
-    }
-
     const getAiRatio = (c: JobCandidateItemDto) =>
       c.totalCriteriaCount > 0 ? c.matchedCriteriaCount / c.totalCriteriaCount : -1
 
@@ -443,17 +472,17 @@ export default function Candidates() {
         return (b.completedShiftsCount ?? 0) - (a.completedShiftsCount ?? 0)
       }
       if (sortBy === "OLDEST") {
-        const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
-        const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+        const keyA = getGroupKey(a)
+        const keyB = getGroupKey(b)
         return (groupMinAppliedAt.get(keyA) ?? 0) - (groupMinAppliedAt.get(keyB) ?? 0)
       }
-      const keyA = `${a.jobId || selectedJobId}_${a.jobSeekerId}`
-      const keyB = `${b.jobId || selectedJobId}_${b.jobSeekerId}`
+      const keyA = getGroupKey(a)
+      const keyB = getGroupKey(b)
       return (groupMaxAppliedAt.get(keyB) ?? 0) - (groupMaxAppliedAt.get(keyA) ?? 0)
     })
 
     return list
-  }, [allMatchedCandidates, jobs, selectedJobId, jobTypeFilter, debouncedKeyword, sortBy])
+  }, [allMatchedCandidates, jobs, selectedJobId, jobTypeFilter, sortBy])
 
   const computedTotalCount = filteredCandidates.length
   const computedTotalPages = Math.max(1, Math.ceil(computedTotalCount / pageSize))
@@ -512,6 +541,7 @@ export default function Candidates() {
     }
     if (sortBy !== "NEWEST") {
       const sortLabels: Record<string, string> = {
+        OLDEST: "Sắp xếp: Nộp sớm nhất",
         AI_SCORE_DESC: "Sắp xếp: Điểm AI cao → thấp",
         RATING_DESC: "Sắp xếp: Đánh giá sao cao → thấp",
         COMPLETED_DESC: "Sắp xếp: Số ca hoàn thành nhiều → ít",
@@ -580,11 +610,35 @@ export default function Candidates() {
     }
   }
 
+  const requiredCriterionIds = useMemo(
+    () => jobCriteria.filter((c) => c.isRequired).map((c) => c.id),
+    [jobCriteria]
+  )
+
+  const optionalSelectedCriterionIds = useMemo(
+    () => selectedCriterionIds.filter((id) => !requiredCriterionIds.includes(id)),
+    [selectedCriterionIds, requiredCriterionIds]
+  )
+
   const toggleCriterionFilter = (criterionId: number) => {
     setPage(1)
-    setSelectedCriterionIds((prev) =>
-      prev.includes(criterionId) ? prev.filter((id) => id !== criterionId) : [...prev, criterionId]
-    )
+    setSelectedCriterionIds((prev) => {
+      const removing = prev.includes(criterionId)
+      if (removing && onlyRequiredMatched && requiredCriterionIds.includes(criterionId)) {
+        setOnlyRequiredMatched(false)
+      }
+      return removing ? prev.filter((id) => id !== criterionId) : [...prev, criterionId]
+    })
+  }
+
+  const handleToggleOnlyRequired = (checked: boolean) => {
+    setPage(1)
+    setOnlyRequiredMatched(checked)
+    if (checked) {
+      setSelectedCriterionIds((prev) => Array.from(new Set([...prev, ...requiredCriterionIds])))
+    } else {
+      setSelectedCriterionIds((prev) => prev.filter((id) => !requiredCriterionIds.includes(id)))
+    }
   }
 
   const resetAiFilters = () => {
@@ -789,10 +843,13 @@ export default function Candidates() {
 
           <div className="flex flex-wrap items-center gap-2">
             {(() => {
+              const nonRequiredSelectedCount = onlyRequiredMatched
+                ? selectedCriterionIds.filter((id) => !requiredCriterionIds.includes(id)).length
+                : selectedCriterionIds.length
               const advCount =
                 (selectedJobId === 0 && jobTypeFilter !== "ALL" ? 1 : 0) +
                 (sortBy !== "NEWEST" ? 1 : 0) +
-                selectedCriterionIds.length +
+                nonRequiredSelectedCount +
                 (onlyRequiredMatched ? 1 : 0)
               return (
                 <button
@@ -896,7 +953,7 @@ export default function Candidates() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-3">
-                  {selectedCriterionIds.length >= 2 && (
+                  {(!onlyRequiredMatched && selectedCriterionIds.length >= 2) && (
                     <div className="flex items-center gap-1.5 rounded-full border border-rule bg-white px-2.5 py-0.5 shadow-2xs">
                       <span className="text-[11px] font-medium text-ink-soft">Điều kiện:</span>
                       <select
@@ -914,21 +971,44 @@ export default function Candidates() {
                     </div>
                   )}
 
-                  <label
-                    className="flex items-center gap-1.5 cursor-pointer font-semibold text-navy hover:text-brand select-none"
-                    title="Ứng viên không đạt bất kỳ tiêu chí có gắn dấu * đỏ nào sẽ bị ẩn khỏi danh sách"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={onlyRequiredMatched}
-                      onChange={(e) => {
-                        setOnlyRequiredMatched(e.target.checked)
-                        setPage(1)
-                      }}
-                      className="size-3.5 rounded accent-[var(--color-brand)] cursor-pointer"
-                    />
-                    <span className="text-xs">Chỉ hiện ứng viên đạt tiêu chí bắt buộc (*)</span>
-                  </label>
+                  {(onlyRequiredMatched && optionalSelectedCriterionIds.length >= 2) && (
+                    <div className="flex items-center gap-1.5 rounded-full border border-rule bg-white px-2.5 py-0.5 shadow-2xs">
+                      <span className="text-[11px] font-medium text-ink-soft">Tiêu chí tùy chọn:</span>
+                      <select
+                        value={matchMode}
+                        onChange={(e) => {
+                          setMatchMode(e.target.value as "AND" | "OR")
+                          setPage(1)
+                        }}
+                        className="bg-transparent font-bold text-navy outline-none text-xs cursor-pointer"
+                        title="Các tiêu chí bắt buộc (*) luôn phải đạt đủ. Chế độ này áp dụng cho các tiêu chí tùy chọn còn lại."
+                      >
+                        <option value="AND">Đạt đủ cả {optionalSelectedCriterionIds.length} tiêu chí tùy chọn</option>
+                        <option value="OR">Chỉ cần đạt 1 trong {optionalSelectedCriterionIds.length} tiêu chí tùy chọn</option>
+                      </select>
+                    </div>
+                  )}
+
+                  {(onlyRequiredMatched && optionalSelectedCriterionIds.length === 1) && (
+                    <span className="rounded-full bg-sky/35 px-2.5 py-0.5 text-[11px] font-semibold text-navy">
+                      Đạt đủ bắt buộc (*) VÀ tiêu chí tùy chọn đã chọn
+                    </span>
+                  )}
+
+                  {requiredCriterionIds.length > 0 && (
+                    <label
+                      className="flex items-center gap-1.5 cursor-pointer font-semibold text-navy hover:text-brand select-none"
+                      title="Ứng viên phải đạt tất cả tiêu chí có gắn dấu * đỏ"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={onlyRequiredMatched}
+                        onChange={(e) => handleToggleOnlyRequired(e.target.checked)}
+                        className="size-3.5 rounded accent-[var(--color-brand)] cursor-pointer"
+                      />
+                      <span className="text-xs">Chỉ hiện ứng viên đạt tiêu chí bắt buộc (*)</span>
+                    </label>
+                  )}
                 </div>
               </div>
             )}
@@ -1288,7 +1368,7 @@ export default function Candidates() {
                           </div>
                         )}
 
-                        {!hasMultiShifts && (primaryApp.criteriaResults && primaryApp.criteriaResults.length > 0 ? (
+                        {primaryApp.criteriaResults && primaryApp.criteriaResults.length > 0 ? (
                           (() => {
                             const total = primaryApp.criteriaResults.length
                             const matched = primaryApp.criteriaResults.filter(
@@ -1325,11 +1405,11 @@ export default function Candidates() {
                               </div>
                             )
                           })()
-                        ) : (
+                        ) : !hasMultiShifts ? (
                           <span className="block text-xs text-ink-soft">
                             Không yêu cầu tiêu chí AI
                           </span>
-                        ))}
+                        ) : null}
                       </div>
 
                       {/* CỘT 3: Trạng thái đơn & Hành động */}

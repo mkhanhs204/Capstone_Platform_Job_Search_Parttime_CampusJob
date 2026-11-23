@@ -43,7 +43,18 @@ export default function RJobs() {
 
   const [actionJobId, setActionJobId] = useState<number | null>(null)
   const [actionLoading, setActionLoading] = useState(false)
-  const [successMsg, setSuccessMsg] = useState("")
+  const [successMsg, setSuccessMsg] = useState(() => {
+    try {
+      const flash = sessionStorage.getItem("recruiter_jobs_flash")
+      if (flash) {
+        sessionStorage.removeItem("recruiter_jobs_flash")
+        return flash
+      }
+    } catch {
+      // ignore storage access issues
+    }
+    return ""
+  })
   const [confirmModal, setConfirmModal] = useState<{ job: RecruiterJobSummaryDto; nextHidden: boolean } | null>(null)
   const [confirmCloseModal, setConfirmCloseModal] = useState<RecruiterJobSummaryDto | null>(null)
   const [openMenuJobId, setOpenMenuJobId] = useState<number | null>(null)
@@ -58,17 +69,43 @@ export default function RJobs() {
     setLoading(true)
     setLoadError("")
 
-    recruitersApi.getMyJobs({
-      pageNumber: needsClientFilteringOrSort ? 1 : page,
-      pageSize: needsClientFilteringOrSort ? 100 : 8,
+    const baseQuery = {
       keyword: searchKeyword || undefined,
       status: filter !== "ALL" ? filter : undefined,
       isHidden: visibilityFilter === "ALL" ? undefined : visibilityFilter === "HIDDEN",
       moderationFilter: modFilter === "ALL" ? undefined : modFilter,
-    }, controller.signal).then((result) => {
+    }
+
+    recruitersApi.getMyJobs({
+      ...baseQuery,
+      pageNumber: needsClientFilteringOrSort ? 1 : page,
+      pageSize: needsClientFilteringOrSort ? 50 : 8,
+    }, controller.signal).then(async (result) => {
       if (controller.signal.aborted) return
-      setJobs(result.items)
-      setTotalCount(result.totalCount ?? result.items.length)
+      let allItems = result.items || []
+      if (needsClientFilteringOrSort && (result.totalPages || 1) > 1) {
+        const maxPages = Math.min(result.totalPages || 1, 10)
+        const extraPages = await Promise.all(
+          Array.from({ length: maxPages - 1 }, (_, idx) =>
+            recruitersApi
+              .getMyJobs({ ...baseQuery, pageNumber: idx + 2, pageSize: 50 }, controller.signal)
+              .then((r) => r.items || [])
+              .catch(() => [] as RecruiterJobSummaryDto[]),
+          ),
+        )
+        if (controller.signal.aborted) return
+        const seen = new Set(allItems.map((j) => j.id))
+        for (const pageItems of extraPages) {
+          for (const item of pageItems) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id)
+              allItems.push(item)
+            }
+          }
+        }
+      }
+      setJobs(allItems)
+      setTotalCount(result.totalCount ?? allItems.length)
       if (!needsClientFilteringOrSort) {
         setTotalPages(result.totalPages || 1)
         if (page > result.totalPages) setPage(Math.max(1, result.totalPages))
@@ -252,6 +289,7 @@ export default function RJobs() {
       setReloadVersion((version) => version + 1)
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
+      setConfirmModal(null)
     } finally {
       setActionLoading(false)
       setActionJobId(null)
@@ -272,6 +310,7 @@ export default function RJobs() {
       setReloadVersion((version) => version + 1)
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
+      setConfirmCloseModal(null)
     } finally {
       setActionLoading(false)
       setActionJobId(null)
@@ -539,9 +578,11 @@ export default function RJobs() {
                 const mgrBadge = getManagerModerationBadge(p.managerModerationStatus)
                 // Trạng thái kiểm duyệt
                 const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
+                const isMgrApproved = mgrBadge[0] === "Quản trị đã duyệt"
                 const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
                 const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
                 const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
+                const isAiFlaggedPending = isAiFlagged && !isMgrApproved
                 const isAiScanning = aiBadge[0] === "AI: Đang quét"
                 const isAiRejected = aiBadge[0] === "AI: Từ chối"
 
@@ -551,10 +592,12 @@ export default function RJobs() {
                   (normStatus === "Draft" ||
                     (normStatus === "Open" && ((p.totalApplications ?? 0) === 0 || isChangesRequested)))
 
-                const isExpired = Boolean(
-                  normStatus === "Expired" ||
-                    (p.expiredAtUtc && new Date(p.expiredAtUtc).getTime() < Date.now())
-                )
+                const isExpired =
+                  normStatus !== "Draft" &&
+                  Boolean(
+                    normStatus === "Expired" ||
+                      (p.expiredAtUtc && new Date(p.expiredAtUtc).getTime() < Date.now())
+                  )
                 const isNearDeadline = Boolean(
                   p.expiredAtUtc &&
                     !isExpired &&
@@ -568,6 +611,7 @@ export default function RJobs() {
                   isMgrPending,
                   isMgrRejected,
                   isAiScanning,
+                  isAiRejected,
                 })
 
                 // Xác định Badge trạng thái cốt lõi duy nhất (tránh nhạt nhòa, không mâu thuẫn)
@@ -580,11 +624,11 @@ export default function RJobs() {
                   primaryBadge = ["Đã hết hạn", "bg-danger/10 text-danger border border-danger/20 font-semibold"]
                 } else if (isChangesRequested) {
                   primaryBadge = ["⚠️ Tạm giữ: Cần chỉnh sửa", "bg-amber-100 text-amber-900 border border-amber-300 font-bold"]
-                } else if (isMgrRejected) {
+                } else if (isMgrRejected || isAiRejected) {
                   primaryBadge = ["⛔ Bị từ chối", "bg-danger text-white font-bold"]
                 } else if (isMgrPending) {
                   primaryBadge = ["⏳ Tạm giữ: Chờ duyệt", "bg-butter text-[#8a6a00] font-semibold"]
-                } else if (isAiFlagged) {
+                } else if (isAiFlaggedPending) {
                   primaryBadge = ["⚠️ AI cảnh báo", "bg-pink text-[#b4235a] font-semibold"]
                 } else if (isAiScanning) {
                   primaryBadge = ["🤖 Đang quét AI", "bg-butter text-[#8a6a00] font-semibold"]

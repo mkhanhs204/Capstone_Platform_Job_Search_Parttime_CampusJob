@@ -33,21 +33,21 @@ sequenceDiagram
     participant DB as MySQL Database
 
     Note over Recruiter,Controller: NTD bấm nút "Xem toàn bộ feedback từ các NTD khác" trên trang Chi tiết Ứng viên
-    Recruiter->>Controller: GET /api/jobs/{jobId}/applications/{applicationId}/candidate-reviews
-    Controller->>Handler: HandleAsync(new GetCandidateHistoricalReviewsQuery(jobId, applicationId))
-    Handler->>Handler: 1. Kiểm tra xác thực ICurrentUser (ErrorCode 1001)
+    Recruiter->>Controller: GET /api/jobs/{jobId}/applications/{applicationId}/candidate-reviews?pageNumber=1&pageSize=20
+    Controller->>Handler: HandleAsync(new GetCandidateHistoricalReviewsQuery(jobId, applicationId, pageNumber, pageSize))
+    Handler->>Handler: 1. Kiểm tra xác thực ICurrentUser (ErrorCode 1001) & chuẩn hóa pageNumber >= 1, pageSize in [1..50]
     Handler->>JobRepo: 2. GetByIdAsync(jobId) -> Kiểm tra tồn tại (4001) & Ownership (4003)
     Handler->>AppRepo: 3. GetCandidateApplicationDetailAsync(jobId, applicationId) -> Kiểm tra đơn (3001)
-    Handler->>ReviewRepo: 4. GetCandidateHistoricalReviewsAsync(jobSeekerId, currentRecruiterId, take: 50)
-    ReviewRepo->>DB: Query reviews JOIN recruiters, users, applications, jobs (Lọc is_hidden == false)
+    Handler->>ReviewRepo: 4. GetCandidateHistoricalReviewsAsync(jobSeekerId, currentRecruiterId, skip, take: pageSize + 1)
+    ReviewRepo->>DB: Query reviews JOIN recruiters, users, applications, jobs (Lọc is_hidden == false, SKIP/TAKE)
     DB-->>ReviewRepo: Trả về danh sách Entity & Dữ liệu xác thực/logo
-    ReviewRepo-->>Handler: IReadOnlyList<CandidateHistoricalReviewDto>
+    ReviewRepo-->>Handler: IReadOnlyList<CandidateHistoricalReviewDto> (tính hasMore = count > pageSize)
     Handler->>AppRepo: 5. GetCandidatesReputationStatsAsync([jobSeekerId])
     AppRepo-->>Handler: Dictionary (AverageRating, TotalReviews)
-    Handler->>Handler: 6. Đóng gói CandidateHistoricalReviewsResponseDto
+    Handler->>Handler: 6. Đóng gói CandidateHistoricalReviewsResponseDto (kèm PageNumber, PageSize, HasMore)
     Handler-->>Controller: Result<CandidateHistoricalReviewsResponseDto>.Success(...)
-    Controller-->>Recruiter: 200 OK (JSON phản hồi)
-    Note over Recruiter: FE hiển thị Modal/Drawer chứa toàn bộ feedback, số sao, tên NTD, logo & tích xanh xác thực
+    Controller-->>Recruiter: 200 OK (JSON phản hồi có phân trang)
+    Note over Recruiter: FE hiển thị Modal/BottomSheet feedback + nút "Xem thêm đánh giá" khi hasMore == true
 ```
 
 ---
@@ -83,6 +83,9 @@ public record CandidateHistoricalReviewsResponseDto
 {
     public double? AverageRating { get; init; }
     public int TotalReviewsCount { get; init; }
+    public int PageNumber { get; init; } = 1;
+    public int PageSize { get; init; } = 20;
+    public bool HasMore { get; init; }
     public IReadOnlyList<CandidateHistoricalReviewDto> Reviews { get; init; } = Array.Empty<CandidateHistoricalReviewDto>();
 }
 ```
