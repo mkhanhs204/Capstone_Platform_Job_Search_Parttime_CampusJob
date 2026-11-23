@@ -755,4 +755,17 @@ public class JobRepository : IJobRepository
             .Select(m => m.Reason)
             .FirstOrDefaultAsync(cancellationToken);
     }
+
+    public async Task<int> CountDraftJobsByRecruiterAsync(string recruiterId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Jobs
+            .AsNoTracking()
+            .CountAsync(j => j.RecruiterId == recruiterId && j.Status == JobStatus.Draft, cancellationToken);
+    }
+
+    public async Task DeleteAsync(Job job, CancellationToken cancellationToken = default)
+    {
+        _dbContext.Jobs.Remove(job);
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
 }

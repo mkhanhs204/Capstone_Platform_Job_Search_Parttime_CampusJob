@@ -559,6 +559,30 @@ class RecruiterProvider extends ChangeNotifier {
     return false;
   }
 
+  /// Xóa bản nháp tin tuyển dụng (DELETE /api/jobs/{id})
+  Future<bool> deleteDraftJob(int jobId) async {
+    if (_isSubmitting) return false;
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final res =
+          await _dio.delete(ApiEndpoints.recruiterJobDeleteDraft(jobId));
+      if (res.statusCode == 200 || res.statusCode == 204) {
+        await fetchMyJobs(preserveLastFilter: true);
+        await fetchDashboard();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
   int? _lastCandJobId;
   int? _lastCandShiftId;
   int? _lastCandRecurringShiftId;

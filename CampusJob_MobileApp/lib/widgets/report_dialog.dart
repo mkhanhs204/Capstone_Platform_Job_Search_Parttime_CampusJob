@@ -18,7 +18,7 @@ Future<void> showReportDialog(
         'Nội dung không phù hợp / vi phạm quy định',
       ],
     'APPLICATION' => const [
-        'Ứng viên bùng ca / Vắng mặt không lý do và không thể liên lạc',
+        'Ứng viên bùng ca / Không bàn giao sản phẩm và không thể liên lạc',
         'Gian lận hồ sơ / Cung cấp giấy tờ hoặc thông tin liên lạc giả mạo',
         'Thái độ bất lịch sự / Hành vi quấy rối hoặc đe dọa tại nơi làm việc',
         'Đòi hỏi thanh toán sai quy định hoặc không đúng thỏa thuận ứng tuyển',

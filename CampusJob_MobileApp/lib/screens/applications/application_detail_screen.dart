@@ -253,7 +253,10 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                             ),
                           ),
                           const SizedBox(width: 8),
-                          StatusBadge(status: app.status),
+                          StatusBadge(
+                            status: app.status,
+                            jobType: app.jobType,
+                          ),
                         ],
                       ),
                       const SizedBox(height: 6),

@@ -123,11 +123,18 @@ const NOSHOW_PRESET_REASONS = [
   "Đến muộn quá thời gian quy định",
 ] as const
 
+const PROJECT_NOT_DELIVERED_PRESET_REASONS = [
+  "Quá hạn không bàn giao sản phẩm",
+  "Mất liên lạc trong quá trình thực hiện",
+  "Tự ý hủy ngang dự án đã nhận",
+] as const
+
 export interface CandidateNoShowModalProps {
   isOpen: boolean
   candidateName: string
   avatarUrl?: string | null
   jobTitle?: string | null
+  isProject?: boolean
   reason: string
   submitting: boolean
   error?: string
@@ -141,6 +148,7 @@ export function CandidateNoShowModal({
   candidateName,
   avatarUrl,
   jobTitle,
+  isProject = false,
   reason,
   submitting,
   error,
@@ -150,9 +158,13 @@ export function CandidateNoShowModal({
 }: CandidateNoShowModalProps) {
   if (!isOpen) return null
 
+  const presetReasons = isProject
+    ? PROJECT_NOT_DELIVERED_PRESET_REASONS
+    : NOSHOW_PRESET_REASONS
+
   return (
     <Modal
-      title="Báo cáo ứng viên vắng mặt"
+      title={isProject ? "Báo cáo không bàn giao dự án" : "Báo cáo ứng viên vắng mặt"}
       className="max-w-md"
       onClose={() => {
         if (!submitting) onClose()
@@ -167,16 +179,19 @@ export function CandidateNoShowModal({
         />
 
         <div className="rounded-xl bg-danger/10 border border-danger/25 p-3 text-xs text-danger leading-relaxed">
-          ⚠️ Thao tác này sẽ chuyển đơn sang trạng thái <b>Vắng mặt</b> và ảnh hưởng trực tiếp đến điểm uy tín của ứng viên.
+          ⚠️ Thao tác này sẽ chuyển đơn sang trạng thái{" "}
+          <b>{isProject ? "Không bàn giao" : "Vắng mặt"}</b> và ảnh hưởng trực tiếp đến điểm uy tín của ứng viên.
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-navy">Lý do vắng mặt * (tối thiểu 5 ký tự)</span>
+            <span className="font-semibold text-navy">
+              {isProject ? "Lý do không bàn giao * (tối thiểu 5 ký tự)" : "Lý do vắng mặt * (tối thiểu 5 ký tự)"}
+            </span>
             <span className="text-ink-soft">{reason.length}/500</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {NOSHOW_PRESET_REASONS.map((preset) => (
+            {presetReasons.map((preset) => (
               <button
                 key={preset}
                 type="button"
@@ -194,7 +209,11 @@ export function CandidateNoShowModal({
           <textarea
             rows={3}
             maxLength={500}
-            placeholder="Nhập chi tiết lý do / ghi chú vắng mặt (ít nhất 5 ký tự) *"
+            placeholder={
+              isProject
+                ? "Nhập chi tiết lý do / ghi chú không bàn giao (ít nhất 5 ký tự) *"
+                : "Nhập chi tiết lý do / ghi chú vắng mặt (ít nhất 5 ký tự) *"
+            }
             value={reason}
             onChange={(e) => onReasonChange(e.target.value)}
             className={areaCls}
@@ -211,7 +230,7 @@ export function CandidateNoShowModal({
             disabled={submitting || reason.trim().length < 5}
             className="!bg-danger disabled:opacity-50"
           >
-            {submitting ? "Đang xử lý..." : "Xác nhận vắng mặt"}
+            {submitting ? "Đang xử lý..." : isProject ? "Xác nhận không bàn giao" : "Xác nhận vắng mặt"}
           </Button>
         </div>
       </div>

@@ -1791,14 +1791,28 @@ WorkActionGuardResult evaluateWorkActionGuard({
         now.isAfter(parsedDeadline.add(const Duration(hours: 72)))) {
       return const WorkActionGuardResult(
         canReportNoShow: false,
-        noShowDisabledReason: 'Tin dự án / Deadline không áp dụng báo vắng ca.',
+        noShowDisabledReason: 'Đã quá 72 giờ kể từ hạn bàn giao dự án.',
         canConfirmComplete: false,
         completeDisabledReason: 'Đã quá 72 giờ kể từ hạn bàn giao dự án.',
       );
     }
+    if (parsedDeadline == null) {
+      return const WorkActionGuardResult(
+        canReportNoShow: false,
+        noShowDisabledReason: 'Chưa xác định được hạn chót bàn giao dự án.',
+        canConfirmComplete: true,
+      );
+    }
+    if (now.isBefore(parsedDeadline)) {
+      return const WorkActionGuardResult(
+        canReportNoShow: false,
+        noShowDisabledReason:
+            'Chỉ có thể báo không bàn giao sau khi qua hạn chót dự án.',
+        canConfirmComplete: true,
+      );
+    }
     return const WorkActionGuardResult(
-      canReportNoShow: false,
-      noShowDisabledReason: 'Tin dự án / Deadline không áp dụng báo vắng ca.',
+      canReportNoShow: true,
       canConfirmComplete: true,
     );
   }
@@ -1908,7 +1922,7 @@ String? formatApplicationStatusReasonVi(String? reason, {String? reasonCode}) {
     case 'AUTO_COMPLETED_AFTER_72H':
       return 'Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca).';
     case 'CANDIDATE_NO_SHOW':
-      return 'Ứng viên không đến nhận ca (vắng mặt).';
+      return 'Nhà tuyển dụng ghi nhận vắng mặt / không bàn giao công việc.';
     case 'OFFER_EXPIRED':
       return 'Lời mời nhận việc đã hết thời hạn phản hồi.';
     case 'CANCELLED_CONFLICT':
