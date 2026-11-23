@@ -450,6 +450,8 @@ public static class DependencyInjection
         services.AddScoped<GetUnreadNotificationCountHandler>();
         services.AddScoped<MarkNotificationAsReadHandler>();
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
+        services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.RegisterDeviceTokenHandler>();
+        services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.UnregisterDeviceTokenHandler>();
         return services;
     }
 }

@@ -23,6 +23,7 @@ public class NotificationOutbox : BaseEntity<long>
     public DateTime? DeliveredAtUtc { get; set; }
     public DateTime? RealtimeDeliveredAtUtc { get; set; }
     public DateTime? EmailDeliveredAtUtc { get; set; }
+    public DateTime? PushDeliveredAtUtc { get; set; }
     public string? LastError { get; set; }
     public string? ClaimToken { get; set; }
     public DateTime? ClaimedUntilUtc { get; set; }

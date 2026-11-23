@@ -8,6 +8,9 @@ public static class JobSeekerPreferenceRules
     public const decimal MaxAllowedDistanceKm = 500.00m;
     public const decimal MaxAllowedWeight = 99.99m;
     public const decimal MaxAllowedSalaryPerHour = 100_000_000.00m;
+    public const int MinAlertThreshold = 50;
+    public const int MaxAlertThreshold = 95;
+    public const int DefaultAlertThreshold = 80;
 
     public static void ValidateUpdatePreferences(UpdateJobSeekerPreferencesCommand command)
     {
@@ -74,6 +77,14 @@ public static class JobSeekerPreferenceRules
                 errors[nameof(command.PreferredCategoryIds)] =
                     ["Duplicate category IDs are not allowed."];
             }
+        }
+
+        // 6. Kiểm tra ngưỡng thông báo việc làm phù hợp (50% - 95%)
+        if (command.HighMatchAlertThreshold.HasValue &&
+            (command.HighMatchAlertThreshold.Value < MinAlertThreshold || command.HighMatchAlertThreshold.Value > MaxAlertThreshold))
+        {
+            errors[nameof(command.HighMatchAlertThreshold)] =
+                [$"High match alert threshold must be between {MinAlertThreshold} and {MaxAlertThreshold}."];
         }
 
         if (errors.Count > 0)

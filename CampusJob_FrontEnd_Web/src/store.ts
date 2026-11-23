@@ -201,6 +201,33 @@ export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
 }
 
 
+function extractTargetHref(payload: unknown): string | undefined {
+  if (!payload) return undefined
+  let parsed: any = payload
+  if (typeof payload === "string") {
+    try {
+      parsed = JSON.parse(payload)
+    } catch {
+      return undefined
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return undefined
+  if (typeof parsed.targetUrl === "string" && parsed.targetUrl.trim()) {
+    return parsed.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+  }
+  if (typeof parsed.url === "string" && parsed.url.trim()) {
+    return parsed.url.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+  }
+  if (parsed.alertMode === "digest" && parsed.minScore != null) {
+    const jobIds = Array.isArray(parsed.jobIds) ? parsed.jobIds.join(",") : ""
+    return `#/jobs?tab=matching&minScore=${encodeURIComponent(String(parsed.minScore))}${jobIds ? `&alertJobs=${encodeURIComponent(jobIds)}` : ""}`
+  }
+  if (parsed.jobId != null) {
+    return `#/job/${parsed.jobId}`
+  }
+  return undefined
+}
+
 export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
   return {
     id: dto.id,
@@ -208,6 +235,7 @@ export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
     body: dto.content,
     at: formatUtcDateVi(dto.createdAtUtc),
     read: dto.isRead,
+    href: extractTargetHref(dto.payload),
   }
 }
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {

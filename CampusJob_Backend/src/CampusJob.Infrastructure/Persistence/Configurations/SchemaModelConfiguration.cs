@@ -212,6 +212,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.WeightSalary).HasColumnName("weight_salary").HasColumnType("decimal(4,2)").IsRequired().HasDefaultValue(1.00m);
             builder.Property(e => e.WeightCategory).HasColumnName("weight_category").HasColumnType("decimal(4,2)").IsRequired().HasDefaultValue(1.00m);
             builder.Property(e => e.WeightSchedule).HasColumnName("weight_schedule").HasColumnType("decimal(4,2)").IsRequired().HasDefaultValue(1.00m);
+            builder.Property(e => e.HighMatchAlertEnabled).HasColumnName("high_match_alert_enabled").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
+            builder.Property(e => e.HighMatchAlertThreshold).HasColumnName("high_match_alert_threshold").HasColumnType("int").IsRequired().HasDefaultValue(80);
             builder.HasOne(e => e.JobSeeker).WithOne(e => e.JobSeekerPreference)
                 .HasForeignKey<JobSeekerPreference>(e => e.JobSeekerId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_pref_jobseeker");
         });
@@ -695,6 +697,7 @@ public static class SchemaModelConfiguration
             builder.HasIndex(e => e.SourceEventKey).IsUnique().HasDatabaseName("uq_notification_source_event");
             builder.Property(e => e.Title).HasColumnName("title").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
             builder.Property(e => e.Content).HasColumnName("content").HasColumnType("text").IsRequired();
+            builder.Property(e => e.Payload).HasColumnName("payload").HasColumnType("json");
             builder.Property(e => e.IsRead).HasColumnName("is_read").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasOne(e => e.User).WithMany(e => e.Notifications)
@@ -720,6 +723,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.ClaimedUntilUtc).HasColumnName("claimed_until").HasColumnType("datetime");
             builder.Property(e => e.RealtimeDeliveredAtUtc).HasColumnName("realtime_delivered_at").HasColumnType("datetime");
             builder.Property(e => e.EmailDeliveredAtUtc).HasColumnName("email_delivered_at").HasColumnType("datetime");
+            builder.Property(e => e.PushDeliveredAtUtc).HasColumnName("push_delivered_at").HasColumnType("datetime");
             builder.Property(e => e.Payload).HasColumnName("payload").HasColumnType("json").IsRequired();
             builder.Property(e => e.DeliveryStatus).HasColumnName("delivery_status").HasColumnType("enum('PENDING','PROCESSING','SENT','FAILED')").IsRequired().HasConversion(new DatabaseEnumConverter<NotificationOutboxDeliveryStatus>()).HasDefaultValue(NotificationOutboxDeliveryStatus.Pending);
             builder.Property(e => e.AttemptCount).HasColumnName("attempt_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
@@ -859,6 +863,45 @@ public static class SchemaModelConfiguration
             builder.HasIndex(e => new { e.Status, e.Id }).HasDatabaseName("idx_restore_status_id");
             builder.HasOne(e => e.Backup).WithMany(e => e.RestoreHistorys)
                 .HasForeignKey(e => e.BackupId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_restore_backup");
+        });
+
+        modelBuilder.Entity<UserDeviceToken>(builder =>
+        {
+            builder.ToTable("user_device_tokens");
+            builder.HasKey(e => e.Id);
+            builder.Ignore(e => e.DomainEvents);
+            builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
+            builder.Property(e => e.UserId).HasColumnName("user_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
+            builder.Property(e => e.DeviceToken).HasColumnName("device_token").HasColumnType("varchar(512)").IsRequired().HasMaxLength(512);
+            builder.Property(e => e.Platform).HasColumnName("platform").HasColumnType("varchar(20)").IsRequired().HasMaxLength(20).HasDefaultValue("android");
+            builder.Property(e => e.DeviceId).HasColumnName("device_id").HasColumnType("varchar(128)").HasMaxLength(128);
+            builder.Property(e => e.IsActive).HasColumnName("is_active").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(true);
+            builder.Property(e => e.LastSeenAtUtc).HasColumnName("last_seen_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.HasIndex(e => e.DeviceToken).IsUnique().HasDatabaseName("uq_user_device_tokens_token");
+            builder.HasIndex(e => new { e.UserId, e.IsActive }).HasDatabaseName("idx_user_device_tokens_user_active");
+            builder.HasOne(e => e.User).WithMany()
+                .HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_user_device_tokens_user");
+        });
+
+        modelBuilder.Entity<HighMatchAlertDelivery>(builder =>
+        {
+            builder.ToTable("high_match_alert_deliveries");
+            builder.HasKey(e => e.Id);
+            builder.Ignore(e => e.DomainEvents);
+            builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
+            builder.Property(e => e.JobSeekerId).HasColumnName("jobseeker_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
+            builder.Property(e => e.JobId).HasColumnName("job_id").HasColumnType("bigint").IsRequired();
+            builder.Property(e => e.MatchScore).HasColumnName("match_score").HasColumnType("decimal(5,2)").IsRequired();
+            builder.Property(e => e.NotificationId).HasColumnName("notification_id").HasColumnType("bigint");
+            builder.Property(e => e.AlertedAtUtc).HasColumnName("alerted_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.HasIndex(e => new { e.JobSeekerId, e.JobId }).IsUnique().HasDatabaseName("uq_high_match_alert_seeker_job");
+            builder.HasOne(e => e.JobSeeker).WithMany()
+                .HasForeignKey(e => e.JobSeekerId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_high_match_alert_js");
+            builder.HasOne(e => e.Job).WithMany()
+                .HasForeignKey(e => e.JobId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_high_match_alert_job");
+            builder.HasOne(e => e.Notification).WithMany()
+                .HasForeignKey(e => e.NotificationId).OnDelete(DeleteBehavior.SetNull).HasConstraintName("fk_high_match_alert_notif");
         });
 
     }

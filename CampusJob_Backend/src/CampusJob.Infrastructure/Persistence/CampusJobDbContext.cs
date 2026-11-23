@@ -54,6 +54,8 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<DailyAnalyticsSnapshot> DailyAnalyticsSnapshots => Set<DailyAnalyticsSnapshot>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationOutbox> NotificationOutboxes => Set<NotificationOutbox>();
+    public DbSet<UserDeviceToken> UserDeviceTokens => Set<UserDeviceToken>();
+    public DbSet<HighMatchAlertDelivery> HighMatchAlertDeliveries => Set<HighMatchAlertDelivery>();
     public DbSet<ModerationRule> ModerationRules => Set<ModerationRule>();
     public DbSet<ModerationAction> ModerationActions => Set<ModerationAction>();
     public DbSet<SystemLog> SystemLogs => Set<SystemLog>();

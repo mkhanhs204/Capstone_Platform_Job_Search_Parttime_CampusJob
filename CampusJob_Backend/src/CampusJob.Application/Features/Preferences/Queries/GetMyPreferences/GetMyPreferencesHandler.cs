@@ -46,7 +46,9 @@ public class GetMyPreferencesHandler
             WeightCategory: preference?.WeightCategory ?? 1.00m,
             PreferredCategories: preferredDtos,
             AvailableCategories: availableDtos,
-            WeightSchedule: preference?.WeightSchedule ?? 1.00m
+            WeightSchedule: preference?.WeightSchedule ?? 1.00m,
+            HighMatchAlertEnabled: preference?.HighMatchAlertEnabled ?? false,
+            HighMatchAlertThreshold: preference?.HighMatchAlertThreshold ?? JobSeekerPreferenceRules.DefaultAlertThreshold
         );
 
         return Result<JobSeekerPreferencesDto>.Success(dto);

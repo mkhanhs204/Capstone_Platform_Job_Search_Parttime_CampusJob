@@ -20,5 +20,7 @@ public record JobSeekerPreferencesDto(
     decimal WeightCategory,
     IReadOnlyCollection<PreferredCategoryItemDto> PreferredCategories,
     IReadOnlyCollection<CategoryOptionDto> AvailableCategories,
-    decimal WeightSchedule = 1.00m
+    decimal WeightSchedule = 1.00m,
+    bool HighMatchAlertEnabled = false,
+    int HighMatchAlertThreshold = 80
 );
