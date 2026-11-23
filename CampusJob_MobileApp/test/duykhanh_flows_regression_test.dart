@@ -500,7 +500,7 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Còn 5 vị trí'), findsOneWidget);
+      expect(find.text('Đã nhận 1/6 · Còn 5 vị trí'), findsOneWidget);
       expect(find.text('Còn 0 vị trí'), findsNothing);
     });
   });

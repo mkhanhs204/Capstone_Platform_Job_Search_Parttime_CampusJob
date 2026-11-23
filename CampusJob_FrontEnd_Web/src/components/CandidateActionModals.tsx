@@ -167,12 +167,12 @@ export function CandidateNoShowModal({
         />
 
         <div className="rounded-xl bg-danger/10 border border-danger/25 p-3 text-xs text-danger leading-relaxed">
-          ⚠️ Thao tác này sẽ chuyển đơn sang trạng thái <b>Vắng mặt (No-show)</b> và ảnh hưởng trực tiếp đến điểm uy tín của ứng viên.
+          ⚠️ Thao tác này sẽ chuyển đơn sang trạng thái <b>Vắng mặt</b> và ảnh hưởng trực tiếp đến điểm uy tín của ứng viên.
         </div>
 
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-navy">Lý do vắng mặt *</span>
+            <span className="font-semibold text-navy">Lý do vắng mặt * (tối thiểu 5 ký tự)</span>
             <span className="text-ink-soft">{reason.length}/500</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -194,7 +194,7 @@ export function CandidateNoShowModal({
           <textarea
             rows={3}
             maxLength={500}
-            placeholder="Nhập chi tiết lý do / ghi chú vắng mặt *"
+            placeholder="Nhập chi tiết lý do / ghi chú vắng mặt (ít nhất 5 ký tự) *"
             value={reason}
             onChange={(e) => onReasonChange(e.target.value)}
             className={areaCls}
@@ -208,7 +208,7 @@ export function CandidateNoShowModal({
           <Button
             type="button"
             onClick={onConfirm}
-            disabled={submitting || !reason.trim()}
+            disabled={submitting || reason.trim().length < 5}
             className="!bg-danger disabled:opacity-50"
           >
             {submitting ? "Đang xử lý..." : "Xác nhận vắng mặt"}

@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -55,6 +56,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
             var nowUtc = DateTime.UtcNow;
             DateTime shiftEndUtc;
+            DateTime? graceEndUtc;
             string shiftDesc;
             int vacancies;
             int confirmedCount;
@@ -66,6 +68,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
                 var rec = application.JobRecurringShift;
                 shiftEndUtc = VietnamTimeHelper.GetRecurringFirstShiftEndUtc(rec)
                     ?? throw new AppException(ErrorCode.JobShiftNotFound);
+                var window = VietnamTimeHelper.GetRecurringShiftWindowUtc(rec)
+                    ?? throw new AppException(ErrorCode.JobShiftNotFound);
+                graceEndUtc = window.EndUtc.Add(ApplicationAutoCompletionPolicy.GracePeriod);
                 shiftDesc = $"Nhóm ca: {rec.ShiftName}";
                 vacancies = rec.Vacancies;
             }
@@ -73,12 +78,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
             {
                 var s = application.JobTimeSlot;
                 shiftEndUtc = VietnamTimeHelper.GetShiftEndUtc(s);
+                graceEndUtc = shiftEndUtc.Add(ApplicationAutoCompletionPolicy.GracePeriod);
                 shiftDesc = $"Ngày {s.WorkDate:yyyy-MM-dd}";
                 vacancies = s.Vacancies;
             }
             else if (job.JobType == JobType.ProjectDeadline)
             {
                 shiftEndUtc = DateTime.MinValue;
+                graceEndUtc = ApplicationWorkMapping.AsUtc(job.Deadline)?.Add(ApplicationAutoCompletionPolicy.GracePeriod);
                 shiftDesc = "Dự án";
                 vacancies = job.Vacancies;
             }
@@ -89,6 +96,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
 
             if (nowUtc < shiftEndUtc)
                 throw new AppException(ErrorCode.ShiftNotEndedCannotComplete);
+            if (graceEndUtc.HasValue && nowUtc > graceEndUtc.Value)
+                throw new AppException(ErrorCode.OutcomeGracePeriodExpired);
             var previousStatus = application.Status;
             await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             try
@@ -171,7 +180,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ConfirmJobCompletion
             }
             catch
             {
-                await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+                using var rollbackCts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                await _unitOfWork.RollbackTransactionAsync(rollbackCts.Token);
                 throw;
             }
         }

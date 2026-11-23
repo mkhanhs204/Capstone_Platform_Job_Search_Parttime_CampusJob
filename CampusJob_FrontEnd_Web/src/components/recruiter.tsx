@@ -159,7 +159,7 @@ export function RecruiterShell({
               Campus<span className="text-brand">Job</span>
             </b>
             <small className="text-[10px] font-semibold uppercase tracking-wider text-ink-soft">
-              Recruiter Hub
+              Không gian NTD
             </small>
           </span>
         </a>
@@ -276,19 +276,25 @@ export function RecruiterShell({
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         {/* Top Navbar */}
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
-          <div className="flex h-16 items-center justify-between gap-4 px-5 lg:px-8">
+          <div className="flex h-16 items-center justify-between gap-2 sm:gap-4 px-4 sm:px-5 lg:px-8">
             <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center truncate text-sm text-ink-soft">
-              <a href="#/r" className="shrink-0 hover:text-brand">
+              <a
+                href="#/r"
+                className={`shrink-0 hover:text-brand ${resolvedBreadcrumbs.length > 0 ? "hidden sm:inline" : ""}`}
+              >
                 Tổng quan
               </a>
               {resolvedBreadcrumbs.map((crumb, idx) => {
                 const isLast = idx === resolvedBreadcrumbs.length - 1
                 return (
-                  <span key={`${crumb.label}-${idx}`} className="flex min-w-0 items-center">
-                    <span className="mx-2 shrink-0">/</span>
+                  <span
+                    key={`${crumb.label}-${idx}`}
+                    className={`min-w-0 items-center ${isLast ? "flex" : "hidden sm:flex"}`}
+                  >
+                    <span className={`mx-2 shrink-0 ${idx === 0 ? "hidden sm:inline" : ""}`}>/</span>
                     {crumb.href && !isLast ? (
                       <a href={crumb.href} className="truncate hover:text-brand">
                         {crumb.label}
@@ -301,7 +307,7 @@ export function RecruiterShell({
               })}
             </nav>
 
-            <div className="flex shrink-0 items-center gap-2.5">
+            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
               {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
               <div className="hidden shrink-0 items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft xl:flex">
                 <a
@@ -332,18 +338,21 @@ export function RecruiterShell({
 
               <a
                 href="#/r/packages"
-                className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-snow px-3.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist lg:hidden"
+                className="flex shrink-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full bg-snow px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist lg:hidden"
+                title={`Số dư tin đăng: ${recruiter.quota.normal} tin thường, ${recruiter.quota.urgent} tin gấp`}
               >
-                <span>Số dư:</span>
+                <span className="hidden sm:inline">Số dư:</span>
                 <b className="text-brand">{recruiter.quota.normal} thường</b>
                 <span>·</span>
-                <b className="text-[#a24b00]">{recruiter.quota.urgent} tin gấp</b>
+                <b className="text-[#a24b00]">
+                  {recruiter.quota.urgent} <span className="hidden sm:inline">tin </span>gấp
+                </b>
               </a>
 
               <button
                 onClick={logout}
                 aria-label="Đăng xuất"
-                className="grid size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-danger hover:text-danger lg:hidden"
+                className="grid size-9 sm:size-10 place-items-center rounded-full border-2 border-rule text-ink-soft hover:border-danger hover:text-danger lg:hidden"
               >
                 <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M10 5H5v14h5M14 8l4 4-4 4M8 12h10" />
@@ -352,22 +361,28 @@ export function RecruiterShell({
             </div>
           </div>
 
-          {/* Mobile Navigation */}
-          <nav className="flex gap-1 overflow-x-auto px-4 pb-3 lg:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Chức năng nhà tuyển dụng">
-            {recruiterNav.map((n) => (
-              <a
-                key={n.key}
-                href={n.href}
-                aria-current={active === n.key ? "page" : undefined}
-                className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
-                  active === n.key ? "bg-brand text-white" : "bg-snow text-ink-soft"
-                }`}
-              >
-                <NavSvg k={n.key} c="size-4" />
-                {n.label}
-              </a>
-            ))}
-          </nav>
+          {/* Mobile / Tablet Navigation with right-edge scroll hint */}
+          <div className="relative lg:hidden">
+            <nav className="flex gap-1.5 overflow-x-auto px-4 pr-10 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Chức năng nhà tuyển dụng">
+              {recruiterNav.map((n) => (
+                <a
+                  key={n.key}
+                  href={n.href}
+                  aria-current={active === n.key ? "page" : undefined}
+                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
+                    active === n.key ? "bg-brand text-white" : "bg-snow text-ink-soft"
+                  }`}
+                >
+                  <NavSvg k={n.key} c="size-4" />
+                  {n.label}
+                </a>
+              ))}
+            </nav>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 right-0 bottom-3 w-12 bg-gradient-to-l from-white via-white/85 to-transparent"
+            />
+          </div>
         </header>
 
         {/* Content Canvas */}

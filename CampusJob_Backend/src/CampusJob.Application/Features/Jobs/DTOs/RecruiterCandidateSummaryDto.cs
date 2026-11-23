@@ -19,6 +19,10 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public DateOnly WorkDate { get; init; }
         public TimeSpan StartTime { get; init; }
         public TimeSpan EndTime { get; init; }
+        public DateTime? Deadline { get; init; }
+        public DateTime? WorkStartsAtUtc { get; init; }
+        public DateTime? WorkEndsAtUtc { get; init; }
+        public DateTime? FirstShiftEndsAtUtc { get; init; }
 
         // Thong ke suc chua ca lam
         public int ShiftVacancies { get; init; }

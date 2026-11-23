@@ -103,6 +103,50 @@ public class ConfirmJobCompletionHandlerTests
         Assert.NotNull(_appRepo.AddedNotification);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOutcomeGracePeriodExpired_WhenSpecificShiftEndedOver72HoursAgo()
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+        var shiftEndVn = VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow.AddHours(-74));
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = job.Id,
+            WorkDate = DateOnly.FromDateTime(shiftEndVn.AddHours(-2)),
+            StartTime = new TimeSpan(shiftEndVn.AddHours(-2).Hour, shiftEndVn.AddHours(-2).Minute, 0),
+            EndTime = new TimeSpan(shiftEndVn.Hour, shiftEndVn.Minute, 0),
+            Vacancies = 3
+        };
+        var application = CreateApplication();
+        application.JobTimeSlot = shift;
+        application.JobTimeSlotId = shift.Id;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ConfirmJobCompletionCommand(job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.OutcomeGracePeriodExpired, ex.ErrorCode);
+        Assert.Equal(ApplicationStatus.Confirmed, application.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOutcomeGracePeriodExpired_WhenProjectDeadlinePassedOver72HoursAgo()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        job.Deadline = DateTime.UtcNow.AddHours(-73);
+        _jobRepo.JobToReturn = job;
+        var application = CreateApplication();
+        application.JobTimeSlotId = null;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ConfirmJobCompletionCommand(job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.OutcomeGracePeriodExpired, ex.ErrorCode);
+    }
+
     private ConfirmJobCompletionHandler CreateHandler()
     {
         _appRepo.SnapshotJob = _jobRepo.JobToReturn;

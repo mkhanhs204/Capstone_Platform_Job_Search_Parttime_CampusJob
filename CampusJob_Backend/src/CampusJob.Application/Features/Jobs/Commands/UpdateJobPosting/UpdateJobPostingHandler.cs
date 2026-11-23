@@ -91,37 +91,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 throw new AppException(ErrorCode.AppliedJobCannotBeModified);
             }
 
-            bool allowJobTypeChange = job.Status == JobStatus.Draft;
-            _validator.ValidateForStoredJobType(command, job.JobType, allowJobTypeChange);
-
-            if (job.Status == JobStatus.Open)
-            {
-                var lifetimeErrors = new Dictionary<string, string[]>();
-                var lifetimeRef = job.CreatedAtUtc;
-                JobPostingValidationRules.ValidateMaxJobLifetime(command.ExpiredAtUtc, lifetimeRef, lifetimeErrors);
-                if (lifetimeErrors.Count > 0)
-                    throw new ValidationException(lifetimeErrors);
-            }
-
-            if (allowJobTypeChange && command.JobType.HasValue && command.JobType.Value != job.JobType)
-            {
-                job.JobTimeSlots.Clear();
-                job.RecurringShifts.Clear();
-                job.Vacancies = 1;
-                job.Deadline = null;
-                job.JobType = command.JobType.Value;
-            }
-
-            if (job.CategoryId != command.CategoryId)
-            {
-                var categoryExists = await _jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken);
-                if (!categoryExists)
-                    throw new AppException(ErrorCode.CategoryNotFound);
-            }
-
-            var previousCriteria = job.JobCandidateCriteria.Select(criterion =>
-                (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)).ToHashSet();
-
             var newTitle = command.Title.Trim();
             var newDescription = command.Description.Trim();
             var newRequirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim();
@@ -133,10 +102,46 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             bool isRestrictedChangesRequested = job.Status == JobStatus.Open
                 && jobHasApplications
                 && previousModerationStatus == JobManagerModerationStatus.ChangesRequested;
+
             if (isRestrictedChangesRequested)
             {
+                // Khi Manager yeu cau sua tin da co ung vien, khoa toan bo core terms (ca lam, han nop, luong, dia diem...).
+                // Xac nhan core terms khong doi va bo qua check han nop/ca cu phai nam o tuong lai de tranh deadlock.
                 EnsureAppliedJobCoreTermsUnchanged(job, command, newAddress);
             }
+            else
+            {
+                bool allowJobTypeChange = job.Status == JobStatus.Draft;
+                _validator.ValidateForStoredJobType(command, job.JobType, allowJobTypeChange);
+
+                if (job.Status == JobStatus.Open)
+                {
+                    var lifetimeErrors = new Dictionary<string, string[]>();
+                    var lifetimeRef = job.CreatedAtUtc;
+                    JobPostingValidationRules.ValidateMaxJobLifetime(command.ExpiredAtUtc, lifetimeRef, lifetimeErrors);
+                    if (lifetimeErrors.Count > 0)
+                        throw new ValidationException(lifetimeErrors);
+                }
+
+                if (allowJobTypeChange && command.JobType.HasValue && command.JobType.Value != job.JobType)
+                {
+                    job.JobTimeSlots.Clear();
+                    job.RecurringShifts.Clear();
+                    job.Vacancies = 1;
+                    job.Deadline = null;
+                    job.JobType = command.JobType.Value;
+                }
+            }
+
+            if (job.CategoryId != command.CategoryId)
+            {
+                var categoryExists = await _jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken);
+                if (!categoryExists)
+                    throw new AppException(ErrorCode.CategoryNotFound);
+            }
+
+            var previousCriteria = job.JobCandidateCriteria.Select(criterion =>
+                (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)).ToHashSet();
 
             // Xy ly dong bo danh sach ca lam
             var nowUtc = DateTime.UtcNow;
@@ -363,19 +368,18 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 && (contentChanged || publishingFromDraft
                     || job.AiModerationStatus == JobAiModerationStatus.Pending
                     || previousModerationStatus == JobManagerModerationStatus.ChangesRequested
-                    || previousModerationStatus == JobManagerModerationStatus.Pending
-                    || previousModerationStatus == JobManagerModerationStatus.Rejected))
+                    || previousModerationStatus == JobManagerModerationStatus.Pending))
             {
                 var result = await _analyzeJobHandler.HandleAsync(
                     JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
                 await JobAiModeration.ApplyResultAsync(job, result.Value, _moderationPolicies, cancellationToken);
 
-                if (previousModerationStatus == JobManagerModerationStatus.Rejected
-                    && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
-                    && job.AiModerationStatus == JobAiModerationStatus.Approved
-                    && job.Status == JobStatus.Open)
+                // Tin dang duoc Manager yeu cau chinh sua hoac cho duyet phai quay lai hang doi Pending de Manager xac nhan
+                if (previousModerationStatus is JobManagerModerationStatus.ChangesRequested or JobManagerModerationStatus.Pending
+                    && job.AiModerationStatus != JobAiModerationStatus.Rejected
+                    && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
                 {
-                    job.IsHidden = false;
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
                 }
             }
             else if (job.Status == JobStatus.Draft && contentChanged)
@@ -410,6 +414,31 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     }
                     job.Status = JobStatus.Open;
                     job.Urgent = command.Urgent;
+                    job.CreatedAtUtc = nowUtc;
+                    if (JobPublicationRules.IsPublic(job, nowUtc))
+                    {
+                        var recruiterProfile = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
+                        var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
+                        job.FeaturedScore = FeaturedJobScoring.Compute(
+                            new FeaturedJobScoringInput(
+                                job.Urgent,
+                                nowUtc,
+                                ValidApplicationCount: 0,
+                                SaveCount: 0,
+                                ViewCount: 0,
+                                HasAvailableShift: job.JobType switch
+                                {
+                                    JobType.RecurringParttime => job.RecurringShifts.Count > 0,
+                                    JobType.ProjectDeadline => true,
+                                    _ => job.JobTimeSlots.Count > 0
+                                },
+                                RecruiterIsVerified: isVerifiedRecruiter,
+                                ConfirmedReportCount: 0,
+                                PendingReportCount: 0),
+                            nowUtc,
+                            new FeaturedJobScoringWeights());
+                        job.FeaturedScoreUpdatedAtUtc = nowUtc;
+                    }
                     await _recruiterRepository.AddQuotaLedgerAsync(new RecruiterQuotaLedger
                     {
                         RecruiterId = recruiterId,

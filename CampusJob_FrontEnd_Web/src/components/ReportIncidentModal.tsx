@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react"
-import { recruitersApi } from "../api"
+import { getErrorMessage, recruitersApi } from "../api"
 import { Button } from "./ui"
 import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
@@ -111,8 +111,7 @@ export default function ReportIncidentModal({
       }, 1200)
     } catch (err: any) {
       console.warn("Failed to create report:", err)
-      const msg = err?.response?.data?.Detail || err?.response?.data?.message || "Không thể gửi báo cáo lúc này. Vui lòng thử lại sau."
-      setErrorMsg(msg)
+      setErrorMsg(getErrorMessage(err))
     } finally {
       setLoading(false)
     }
@@ -170,7 +169,7 @@ export default function ReportIncidentModal({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="rounded-md bg-brand/10 text-brand px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                  {targetTypeBadge} #{targetId}
+                  {targetTypeBadge}
                 </span>
               </div>
               <h3 className="font-semibold text-navy text-sm mt-0.5 truncate" title={targetTitle}>

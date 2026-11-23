@@ -789,7 +789,7 @@ public class UpdateJobPostingHandlerTests
         Assert.Equal(requirements, result.Value.Requirements);
         Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
         Assert.Null(job.AiConfidenceScore);
-        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
         Assert.Equal(1, _aiClient.Calls);
         Assert.NotNull(job.AiModerationResultJson);
     }
@@ -1175,7 +1175,7 @@ public class UpdateJobPostingHandlerTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal("Tiêu đề đã sửa theo yêu cầu kiểm duyệt", job.Title);
-        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
         Assert.Equal(2, _outboxRepo.Added.Count);
         Assert.All(_outboxRepo.Added, item =>
         {
@@ -1279,7 +1279,7 @@ public class UpdateJobPostingHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(220000, job.Salary);
         Assert.Equal("456 Võ Văn Ngân, TP Thủ Đức", job.Address);
-        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
         Assert.Empty(_outboxRepo.Added);
     }
 

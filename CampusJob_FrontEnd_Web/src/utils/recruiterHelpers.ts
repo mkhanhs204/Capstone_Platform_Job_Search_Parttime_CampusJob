@@ -41,6 +41,7 @@ export function getJobActionPermissions(params: {
   isMgrPending: boolean
   isMgrRejected: boolean
   isAiScanning: boolean
+  isAiRejected?: boolean
 }) {
   const {
     normStatus,
@@ -49,17 +50,25 @@ export function getJobActionPermissions(params: {
     isMgrPending,
     isMgrRejected,
     isAiScanning,
+    isAiRejected = false,
   } = params
-  const canManageOpenJob =
+  const canToggleVisibility =
     normStatus === "Open" &&
     !isExpired &&
     !isChangesRequested &&
     !isMgrPending &&
     !isMgrRejected &&
-    !isAiScanning
+    !isAiScanning &&
+    !isAiRejected
+  const canCloseJob =
+    normStatus === "Open" &&
+    !isExpired &&
+    !isChangesRequested &&
+    !isMgrPending &&
+    !isMgrRejected
   return {
-    canToggleVisibility: canManageOpenJob,
-    canCloseJob: canManageOpenJob,
+    canToggleVisibility,
+    canCloseJob,
   }
 }
 

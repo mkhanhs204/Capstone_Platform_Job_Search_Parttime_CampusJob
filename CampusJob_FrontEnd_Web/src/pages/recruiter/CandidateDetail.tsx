@@ -76,6 +76,12 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
   if (text === "Rejected by recruiter." || reasonCode === "RECRUITER_REJECTED") {
     return text === "Rejected by recruiter." ? "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển." : text
   }
+  if (text.includes("System expired the unanswered offer")) {
+    return "Hệ thống tự động hủy lời mời do ứng viên không phản hồi trước thời hạn."
+  }
+  if (text.startsWith("Job offer issued;")) {
+    return "Đã gửi lời mời nhận việc và tạm giữ 1 vị trí cho ứng viên."
+  }
   if (text.startsWith("Job offer issued. Expires at")) {
     const timeMatch = text.match(/Expires at\s+([^\s]+)/i)
     if (timeMatch && timeMatch[1]) {
@@ -134,10 +140,10 @@ function formatDateVi(iso: string | null | undefined): string {
 
 function formatAiTaskStatus(status: unknown): [string, string] {
   const upper = String(status ?? "").toUpperCase()
-  if (status === 0 || status === "0" || upper === "NOT_REQUIRED") {
+  if (upper === "NOT_REQUIRED" || upper === "") {
     return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
   }
-  if (upper === "PENDING") {
+  if (status === 0 || status === "0" || upper === "PENDING") {
     return ["Đang chờ phân tích AI", "bg-butter text-[#8a6a00]"]
   }
   if (status === 1 || status === "1" || upper === "PROCESSING") {
@@ -191,13 +197,19 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [reviewComment, setReviewComment] = useState("")
   const [showReviewModal, setShowReviewModal] = useState(false)
 
-  // Lịch sử đánh giá từ các NTD khác (Lazy Loading)
+  // Lịch sử đánh giá từ các NTD khác (Lazy Loading + Phân trang)
   const [showReviewsModal, setShowReviewsModal] = useState(false)
   const [reviewsData, setReviewsData] = useState<CandidateHistoricalReviewsResponseDto | null>(null)
   const [reviewsLoading, setReviewsLoading] = useState(false)
+  const [reviewsLoadingMore, setReviewsLoadingMore] = useState(false)
   const [reviewsError, setReviewsError] = useState("")
   const [reEvaluatingAi, setReEvaluatingAi] = useState(false)
   const [leftTab, setLeftTab] = useState<"OVERVIEW" | "AI" | "EXPERIENCE" | "ALL">("OVERVIEW")
+
+  const isAiInProgressStatus = (status: unknown): boolean => {
+    const upper = String(status ?? "").trim().toUpperCase()
+    return upper === "PENDING" || upper === "PROCESSING" || upper === "0" || upper === "1"
+  }
 
   const handleReEvaluateAi = async (silent = false) => {
     if (!jobId || !applicationId || reEvaluatingAi) return
@@ -210,9 +222,22 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       const updated = await recruitersApi.reEvaluateCandidateAi(jobId, applicationId)
       setDetail(updated)
       if (!silent) {
-        setActionSuccess(
-          "AI đã phân tích lại toàn bộ hồ sơ ứng viên (Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm, Uy tín, CV & Portfolio)."
-        )
+        const aiUpper = String(updated.aiScreeningStatus ?? "").trim().toUpperCase()
+        if (aiUpper === "COMPLETED" || aiUpper === "2") {
+          setActionSuccess(
+            "AI đã phân tích lại toàn bộ hồ sơ ứng viên (Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm, Uy tín, CV & Portfolio)."
+          )
+        } else if (isAiInProgressStatus(aiUpper)) {
+          setActionSuccess(
+            "Đã đưa yêu cầu chấm lại AI vào hàng chờ. Hệ thống đang phân tích và sẽ tự động cập nhật kết quả..."
+          )
+        } else if (aiUpper === "FAILED" || aiUpper === "3") {
+          setActionError(
+            "AI tạm thời gián đoạn khi phân tích lại hồ sơ này. Vui lòng thử lại sau ít phút."
+          )
+        } else {
+          setActionSuccess("Đã cập nhật trạng thái sàng lọc AI cho hồ sơ ứng viên.")
+        }
       }
     } catch (e) {
       if (!silent) {
@@ -229,7 +254,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       setReviewsLoading(true)
       setReviewsError("")
       try {
-        const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+        const res = await recruitersApi.getCandidateReviews(jobId, applicationId, {
+          pageNumber: 1,
+          pageSize: 20,
+        })
         setReviewsData(res)
       } catch (e) {
         setReviewsError(getErrorMessage(e))
@@ -243,12 +271,41 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     setReviewsLoading(true)
     setReviewsError("")
     try {
-      const res = await recruitersApi.getCandidateReviews(jobId, applicationId)
+      const res = await recruitersApi.getCandidateReviews(jobId, applicationId, {
+        pageNumber: 1,
+        pageSize: 20,
+      })
       setReviewsData(res)
     } catch (e) {
       setReviewsError(getErrorMessage(e))
     } finally {
       setReviewsLoading(false)
+    }
+  }
+
+  const handleLoadMoreReviews = async () => {
+    if (!reviewsData?.hasMore || reviewsLoadingMore || reviewsLoading) return
+    const nextPage = (reviewsData.pageNumber ?? 1) + 1
+    setReviewsLoadingMore(true)
+    setReviewsError("")
+    try {
+      const res = await recruitersApi.getCandidateReviews(jobId, applicationId, {
+        pageNumber: nextPage,
+        pageSize: reviewsData.pageSize ?? 20,
+      })
+      setReviewsData((prev) => {
+        if (!prev) return res
+        const seen = new Set(prev.reviews.map((r) => r.reviewId))
+        const appended = (res.reviews || []).filter((r) => !seen.has(r.reviewId))
+        return {
+          ...res,
+          reviews: [...prev.reviews, ...appended],
+        }
+      })
+    } catch (e) {
+      setReviewsError(getErrorMessage(e))
+    } finally {
+      setReviewsLoadingMore(false)
     }
   }
 
@@ -288,8 +345,48 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   }
 
   useEffect(() => {
+    setReviewsData(null)
+    setReviewsError("")
+    setShowReviewsModal(false)
+    setShowReviewModal(false)
+    setIsReportModalOpen(false)
+    setActionPrompt("")
+    setActionError("")
+    setActionSuccess("")
+    setReason("")
+    setRating(5)
+    setReviewComment("")
     void fetchDetail()
   }, [jobId, applicationId])
+
+  // Tự động cập nhật ngầm khi trạng thái AI Screening đang PENDING / PROCESSING
+  useEffect(() => {
+    if (!detail || !isAiInProgressStatus(detail.aiScreeningStatus)) return
+    let cancelled = false
+    let ticks = 0
+    const timer = window.setInterval(async () => {
+      ticks += 1
+      if (ticks > 12) {
+        window.clearInterval(timer)
+        return
+      }
+      try {
+        const latest = await recruitersApi.getCandidateApplicationDetail(jobId, applicationId)
+        if (cancelled) return
+        setDetail(latest)
+        if (!isAiInProgressStatus(latest.aiScreeningStatus)) {
+          window.clearInterval(timer)
+        }
+      } catch {
+        // Bỏ qua lỗi mạng tạm thời trong quá trình polling
+      }
+    }, 5000)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [jobId, applicationId, detail?.aiScreeningStatus])
 
   const otherPendingSiblings = useMemo(
     () =>
@@ -481,8 +578,12 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const canComplete = isProject || (isRecurring
     ? firstShiftEndMs !== null && nowMs >= firstShiftEndMs
     : isShiftEnded)
-  const isGraceExpired = !isProject && shiftEndMs !== null
-    && nowMs >= shiftEndMs + 72 * 60 * 60 * 1000
+  const projectDeadlineMs = isProject && detail.deadline ? Date.parse(detail.deadline) : NaN
+  const graceAnchorMs = isProject
+    ? (Number.isFinite(projectDeadlineMs) ? projectDeadlineMs : null)
+    : shiftEndMs
+  const isGraceExpired = graceAnchorMs !== null
+    && nowMs >= graceAnchorMs + 72 * 60 * 60 * 1000
   const canReportNoShow = !isProject && !isGraceExpired
     && shiftStartMs !== null && nowMs >= shiftStartMs
 
@@ -490,7 +591,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const shiftConfirmed = detail.shiftConfirmedCount || 0
   const shiftOffered = detail.shiftActiveOfferedCount || 0
   const shiftAvailable = Math.max(0, shiftVacancies - shiftConfirmed - shiftOffered)
-  const isShiftFull = shiftVacancies > 0 && shiftConfirmed >= shiftVacancies
+  const isShiftFull = shiftVacancies > 0 && shiftAvailable <= 0
   const shiftFillPct = shiftVacancies > 0 ? Math.min(100, Math.round((shiftConfirmed / shiftVacancies) * 100)) : 0
 
   const matchedCount = (detail.criteriaEvaluations || []).filter(
@@ -1536,12 +1637,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           : ""
                       const baseLabel = sib.recurringShiftName ? sib.recurringShiftName : dateLabel
                       const pillLabel = timeRange ? `${baseLabel} (${timeRange})` : baseLabel
+                      const sibStatusLabel = getApplicationStatusBadge(sib.status, jobType)[0]
                       return (
                         <a
                           key={sib.applicationId}
                           href={`#/r/candidate/${jobId}/${sib.applicationId}`}
                           className={`rounded-md border px-2 py-0.5 text-[11px] transition ${badgeCls}`}
-                          title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatus}`}
+                          title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatusLabel}`}
                         >
                           {pillLabel}
                         </a>
@@ -1582,7 +1684,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         className="w-full justify-center"
                       >
                         {isShiftFull
-                          ? isProject
+                          ? shiftConfirmed < shiftVacancies
+                            ? "Đang giữ đủ chỗ (Chờ phản hồi)"
+                            : isProject
                             ? "Đã đủ chỉ tiêu tuyển"
                             : isRecurring
                             ? "Kỳ làm việc đã đủ người"
@@ -1741,11 +1845,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       <span className="grid size-5 place-items-center rounded-full bg-[#12793a] text-white text-[11px]">
                         ✓
                       </span>
-                      <span>Ca làm việc đã hoàn thành</span>
+                      <span>
+                        {isProject
+                          ? "Dự án đã nghiệm thu hoàn thành"
+                          : isRecurring
+                          ? "Kỳ làm việc đã hoàn thành"
+                          : "Ca làm việc đã hoàn thành"}
+                      </span>
                     </div>
                     <p className="text-xs text-navy/85 leading-relaxed">
                       {detail.statusReason === "AUTO_COMPLETED_AFTER_72H"
-                        ? "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca làm)."
+                        ? isProject
+                          ? "Hệ thống tự động xác nhận hoàn thành sau 72 giờ kể từ hạn bàn giao dự án."
+                          : "Hệ thống tự động xác nhận hoàn thành sau 72 giờ kể từ khi kết thúc ca làm."
+                        : isProject
+                        ? "Ứng viên đã bàn giao sản phẩm và được nghiệm thu hoàn thành theo đúng thỏa thuận."
                         : "Ứng viên đã đến nhận ca và hoàn thành công việc theo đúng thỏa thuận."}
                     </p>
                     {detail.completedAtUtc && (
@@ -1774,6 +1888,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         type="button"
                         onClick={() => {
                           setActionError("")
+                          setRating(5)
+                          setReviewComment("")
                           setShowReviewModal(true)
                         }}
                         className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-md shadow-[#5b34c9]/20 font-bold"
@@ -1791,6 +1907,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           {formatDateVi(detail.review.createdAtUtc)}
                         </span>
                       </div>
+                      {detail.review.isHidden && (
+                        <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11.5px] font-semibold text-amber-800">
+                          ⚠️ Đánh giá này đang bị quản trị viên ẩn khỏi hồ sơ công khai.
+                        </div>
+                      )}
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-2">
                           <div className="text-base font-bold text-[#b88700]">
@@ -2070,6 +2191,21 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     )}
                   </div>
                 ))}
+                {reviewsData.hasMore && (
+                  <div className="pt-2 text-center">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={reviewsLoadingMore}
+                      onClick={() => void handleLoadMoreReviews()}
+                      className="text-xs font-bold text-brand"
+                    >
+                      {reviewsLoadingMore
+                        ? "Đang tải thêm đánh giá..."
+                        : `Xem thêm đánh giá (${reviewsData.reviews.length}/${reviewsData.totalReviewsCount})`}
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2133,7 +2269,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           targetType="APPLICATION"
           targetId={detail.applicationId}
           targetTitle={detail.fullName || "Ứng viên"}
-          targetSubtitle={`Đơn ứng tuyển #${detail.applicationId} • Vị trí: ${detail.jobTitle || `Tin #${detail.jobId}`}`}
+          targetSubtitle={`Vị trí: ${detail.jobTitle || "Tin tuyển dụng"}`}
           onSuccess={() => {
             setActionSuccess("Đã gửi báo cáo vi phạm tới Ban quản trị thành công. Hệ thống sẽ xem xét và xử lý.")
           }}

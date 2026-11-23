@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 import 'package:campusjob_mobileapp/providers/recruiter_provider.dart';
+import 'package:campusjob_mobileapp/screens/recruiter/recruiter_candidate_detail_screen.dart';
 import 'package:campusjob_mobileapp/screens/recruiter/recruiter_packages_screen.dart';
 
 void main() {
@@ -291,13 +292,19 @@ void main() {
     });
   });
 
-  testWidgets('StatusBadge renders localized Vietnamese labels', (tester) async {
+  testWidgets('StatusBadge renders localized Vietnamese labels synced with Web', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         home: Scaffold(
           body: Column(
             children: [
+              StatusBadge(status: 'PENDING'),
               StatusBadge(status: 'OFFERED'),
+              StatusBadge(status: 'CONFIRMED', jobType: 1),
+              StatusBadge(status: 'CONFIRMED', jobType: 3),
+              StatusBadge(status: 'REJECTED'),
+              StatusBadge(status: 'DECLINED'),
+              StatusBadge(status: 'COMPLETED'),
               StatusBadge(status: 'OFFER_EXPIRED'),
               StatusBadge(status: 'PAYMENT_PENDING'),
             ],
@@ -306,9 +313,74 @@ void main() {
       ),
     );
 
+    expect(find.text('Chờ duyệt'), findsOneWidget);
     expect(find.text('Đã gửi lời mời'), findsOneWidget);
+    expect(find.text('Đã chốt ca'), findsOneWidget);
+    expect(find.text('Đã nhận việc'), findsOneWidget);
+    expect(find.text('Đã từ chối'), findsOneWidget);
+    expect(find.text('Từ chối lời mời'), findsOneWidget);
+    expect(find.text('Hoàn thành'), findsOneWidget);
     expect(find.text('Hết hạn lời mời'), findsOneWidget);
     expect(find.text('Chờ thanh toán'), findsOneWidget);
+  });
+
+  testWidgets('RecruiterCandidateDetailScreen shows 4 Web-aligned tabs, full-shift guard, and hides reason on PENDING', (tester) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5042/api'));
+    dio.httpClientAdapter = _FakeJsonAdapter((options) {
+      if (options.path.contains('/applications/501')) {
+        return jsonEncode({
+          'applicationId': 501,
+          'jobId': 12,
+          'jobTitle': 'Phục vụ sự kiện',
+          'jobType': 1,
+          'jobSeekerId': 'js-501',
+          'fullName': 'Lê Minh C',
+          'status': 'PENDING',
+          'statusReason': 'Internal note should not display on pending',
+          'appliedAtUtc': '2026-11-20T08:00:00Z',
+          'workDate': '2026-11-25',
+          'startTime': '08:00:00',
+          'endTime': '12:00:00',
+          'shiftVacancies': 2,
+          'shiftConfirmedCount': 1,
+          'shiftActiveOfferedCount': 1,
+          'aiScreeningStatus': 'NOT_REQUIRED',
+          'skills': [],
+          'workExperiences': [],
+          'portfolioMedia': [],
+          'statusHistory': [],
+        });
+      }
+      return jsonEncode({});
+    });
+
+    final rec = RecruiterProvider(dio: dio);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RecruiterProvider>.value(
+        value: rec,
+        child: const MaterialApp(
+          home: RecruiterCandidateDetailScreen(
+            jobId: 12,
+            applicationId: 501,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('Tổng quan'), findsOneWidget);
+    expect(find.text('Đánh giá AI'), findsOneWidget);
+    expect(find.text('Kinh nghiệm & CV'), findsOneWidget);
+    expect(find.text('Lịch sử'), findsOneWidget);
+    expect(find.text('Đang giữ đủ chỗ (Chờ phản hồi)'), findsOneWidget);
+    expect(find.textContaining('Lý do:'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('RecruiterPackagesScreen renders without overflow on 360x780 mobile viewport', (tester) async {
@@ -317,7 +389,7 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    final dio = Dio();
+    final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5042/api'));
     dio.httpClientAdapter = _FakeJsonAdapter((options) {
       if (options.path.endsWith('/packages')) {
         return jsonEncode([

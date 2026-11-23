@@ -240,6 +240,58 @@ public class UpdateJobCriteriaHandlerTests
         Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
     }
 
+    [Theory]
+    [InlineData(JobManagerModerationStatus.Rejected, JobAiModerationStatus.Approved)]
+    [InlineData(JobManagerModerationStatus.NotRequired, JobAiModerationStatus.Rejected)]
+    public async Task HandleAsync_ShouldThrowJobStatusNotEditable_WhenJobIsRejectedByModeration(
+        JobManagerModerationStatus managerStatus,
+        JobAiModerationStatus aiStatus)
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = managerStatus;
+        job.AiModerationStatus = aiStatus;
+        _jobRepo.JobToReturn = job;
+
+        var command = new UpdateJobCriteriaCommand
+        {
+            JobId = 100,
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "IELTS", CriterionValue = ">= 7.5", IsRequired = true }
+            }
+        };
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
+        Assert.Equal(0, _aiClient.Calls);
+        Assert.Equal(0, _unitOfWork.SaveCount);
+    }
+
+    [Theory]
+    [InlineData(JobManagerModerationStatus.Pending)]
+    [InlineData(JobManagerModerationStatus.ChangesRequested)]
+    public async Task HandleAsync_ShouldPreservePendingManagerReview_WhenCriteriaEditedUnderModeration(
+        JobManagerModerationStatus initialManagerStatus)
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = initialManagerStatus;
+        _jobRepo.JobToReturn = job;
+
+        var command = new UpdateJobCriteriaCommand
+        {
+            JobId = 100,
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "IELTS", CriterionValue = ">= 7.5", IsRequired = true }
+            }
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+    }
+
     [Fact]
     public async Task HandleAsync_ShouldUpdateCriteriaAndResetModerationToPending_WhenJobIsDraftAndCriteriaChanged()
     {

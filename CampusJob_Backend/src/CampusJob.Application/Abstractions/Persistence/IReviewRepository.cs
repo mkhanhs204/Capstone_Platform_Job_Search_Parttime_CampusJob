@@ -21,4 +21,12 @@ public interface IReviewRepository
         string currentRecruiterId,
         int? take = null,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
+
+    Task<IReadOnlyList<CandidateHistoricalReviewDto>> GetCandidateHistoricalReviewsAsync(
+        string jobSeekerId,
+        string currentRecruiterId,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default) =>
+        GetCandidateHistoricalReviewsAsync(jobSeekerId, currentRecruiterId, take, cancellationToken);
 }

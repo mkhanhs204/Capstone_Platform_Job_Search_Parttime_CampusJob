@@ -72,7 +72,7 @@ public class UpdateJobPostingValidator
                 JobPostingValidationRules.ValidateDeadline(command.ExpiredAtUtc, command.Shifts, errors);
                 break;
             case JobType.RecurringParttime:
-                JobPostingValidationRules.ValidateRecurringShifts(command.RecurringShifts, errors);
+                JobPostingValidationRules.ValidateRecurringShifts(command.RecurringShifts, errors, isCreate: false);
                 JobPostingValidationRules.ValidateRecurringDeadline(command.ExpiredAtUtc, command.RecurringShifts, errors);
                 break;
             case JobType.ProjectDeadline:

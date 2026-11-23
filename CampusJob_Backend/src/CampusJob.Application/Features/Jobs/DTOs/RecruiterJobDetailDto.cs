@@ -37,7 +37,6 @@ public record RecruiterJobDetailDto
     public string Title { get; init; } = string.Empty;
     public string Description { get; init; } = string.Empty;
     public string? Requirements { get; init; }
-    public string? CoverImageUrl { get; init; }
     public bool Urgent { get; init; }
     public string Address { get; init; } = string.Empty;
     public double Latitude { get; init; }
@@ -49,6 +48,7 @@ public record RecruiterJobDetailDto
     public JobAiModerationStatus AiModerationStatus { get; init; }
     public decimal? AiConfidenceScore { get; init; }
     public JobManagerModerationStatus ManagerModerationStatus { get; init; }
+    public string? ModerationReason { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
     public JobType JobType { get; init; } = JobType.SpecificShift;

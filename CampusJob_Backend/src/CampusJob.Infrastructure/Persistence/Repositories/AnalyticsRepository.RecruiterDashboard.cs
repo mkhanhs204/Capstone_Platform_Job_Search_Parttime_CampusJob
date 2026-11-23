@@ -1,5 +1,6 @@
 using CampusJob.Application.Features.Analytics.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
@@ -26,14 +27,30 @@ public sealed partial class AnalyticsRepository
         var rangeEndUtc = todayVn.AddDays(1).AddHours(-7);
         var rangeAppsQuery = appsQuery.Where(a => a.AppliedAtUtc >= rangeStartUtc && a.AppliedAtUtc < rangeEndUtc);
 
-        var openJobsCount = await jobsQuery.CountAsync(j => j.Status == JobStatus.Open, cancellationToken);
+        var nowUtc = DateTime.UtcNow;
+        var activeOpenJobsQuery = jobsQuery
+            .Where(j => j.Status == JobStatus.Open
+                && !j.IsHidden
+                && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc))
+            .Where(JobPublicationRules.ModerationApproved);
+
+        var openJobsCount = await activeOpenJobsQuery.CountAsync(cancellationToken);
         var totalJobsCount = await jobsQuery.CountAsync(cancellationToken);
 
+        // Hồ sơ chờ xử lý (backlog hiện hành) luôn đếm toàn bộ đơn đang Pending, không phụ thuộc khoảng thời gian xem biểu đồ.
         var pendingCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
+        var rangePendingCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
         var offeredCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Offered, cancellationToken);
         var confirmedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Confirmed, cancellationToken);
         var completedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Completed, cancellationToken);
-        var rejectedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Rejected || a.Status == ApplicationStatus.Declined || a.Status == ApplicationStatus.CancelledConflict || a.Status == ApplicationStatus.Withdrawn, cancellationToken);
+        var rejectedCount = await rangeAppsQuery.CountAsync(
+            a => a.Status == ApplicationStatus.Rejected
+                || a.Status == ApplicationStatus.Declined
+                || a.Status == ApplicationStatus.CancelledConflict
+                || a.Status == ApplicationStatus.Withdrawn
+                || a.Status == ApplicationStatus.OfferExpired
+                || a.Status == ApplicationStatus.NoShow,
+            cancellationToken);
         var totalApplicationsCount = await rangeAppsQuery.CountAsync(cancellationToken);
 
         var quota = await context.RecruiterQuotas.AsNoTracking()
@@ -57,11 +74,11 @@ public sealed partial class AnalyticsRepository
                 a.AppliedAtUtc,
                 a.AiScreeningTask != null ? a.AiScreeningTask.Status.ToString() : null,
                 a.ApplicationCriteriaResults.Count(r => r.MatchStatus == CriteriaMatchStatus.Match),
-                a.ApplicationCriteriaResults.Count()
+                a.Job.JobCandidateCriteria.Count
             ))
             .ToListAsync(cancellationToken);
 
-        var recentJobs = await jobsQuery
+        var recentJobs = await activeOpenJobsQuery
             .OrderByDescending(j => j.CreatedAtUtc)
             .Take(5)
             .Select(j => new RecruiterDashboardRecentJobDto(
@@ -71,7 +88,7 @@ public sealed partial class AnalyticsRepository
                 j.Status.ToString(),
                 j.CreatedAtUtc,
                 j.Applications.Count,
-                j.JobTimeSlots.Count
+                j.JobType == JobType.RecurringParttime ? j.RecurringShifts.Count : j.JobTimeSlots.Count
             ))
             .ToListAsync(cancellationToken);
 
@@ -170,7 +187,8 @@ public sealed partial class AnalyticsRepository
             quotaDto,
             recentPendingCandidates,
             recentJobs,
-            weeklyTrends
+            weeklyTrends,
+            rangePendingCount
         );
     }
 }

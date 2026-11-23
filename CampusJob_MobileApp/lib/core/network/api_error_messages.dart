@@ -3,6 +3,10 @@ class ApiErrorMessages {
   ApiErrorMessages._();
 
   static const Map<int, String> _byCode = {
+    // CV & Hồ sơ bảo mật
+    2032:
+        'CV này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật mới nên không thể xem trực tiếp.',
+
     // Tin tuyển dụng (4001-4023)
     4001: 'Không tìm thấy tin tuyển dụng.',
     4002: 'Bạn không có quyền thao tác trên tin tuyển dụng này.',
@@ -41,8 +45,8 @@ class ApiErrorMessages {
     3005: 'Chỉ có thể báo vắng mặt sau khi ca làm việc đã bắt đầu.',
     3006: 'Chỉ có thể xác nhận hoàn thành sau khi ca làm việc đã kết thúc.',
     3007: 'Vui lòng nhập lý do báo vắng mặt cho ứng viên.',
-    3008: 'Ứng viên đã bị báo vắng mặt cho ca làm việc này trước đó.',
-    3009: 'Vui lòng nhập lý do từ chối ứng viên.',
+    3008: 'Lý do báo vắng mặt không được vượt quá 500 ký tự.',
+    3009: 'Lý do từ chối ứng viên không được vượt quá 500 ký tự.',
     3014: 'Một số tiêu chí sàng lọc không thuộc tin tuyển dụng này.',
     3016: 'Tên các tiêu chí sàng lọc AI không được trùng nhau.',
     3019: 'Không tìm thấy bản lưu CV của hồ sơ ứng tuyển này.',
@@ -50,6 +54,9 @@ class ApiErrorMessages {
     3025: 'Hồ sơ ứng tuyển vừa được cập nhật. Vui lòng tải lại và thử lại.',
     3032: 'Không áp dụng báo vắng mặt theo ca cho tin dạng Dự án.',
     3035: 'Không thể xác nhận lời mời vì tin tuyển dụng không còn mở.',
+    3036:
+        'Đã quá hạn 72 giờ kể từ khi kết thúc ca/hạn bàn giao. Hệ thống đã chuyển sang tự động hoàn thành.',
+    3037: 'Lý do báo vắng mặt phải có ít nhất 5 ký tự.',
 
     // Geocoding & Xác minh NTD
     8002:

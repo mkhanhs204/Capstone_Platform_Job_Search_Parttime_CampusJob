@@ -61,6 +61,23 @@ public class GetJobCandidatesHandlerTests
         Assert.Equal(1, candidate.ShiftConfirmedCount);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldThrowJobShiftNotFound_WhenRecurringShiftIdDoesNotBelongToJob()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.RecurringParttime;
+        job.RecurringShifts = new List<JobRecurringShift>
+        {
+            new() { Id = 11, JobId = job.Id, ShiftName = "Ca sáng", DaysOfWeek = "[1,2,3]", StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12), StartDate = new DateOnly(2026, 12, 1), EndDate = new DateOnly(2026, 12, 31), Vacancies = 3 }
+        };
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id, JobRecurringShiftId = 999 }));
+
+        Assert.Equal(ErrorCode.JobShiftNotFound, ex.ErrorCode);
+    }
+
     private GetJobCandidatesHandler CreateHandler()
     {
         return new GetJobCandidatesHandler(_currentUser, _jobRepo, _appRepo);
@@ -834,6 +851,57 @@ public class GetJobCandidatesHandlerTests
         Assert.Equal("PENDING", candidate.AiScreeningStatus);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldExcludeRequiredIdsFromOrFilter_WhenOnlyRequiredCriteriaMatchedAndOrMode()
+    {
+        var handler = CreateHandler();
+        var job = CreateSampleJob(); // Criterion 1 (IsRequired = true), Criterion 2 (IsRequired = false)
+        _jobRepo.JobToReturn = job;
+        _appRepo.CandidatesToReturn = (new List<ApplicationEntity>(), 0);
+
+        var query = new GetJobCandidatesQuery
+        {
+            JobId = job.Id,
+            MatchedCriterionIds = new List<long> { 1, 2 },
+            OnlyRequiredCriteriaMatched = true,
+            MatchMode = "OR"
+        };
+
+        var result = await handler.HandleAsync(query);
+
+        Assert.True(result.IsSuccess);
+        Assert.False(_appRepo.CapturedMatchAllCriteria);
+        Assert.NotNull(_appRepo.CapturedMatchedCriterionIds);
+        Assert.Equal(new[] { 2L }, _appRepo.CapturedMatchedCriterionIds);
+        Assert.NotNull(_appRepo.CapturedRequiredCriterionIds);
+        Assert.Equal(new[] { 1L }, _appRepo.CapturedRequiredCriterionIds);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldUseAndRequiredCriteriaOnly_WhenOnlyRequiredAndOrModeWithOnlyRequiredSelected()
+    {
+        var handler = CreateHandler();
+        var job = CreateSampleJob(); // Criterion 1 (IsRequired = true), Criterion 2 (IsRequired = false)
+        _jobRepo.JobToReturn = job;
+        _appRepo.CandidatesToReturn = (new List<ApplicationEntity>(), 0);
+
+        var query = new GetJobCandidatesQuery
+        {
+            JobId = job.Id,
+            MatchedCriterionIds = new List<long> { 1 },
+            OnlyRequiredCriteriaMatched = true,
+            MatchMode = "OR"
+        };
+
+        var result = await handler.HandleAsync(query);
+
+        Assert.True(result.IsSuccess);
+        Assert.True(_appRepo.CapturedMatchAllCriteria);
+        Assert.NotNull(_appRepo.CapturedMatchedCriterionIds);
+        Assert.Equal(new[] { 1L }, _appRepo.CapturedMatchedCriterionIds);
+        Assert.Null(_appRepo.CapturedRequiredCriterionIds);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES
     // =========================================================================
@@ -891,6 +959,7 @@ public class GetJobCandidatesHandlerTests
         public ApplicationStatus? CapturedStatus { get; private set; }
         public string? CapturedKeyword { get; private set; }
         public IReadOnlyCollection<long>? CapturedMatchedCriterionIds { get; private set; }
+        public IReadOnlyCollection<long>? CapturedRequiredCriterionIds { get; private set; }
         public bool CapturedMatchAllCriteria { get; private set; }
         public AiScreeningTaskStatus? CapturedAiScreeningStatus { get; private set; }
         public int CapturedPageNumber { get; private set; }
@@ -910,12 +979,42 @@ public class GetJobCandidatesHandlerTests
             CancellationToken cancellationToken,
             long? jobRecurringShiftId)
         {
+            return GetJobCandidatesPagedAsync(
+                jobId,
+                jobTimeSlotId,
+                status,
+                keyword,
+                matchedCriterionIds,
+                matchAllCriteria,
+                aiScreeningStatus,
+                pageNumber,
+                pageSize,
+                cancellationToken,
+                jobRecurringShiftId,
+                requiredCriterionIds: null);
+        }
+
+        public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+            long jobId,
+            long? jobTimeSlotId,
+            ApplicationStatus? status,
+            string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
+            int pageNumber,
+            int pageSize,
+            CancellationToken cancellationToken,
+            long? jobRecurringShiftId,
+            IReadOnlyCollection<long>? requiredCriterionIds)
+        {
             CapturedJobId = jobId;
             CapturedJobTimeSlotId = jobTimeSlotId;
             CapturedJobRecurringShiftId = jobRecurringShiftId;
             CapturedStatus = status;
             CapturedKeyword = keyword;
             CapturedMatchedCriterionIds = matchedCriterionIds;
+            CapturedRequiredCriterionIds = requiredCriterionIds;
             CapturedMatchAllCriteria = matchAllCriteria;
             CapturedAiScreeningStatus = aiScreeningStatus;
             CapturedPageNumber = pageNumber;

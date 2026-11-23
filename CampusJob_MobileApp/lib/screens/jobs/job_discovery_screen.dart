@@ -1691,9 +1691,7 @@ class _UrgentMarqueeJobCard extends StatelessWidget {
       salary: job.salary,
       salaryPerHour: job.salaryPerHour,
     );
-    final rawLogoUrl = job.coverImageUrl?.isNotEmpty == true
-        ? job.coverImageUrl
-        : job.companyAvatarUrl;
+    final rawLogoUrl = job.companyAvatarUrl;
     final logoUrl = (rawLogoUrl != null && rawLogoUrl.isNotEmpty)
         ? ApiClient.resolveMediaUrl(rawLogoUrl)
         : null;

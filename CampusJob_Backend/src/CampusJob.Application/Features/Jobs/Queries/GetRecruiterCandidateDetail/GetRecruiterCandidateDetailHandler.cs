@@ -67,7 +67,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
 
             var reputationMap = await _applicationRepository.GetCandidatesReputationStatsAsync([app.JobSeekerId], cancellationToken);
             reputationMap.TryGetValue(app.JobSeekerId, out var rep);
-            var criteriaById = app.ApplicationCriteriaResults.ToDictionary(r => r.CriterionId);
+            var criteriaById = app.ApplicationCriteriaResults
+                .GroupBy(r => r.CriterionId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
             var jobCriteria = app.Job?.JobCandidateCriteria.OrderBy(c => c.Id).ToList() ?? new();
 
             var evaluations = jobCriteria.Select(c =>
@@ -103,7 +107,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 .ToList();
 
             var reviewDto = app.Review != null
-                ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc)
+                ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc, app.Review.IsHidden)
                 : null;
 
             var detailDto = new RecruiterCandidateDetailDto

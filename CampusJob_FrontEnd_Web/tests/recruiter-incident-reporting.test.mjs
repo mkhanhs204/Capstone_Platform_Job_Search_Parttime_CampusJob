@@ -37,6 +37,16 @@ test("Step 3: Recruiter Incident Reporting - Static Code & Contract Verification
     assert.match(candidateDetailFile, /<ReportIncidentModal[\s\S]*?targetType="APPLICATION"[\s\S]*?targetId={detail\.applicationId}/, "CandidateDetail mounts ReportIncidentModal for targetType APPLICATION")
     assert.match(candidateDetailFile, /Gặp sự cố hoặc vi phạm\?[\s\S]*?Báo cáo vi phạm/, "CandidateDetail provides contextual action in card to report violation")
   })
+
+  await t.test("4. Public JobDetail.tsx submits real POST /api/reports and hides self-report on own job", () => {
+    const jobDetailFile = fs.readFileSync(path.join(rootDir, "src/pages/JobDetail.tsx"), "utf8")
+    assert.doesNotMatch(jobDetailFile, /actions\.report\(/, "JobDetail must NOT use dead mock actions.report")
+    assert.match(jobDetailFile, /recruitersApi\.createReport\(/, "JobDetail must call recruitersApi.createReport")
+    assert.match(jobDetailFile, /targetType:\s*"JOB"/, "JobDetail must report targetType JOB")
+    assert.match(jobDetailFile, /const isOwnJob\s*=/, "JobDetail must compute isOwnJob")
+    assert.match(jobDetailFile, /!isOwnJob/, "JobDetail must hide report button on own job")
+    assert.match(jobDetailFile, /doneKind === "apply"/, "JobDetail must only show applications link for apply success")
+  })
 })
 
 test("Step 3: Recruiter Incident Reporting - Payload & Business Rule Validation", async (t) => {

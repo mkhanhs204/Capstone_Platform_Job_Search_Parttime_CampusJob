@@ -61,6 +61,36 @@ public class GetRecruiterDashboardHandlerTests
         Assert.Equal("recruiter_123", _analyticsRepository.CapturedRecruiterId);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldReturnAllTimeAndRangePendingCounts_AndForwardRange()
+    {
+        _currentUser.UserId = "recruiter_123";
+        var expected = new RecruiterDashboardDto(
+            OpenJobsCount: 3,
+            TotalJobsCount: 7,
+            PendingApplicationsCount: 11,
+            OfferedApplicationsCount: 2,
+            ConfirmedApplicationsCount: 3,
+            CompletedApplicationsCount: 4,
+            RejectedApplicationsCount: 1,
+            TotalApplicationsCount: 14,
+            Quota: new RecruiterDashboardQuotaDto(NormalPostsRemaining: 4, UrgentPostsRemaining: 1),
+            RecentPendingCandidates: new List<RecruiterDashboardPendingCandidateDto>(),
+            RecentJobs: new List<RecruiterDashboardRecentJobDto>(),
+            WeeklyTrends: new List<RecruiterDashboardTrendDto>(),
+            RangePendingApplicationsCount: 4
+        );
+        _analyticsRepository.DashboardToReturn = expected;
+
+        var result = await CreateHandler().HandleAsync(range: "7d");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("recruiter_123", _analyticsRepository.CapturedRecruiterId);
+        Assert.Equal("7d", _analyticsRepository.CapturedRange);
+        Assert.Equal(11, result.Value.PendingApplicationsCount);
+        Assert.Equal(4, result.Value.RangePendingApplicationsCount);
+    }
+
     private sealed class FakeCurrentUser : ICurrentUser
     {
         public string? UserId { get; set; } = "recruiter_test";
@@ -73,6 +103,7 @@ public class GetRecruiterDashboardHandlerTests
     {
         public RecruiterDashboardDto? DashboardToReturn { get; set; }
         public string? CapturedRecruiterId { get; private set; }
+        public string? CapturedRange { get; private set; }
 
         public Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(string recruiterId, CancellationToken cancellationToken = default)
         {
@@ -83,6 +114,7 @@ public class GetRecruiterDashboardHandlerTests
         public Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(string recruiterId, string? range = null, CancellationToken cancellationToken = default)
         {
             CapturedRecruiterId = recruiterId;
+            CapturedRange = range;
             return Task.FromResult(DashboardToReturn!);
         }
 

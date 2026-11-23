@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 using System;
@@ -54,6 +55,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             // Kiem tra ca loc co thuoc ve Job ko
             if (query.JobTimeSlotId.HasValue && !job.JobTimeSlots.Any(s => s.Id == query.JobTimeSlotId.Value))
                 throw new AppException(ErrorCode.JobShiftNotFound);
+            if (query.JobRecurringShiftId.HasValue && !job.RecurringShifts.Any(r => r.Id == query.JobRecurringShiftId.Value))
+                throw new AppException(ErrorCode.JobShiftNotFound);
 
             // Kiem tra va chuan hoa bo loc tieu chi AI 
             var normalizedMatchMode = string.IsNullOrWhiteSpace(query.MatchMode)
@@ -64,7 +67,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 throw new AppException(ErrorCode.InvalidAiMatchFilterMode);
 
             bool matchAllCriteria = normalizedMatchMode == "AND";
-            var effectiveCriterionIds = new HashSet<long>();
+            var selectedCriterionIds = new HashSet<long>();
+            var requiredCriterionIds = new HashSet<long>();
 
             if (query.MatchedCriterionIds is { Count: > 0 })
             {
@@ -74,7 +78,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     if (!jobCriterionIds.Contains(criterionId))
                         throw new AppException(ErrorCode.JobCriterionNotFound);
 
-                    effectiveCriterionIds.Add(criterionId);
+                    selectedCriterionIds.Add(criterionId);
                 }
             }
 
@@ -82,26 +86,76 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             {
                 foreach (var reqCriterion in job.JobCandidateCriteria.Where(c => c.IsRequired))
                 {
-                    effectiveCriterionIds.Add(reqCriterion.Id);
+                    requiredCriterionIds.Add(reqCriterion.Id);
                 }
             }
 
-            IReadOnlyCollection<long>? criterionFilterList = effectiveCriterionIds.Count > 0
-                ? effectiveCriterionIds.ToList()
-                : null;
+            (IReadOnlyList<Domain.Entities.Application> applications, int totalCount) pagedResult;
+            if (requiredCriterionIds.Count > 0 && selectedCriterionIds.Count > 0 && !matchAllCriteria)
+            {
+                // Tach rieng: loai bo cac tieu chi bat buoc (*) khoi tap OR de tranh luat hap thu Boolean A AND (A OR B) == A.
+                // Bat buoc phai dat TAT CA tieu chi (*), VA neu co chon tieu chi tuy chon thi dat it nhat 1 (OR) trong cac tieu chi tuy chon do.
+                var optionalSelectedIds = selectedCriterionIds
+                    .Where(id => !requiredCriterionIds.Contains(id))
+                    .ToList();
 
-            var (applications, totalCount) = await _applicationRepository.GetJobCandidatesPagedAsync(
-                query.JobId,
-                query.JobTimeSlotId,
-                query.Status,
-                query.Keyword,
-                criterionFilterList,
-                matchAllCriteria,
-                query.AiScreeningStatus,
-                pageNumber,
-                pageSize,
-                cancellationToken,
-                query.JobRecurringShiftId);
+                if (optionalSelectedIds.Count > 0)
+                {
+                    pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                        query.JobId,
+                        query.JobTimeSlotId,
+                        query.Status,
+                        query.Keyword,
+                        optionalSelectedIds,
+                        false,
+                        query.AiScreeningStatus,
+                        pageNumber,
+                        pageSize,
+                        cancellationToken,
+                        query.JobRecurringShiftId,
+                        requiredCriterionIds.ToList());
+                }
+                else
+                {
+                    pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                        query.JobId,
+                        query.JobTimeSlotId,
+                        query.Status,
+                        query.Keyword,
+                        requiredCriterionIds.ToList(),
+                        true,
+                        query.AiScreeningStatus,
+                        pageNumber,
+                        pageSize,
+                        cancellationToken,
+                        query.JobRecurringShiftId);
+                }
+            }
+            else
+            {
+                var combinedIds = new HashSet<long>(selectedCriterionIds);
+                combinedIds.UnionWith(requiredCriterionIds);
+                bool effectiveMatchAll = requiredCriterionIds.Count > 0 && selectedCriterionIds.Count == 0
+                    ? true
+                    : matchAllCriteria;
+                IReadOnlyCollection<long>? criterionFilterList = combinedIds.Count > 0
+                    ? combinedIds.ToList()
+                    : null;
+
+                pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                    query.JobId,
+                    query.JobTimeSlotId,
+                    query.Status,
+                    query.Keyword,
+                    criterionFilterList,
+                    effectiveMatchAll,
+                    query.AiScreeningStatus,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken,
+                    query.JobRecurringShiftId);
+            }
+            var (applications, totalCount) = pagedResult;
 
             if (applications.Count == 0)
             {
@@ -138,6 +192,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 DateOnly workDate;
                 TimeSpan startTime;
                 TimeSpan endTime;
+                DateTime? workStartsAtUtc = null;
+                DateTime? workEndsAtUtc = null;
+                DateTime? firstShiftEndsAtUtc = null;
+                DateTime? projectDeadline = null;
 
                 if (a.JobRecurringShiftId.HasValue && capacityByRecurringShiftId.TryGetValue(a.JobRecurringShiftId.Value, out var recCap))
                 {
@@ -146,6 +204,13 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     workDate = a.JobRecurringShift?.StartDate ?? DateOnly.MinValue;
                     startTime = a.JobRecurringShift?.StartTime ?? TimeSpan.Zero;
                     endTime = a.JobRecurringShift?.EndTime ?? TimeSpan.Zero;
+                    if (a.JobRecurringShift is not null)
+                    {
+                        var window = VietnamTimeHelper.GetRecurringShiftWindowUtc(a.JobRecurringShift);
+                        workStartsAtUtc = window?.StartUtc;
+                        workEndsAtUtc = window?.EndUtc;
+                        firstShiftEndsAtUtc = VietnamTimeHelper.GetRecurringFirstShiftEndUtc(a.JobRecurringShift);
+                    }
                 }
                 else if (a.JobTimeSlotId.HasValue && capacityBySlotId.TryGetValue(a.JobTimeSlotId.Value, out var slotCap))
                 {
@@ -154,12 +219,20 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     workDate = a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue;
                     startTime = a.JobTimeSlot?.StartTime ?? TimeSpan.Zero;
                     endTime = a.JobTimeSlot?.EndTime ?? TimeSpan.Zero;
+                    if (a.JobTimeSlot is not null)
+                    {
+                        var interval = VietnamTimeHelper.GetShiftIntervalUtc(a.JobTimeSlot.WorkDate, a.JobTimeSlot.StartTime, a.JobTimeSlot.EndTime);
+                        workStartsAtUtc = interval.StartUtc;
+                        workEndsAtUtc = interval.EndUtc;
+                        firstShiftEndsAtUtc = interval.EndUtc;
+                    }
                 }
                 else if (job.JobType == JobType.ProjectDeadline || a.Job?.JobType == JobType.ProjectDeadline)
                 {
                     cap = (jobConfirmedCount, jobActiveOfferedCount, Math.Max(0, job.Vacancies - (jobConfirmedCount + jobActiveOfferedCount)));
                     vacancies = job.Vacancies;
-                    workDate = job.Deadline.HasValue ? DateOnly.FromDateTime(job.Deadline.Value) : DateOnly.MinValue;
+                    projectDeadline = (a.Job ?? job).Deadline;
+                    workDate = projectDeadline.HasValue ? DateOnly.FromDateTime(projectDeadline.Value) : DateOnly.MinValue;
                     startTime = TimeSpan.Zero;
                     endTime = TimeSpan.Zero;
                 }
@@ -216,6 +289,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     WorkDate = workDate,
                     StartTime = startTime,
                     EndTime = endTime,
+                    Deadline = projectDeadline,
+                    WorkStartsAtUtc = workStartsAtUtc,
+                    WorkEndsAtUtc = workEndsAtUtc,
+                    FirstShiftEndsAtUtc = firstShiftEndsAtUtc,
 
                     // Thong ke suc chua ca lam
                     ShiftVacancies = vacancies,

@@ -1140,6 +1140,8 @@ public class GetRecruiterJobsHandler
 - Bấm gọi `GET /api/jobs/my-jobs?pageNumber=1&pageSize=10`.
 - Bạn sẽ thấy tin tuyển dụng vừa tạo ở Chặng 1 xuất hiện cùng với `"totalShifts": 2`, `"totalVacancies": 5`, `"totalApplications": 0`, `"status": "OPEN"`, `"aiModerationStatus": "PENDING"`.
 
+> **Cập nhật thực tế (`JobRepository.GetRecruiterJobsPagedAsync`):** Bộ lọc `status=OPEN` và `status=EXPIRED` đã được nâng cấp theo thời gian thực (`nowUtc`): tin `OPEN` có `ExpiredAtUtc <= nowUtc` được tự động loại khỏi `OPEN` và gộp vào kết quả lọc `EXPIRED`, không phụ thuộc chu kỳ quét 5 phút của `JobExpirationWorker`.
+
 ---
 
 ## 🔍 CHẶNG 3: API Xem Chi Tiết Tin Tuyển Dụng Của Recruiter (`GET /api/jobs/{id:long}/manage`)
@@ -1150,6 +1152,7 @@ Khi Recruiter bấm vào 1 tin tuyển dụng trong danh sách để xem chi ti�
    - `Category`
    - `JobTimeSlots` + `Applications` của từng ca (để đếm xem mỗi ca đã có bao nhiêu ứng viên nộp đơn `TotalApplications`, bao nhiêu ứng viên đang giữ chỗ `ReservedCount` gồm `CONFIRMED` hoặc `OFFERED` còn hạn $\rightarrow$ giúp UI biết ca nào được phép xóa/sửa giờ!).
    - `JobCandidateCriteria`
+   - `ModerationReason` *(Cập nhật mới)*: Khi `ManagerModerationStatus` là `ChangesRequested`/`Rejected` hoặc `AiModerationStatus` là `Flagged`/`Rejected`, `GetRecruiterJobDetailHandler` gọi thêm `_jobRepository.GetLatestModerationReasonAsync(job.Id)` để trả về lý do kiểm duyệt mới nhất trong `RecruiterJobDetailDto.ModerationReason` (để Web & Mobile hiển thị trực tiếp cho Recruiter).
 2. **Kiểm tra Quyền sở hữu tài nguyên (Resource Ownership - SDD III.1.4)**:
    - Nếu `job.RecruiterId != currentUser.UserId` $\rightarrow$ ném ngay `AppException(ErrorCode.JobForbidden)` (`403 Forbidden`). Recruiter A tuyệt đối không được xem thông tin quản lý nội bộ (như `AiConfidenceScore`, `ManagerModerationStatus`, số lượng đơn từng ca) của Recruiter B!
 

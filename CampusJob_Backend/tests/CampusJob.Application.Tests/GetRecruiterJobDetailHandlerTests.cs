@@ -444,6 +444,56 @@ public class GetRecruiterJobDetailHandlerTests
         Assert.Equal(100, _jobRepo.CapturedJobId);
     }
 
+    [Theory]
+    [InlineData(JobManagerModerationStatus.ChangesRequested, JobAiModerationStatus.Approved)]
+    [InlineData(JobManagerModerationStatus.Rejected, JobAiModerationStatus.Approved)]
+    [InlineData(JobManagerModerationStatus.NotRequired, JobAiModerationStatus.Flagged)]
+    [InlineData(JobManagerModerationStatus.NotRequired, JobAiModerationStatus.Rejected)]
+    public async Task HandleAsync_ShouldPopulateModerationReason_WhenJobIsFlaggedChangesRequestedOrRejected(
+        JobManagerModerationStatus managerStatus,
+        JobAiModerationStatus aiStatus)
+    {
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.ModerationReasonToReturn = "Vui lòng bổ sung mô tả công việc rõ ràng hơn";
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 601,
+            RecruiterId = "recruiter_1",
+            ManagerModerationStatus = managerStatus,
+            AiModerationStatus = aiStatus,
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 601 });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Vui lòng bổ sung mô tả công việc rõ ràng hơn", result.Value.ModerationReason);
+        Assert.Equal(1, _jobRepo.ModerationReasonCallCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldLeaveModerationReasonNull_WhenJobIsApproved()
+    {
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.ModerationReasonToReturn = "Old reason should not be fetched";
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 602,
+            RecruiterId = "recruiter_1",
+            ManagerModerationStatus = JobManagerModerationStatus.Approved,
+            AiModerationStatus = JobAiModerationStatus.Approved,
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 602 });
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value.ModerationReason);
+        Assert.Equal(0, _jobRepo.ModerationReasonCallCount);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES (ĐẶT Ở CUỐI FILE THEO CHUẨN DỰ ÁN)
     // =========================================================================
@@ -459,6 +509,8 @@ public class GetRecruiterJobDetailHandlerTests
     private sealed class FakeJobRepository : IJobRepository
     {
         public Job? JobToReturn { get; set; }
+        public string? ModerationReasonToReturn { get; set; }
+        public int ModerationReasonCallCount { get; private set; }
         public long CapturedJobId { get; private set; }
         public CancellationToken CapturedCancellationToken { get; private set; }
 
@@ -467,6 +519,12 @@ public class GetRecruiterJobDetailHandlerTests
             CapturedJobId = id;
             CapturedCancellationToken = cancellationToken;
             return Task.FromResult(JobToReturn);
+        }
+
+        public Task<string?> GetLatestModerationReasonAsync(long jobId, CancellationToken cancellationToken = default)
+        {
+            ModerationReasonCallCount++;
+            return Task.FromResult(ModerationReasonToReturn);
         }
 
         public Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(JobToReturn);
