@@ -497,6 +497,7 @@ class RecruiterJobSummaryDto {
   final int categoryId;
   final String categoryName;
   final String title;
+  final String? coverImageUrl;
   final bool urgent;
   final String address;
   final double? latitude;
@@ -523,6 +524,7 @@ class RecruiterJobSummaryDto {
     required this.categoryId,
     required this.categoryName,
     required this.title,
+    this.coverImageUrl,
     required this.urgent,
     required this.address,
     this.latitude,
@@ -551,6 +553,7 @@ class RecruiterJobSummaryDto {
       categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Khác').toString(),
       title: (json['title'] ?? '').toString(),
+      coverImageUrl: json['coverImageUrl'] as String?,
       urgent: json['urgent'] as bool? ?? false,
       address: (json['address'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
@@ -661,6 +664,7 @@ class RecruiterJobDetailDto {
   final int categoryId;
   final String categoryName;
   final String title;
+  final String? coverImageUrl;
   final String description;
   final String? requirements;
   final bool urgent;
@@ -701,6 +705,7 @@ class RecruiterJobDetailDto {
     required this.categoryId,
     required this.categoryName,
     required this.title,
+    this.coverImageUrl,
     required this.description,
     this.requirements,
     required this.urgent,
@@ -733,6 +738,7 @@ class RecruiterJobDetailDto {
       categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Khác').toString(),
       title: (json['title'] ?? '').toString(),
+      coverImageUrl: json['coverImageUrl'] as String?,
       description: (json['description'] ?? '').toString(),
       requirements: json['requirements'] as String?,
       urgent: json['urgent'] as bool? ?? false,

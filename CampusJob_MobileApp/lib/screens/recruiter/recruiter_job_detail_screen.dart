@@ -1,8 +1,10 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
@@ -518,6 +520,27 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                      if (job.coverImageUrl != null &&
+                          job.coverImageUrl!.isNotEmpty) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: AspectRatio(
+                            aspectRatio: 16 / 7,
+                            child: CachedNetworkImage(
+                              imageUrl:
+                                  ApiClient.resolveMediaUrl(job.coverImageUrl!),
+                              fit: BoxFit.cover,
+                              errorWidget: (_, _, _) => Container(
+                                color: AppColors.sky,
+                                alignment: Alignment.center,
+                                child: const Icon(Icons.image_not_supported,
+                                    color: AppColors.primary),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                      ],
                       Card(
                         child: Padding(
                           padding: const EdgeInsets.all(16),
