@@ -34,6 +34,7 @@ using CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobs;
 using CampusJob.Application.Features.Jobs.Commands.CreateJobPosting;
+using CampusJob.Application.Features.Jobs.Commands.ManageJobCover;
 using CampusJob.Application.Features.Account.Commands.UpdateProfile;
 using CampusJob.Application.Features.Account.Commands.UploadAvatar;
 using CampusJob.Application.Features.Account.Queries.GetMyProfile;
@@ -413,10 +414,12 @@ public static class DependencyInjection
         services.AddScoped<RecalculateFeaturedScoresHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
         services.AddScoped<CloseJobPostingHandler>();
+        services.AddScoped<CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting.DeleteDraftJobPostingHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
         services.AddScoped<UpdateJobPostingHandler>();
         services.AddScoped<CreateJobPostingValidator>();
         services.AddScoped<CreateJobPostingHandler>();
+        services.AddScoped<JobCoverHandler>();
         services.AddScoped<GetRecruiterJobsHandler>();
         services.AddScoped<GetRecruiterJobDetailHandler>();
         services.AddScoped<GetJobCandidatesHandler>();
@@ -447,6 +450,8 @@ public static class DependencyInjection
         services.AddScoped<GetUnreadNotificationCountHandler>();
         services.AddScoped<MarkNotificationAsReadHandler>();
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
+        services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.RegisterDeviceTokenHandler>();
+        services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.UnregisterDeviceTokenHandler>();
         return services;
     }
 }

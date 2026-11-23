@@ -50,7 +50,8 @@ public class GetNotificationsHandler
             n.Title,
             n.Content,
             n.IsRead,
-            n.CreatedAtUtc
+            n.CreatedAtUtc,
+            n.Payload
         )).ToList();
 
         var paginated = new PaginatedResult<NotificationDto>(dtos, totalCount, pageNumber, pageSize);

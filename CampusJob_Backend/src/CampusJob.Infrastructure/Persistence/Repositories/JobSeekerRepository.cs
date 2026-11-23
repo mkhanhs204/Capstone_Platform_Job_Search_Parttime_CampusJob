@@ -90,22 +90,34 @@ public class JobSeekerRepository : IJobSeekerRepository
             existingPref.WeightSalary = preference.WeightSalary;
             existingPref.WeightCategory = preference.WeightCategory;
             existingPref.WeightSchedule = preference.WeightSchedule;
+            existingPref.HighMatchAlertEnabled = preference.HighMatchAlertEnabled;
+            existingPref.HighMatchAlertThreshold = preference.HighMatchAlertThreshold;
         }
 
-        var existingCategories = await _dbContext.JobSeekerPreferredCategories.Where(pc => pc.JobSeekerId == preference.JobSeekerId).ToListAsync(cancellationToken);
+        var desiredCategoryIds = preferredCategoryIds.Distinct().ToHashSet();
+        var existingCategories = await _dbContext.JobSeekerPreferredCategories
+            .Where(pc => pc.JobSeekerId == preference.JobSeekerId)
+            .ToListAsync(cancellationToken);
 
-        if (existingCategories.Count > 0)
+        var toRemove = existingCategories
+            .Where(pc => !desiredCategoryIds.Contains(pc.CategoryId))
+            .ToList();
+        if (toRemove.Count > 0)
         {
-            _dbContext.JobSeekerPreferredCategories.RemoveRange(existingCategories);
+            _dbContext.JobSeekerPreferredCategories.RemoveRange(toRemove);
         }
 
-        foreach (var categoryId in preferredCategoryIds.Distinct())
+        var existingCategoryIdSet = existingCategories.Select(pc => pc.CategoryId).ToHashSet();
+        foreach (var categoryId in desiredCategoryIds)
         {
-            await _dbContext.JobSeekerPreferredCategories.AddAsync(new JobSeekerPreferredCategory
+            if (!existingCategoryIdSet.Contains(categoryId))
             {
-                JobSeekerId = preference.JobSeekerId,
-                CategoryId = categoryId
-            }, cancellationToken);
+                await _dbContext.JobSeekerPreferredCategories.AddAsync(new JobSeekerPreferredCategory
+                {
+                    JobSeekerId = preference.JobSeekerId,
+                    CategoryId = categoryId
+                }, cancellationToken);
+            }
         }
     }
 
@@ -147,18 +159,20 @@ public class JobSeekerRepository : IJobSeekerRepository
             .Where(s => s.JobSeekerId == jobSeekerId)
             .ToListAsync(cancellationToken);
         var scheduleMap = existingSchedules.ToDictionary(s => s.DayOfWeek);
+
         foreach (var (day, slotIds) in busySlotsByDay)
         {
-            var distinctSlotIds = slotIds.Distinct().ToList();
+            var desiredSlotIds = slotIds.Distinct().ToHashSet();
             if (!scheduleMap.TryGetValue(day, out var scheduleEntity))
             {
-                if (distinctSlotIds.Count == 0)
+                if (desiredSlotIds.Count == 0)
                     continue;
+
                 scheduleEntity = new JobSeekerSchedule
                 {
                     JobSeekerId = jobSeekerId,
                     DayOfWeek = day,
-                    JobSeekerBusySlots = distinctSlotIds
+                    JobSeekerBusySlots = desiredSlotIds
                         .Select(slotId => new JobSeekerBusySlot { TimeSlotId = slotId })
                         .ToList()
                 };
@@ -166,17 +180,43 @@ public class JobSeekerRepository : IJobSeekerRepository
             }
             else
             {
-                // Xóa các ô bận cũ của thứ đó và gán danh sách ô bận mới
+                // Set-diff để tránh xung đột EF Core ChangeTracker với composite PK (ScheduleId, TimeSlotId)
+                var toRemove = scheduleEntity.JobSeekerBusySlots
+                    .Where(bs => !desiredSlotIds.Contains(bs.TimeSlotId))
+                    .ToList();
+                if (toRemove.Count > 0)
+                {
+                    _dbContext.JobSeekerBusySlots.RemoveRange(toRemove);
+                    foreach (var removed in toRemove)
+                    {
+                        scheduleEntity.JobSeekerBusySlots.Remove(removed);
+                    }
+                }
+
+                var existingSlotIds = scheduleEntity.JobSeekerBusySlots
+                    .Select(bs => bs.TimeSlotId)
+                    .ToHashSet();
+                foreach (var slotId in desiredSlotIds)
+                {
+                    if (!existingSlotIds.Contains(slotId))
+                    {
+                        scheduleEntity.JobSeekerBusySlots.Add(new JobSeekerBusySlot
+                        {
+                            ScheduleId = scheduleEntity.Id,
+                            TimeSlotId = slotId
+                        });
+                    }
+                }
+            }
+        }
+
+        // Xóa sạch các ô bận của các thứ bị bỏ sót khỏi payload mới
+        foreach (var scheduleEntity in existingSchedules)
+        {
+            if (!busySlotsByDay.ContainsKey(scheduleEntity.DayOfWeek) && scheduleEntity.JobSeekerBusySlots.Count > 0)
+            {
                 _dbContext.JobSeekerBusySlots.RemoveRange(scheduleEntity.JobSeekerBusySlots);
                 scheduleEntity.JobSeekerBusySlots.Clear();
-                foreach (var slotId in distinctSlotIds)
-                {
-                    scheduleEntity.JobSeekerBusySlots.Add(new JobSeekerBusySlot
-                    {
-                        ScheduleId = scheduleEntity.Id,
-                        TimeSlotId = slotId
-                    });
-                }
             }
         }
     }
@@ -201,8 +241,25 @@ public class JobSeekerRepository : IJobSeekerRepository
         };
 
         await _dbContext.TimeSlots.AddAsync(newSlot, cancellationToken);
-        await _dbContext.SaveChangesAsync(cancellationToken);
-        return newSlot;
+        try
+        {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            return newSlot;
+        }
+        catch (DbUpdateException)
+        {
+            // Xu ly race condition trung unique index uq_time_slot (StartTime, EndTime) khi 2 request dong thoi tao cung khung gio
+            _dbContext.Entry(newSlot).State = EntityState.Detached;
+            var racedSlot = await _dbContext.TimeSlots
+                .FirstOrDefaultAsync(
+                    ts => ts.StartTime == startTime && ts.EndTime == endTime,
+                    cancellationToken);
+
+            if (racedSlot != null)
+                return racedSlot;
+
+            throw;
+        }
     }
 
     public async Task<bool> SpecificBusyDateExistsAsync(

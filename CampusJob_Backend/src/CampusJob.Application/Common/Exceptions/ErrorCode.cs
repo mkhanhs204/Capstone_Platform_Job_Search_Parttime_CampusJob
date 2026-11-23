@@ -435,6 +435,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode AppliedJobCoreTermsCannotBeModified =
         new(4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", ErrorType.Conflict);
 
+    public static readonly ErrorCode DraftJobLimitReached =
+        new(4024, "You have reached the maximum limit of 10 draft job postings. Please publish or delete existing drafts before creating a new one.", ErrorType.Conflict);
+
+    public static readonly ErrorCode OnlyDraftJobCanBeDeleted =
+        new(4025, "Only draft job postings can be deleted.", ErrorType.Validation);
+
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
         new(5001, "Recruiter profile not found.", ErrorType.NotFound);

@@ -300,7 +300,9 @@ export default function App() {
 
   switch (s.route) {
     case "jobs":
-      page = <Jobs key={s.query} params={s.params} />
+      page = s.arg && /^\d+$/.test(s.arg)
+        ? <JobDetail id={Number(s.arg)} />
+        : <Jobs key={s.query} params={s.params} />
 
       break
 

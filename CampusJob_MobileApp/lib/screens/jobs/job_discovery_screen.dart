@@ -27,7 +27,16 @@ import 'saved_jobs_screen.dart';
 enum _JobsTab { all, urgent, featured, matching, saved }
 
 class JobDiscoveryScreen extends StatefulWidget {
-  const JobDiscoveryScreen({super.key});
+  const JobDiscoveryScreen({
+    super.key,
+    this.initialMatchingMinScore,
+    this.initialAlertJobIds,
+    this.initialShowMatching = false,
+  });
+
+  final double? initialMatchingMinScore;
+  final List<int>? initialAlertJobIds;
+  final bool initialShowMatching;
 
   @override
   State<JobDiscoveryScreen> createState() => _JobDiscoveryScreenState();
@@ -44,12 +53,23 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
 
   final _searchController = TextEditingController();
   _JobsTab _activeTab = _JobsTab.all;
+  double? _matchingMinScore;
+  Set<int> _alertJobIds = <int>{};
   bool _isLocating = false;
   bool _showMapView = false;
 
   @override
   void initState() {
     super.initState();
+    if (widget.initialMatchingMinScore != null || widget.initialShowMatching) {
+      _activeTab = _JobsTab.matching;
+      _matchingMinScore = widget.initialMatchingMinScore;
+    }
+    if (widget.initialAlertJobIds != null &&
+        widget.initialAlertJobIds!.isNotEmpty) {
+      _activeTab = _JobsTab.matching;
+      _alertJobIds = widget.initialAlertJobIds!.toSet();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadData();
     });
@@ -226,7 +246,22 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
       );
     }
     if (_activeTab == _JobsTab.matching) {
-      final mapped = jobProvider.matchingJobs
+      final matchingSource = _matchingMinScore != null
+          ? jobProvider.matchingJobs
+              .where((m) => m.matchScore > _matchingMinScore!)
+              .toList()
+          : jobProvider.matchingJobs.toList();
+
+      if (_alertJobIds.isNotEmpty) {
+        matchingSource.sort((a, b) {
+          final aAlert = _alertJobIds.contains(a.jobId) ? 1 : 0;
+          final bAlert = _alertJobIds.contains(b.jobId) ? 1 : 0;
+          if (aAlert != bAlert) return bAlert.compareTo(aAlert);
+          return b.matchScore.compareTo(a.matchScore);
+        });
+      }
+
+      final mapped = matchingSource
           .map((m) => m.toJobSummary(isSaved: jobProvider.isJobSaved(m.jobId)))
           .toList();
       return _applyClientFilters(mapped, jobProvider);
@@ -544,6 +579,45 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                     pillText: 'Lương thưởng hấp dẫn',
                   ),
                 ] else if (_activeTab == _JobsTab.matching) ...[
+                  if (_matchingMinScore != null) ...[
+                    const SizedBox(height: 14),
+                    _TabBannerCard(
+                      bgColor: const Color(0xFFFFF7ED),
+                      borderColor: const Color(0xFFFED7AA),
+                      titleColor: const Color(0xFF9A3412),
+                      textColor: const Color(0xFFC2410C),
+                      title:
+                          'Đang lọc: Việc làm phù hợp > ${_matchingMinScore!.round()}%',
+                      subtitle: _alertJobIds.isNotEmpty
+                          ? 'Hiển thị ${visibleJobs.length} việc làm vượt ngưỡng (ưu tiên các việc mới từ thông báo lên đầu).'
+                          : 'Hiển thị ${visibleJobs.length} việc làm đạt điểm Match Score > ${_matchingMinScore!.round()}%.',
+                      actions: [
+                        OutlinedButton(
+                          onPressed: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => const PreferencesScreen(),
+                            ),
+                          ),
+                          child: const Text('Chỉnh ngưỡng',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFEA580C),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 8),
+                          ),
+                          onPressed: () => setState(() {
+                            _matchingMinScore = null;
+                            _alertJobIds = <int>{};
+                          }),
+                          child: const Text('Xem tất cả',
+                              style: TextStyle(fontSize: 12)),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 14),
                   _TabBannerCard(
                     bgColor: const Color(0xFFFAF5FF),
@@ -615,7 +689,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                             ),
                           ),
                           Text(
-                            'Tìm thấy ${visibleJobs.length} việc làm phù hợp',
+                            'Tìm thấy ${(_activeTab == _JobsTab.matching || _activeTab == _JobsTab.saved) ? visibleJobs.length : jobProvider.totalCount} việc làm phù hợp',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary,
@@ -728,6 +802,38 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                     padding: EdgeInsets.symmetric(vertical: 48),
                     child: Center(child: CircularProgressIndicator()),
                   )
+                else if ((_activeTab == _JobsTab.matching &&
+                        jobProvider.matchingError != null &&
+                        visibleJobs.isEmpty) ||
+                    (_activeTab == _JobsTab.saved &&
+                        jobProvider.savedError != null &&
+                        visibleJobs.isEmpty) ||
+                    (_activeTab != _JobsTab.matching &&
+                        _activeTab != _JobsTab.saved &&
+                        jobProvider.errorMessage != null &&
+                        visibleJobs.isEmpty))
+                  EmptyState(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Không thể tải danh sách việc làm',
+                    description: _activeTab == _JobsTab.matching
+                        ? (jobProvider.matchingError ??
+                            'Đã xảy ra lỗi khi tải gợi ý việc làm.')
+                        : _activeTab == _JobsTab.saved
+                            ? (jobProvider.savedError ??
+                                'Đã xảy ra lỗi khi tải việc làm đã lưu.')
+                            : (jobProvider.errorMessage ??
+                                'Vui lòng kiểm tra kết nối mạng và thử lại.'),
+                    buttonText: 'Thử lại',
+                    onButtonPressed: () {
+                      if (_activeTab == _JobsTab.matching) {
+                        jobProvider.fetchMatchingJobs();
+                      } else if (_activeTab == _JobsTab.saved) {
+                        jobProvider.fetchSavedJobs();
+                      } else {
+                        jobProvider.searchJobs();
+                      }
+                    },
+                  )
                 else if (visibleJobs.isEmpty)
                   EmptyState(
                     icon: Icons.work_off_outlined,
@@ -736,13 +842,23 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                         : 'Không tìm thấy công việc phù hợp',
                     description: _activeTab == _JobsTab.saved
                         ? 'Nhấn biểu tượng lưu trên thẻ việc làm để theo dõi tại đây.'
-                        : 'Thử xóa bớt bộ lọc hoặc thay đổi từ khóa tìm kiếm.',
+                        : _activeTab == _JobsTab.matching
+                            ? 'Thử tải lại gợi ý hoặc điều chỉnh lịch rảnh / tiêu chí tìm việc.'
+                            : 'Thử xóa bớt bộ lọc hoặc thay đổi từ khóa tìm kiếm.',
                     buttonText: _activeTab == _JobsTab.saved
                         ? 'Khám phá việc làm'
-                        : 'Đặt lại bộ lọc',
+                        : _activeTab == _JobsTab.matching
+                            ? 'Tải lại gợi ý'
+                            : 'Đặt lại bộ lọc',
                     onButtonPressed: () {
                       if (_activeTab == _JobsTab.saved) {
                         _switchTab(_JobsTab.all);
+                      } else if (_activeTab == _JobsTab.matching) {
+                        setState(() {
+                          _matchingMinScore = null;
+                          _alertJobIds = <int>{};
+                        });
+                        jobProvider.fetchMatchingJobs();
                       } else {
                         _clearAllFilters();
                       }

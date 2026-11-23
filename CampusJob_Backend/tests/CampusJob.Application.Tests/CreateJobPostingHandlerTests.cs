@@ -29,6 +29,10 @@ public class CreateJobPostingHandlerTests
         public readonly HashSet<int> ExistingCategoryIds = new();
         public readonly List<Job> AddedJobs = new();
         public bool ThrowOnAdd { get; set; } = false;
+        public int DraftCountToReturn { get; set; } = 0;
+
+        public Task<int> CountDraftJobsByRecruiterAsync(string recruiterId, CancellationToken cancellationToken = default)
+            => Task.FromResult(DraftCountToReturn);
 
         public Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default)
         {
@@ -760,5 +764,26 @@ public class CreateJobPostingHandlerTests
         Assert.Empty(_recruiterRepo.Ledgers);
         Assert.Equal(5, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
         Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowDraftJobLimitReached_WhenCreatingDraftAtMaxTen()
+    {
+        _jobRepo.DraftCountToReturn = 10;
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(CreateValidCommand() with { PublishNow = false }));
+
+        Assert.Equal(ErrorCode.DraftJobLimitReached, ex.ErrorCode);
+        Assert.Empty(_jobRepo.AddedJobs);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowPublishNow_EvenWhenDraftCountIsTen()
+    {
+        _jobRepo.DraftCountToReturn = 10;
+        var result = await CreateHandler().HandleAsync(CreateValidCommand() with { PublishNow = true });
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(_jobRepo.AddedJobs);
     }
 }

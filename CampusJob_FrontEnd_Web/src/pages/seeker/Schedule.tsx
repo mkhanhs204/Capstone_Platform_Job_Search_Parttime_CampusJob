@@ -39,11 +39,12 @@ import {
 const START_HOURS = Array.from({ length: 24 }, (_, i) => i) // 0 -> 23
 
 // 4 ca làm việc tiêu chuẩn phủ kín 24h trong ngày (Sáng, Chiều, Tối, Đêm)
+// Ca Đêm (22:00–06:00) của ngày D ánh xạ [22..23] ngày D + [00..05] ngày kế tiếp (D+1) để khớp Backend MatchingCoordinator
 const WORK_SHIFTS = [
-  { key: "morning", label: "Sáng", rangeLabel: "06:00–12:00", hours: [6, 7, 8, 9, 10, 11] },
-  { key: "afternoon", label: "Chiều", rangeLabel: "12:00–17:00", hours: [12, 13, 14, 15, 16] },
-  { key: "evening", label: "Tối", rangeLabel: "17:00–22:00", hours: [17, 18, 19, 20, 21] },
-  { key: "night", label: "Đêm", rangeLabel: "22:00–06:00", hours: [22, 23, 0, 1, 2, 3, 4, 5] },
+  { key: "morning", label: "Sáng", rangeLabel: "06:00–12:00", startHour: 6, endHour: 12 },
+  { key: "afternoon", label: "Chiều", rangeLabel: "12:00–17:00", startHour: 12, endHour: 17 },
+  { key: "evening", label: "Tối", rangeLabel: "17:00–22:00", startHour: 17, endHour: 22 },
+  { key: "night", label: "Đêm", rangeLabel: "22:00–06:00", startHour: 22, endHour: 6 },
 ] as const
 
 // 5 ca nhận việc phổ biến trong popup chọn giờ (bao gồm Ca Đêm qua 00:00 hôm sau)
@@ -143,9 +144,25 @@ function formatShortDateVi(dateStr: string): string {
   return dateStr
 }
 
+function formatBusyDateVi(dateStr: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim())
+  if (!match) return dateStr
+  const [, year, month, day] = match
+  const utcDate = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), 12, 0, 0))
+  const weekdays = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"]
+  return `${weekdays[utcDate.getUTCDay()]}, ${day}/${month}/${year}`
+}
+
 export default function Schedule() {
   const { busy: rawBusy, scheduleOverview, savedItems, user } = useStore()
   const [saved, setSaved] = useState(false)
+  const [loadingSchedule, setLoadingSchedule] = useState(true)
+  const [scheduleLoadError, setScheduleLoadError] = useState("")
+  const [savingSchedule, setSavingSchedule] = useState(false)
+  const [scheduleSaveError, setScheduleSaveError] = useState("")
+  const [deleteError, setDeleteError] = useState("")
+  const savedTimerRef = useRef<number | null>(null)
+  const saveReqSeqRef = useRef(0)
 
   const jobsById = useMemo(() => {
     const map = new Map<number, { companyAvatarUrl?: string | null; address?: string }>()
@@ -173,7 +190,7 @@ export default function Schedule() {
   // Specific busy date modal states
   const [openAddDate, setOpenAddDate] = useState(false)
   const [newDate, setNewDate] = useState({
-    busyDate: new Date().toISOString().split("T")[0],
+    busyDate: vietnamDate(),
     startTime: "08:00",
     endTime: "11:30",
     note: "",
@@ -225,12 +242,22 @@ export default function Schedule() {
     } catch { if(current())setConfirmedError("Không thể tải lịch đã nhận. Vui lòng thử lại.") }
     finally { if(current())setLoadingConfirmed(false) }
   }
-  useEffect(()=>{actions.fetchSchedule();loadMatchingJobs()},[])
+  const loadWeeklySchedule = async () => {
+    setLoadingSchedule(true)
+    setScheduleLoadError("")
+    const res = await actions.fetchSchedule()
+    if (!res) {
+      setScheduleLoadError("Không thể tải lịch cá nhân từ máy chủ. Vui lòng thử lại.")
+    }
+    setLoadingSchedule(false)
+  }
+
+  useEffect(()=>{void loadWeeklySchedule();loadMatchingJobs()},[])
   useEffect(()=>{loadConfirmedShifts();return ()=>{calendarRequest.current++}},[calendarFrom,calendarTo,user?.id])
 
-  // Nhóm các ca đã chốt (CONFIRMED) theo thứ trong tuần để hiển thị trực tiếp trên dòng thứ đó
+  // Nhóm & chống trùng lặp các ca đã chốt (CONFIRMED) theo thứ trong tuần (vd: ca định kỳ nhiều tuần -> 1 huy hiệu kèm số buổi)
   const confirmedByDay = useMemo(() => {
-    const map: Record<FrontendDay, ApplicationSummaryDto[]> = {
+    const map: Record<FrontendDay, Array<ApplicationSummaryDto & { occurrenceCount: number }>> = {
       T2: [],
       T3: [],
       T4: [],
@@ -239,10 +266,26 @@ export default function Schedule() {
       T7: [],
       CN: [],
     }
+    const seenByDay: Record<FrontendDay, Map<string, ApplicationSummaryDto & { occurrenceCount: number }>> = {
+      T2: new Map(),
+      T3: new Map(),
+      T4: new Map(),
+      T5: new Map(),
+      T6: new Map(),
+      T7: new Map(),
+      CN: new Map(),
+    }
     for (const shift of confirmedShifts) {
       const dayKey = getDayKeyFromDateStr(shift.workDate)
-      if (dayKey) {
-        map[dayKey].push(shift)
+      if (!dayKey) continue
+      const dedupKey = `${shift.jobId}|${shift.startTime || ""}|${shift.endTime || ""}`
+      const existing = seenByDay[dayKey].get(dedupKey)
+      if (existing) {
+        existing.occurrenceCount += 1
+      } else {
+        const entry = { ...shift, occurrenceCount: 1 }
+        seenByDay[dayKey].set(dedupKey, entry)
+        map[dayKey].push(entry)
       }
     }
     return map
@@ -266,15 +309,41 @@ export default function Schedule() {
     return totalSlots - busyCount
   }, [busySet, totalSlots])
 
-  const flash = () => {
+  const flashSaved = () => {
     setSaved(true)
-    setTimeout(() => setSaved(false), 1800)
-    loadMatchingJobs()
+    if (savedTimerRef.current !== null) {
+      window.clearTimeout(savedTimerRef.current)
+    }
+    savedTimerRef.current = window.setTimeout(() => {
+      setSaved(false)
+      savedTimerRef.current = null
+    }, 1800)
+  }
+
+  const persistWeeklyBusy = async (saveTask: () => Promise<void>) => {
+    const seq = ++saveReqSeqRef.current
+    setSavingSchedule(true)
+    setScheduleSaveError("")
+    setSaved(false)
+    try {
+      await saveTask()
+      if (seq !== saveReqSeqRef.current) return
+      flashSaved()
+      await loadMatchingJobs()
+    } catch (err) {
+      if (seq !== saveReqSeqRef.current) return
+      setScheduleSaveError(
+        getErrorMessage(err) || "Không thể lưu lịch nhận việc lên máy chủ. Thay đổi đã được hoàn tác."
+      )
+    } finally {
+      if (seq === saveReqSeqRef.current) {
+        setSavingSchedule(false)
+      }
+    }
   }
 
   const syncBusySet = (nextSet: Set<string>) => {
-    actions.setBusy(Array.from(nextSet))
-    flash()
+    void persistWeeklyBusy(() => actions.setBusy(Array.from(nextSet)))
   }
 
   const toggleSelectedDay = (day: FrontendDay) => {
@@ -327,12 +396,12 @@ export default function Schedule() {
     return options
   }, [startHour])
 
-  // Bật/tắt nhanh 1 ca (Sáng / Chiều / Tối) của 1 ngày
-  const handleToggleDayShift = (day: FrontendDay, hours: readonly number[]) => {
+  // Bật/tắt nhanh 1 ca (Sáng / Chiều / Tối / Đêm) của 1 ngày (ca Đêm 22:00–06:00 tự nối sang 00:00–06:00 ngày hôm sau)
+  const handleToggleDayShift = (day: FrontendDay, startHour: number, endHour: number) => {
+    const shiftKeys = expandIntervalToKeys([day], startHour, endHour)
     const next = new Set(busySet)
-    const isAllAvailable = hours.every((h) => !next.has(`${day}-${formatHour(h)}`))
-    for (const h of hours) {
-      const key = `${day}-${formatHour(h)}`
+    const isAllAvailable = shiftKeys.every((k) => !next.has(k))
+    for (const key of shiftKeys) {
       if (isAllAvailable) {
         next.add(key) // Tắt nhận việc ca này
       } else {
@@ -353,6 +422,10 @@ export default function Schedule() {
   // Đặt 1 ngày thành "Nghỉ / Không nhận ca"
   const handleSetDayOff = (day: FrontendDay) => {
     const next = new Set(busySet)
+    const freeIntervals = getDayFreeIntervals(day, busySet)
+    for (const interval of freeIntervals) {
+      expandIntervalToKeys([day], interval.startHour, interval.endHour).forEach((k) => next.add(k))
+    }
     for (const s of HOURLY_SLOTS) {
       next.add(`${day}-${s.timeStr}`)
     }
@@ -395,8 +468,7 @@ export default function Schedule() {
   }
 
   const handleSelectAllWeek = () => {
-    actions.clearBusy()
-    flash()
+    void persistWeeklyBusy(() => actions.clearBusy())
   }
 
   const handleClearAllWeek = () => {
@@ -407,20 +479,30 @@ export default function Schedule() {
   const handleAddSpecificDate = async (e: React.FormEvent) => {
     e.preventDefault()
     setAddError("")
+    const todayVn = vietnamDate()
     if (!newDate.busyDate) return setAddError("Vui lòng chọn ngày nghỉ.")
+    if (newDate.busyDate < todayVn) return setAddError("Ngày nghỉ không được nằm trong quá khứ.")
     if (!newDate.startTime || !newDate.endTime) return setAddError("Vui lòng nhập khung giờ nghỉ.")
+    const startHhMm = newDate.startTime.slice(0, 5)
+    const endHhMm = newDate.endTime.slice(0, 5)
+    if (startHhMm >= endHhMm) {
+      return setAddError("Giờ kết thúc phải lớn hơn giờ bắt đầu trong cùng ngày.")
+    }
+    if (newDate.note.trim().length > 255) {
+      return setAddError("Lý do không được vượt quá 255 ký tự.")
+    }
 
     setAdding(true)
     try {
       await actions.addSpecificBusyDate({
         busyDate: newDate.busyDate,
-        startTime: newDate.startTime.length === 5 ? `${newDate.startTime}:00` : newDate.startTime,
-        endTime: newDate.endTime.length === 5 ? `${newDate.endTime}:00` : newDate.endTime,
+        startTime: startHhMm,
+        endTime: endHhMm,
         note: newDate.note.trim() || undefined,
       })
       setOpenAddDate(false)
       setNewDate({
-        busyDate: new Date().toISOString().split("T")[0],
+        busyDate: vietnamDate(),
         startTime: "08:00",
         endTime: "11:30",
         note: "",
@@ -437,12 +519,13 @@ export default function Schedule() {
   const handleConfirmDelete = async () => {
     if (!dateToDelete) return
     setDeleting(true)
+    setDeleteError("")
     try {
       await actions.deleteSpecificBusyDate(dateToDelete.id)
       setDateToDelete(null)
       loadMatchingJobs()
-    } catch {
-      // ignore
+    } catch (err) {
+      setDeleteError(getErrorMessage(err))
     } finally {
       setDeleting(false)
     }
@@ -489,11 +572,36 @@ export default function Schedule() {
       </div>
 
       {/* 1. KHUNG GIỜ NHẬN VIỆC TRONG TUẦN */}
+      {loadingSchedule && !scheduleOverview && (
+        <div role="status" className="mb-4 rounded-2xl border border-rule bg-snow/70 px-4 py-3 text-xs font-medium text-ink-soft">
+          Đang tải lịch cá nhân từ máy chủ...
+        </div>
+      )}
+      {scheduleLoadError && (
+        <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-700">
+          <span>⚠️ {scheduleLoadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadWeeklySchedule()}
+            className="shrink-0 rounded-lg border border-rose-300 bg-white px-3 py-1 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
       <Card
         title="Lịch nhận ca cố định hàng tuần"
         aside={
           <div className="flex items-center gap-2.5">
-            {saved && (
+            {savingSchedule && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 rounded-full bg-sky px-2.5 py-1 text-xs font-semibold text-brand"
+              >
+                <span className="size-1.5 animate-pulse rounded-full bg-brand" /> Đang lưu...
+              </span>
+            )}
+            {!savingSchedule && saved && (
               <span
                 role="status"
                 className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"
@@ -508,6 +616,21 @@ export default function Schedule() {
           </div>
         }
       >
+        {scheduleSaveError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700"
+          >
+            <span>{scheduleSaveError}</span>
+            <button
+              type="button"
+              onClick={() => setScheduleSaveError("")}
+              className="font-bold underline cursor-pointer shrink-0"
+            >
+              Đóng
+            </button>
+          </div>
+        )}
         {/* Thanh thiết lập nhanh & Nút Thêm giờ nhận việc */}
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule/80 bg-snow/60 p-3 sm:p-3.5">
           {/* Mẫu lịch sinh viên 1 chạm & Hành động nhanh */}
@@ -720,15 +843,17 @@ export default function Schedule() {
                         const isOvernight = isOvernightShift(cs.startTime, cs.endTime)
                         return (
                           <a
-                            key={`${cs.id}:${cs.workDate}`}
+                            key={`${cs.jobId}:${cs.startTime}:${cs.endTime}`}
                             href="#/applications"
-                            title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName}) ngày ${cs.workDate}`}
+                            title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName})`}
                             className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 tabular-nums text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 transition-colors"
                           >
-                            <span className="text-amber-600">🔒 {formatWorkSummary(cs)}</span>
-                            <span>
-                              {cs.startTime ? `${cs.startTime.slice(0,5)}–${cs.endTime.slice(0,5)}` : "Mốc bàn giao"}
-                            </span>
+                            <span className="text-amber-700">🔒 {formatWorkSummary(cs)}</span>
+                            {cs.occurrenceCount > 1 && (
+                              <span className="rounded-md bg-amber-200/80 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">
+                                ×{cs.occurrenceCount}
+                              </span>
+                            )}
                             {isNight && (
                               <span className="rounded-md bg-indigo-100 border border-indigo-200/70 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700">
                                 {isOvernight ? "🌙 Qua đêm" : "🌙 Ca đêm"}
@@ -745,10 +870,11 @@ export default function Schedule() {
                     {/* 4 nút chọn nhanh ca nhận việc có gap tách biệt rõ ràng */}
                     <div className="inline-flex items-center gap-1 rounded-xl border border-rule/80 bg-snow/80 p-1 text-xs font-semibold">
                       {WORK_SHIFTS.map((shift) => {
-                        const availableCountInShift = shift.hours.filter(
-                          (h) => !busySet.has(`${day}-${formatHour(h)}`)
+                        const shiftKeys = expandIntervalToKeys([day], shift.startHour, shift.endHour)
+                        const availableCountInShift = shiftKeys.filter(
+                          (k) => !busySet.has(k)
                         ).length
-                        const isFullShift = availableCountInShift === shift.hours.length
+                        const isFullShift = availableCountInShift === shiftKeys.length
                         const isPartialShift =
                           availableCountInShift > 0 && !isFullShift
                         const isNight = shift.key === "night"
@@ -757,7 +883,7 @@ export default function Schedule() {
                           <button
                             key={shift.key}
                             type="button"
-                            onClick={() => handleToggleDayShift(day, shift.hours)}
+                            onClick={() => handleToggleDayShift(day, shift.startHour, shift.endHour)}
                             title={`Ca ${shift.label} (${shift.rangeLabel}) — Bấm để bật/tắt nhận việc`}
                             className={`rounded-lg px-2.5 py-1 transition-all cursor-pointer ${
                               isFullShift
@@ -893,7 +1019,7 @@ export default function Schedule() {
               🔒 Bạn chưa có ca làm sắp tới nào ở trạng thái <strong>Đã chốt ca</strong>. Khi bạn xác nhận nhận một ca làm việc, lịch ca sẽ hiển thị tại đây.
             </span>
             <a
-              href="#/offers"
+              href="#/applications?tab=offers"
               className="shrink-0 font-semibold text-brand hover:underline"
             >
               Xem lời mời nhận việc →
@@ -926,12 +1052,7 @@ export default function Schedule() {
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-ink">
-                      {new Date(item.busyDate).toLocaleDateString("vi-VN", {
-                        weekday: "long",
-                        year: "numeric",
-                        month: "2-digit",
-                        day: "2-digit",
-                      })}
+                      {formatBusyDateVi(item.busyDate)}
                     </span>
                     <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-mono font-medium text-ink-soft">
                       {item.startTime.slice(0, 5)} - {item.endTime.slice(0, 5)}
@@ -1426,6 +1547,7 @@ export default function Schedule() {
             <Field
               label="Ngày nghỉ *"
               type="date"
+              min={vietnamDate()}
               value={newDate.busyDate}
               onChange={(e) => setNewDate({ ...newDate, busyDate: e.target.value })}
               required
@@ -1449,6 +1571,7 @@ export default function Schedule() {
             <Field
               label="Lý do (tùy chọn)"
               placeholder="Ví dụ: Thi kết thúc học phần"
+              maxLength={255}
               value={newDate.note}
               onChange={(e) => setNewDate({ ...newDate, note: e.target.value })}
             />
@@ -1466,8 +1589,11 @@ export default function Schedule() {
 
       {/* Modal Xác nhận xóa ngày nghỉ đột xuất */}
       {dateToDelete && (
-        <Modal title="Xác nhận xóa ngày nghỉ" onClose={() => setDateToDelete(null)}>
+        <Modal title="Xác nhận xóa ngày nghỉ" onClose={() => { setDeleteError(""); setDateToDelete(null) }}>
           <div className="space-y-4">
+            {deleteError && (
+              <p className="rounded-xl bg-danger/10 p-3 text-xs text-danger">{deleteError}</p>
+            )}
             <p className="text-sm text-ink-soft">
               Bạn có chắc chắn muốn xóa ngày nghỉ đột xuất này?
             </p>
@@ -1475,12 +1601,7 @@ export default function Schedule() {
               <div className="flex items-center justify-between">
                 <span className="text-ink-soft">Ngày:</span>
                 <span className="font-semibold text-ink">
-                  {new Date(dateToDelete.busyDate).toLocaleDateString("vi-VN", {
-                    weekday: "long",
-                    year: "numeric",
-                    month: "2-digit",
-                    day: "2-digit",
-                  })}
+                  {formatBusyDateVi(dateToDelete.busyDate)}
                 </span>
               </div>
               <div className="flex items-center justify-between">

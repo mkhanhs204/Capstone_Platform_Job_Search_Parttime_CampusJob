@@ -18,6 +18,7 @@ public static class NotificationOutboxEvent
         notification.SourceEventKey = outbox.EventKey;
         notification.SourceEventType = outbox.EventType;
         notification.SourceApplicationId = outbox.ApplicationId;
+        notification.Payload ??= outbox.Payload;
         outbox.Notification = notification;
         outbox.NotificationId = notification.Id > 0 ? notification.Id : null;
         outbox.PayloadVersion = CurrentVersion;

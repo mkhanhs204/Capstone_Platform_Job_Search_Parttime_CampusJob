@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/push_notification_service.dart';
 import '../../core/utils/currency_formatter.dart';
+import '../../providers/job_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 
@@ -20,8 +22,24 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
   double _weightSalary = 1.0;
   double _weightCategory = 1.0;
   double _weightSchedule = 1.5;
+  bool _highMatchAlertEnabled = false;
+  int _highMatchAlertThreshold = 80;
   final Set<int> _selectedCategoryIds = {};
   bool _loadedSuccessfully = false;
+  bool _isDirty = false;
+
+  double get _distanceSliderMax =>
+      _maxDistanceKm > 50.0 ? _maxDistanceKm.ceilToDouble().clamp(50.0, 500.0) : 50.0;
+  double get _salarySliderMax =>
+      _minSalarySlider > 100000.0
+          ? _minSalarySlider.ceilToDouble().clamp(100000.0, 100000000.0)
+          : 100000.0;
+  double get _salarySliderMin =>
+      _minSalarySlider < 20000.0
+          ? _minSalarySlider.floorToDouble().clamp(1.0, 20000.0)
+          : 20000.0;
+  double _weightSliderMax(double val) =>
+      val > 3.0 ? val.ceilToDouble().clamp(3.0, 99.99) : 3.0;
 
   @override
   void initState() {
@@ -40,18 +58,22 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     if (ok && prefs != null) {
       setState(() {
         _loadedSuccessfully = true;
-        _maxDistanceKm = prefs.maxDistanceKm.clamp(1.0, 50.0);
+        _isDirty = false;
+        // Không tự cắt cụt giá trị hợp lệ từ Backend (<= 500 km, <= 100M VND/h, weight <= 99.99)
+        _maxDistanceKm = prefs.maxDistanceKm.clamp(0.01, 500.0);
         if (prefs.expectedSalaryMin != null && prefs.expectedSalaryMin! > 0) {
           _enableMinSalary = true;
           _minSalarySlider =
-              prefs.expectedSalaryMin!.toDouble().clamp(20000.0, 100000.0);
+              prefs.expectedSalaryMin!.toDouble().clamp(0.01, 100000000.0);
         } else {
           _enableMinSalary = false;
         }
-        _weightDistance = prefs.weightDistance.clamp(0.0, 3.0);
-        _weightSalary = prefs.weightSalary.clamp(0.0, 3.0);
-        _weightCategory = prefs.weightCategory.clamp(0.0, 3.0);
-        _weightSchedule = prefs.weightSchedule.clamp(0.0, 3.0);
+        _weightDistance = prefs.weightDistance.clamp(0.0, 99.99);
+        _weightSalary = prefs.weightSalary.clamp(0.0, 99.99);
+        _weightCategory = prefs.weightCategory.clamp(0.0, 99.99);
+        _weightSchedule = prefs.weightSchedule.clamp(0.0, 99.99);
+        _highMatchAlertEnabled = prefs.highMatchAlertEnabled;
+        _highMatchAlertThreshold = prefs.highMatchAlertThreshold.clamp(50, 95);
         _selectedCategoryIds
           ..clear()
           ..addAll(prefs.preferredCategories.map((c) => c.categoryId));
@@ -61,13 +83,16 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
 
   void _resetDefaults() {
     setState(() {
+      _isDirty = true;
       _maxDistanceKm = 10.0;
       _enableMinSalary = false;
       _minSalarySlider = 30000;
       _weightDistance = 1.0;
       _weightSalary = 1.0;
       _weightCategory = 1.0;
-      _weightSchedule = 1.5;
+      _weightSchedule = 1.0;
+      _highMatchAlertEnabled = false;
+      _highMatchAlertThreshold = 80;
       _selectedCategoryIds.clear();
     });
   }
@@ -93,12 +118,16 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
       weightSalary: double.parse(_weightSalary.toStringAsFixed(1)),
       weightCategory: double.parse(_weightCategory.toStringAsFixed(1)),
       weightSchedule: double.parse(_weightSchedule.toStringAsFixed(1)),
+      highMatchAlertEnabled: _highMatchAlertEnabled,
+      highMatchAlertThreshold: _highMatchAlertThreshold,
       preferredCategoryIds: _selectedCategoryIds.toList(),
     );
 
     if (!mounted) return;
 
     if (success) {
+      setState(() => _isDirty = false);
+      context.read<JobProvider>().fetchMatchingJobs();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Đã cập nhật tiêu chí tìm việc thành công!'),
@@ -152,12 +181,15 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
           ],
         ),
         Slider(
-          value: value,
+          value: value.clamp(0.0, _weightSliderMax(value)),
           min: 0.0,
-          max: 3.0,
-          divisions: 30,
+          max: _weightSliderMax(value),
+          divisions: (_weightSliderMax(value) * 10).round(),
           activeColor: color,
-          onChanged: onChanged,
+          onChanged: (v) {
+            _isDirty = true;
+            onChanged(v);
+          },
         ),
       ],
     );
@@ -171,7 +203,34 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     final totalWeight =
         _weightDistance + _weightSalary + _weightCategory + _weightSchedule;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_isDirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Thay đổi chưa được lưu'),
+            content: const Text(
+              'Bạn có thay đổi tiêu chí tìm việc chưa lưu. Bạn có chắc muốn rời khỏi trang và hủy các thay đổi này?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Ở lại'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Hủy thay đổi'),
+              ),
+            ],
+          ),
+        );
+        if (discard == true && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Tiêu chí tìm việc (Matching)'),
         actions: [
@@ -210,7 +269,31 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                   ),
                 )
               : RefreshIndicator(
-                  onRefresh: _loadPreferences,
+                  onRefresh: () async {
+                    if (_isDirty) {
+                      final discard = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: const Text('Tải lại sẽ mất thay đổi chưa lưu'),
+                          content: const Text(
+                            'Bạn có thay đổi tiêu chí chưa lưu. Tiếp tục tải lại từ máy chủ?',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('Hủy'),
+                            ),
+                            ElevatedButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('Tải lại'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (discard != true) return;
+                    }
+                    await _loadPreferences();
+                  },
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.symmetric(
@@ -239,13 +322,16 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                             ],
                           ),
                           Slider(
-                            value: _maxDistanceKm,
+                            value: _maxDistanceKm.clamp(1.0, _distanceSliderMax),
                             min: 1,
-                            max: 50,
-                            divisions: 49,
+                            max: _distanceSliderMax,
+                            divisions: (_distanceSliderMax - 1).round().clamp(1, 500),
                             activeColor: AppColors.primary,
                             onChanged: (val) {
-                              setState(() => _maxDistanceKm = val);
+                              setState(() {
+                                _isDirty = true;
+                                _maxDistanceKm = val;
+                              });
                             },
                           ),
                           const SizedBox(height: 12),
@@ -254,8 +340,10 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             value: _enableMinSalary,
-                            onChanged: (v) =>
-                                setState(() => _enableMinSalary = v),
+                            onChanged: (v) => setState(() {
+                              _isDirty = true;
+                              _enableMinSalary = v;
+                            }),
                             title: const Text(
                               'Đặt mức lương tối thiểu (quy đổi giờ)',
                               style: TextStyle(
@@ -274,13 +362,17 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                           ),
                           if (_enableMinSalary)
                             Slider(
-                              value: _minSalarySlider,
-                              min: 20000,
-                              max: 100000,
+                              value: _minSalarySlider.clamp(
+                                  _salarySliderMin, _salarySliderMax),
+                              min: _salarySliderMin,
+                              max: _salarySliderMax,
                               divisions: 16,
                               activeColor: AppColors.secondary,
                               onChanged: (val) {
-                                setState(() => _minSalarySlider = val);
+                                setState(() {
+                                  _isDirty = true;
+                                  _minSalarySlider = val;
+                                });
                               },
                             ),
                           const SizedBox(height: 16),
@@ -445,6 +537,145 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                               }).toList(),
                             ),
                           ],
+                          const SizedBox(height: 20),
+
+                          // Cảnh báo việc làm mới phù hợp cao (Chuông + Push điện thoại)
+                          Container(
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: _highMatchAlertEnabled
+                                    ? AppColors.primary.withValues(alpha: 0.45)
+                                    : AppColors.border,
+                              ),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SwitchListTile.adaptive(
+                                  contentPadding: EdgeInsets.zero,
+                                  title: const Text(
+                                    'Báo khi có việc làm mới phù hợp',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  subtitle: const Padding(
+                                    padding: EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      'Hệ thống chạy ngầm và gửi thông báo chuông kèm Push ngoài màn hình điện thoại khi có việc mới đạt điểm phù hợp cao.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ),
+                                  value: _highMatchAlertEnabled,
+                                  activeTrackColor: AppColors.primary,
+                                  onChanged: (val) async {
+                                    final messenger =
+                                        ScaffoldMessenger.of(context);
+                                    setState(() => _highMatchAlertEnabled = val);
+                                    if (val) {
+                                      final granted = await PushNotificationService
+                                          .instance
+                                          .requestPermission();
+                                      if (!granted && mounted) {
+                                        messenger.showSnackBar(
+                                          const SnackBar(
+                                            content: Text(
+                                              'Bạn chưa cấp quyền thông báo điện thoại. Hãy bật quyền trong Cài đặt để nhận Push ngoài màn hình.',
+                                            ),
+                                            backgroundColor: AppColors.warning,
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                                if (_highMatchAlertEnabled) ...[
+                                  const Divider(height: 18),
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      const Expanded(
+                                        child: Text(
+                                          'Ngưỡng Match Score tối thiểu:',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 4),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.primary,
+                                          borderRadius:
+                                              BorderRadius.circular(20),
+                                        ),
+                                        child: Text(
+                                          '> $_highMatchAlertThreshold%',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  Slider(
+                                    value: _highMatchAlertThreshold.toDouble(),
+                                    min: 50,
+                                    max: 95,
+                                    divisions: 9,
+                                    label: '> $_highMatchAlertThreshold%',
+                                    activeColor: AppColors.primary,
+                                    onChanged: (v) => setState(
+                                      () => _highMatchAlertThreshold = v.round(),
+                                    ),
+                                  ),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [70, 80, 85, 90].map((preset) {
+                                      final selected =
+                                          _highMatchAlertThreshold == preset;
+                                      return ChoiceChip(
+                                        label: Text('> $preset%'),
+                                        selected: selected,
+                                        selectedColor: AppColors.primary,
+                                        labelStyle: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: selected
+                                              ? Colors.white
+                                              : AppColors.textPrimary,
+                                        ),
+                                        onSelected: (_) => setState(
+                                          () =>
+                                              _highMatchAlertThreshold = preset,
+                                        ),
+                                      );
+                                    }).toList(),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  const Text(
+                                    'Nếu có nhiều việc mới cùng vượt ngưỡng, hệ thống sẽ gộp thành 1 thông báo — chạm vào để xem danh sách đã lọc sẵn.',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
                           const SizedBox(height: 24),
 
                           SizedBox(
@@ -472,6 +703,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                     ),
                   ),
                 ),
+      ),
     );
   }
 }

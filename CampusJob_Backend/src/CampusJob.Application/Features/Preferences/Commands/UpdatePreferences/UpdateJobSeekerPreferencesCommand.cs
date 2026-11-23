@@ -9,4 +9,6 @@ public record UpdateJobSeekerPreferencesCommand
     public decimal WeightCategory { get; init; } = 1.00m;
     public decimal WeightSchedule { get; init; } = 1.00m;
     public IReadOnlyList<int> PreferredCategoryIds { get; init; } = Array.Empty<int>();
+    public bool? HighMatchAlertEnabled { get; init; }
+    public int? HighMatchAlertThreshold { get; init; }
 }

@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
@@ -85,6 +86,9 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
         builder: (_) => RecruiterCreateJobScreen(editingJob: detail),
       ),
     );
+    if (mounted) {
+      await _loadJobs();
+    }
   }
 
   Future<void> _confirmToggleHidden(RecruiterJobSummaryDto job) async {
@@ -122,6 +126,46 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
               : (rec.errorMessage ?? 'Không thể cập nhật trạng thái hiển thị.'),
         ),
         backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
+  }
+
+  void _confirmDeleteDraft(RecruiterJobSummaryDto job) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận xóa bản nháp'),
+        content: Text(
+          'Bạn có chắc chắn muốn xóa vĩnh viễn bản nháp "${job.title}"? Thao tác này không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              final ok = await context
+                  .read<RecruiterProvider>()
+                  .deleteDraftJob(job.id);
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    ok
+                        ? 'Đã xóa bản nháp thành công.'
+                        : (context.read<RecruiterProvider>().errorMessage ??
+                            'Không thể xóa bản nháp.'),
+                  ),
+                  backgroundColor: ok ? AppColors.success : AppColors.error,
+                ),
+              );
+            },
+            child: const Text('Xóa nháp'),
+          ),
+        ],
       ),
     );
   }
@@ -511,6 +555,7 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                           onEditJob: () => _editJob(job),
                           onToggleHidden: () => _confirmToggleHidden(job),
                           onCloseJob: () => _confirmCloseJob(job),
+                          onDeleteDraft: () => _confirmDeleteDraft(job),
                         );
                       },
                       childCount: visibleJobs.length,
@@ -557,6 +602,7 @@ class _RecruiterJobCard extends StatelessWidget {
   final VoidCallback onEditJob;
   final VoidCallback onToggleHidden;
   final VoidCallback onCloseJob;
+  final VoidCallback onDeleteDraft;
 
   const _RecruiterJobCard({
     required this.job,
@@ -565,6 +611,7 @@ class _RecruiterJobCard extends StatelessWidget {
     required this.onEditJob,
     required this.onToggleHidden,
     required this.onCloseJob,
+    required this.onDeleteDraft,
   });
 
   @override
@@ -746,6 +793,20 @@ class _RecruiterJobCard extends StatelessWidget {
                 ),
             ],
           ),
+          if (job.coverImageUrl?.isNotEmpty == true) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.network(
+                ApiClient.resolveMediaUrl(job.coverImageUrl!),
+                height: 120,
+                width: double.infinity,
+                fit: BoxFit.cover,
+                errorBuilder: (context, error, stackTrace) =>
+                    const SizedBox.shrink(),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Text(
             job.title,
@@ -866,6 +927,30 @@ class _RecruiterJobCard extends StatelessWidget {
           const Divider(height: 22, color: RecruiterPalette.borderSubtle),
           Row(
             children: [
+              if (job.status == 'DRAFT') ...[
+                OutlinedButton.icon(
+                  onPressed: onDeleteDraft,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.error,
+                    side: BorderSide(
+                        color: AppColors.error.withValues(alpha: 0.45)),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 10),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(CupertinoIcons.trash, size: 15),
+                  label: const Text(
+                    'Xóa nháp',
+                    maxLines: 1,
+                    softWrap: false,
+                    style:
+                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               if (job.status != 'DRAFT')
                 Expanded(
                   flex: isEditable ? 6 : 1,

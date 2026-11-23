@@ -220,6 +220,24 @@ public class JobsController : ControllerBase
         return Ok(result.Value);
     }
 
+    [HttpDelete("{id:long}")]
+    [Authorize(Policy = "RecruiterOnly")]
+    [ProducesResponseType(typeof(CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting.DeleteDraftJobPostingResultDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting.DeleteDraftJobPostingResultDto>> DeleteDraftJob(
+        [FromRoute] long id,
+        [FromServices] CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting.DeleteDraftJobPostingHandler deleteDraftJobPostingHandler,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await deleteDraftJobPostingHandler.HandleAsync(
+            new CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting.DeleteDraftJobPostingCommand(id),
+            cancellationToken);
+        return Ok(result.Value);
+    }
+
     [HttpGet("featured")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(IReadOnlyList<JobSummaryDto>), StatusCodes.Status200OK)]

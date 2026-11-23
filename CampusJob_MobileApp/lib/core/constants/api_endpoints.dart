@@ -114,8 +114,10 @@ class ApiEndpoints {
   static const String recruiterMyJobs = '/jobs/my-jobs';
   static String recruiterJobManage(int jobId) => '/jobs/$jobId/manage';
   static String recruiterJobUpdate(int jobId) => '/jobs/$jobId';
+  static String recruiterJobCover(int jobId) => '/jobs/$jobId/cover-image';
   static String recruiterJobVisibility(int jobId) => '/jobs/$jobId/visibility';
   static String recruiterJobClose(int jobId) => '/jobs/$jobId/close';
+  static String recruiterJobDeleteDraft(int jobId) => '/jobs/$jobId';
   static String recruiterJobCriteria(int jobId) => '/jobs/$jobId/criteria';
 
   static String recruiterJobCandidates(int jobId) => '/jobs/$jobId/candidates';
@@ -169,6 +171,15 @@ class ApiEndpoints {
   static const String unreadNotificationsCount = '/notifications/unread-count';
   static String markNotificationRead(int id) => '/notifications/$id/mark-read';
   static const String markAllNotificationsRead = '/notifications/mark-all-read';
+  static const String notificationDevices = '/notifications/devices';
+
+  static String notificationHubUrl(String apiBaseUrl) {
+    final trimmed = apiBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    final root = trimmed.endsWith('/api')
+        ? trimmed.substring(0, trimmed.length - 4)
+        : trimmed;
+    return '$root/hubs/notifications';
+  }
 
   // --- Reports & Reviews ---
   static const String reports = '/reports';

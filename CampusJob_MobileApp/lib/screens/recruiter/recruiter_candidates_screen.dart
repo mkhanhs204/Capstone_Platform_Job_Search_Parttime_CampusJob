@@ -73,7 +73,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
     (key: 'OFFERED', label: 'Đã gửi lời mời'),
     (key: 'CONFIRMED', label: 'Đã chốt ca / nhận việc'),
     (key: 'COMPLETED', label: 'Hoàn thành'),
-    (key: 'NO_SHOW', label: 'Vắng mặt'),
+    (key: 'NO_SHOW', label: 'Vắng mặt / Không bàn giao'),
     (key: 'REJECTED', label: 'Đã từ chối'),
     (key: 'DECLINED', label: 'Từ chối lời mời'),
     (key: 'OFFER_EXPIRED', label: 'Hết hạn lời mời'),

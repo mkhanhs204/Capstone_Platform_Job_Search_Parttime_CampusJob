@@ -6,7 +6,8 @@ public sealed record NotificationDto(
     string Title,
     string Content,
     bool IsRead,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    string? Payload = null
 );
 
 public sealed record UnreadNotificationCountDto(int UnreadCount);

@@ -50,8 +50,8 @@ function formatStatusReason(reason: string | null | undefined): string | null {
   if (!reason) return null
   const r = reason.trim().toUpperCase()
   if (r === "SHIFT_COMPLETED") return "Đã hoàn thành ca làm việc theo đúng lịch hẹn."
-  if (r === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca / lịch làm việc)."
-  if (r === "CANDIDATE_NO_SHOW") return "Ứng viên không đến nhận ca (vắng mặt)."
+  if (r === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca / hạn dự án)."
+  if (r === "CANDIDATE_NO_SHOW") return "Nhà tuyển dụng ghi nhận vắng mặt / không bàn giao công việc."
   if (r === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
   if (r === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
   if (r === "RECRUITER_REJECTED") return "Nhà tuyển dụng đã từ chối hồ sơ ứng tuyển."
@@ -103,7 +103,7 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
   // 2. Nếu có reasonCode mà text chưa có hoặc là mã code
   if (reasonCode === "SHIFT_COMPLETED") return "Đã hoàn thành ca làm việc theo đúng lịch."
   if (reasonCode === "AUTO_COMPLETED_AFTER_72H") return "Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca / lịch làm việc)."
-  if (reasonCode === "CANDIDATE_NO_SHOW") return text || "Ứng viên không có mặt tại ca làm việc (vắng mặt)."
+  if (reasonCode === "CANDIDATE_NO_SHOW") return text || "Nhà tuyển dụng ghi nhận vắng mặt / không bàn giao công việc."
   if (reasonCode === "RECRUITER_SENT_OFFER") return text || "Nhà tuyển dụng đã gửi lời mời nhận việc."
   if (reasonCode === "OFFER_EXPIRED") return "Lời mời nhận việc đã hết thời hạn phản hồi."
   if (reasonCode === "CANCELLED_CONFLICT") return "Hủy tự động do ứng viên đã chốt ca làm khác trùng khung giờ."
@@ -452,16 +452,18 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   }
 
   const handleNoShow = async () => {
+    const isProjectAction = detail ? normalizeJobType(detail.jobType) === JobType.ProjectDeadline : false
+    const actionLabel = isProjectAction ? "không bàn giao dự án" : "vắng mặt"
     if (!reason.trim()) {
-      setActionError("Vui lòng nhập ghi chú xác nhận ứng viên vắng mặt.")
+      setActionError(`Vui lòng nhập ghi chú xác nhận ứng viên ${actionLabel}.`)
       return
     }
     if (reason.trim().length < 5) {
-      setActionError("Lý do báo vắng mặt cần ít nhất 5 ký tự để đảm bảo tính minh bạch.")
+      setActionError(`Lý do báo ${actionLabel} cần ít nhất 5 ký tự để đảm bảo tính minh bạch.`)
       return
     }
     if (reason.trim().length > 500) {
-      setActionError("Lý do báo vắng mặt không được vượt quá 500 ký tự.")
+      setActionError(`Lý do báo ${actionLabel} không được vượt quá 500 ký tự.`)
       return
     }
     setSubmitting(true)
@@ -471,7 +473,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       await recruitersApi.reportCandidateNoShow(jobId, applicationId, reason.trim())
       setActionPrompt("")
       setReason("")
-      setActionSuccess("Đã ghi nhận ứng viên vắng mặt thành công.")
+      setActionSuccess(`Đã ghi nhận ứng viên ${actionLabel} thành công.`)
       await fetchDetail()
     } catch (e) {
       setActionError(getErrorMessage(e))
@@ -584,8 +586,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     : shiftEndMs
   const isGraceExpired = graceAnchorMs !== null
     && nowMs >= graceAnchorMs + 72 * 60 * 60 * 1000
-  const canReportNoShow = !isProject && !isGraceExpired
-    && shiftStartMs !== null && nowMs >= shiftStartMs
+  const canReportNoShow = !isGraceExpired && (isProject
+    ? (Number.isFinite(projectDeadlineMs) && nowMs >= projectDeadlineMs)
+    : (shiftStartMs !== null && nowMs >= shiftStartMs))
 
   const shiftVacancies = detail.shiftVacancies || 0
   const shiftConfirmed = detail.shiftConfirmedCount || 0
@@ -973,7 +976,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
 
               <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-4">
-                <span className="block text-xs font-semibold text-rose-900/80">Số lần vắng mặt</span>
+                <span className="block text-xs font-semibold text-rose-900/80">Vắng mặt / Bỏ việc</span>
                 <p className="mt-1.5 font-display text-2xl font-extrabold text-[#b4235a]">
                   {detail.noShowCount ?? 0} <span className="text-sm font-semibold">lần</span>
                 </p>
@@ -1799,7 +1802,18 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
                   {isGraceExpired && (
                     <div className="rounded-2xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-800 leading-relaxed">
-                      <b>Đã quá hạn 72 giờ sau khi lịch làm việc kết thúc.</b> Đơn ứng tuyển này đã được chuyển sang quy trình tự động xử lý bởi hệ thống.
+                      <b>
+                        {isProject
+                          ? "Đã quá hạn 72 giờ sau hạn chót dự án."
+                          : "Đã quá hạn 72 giờ sau khi lịch làm việc kết thúc."}
+                      </b>{" "}
+                      Đơn ứng tuyển này đã được chuyển sang quy trình tự động xử lý bởi hệ thống.
+                    </div>
+                  )}
+
+                  {isProject && !isGraceExpired && !canReportNoShow && (
+                    <div className="rounded-2xl border border-sky/40 bg-sky/20 p-3 text-xs text-brand leading-relaxed">
+                      Bạn có thể nghiệm thu dự án bất kỳ lúc nào. Nút <b>Báo không bàn giao</b> sẽ mở sau khi qua hạn chót dự án (trong vòng 72 giờ).
                     </div>
                   )}
 
@@ -1818,19 +1832,26 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           ? "Xác nhận hoàn thành công việc"
                           : "Xác nhận hoàn thành ca"}
                       </Button>
-                      {!isProject && (
-                        <Button
-                          variant="ghost"
-                          onClick={() => {
-                            setReason("")
-                            setActionPrompt("noshow")
-                          }}
-                          disabled={!canReportNoShow}
-                          className="w-full justify-center !text-danger border border-rule disabled:opacity-50"
-                        >
-                          Báo vắng mặt
-                        </Button>
-                      )}
+                      <Button
+                        variant="ghost"
+                        onClick={() => {
+                          setReason("")
+                          setActionPrompt("noshow")
+                        }}
+                        disabled={!canReportNoShow}
+                        title={
+                          !canReportNoShow
+                            ? isGraceExpired
+                              ? "Đã quá hạn 72 giờ kể từ khi kết thúc ca / hạn dự án"
+                              : isProject
+                              ? "Chỉ có thể báo không bàn giao sau khi qua hạn chót dự án"
+                              : "Chỉ có thể báo vắng mặt sau khi ca làm bắt đầu"
+                            : undefined
+                        }
+                        className="w-full justify-center !text-danger border border-rule disabled:opacity-50"
+                      >
+                        {isProject ? "Báo không bàn giao" : "Báo vắng mặt"}
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -2242,13 +2263,14 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
         />
       )}
 
-      {/* Modal Báo cáo ứng viên vắng mặt (No-show) */}
+      {/* Modal Báo cáo ứng viên vắng mặt / không bàn giao */}
       {detail && (
         <CandidateNoShowModal
           isOpen={actionPrompt === "noshow"}
           candidateName={detail.fullName || "Ứng viên"}
           avatarUrl={detail.avatarUrl}
           jobTitle={detail.jobTitle}
+          isProject={isProject}
           reason={reason}
           submitting={submitting}
           error={actionError}

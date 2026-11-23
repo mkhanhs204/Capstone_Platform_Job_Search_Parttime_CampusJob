@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { Card, Chip, SeekerShell, Toggle } from "../../components/seeker"
-import { categories as fallbackCategoryNames, jobs } from "../../data"
 import { actions, useStore } from "../../store"
 import {
+  getErrorMessage,
   jobSeekersApi,
   jobsApi,
   type CategoryOptionDto,
@@ -11,11 +11,12 @@ import {
 import { FRONTEND_DAYS, HOURLY_SLOTS, normalizeBusyKeys } from "../../api/scheduleMapper"
 
 export default function Preferences() {
-  const { prefs, user, busy: rawBusy } = useStore()
+  const { user, busy: rawBusy } = useStore()
   const userId = user?.id
 
   // API State
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const [apiMatchCount, setApiMatchCount] = useState<number | null>(null)
@@ -30,7 +31,8 @@ export default function Preferences() {
   const [weightSalary, setWeightSalary] = useState<number>(1.0)
   const [weightCategory, setWeightCategory] = useState<number>(1.0)
   const [weightSchedule, setWeightSchedule] = useState<number>(1.5)
-  const [alertEnabled, setAlertEnabled] = useState<boolean>(prefs.alert ?? true)
+  const [alertEnabled, setAlertEnabled] = useState<boolean>(false)
+  const [alertThreshold, setAlertThreshold] = useState<number>(80)
   const [currentAddress, setCurrentAddress] = useState<string | null>(null)
 
   // Tính tổng số giờ nhận việc trong tuần từ Lịch cá nhân
@@ -47,9 +49,10 @@ export default function Preferences() {
   }, [rawBusy])
 
   // 1. Fetch preferences, schedule & matching jobs from Backend API on mount
-  useEffect(() => {
+  const loadPreferencesData = useCallback(() => {
     let isMounted = true
     setLoading(true)
+    setLoadError(null)
 
     actions.fetchSchedule()
 
@@ -61,7 +64,7 @@ export default function Preferences() {
       .fetchPreferences()
       .then((data) => {
         if (!isMounted) return
-        if (!data) throw new Error("Không thể tải tiêu chí tìm việc.")
+        if (!data) throw new Error("Không thể tải tiêu chí tìm việc từ máy chủ.")
         setAvailableCategories(data.availableCategories || [])
         setSelectedCategoryIds(data.preferredCategories.map((c) => c.categoryId))
 
@@ -82,20 +85,14 @@ export default function Preferences() {
         } else if (savedScheduleWeight !== null && !isNaN(Number(savedScheduleWeight))) {
           setWeightSchedule(Number(savedScheduleWeight))
         }
+        setAlertEnabled(Boolean(data.highMatchAlertEnabled ?? false))
+        const rawThreshold = Number(data.highMatchAlertThreshold ?? 80)
+        setAlertThreshold(Number.isFinite(rawThreshold) ? Math.min(95, Math.max(50, Math.round(rawThreshold))) : 80)
       })
-      .catch((err) => {
+      .catch(() => {
         if (!isMounted) return
-        console.warn("Không thể tải tiêu chí tìm việc từ API, sử dụng dữ liệu cục bộ:", err)
-        const mockOpts: CategoryOptionDto[] = fallbackCategoryNames.map((name, idx) => ({
-          categoryId: idx + 1,
-          name,
-          description: null,
-        }))
-        setAvailableCategories(mockOpts)
-        setSelectedCategoryIds(
-          mockOpts.filter((o) => prefs.cats.includes(o.name)).map((o) => o.categoryId)
-        )
-        setMinSalary(prefs.minPay || 25000)
+        setAvailableCategories([])
+        setLoadError("Không thể tải danh mục và tiêu chí tìm việc từ máy chủ. Vui lòng thử lại.")
       })
       .finally(() => {
         if (isMounted) setLoading(false)
@@ -109,7 +106,7 @@ export default function Preferences() {
         }
       })
       .catch(() => {
-        // fallback to client calculation
+        if (isMounted) setApiMatchCount(null)
       })
 
     jobSeekersApi
@@ -126,6 +123,10 @@ export default function Preferences() {
     }
   }, [userId])
 
+  useEffect(() => {
+    return loadPreferencesData()
+  }, [loadPreferencesData])
+
   // Tính toán tỷ lệ phần trăm của cả 4 trọng số (Khoảng cách, Lương, Ngành nghề, Khớp lịch)
   const totalWeight = useMemo(() => {
     return Number((weightDistance + weightSalary + weightCategory + weightSchedule).toFixed(2))
@@ -133,11 +134,28 @@ export default function Preferences() {
 
   const weightRatios = useMemo(() => {
     if (totalWeight <= 0) return { dist: 0, sal: 0, cat: 0, sched: 0 }
-    const dist = Math.round((weightDistance / totalWeight) * 100)
-    const sal = Math.round((weightSalary / totalWeight) * 100)
-    const cat = Math.round((weightCategory / totalWeight) * 100)
-    const sched = Math.max(0, 100 - dist - sal - cat)
-    return { dist, sal, cat, sched }
+    const raw = [
+      { key: "dist" as const, val: weightDistance },
+      { key: "sal" as const, val: weightSalary },
+      { key: "cat" as const, val: weightCategory },
+      { key: "sched" as const, val: weightSchedule },
+    ]
+    const rounded: Record<"dist" | "sal" | "cat" | "sched", number> = {
+      dist: weightDistance > 0 ? Math.round((weightDistance / totalWeight) * 100) : 0,
+      sal: weightSalary > 0 ? Math.round((weightSalary / totalWeight) * 100) : 0,
+      cat: weightCategory > 0 ? Math.round((weightCategory / totalWeight) * 100) : 0,
+      sched: weightSchedule > 0 ? Math.round((weightSchedule / totalWeight) * 100) : 0,
+    }
+    const sum = rounded.dist + rounded.sal + rounded.cat + rounded.sched
+    const diff = 100 - sum
+    if (diff !== 0) {
+      // Chỉ bù phần dư làm tròn vào trọng số khác 0 lớn nhất -> trọng số = 0 luôn hiển thị 0%
+      const nonZero = raw.filter((r) => r.val > 0).sort((a, b) => b.val - a.val)
+      if (nonZero.length > 0) {
+        rounded[nonZero[0].key] = Math.max(0, rounded[nonZero[0].key] + diff)
+      }
+    }
+    return rounded
   }, [weightDistance, weightSalary, weightCategory, weightSchedule, totalWeight])
 
   // Xác định yếu tố ưu tiên hàng đầu trong 4 yếu tố
@@ -159,15 +177,18 @@ export default function Preferences() {
     )
   }
 
-  // Khôi phục mặc định
+  // Khôi phục mặc định khớp Backend (GetMyPreferencesHandler: 10km, ExpectedSalaryMin=null, 4 trọng số=1.0, không chọn ngành, alert=false/80%)
   const handleResetDefaults = () => {
     setMaxDistanceKm(10)
-    setHasMinSalary(true)
+    setHasMinSalary(false)
     setMinSalary(25000)
+    setSelectedCategoryIds([])
     setWeightDistance(1.0)
     setWeightSalary(1.0)
     setWeightCategory(1.0)
-    setWeightSchedule(1.5)
+    setWeightSchedule(1.0)
+    setAlertEnabled(false)
+    setAlertThreshold(80)
     setFeedback({ type: "success", text: "Đã đặt lại các thông số về mặc định (chưa lưu)." })
   }
 
@@ -196,6 +217,8 @@ export default function Preferences() {
       weightSalary,
       weightCategory,
       weightSchedule,
+      highMatchAlertEnabled: alertEnabled,
+      highMatchAlertThreshold: alertThreshold,
       preferredCategoryIds: selectedCategoryIds,
     }
 
@@ -213,14 +236,7 @@ export default function Preferences() {
     } catch (err: any) {
       if (!actions.isCurrentUser(userId)) return
       console.error("Lỗi khi lưu preferences:", err)
-      actions.prefs({
-        minPay: hasMinSalary ? minSalary : 0,
-        alert: alertEnabled,
-      })
-      const msg =
-        err?.response?.data?.message ||
-        "Lưu vào máy chủ thất bại, đã ghi nhận tạm thời trong phiên làm việc."
-      setFeedback({ type: "error", text: msg })
+      setFeedback({ type: "error", text: getErrorMessage(err) })
     } finally {
       setSaving(false)
       setTimeout(() => {
@@ -236,25 +252,8 @@ export default function Preferences() {
       .map((c) => c.name)
   }, [availableCategories, selectedCategoryIds])
 
-  // Đếm số việc phù hợp (kết hợp dữ liệu API thực tế và đối chiếu linh hoạt tên danh mục)
-  const matchingJobsCount = useMemo(() => {
-    const localCount = jobs.filter((j) => {
-      const catMatch =
-        selectedCategoryNames.length === 0 ||
-        selectedCategoryNames.some(
-          (sel) =>
-            sel.toLowerCase().includes(j.cat.toLowerCase()) ||
-            j.cat.toLowerCase().includes(sel.toLowerCase())
-        )
-      const payMatch = !hasMinSalary || j.max >= minSalary
-      return catMatch && payMatch
-    }).length
-
-    if (apiMatchCount !== null && apiMatchCount > 0) {
-      return apiMatchCount
-    }
-    return localCount
-  }, [selectedCategoryNames, hasMinSalary, minSalary, apiMatchCount])
+  // Đếm số việc phù hợp thực tế từ API (không dùng mock src/data khi API trả 0 việc)
+  const matchingJobsCount = apiMatchCount ?? 0
 
   const searchParams = new URLSearchParams()
   if (selectedCategoryNames[0]) searchParams.set("cat", selectedCategoryNames[0])
@@ -315,6 +314,19 @@ export default function Preferences() {
                   <div key={i} className="h-9 w-24 rounded-full bg-mist animate-pulse" />
                 ))}
               </div>
+            ) : loadError ? (
+              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-700">
+                <span>{loadError}</span>
+                <button
+                  type="button"
+                  onClick={() => loadPreferencesData()}
+                  className="rounded-lg bg-rose-600 px-3 py-1 font-bold text-white hover:bg-rose-700 transition cursor-pointer"
+                >
+                  Thử lại
+                </button>
+              </div>
+            ) : availableCategories.length === 0 ? (
+              <p className="text-xs text-ink-soft">Hiện chưa có danh mục ngành nghề nào từ máy chủ.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {availableCategories.map((c) => {
@@ -570,11 +582,65 @@ export default function Preferences() {
               <div className="flex-1">
                 <p className="font-semibold text-navy">Báo khi có việc làm mới phù hợp</p>
                 <p className="text-sm text-ink-soft">
-                  Tự động gửi thông báo khi có công việc mới đạt Match Score cao theo các tiêu chí trên.
+                  Hệ thống tự động quét ngầm và gửi thông báo chuông (cùng Push Notification trên điện thoại) khi có việc làm mới vượt ngưỡng phù hợp bạn chọn.
                 </p>
               </div>
               <Toggle on={alertEnabled} onChange={setAlertEnabled} label="Báo việc mới" />
             </div>
+
+            {alertEnabled && (
+              <div className="mt-4 rounded-2xl border border-brand/20 bg-brand/5 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-navy">
+                      Ngưỡng điểm Match Score tối thiểu
+                    </p>
+                    <p className="text-xs text-ink-soft">
+                      Chỉ báo khi công việc đạt mức độ phù hợp <strong>trên {alertThreshold}%</strong>.
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center rounded-full bg-brand px-3 py-1 text-sm font-bold text-white shadow-xs">
+                    &gt; {alertThreshold}%
+                  </span>
+                </div>
+
+                <input
+                  type="range"
+                  min={50}
+                  max={95}
+                  step={5}
+                  value={alertThreshold}
+                  onChange={(e) => setAlertThreshold(Number(e.target.value))}
+                  aria-label="Ngưỡng điểm Match Score tối thiểu"
+                  className="w-full accent-brand"
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-ink-soft">50% (Nhiều tin hơn)</span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {[70, 80, 85, 90].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setAlertThreshold(preset)}
+                        className={`rounded-full px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                          alertThreshold === preset
+                            ? "bg-navy text-white"
+                            : "bg-white text-ink-soft border border-rule hover:border-brand hover:text-brand"
+                        }`}
+                      >
+                        &gt; {preset}%
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-ink-soft">95% (Rất sát)</span>
+                </div>
+
+                <p className="text-[11px] text-ink-soft leading-relaxed">
+                  💡 Nếu có nhiều công việc mới cùng vượt ngưỡng trong một đợt quét, hệ thống sẽ tự động gộp thành 1 thông báo để tránh làm phiền — bấm vào để mở ngay danh sách đã lọc sẵn.
+                </p>
+              </div>
+            )}
           </Card>
         </div>
 
@@ -619,6 +685,12 @@ export default function Preferences() {
             <div>
               <span className="text-white/70">Ưu tiên hàng đầu:</span>
               <p className="font-semibold">{topPriorityLabel}</p>
+            </div>
+            <div>
+              <span className="text-white/70">Cảnh báo việc mới:</span>
+              <p className="font-semibold">
+                {alertEnabled ? `🔔 Bật (phù hợp > ${alertThreshold}%)` : "🔕 Đang tắt"}
+              </p>
             </div>
           </div>
 

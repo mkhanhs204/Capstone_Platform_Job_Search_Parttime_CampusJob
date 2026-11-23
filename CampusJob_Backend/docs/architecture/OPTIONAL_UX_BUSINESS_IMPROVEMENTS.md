@@ -23,17 +23,17 @@ Tài liệu ghi nhận các đề xuất cải tiến tùy chọn về UI/UX và
 
 - **Quyết định:**
   - Cho phép Recruiter bấm `Completed` cho `RecurringParttime` sau khi **buổi làm đầu tiên kết thúc** (`GetShiftEndUtc(workDates.First, StartTime, EndTime)`), thay vì bắt đợi tới buổi cuối cùng.
-  - **Có** áp dụng auto-complete 72 giờ cho `RecurringParttime` tính từ **mốc kết thúc buổi làm cuối cùng** (`GetRecurringShiftWindowUtc(recurring)?.EndUtc + 72h`), đồng bộ với `SpecificShift` (không áp dụng cho `ProjectDeadline`).
+  - **Có** áp dụng auto-complete 72 giờ cho cả 3 loại (`SpecificShift` từ kết thúc ca, `RecurringParttime` từ kết thúc buổi cuối cùng, `ProjectDeadline` từ `job.Deadline`).
   - Khi `Completed`, ghế tuyển dụng vẫn được tính là đã sử dụng (`Confirmed + Completed`), còn lịch `Confirmed` tương lai của ứng viên được giải phóng.
 
 ---
 
-## 3. Recruiter & Seeker — Hủy / Từ chối kết quả dự án (`ProjectDeadline`) sau `Confirmed`
+## 3. Recruiter & Seeker — Xử lý dự án (`ProjectDeadline`) không bàn giao sau `Confirmed` *(Đã triển khai 23/11/2026 — Hướng A)*
 
-- **Trạng thái hiện tại:**
-  - `ReportCandidateNoShowHandler` chặn `ProjectDeadline` (`NoShowNotSupportedForProject`). Hiện chưa có trạng thái hoặc luồng riêng khi ứng viên đã `Confirmed` dự án nhưng không bàn giao sản phẩm hoặc sản phẩm không đạt.
-- **Đề xuất:**
-  - Nếu sản phẩm yêu cầu xử lý case này, cần thống nhất trạng thái chuyển tiếp mới cùng module `Applications`/`Offers` (Seeker) và `Reputation`.
+- **Quyết định & Triển khai:**
+  - Mở `POST /api/jobs/{jobId}/applications/{applicationId}/no-show` (`ReportCandidateNoShowHandler`) cho `ProjectDeadline` trong cửa sổ **`job.Deadline` → `job.Deadline + 72 giờ`** (khớp tuyệt đối với `ConfirmJobCompletionHandler` và `ApplicationAutoCompletionPolicy`, ngăn auto-complete oan khi ứng viên bùng dự án).
+  - Giữ nguyên enum `ApplicationStatus.NoShow` (0 migration DB, tương thích ngược 100% với Seeker/Analytics/Outbox); gửi thông báo *"Ghi nhận không bàn giao dự án"* kèm `jobType = "ProjectDeadline"` trong Outbox payload.
+  - Web & Mobile hiển thị theo ngữ cảnh **`"Báo không bàn giao"`** / badge **`"Không bàn giao"`** cho `ProjectDeadline`, và **`"Vắng mặt / Không bàn giao"`** ở bộ lọc chung + chỉ số uy tín.
 
 ---
 
@@ -84,3 +84,14 @@ Tài liệu ghi nhận các đề xuất cải tiến tùy chọn về UI/UX và
   - `RecruiterCandidateDetailScreen`: 4 tab đồng bộ Web (`Tổng quan`, `Đánh giá AI`, `Kinh nghiệm & CV`, `Lịch sử`), xem ảnh minh chứng kinh nghiệm toàn màn hình, BottomSheet lịch sử đánh giá phân trang, guard `isShiftFull` (phân biệt ca đủ người vs đang giữ chỗ), auto-polling AI 5 giây.
 - **Bàn giao ngoài phạm vi (Out-of-scope — thuộc `minh-hieu2004`):**
   - Chặn báo cáo trùng lặp (`ReportRepository.cs` / `CreateReportHandler.cs`) thuộc module Reports không nằm trong phạm vi Recruiter (`Hoang1012`), ghi nhận để chủ module xử lý nếu cần.
+
+---
+
+## 7. Recruiter — Quản lý Bản nháp (`DELETE /api/jobs/{id}` & Giới hạn tối đa 10 bản nháp) *(Đã triển khai 23/11/2026)*
+
+- **Backend:**
+  - `JobPostingValidationRules.MaxDraftJobsPerRecruiter = 10`: chặn tạo bản nháp mới khi Recruiter đã có `>= 10` bản nháp (`4024` — `DraftJobLimitReached`); nút xuất bản ngay (`PublishNow = true`) không bị giới hạn này.
+  - `DELETE /api/jobs/{id}` (`DeleteDraftJobPostingHandler`): xóa cứng bản nháp thuộc chủ sở hữu (`Status == Draft`, cascade xuống ca làm & tiêu chí AI); chặn xóa tin đã xuất bản/đóng/hết hạn (`4025` — `OnlyDraftJobCanBeDeleted`).
+- **Web & Mobile:**
+  - Bổ sung nút **"Xóa nháp"** + Modal / `AlertDialog` xác nhận trên Danh sách tin và Chi tiết tin khi tin ở trạng thái `DRAFT`, kèm dịch tiếng Việt mã `4024`/`4025`.
+- **Ghi chú mở rộng (Future Work):** Tự động dọn bản nháp bỏ quên sau 30–60 ngày nếu bổ sung cột `updated_at` trên bảng `jobs`.

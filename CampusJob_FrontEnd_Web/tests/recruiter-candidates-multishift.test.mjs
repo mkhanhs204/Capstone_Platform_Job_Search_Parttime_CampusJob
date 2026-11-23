@@ -103,4 +103,6 @@ test("Recruiter Candidates & CandidateDetail: static contract for per-shift revi
   )
   assert.match(detailFile, /RECRUITER_OFFERED/, "CandidateDetail.tsx must map RECRUITER_OFFERED")
   assert.match(detailFile, /OFFER_CONFIRMED/, "CandidateDetail.tsx must map OFFER_CONFIRMED")
+  assert.match(detailFile, /Báo không bàn giao/, "CandidateDetail.tsx must support ProjectDeadline no-show reporting after deadline")
+  assert.match(modalsFile, /PROJECT_NOT_DELIVERED_PRESET_REASONS/, "CandidateActionModals.tsx must provide ProjectDeadline preset reasons")
 })

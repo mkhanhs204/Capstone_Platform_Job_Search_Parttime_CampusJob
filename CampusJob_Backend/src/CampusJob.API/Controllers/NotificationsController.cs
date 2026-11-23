@@ -1,4 +1,5 @@
 using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.Notifications.Commands.DeviceTokens;
 using CampusJob.Application.Features.Notifications.Commands.MarkAllNotificationsAsRead;
 using CampusJob.Application.Features.Notifications.Commands.MarkNotificationAsRead;
 using CampusJob.Application.Features.Notifications.DTOs;
@@ -89,5 +90,33 @@ public class NotificationsController : ControllerBase
             cancellationToken);
 
         return Ok(new { success = true, updatedCount = result.Value });
+    }
+
+    /// <summary>
+    /// Đăng ký hoặc cập nhật FCM device token cho thiết bị hiện tại để nhận Push Notification.
+    /// </summary>
+    [HttpPost("devices")]
+    public async Task<ActionResult> RegisterDeviceToken(
+        [FromServices] RegisterDeviceTokenHandler handler,
+        [FromBody] RegisterDeviceTokenCommand command,
+        CancellationToken cancellationToken = default)
+    {
+        await handler.HandleAsync(command, cancellationToken);
+        return Ok(new { success = true });
+    }
+
+    /// <summary>
+    /// Huỷ đăng ký FCM device token khi đăng xuất để tránh gửi nhầm thông báo sang tài khoản khác.
+    /// </summary>
+    [HttpDelete("devices")]
+    public async Task<ActionResult> UnregisterDeviceToken(
+        [FromServices] UnregisterDeviceTokenHandler handler,
+        [FromQuery] string? deviceToken = null,
+        [FromBody] UnregisterDeviceTokenCommand? command = null,
+        CancellationToken cancellationToken = default)
+    {
+        var token = !string.IsNullOrWhiteSpace(command?.DeviceToken) ? command!.DeviceToken : deviceToken ?? string.Empty;
+        await handler.HandleAsync(new UnregisterDeviceTokenCommand(token), cancellationToken);
+        return Ok(new { success = true });
     }
 }

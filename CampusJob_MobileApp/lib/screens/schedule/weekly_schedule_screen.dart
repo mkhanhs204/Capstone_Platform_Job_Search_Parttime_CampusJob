@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/date_formatter.dart';
+import '../../core/utils/weekly_schedule_helper.dart';
 import '../../models/application_model.dart';
 import '../../models/schedule_model.dart';
 import '../../providers/application_provider.dart';
+import '../../providers/job_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/empty_state.dart';
@@ -39,6 +41,7 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     if (!mounted) return;
 
     if (success) {
+      context.read<JobProvider>().fetchMatchingJobs();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Đã cập nhật thời khóa biểu rảnh hàng tuần thành công!'),
@@ -54,11 +57,6 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
       );
     }
   }
-
-  static const _cycleHours = [
-    6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-    0, 1, 2, 3, 4, 5,
-  ];
 
   static const _dayOrder = [
     ('MONDAY', 'Thứ Hai', 'T2', 1),
@@ -87,88 +85,18 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     return list.map((e) => e.value).toList();
   }
 
-  /// Ghép các khung giờ nhận việc theo chu kỳ 24h (06:00 → 23:00 → 00:00 → 05:00)
-  /// đồng bộ với Web scheduleMapper.ts để ca qua đêm (22:00–06:00) hiển thị thành 1 chip duy nhất.
-  List<_AvailRange> _buildAvailableRanges(
+  /// Ghép các khung giờ nhận việc theo trục thời gian thực đồng bộ với Web scheduleMapper.ts
+  /// & Backend MatchingCoordinator (ca qua đêm ngày D ghép [22..23] của ngày D với [00..05] ngày kế tiếp D+1).
+  List<WeeklyAvailRange> _buildAvailableRanges(
     String dayKey,
     List<TimeSlotItemDto> slots,
     ScheduleProvider provider,
   ) {
-    final availHours = <int, TimeSlotItemDto>{};
-    for (final s in slots) {
-      if (!provider.isSlotBusy(dayKey, s.timeSlotId)) {
-        availHours[_parseStartHour(s)] = s;
-      }
-    }
-    if (availHours.isEmpty) return const [];
-    if (availHours.length >= 24) {
-      return [
-        _AvailRange(
-          startHour: 0,
-          endHour: 24,
-          label: 'Nhận việc trọn ngày 24/24',
-          isOvernight: false,
-          slotIds: availHours.values.map((e) => e.timeSlotId).toList(),
-        ),
-      ];
-    }
-
-    final ranges = <_AvailRange>[];
-    int? runStartIdx;
-    var ids = <int>[];
-
-    for (int i = 0; i < _cycleHours.length; i++) {
-      final h = _cycleHours[i];
-      final slot = availHours[h];
-      if (slot != null) {
-        runStartIdx ??= i;
-        ids.add(slot.timeSlotId);
-      } else if (runStartIdx != null) {
-        ranges.add(_makeCycleRange(runStartIdx, i - 1, ids));
-        runStartIdx = null;
-        ids = [];
-      }
-    }
-    if (runStartIdx != null) {
-      ranges.add(_makeCycleRange(runStartIdx, _cycleHours.length - 1, ids));
-    }
-    return ranges;
-  }
-
-  _AvailRange _makeCycleRange(int startIdx, int endIdx, List<int> ids) {
-    final startH = _cycleHours[startIdx];
-    final lastH = _cycleHours[endIdx];
-    final endH = (lastH + 1) % 24;
-    final crossesMidnight = startIdx < 18 && endIdx >= 18;
-    final endsAtMidnight = lastH == 23;
-    final sStr = '${startH.toString().padLeft(2, '0')}:00';
-    final eStr = endsAtMidnight
-        ? '24:00'
-        : '${endH.toString().padLeft(2, '0')}:00';
-    return _AvailRange(
-      startHour: startH,
-      endHour: endsAtMidnight ? 24 : endH,
-      label: '$sStr–$eStr',
-      isOvernight: crossesMidnight,
-      slotIds: ids,
+    return WeeklyScheduleHelper.buildAvailableRanges(
+      dayKey,
+      slots,
+      provider.isSlotBusy,
     );
-  }
-
-  Set<int> _hoursForRange(int startHour, int endHour) {
-    final targetHours = <int>{};
-    if (startHour < endHour) {
-      for (int h = startHour; h < endHour; h++) {
-        targetHours.add(h);
-      }
-    } else if (startHour > endHour) {
-      for (int h = startHour; h < 24; h++) {
-        targetHours.add(h);
-      }
-      for (int h = 0; h < endHour; h++) {
-        targetHours.add(h);
-      }
-    }
-    return targetHours;
   }
 
   ({bool isFull, bool isPartial}) _shiftRangeState(
@@ -178,13 +106,19 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     int startHour,
     int endHour,
   ) {
-    final targetHours = _hoursForRange(startHour, endHour);
+    final byHour = WeeklyScheduleHelper.slotByHour(slots);
+    final pairs = WeeklyScheduleHelper.expandIntervalToDayHours(
+      [dayKey],
+      startHour,
+      endHour,
+    );
     int matched = 0;
     int avail = 0;
-    for (final s in slots) {
-      if (targetHours.contains(_parseStartHour(s))) {
+    for (final pair in pairs) {
+      final slot = byHour[pair.$2];
+      if (slot != null) {
         matched++;
-        if (!provider.isSlotBusy(dayKey, s.timeSlotId)) {
+        if (!provider.isSlotBusy(pair.$1, slot.timeSlotId)) {
           avail++;
         }
       }
@@ -202,30 +136,38 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     bool makeAvailable = true,
     bool clearOthers = false,
   }) {
-    final targetHours = <int>{};
-    if (startHour < endHour) {
-      for (int h = startHour; h < endHour; h++) {
-        targetHours.add(h);
-      }
-    } else if (startHour > endHour) {
-      // Overnight e.g. 22 -> 6
-      for (int h = startHour; h < 24; h++) {
-        targetHours.add(h);
-      }
-      for (int h = 0; h < endHour; h++) {
-        targetHours.add(h);
-      }
-    }
+    final byHour = WeeklyScheduleHelper.slotByHour(slots);
+    final targetPairs = WeeklyScheduleHelper.expandIntervalToDayHours(
+      dayKeys,
+      startHour,
+      endHour,
+    );
 
-    for (final day in dayKeys) {
-      for (final s in slots) {
-        final h = _parseStartHour(s);
-        if (clearOthers) {
-          provider.setSlotBusy(day, s.timeSlotId, !targetHours.contains(h),
-              notify: false);
-        } else if (targetHours.contains(h)) {
-          provider.setSlotBusy(day, s.timeSlotId, !makeAvailable,
-              notify: false);
+    if (clearOthers) {
+      final targetKeys = <String>{
+        for (final p in targetPairs) '${p.$1}:${p.$2}',
+      };
+      for (final day in WeeklyScheduleHelper.dayKeys) {
+        for (final s in slots) {
+          final h = _parseStartHour(s);
+          provider.setSlotBusy(
+            day,
+            s.timeSlotId,
+            !targetKeys.contains('$day:$h'),
+            notify: false,
+          );
+        }
+      }
+    } else {
+      for (final p in targetPairs) {
+        final slot = byHour[p.$2];
+        if (slot != null) {
+          provider.setSlotBusy(
+            p.$1,
+            slot.timeSlotId,
+            !makeAvailable,
+            notify: false,
+          );
         }
       }
     }
@@ -704,7 +646,34 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
     final occurrences =
         _buildWorkOccurrences(appProvider?.confirmedApplications ?? const []);
 
-    return DefaultTabController(
+    return PopScope(
+      canPop: !scheduleProvider.hasUnsavedWeeklyChanges,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Thay đổi chưa được lưu'),
+            content: const Text(
+              'Bạn có thay đổi lịch rảnh tuần chưa lưu. Bạn có chắc muốn rời khỏi trang và hủy các thay đổi này?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Ở lại'),
+              ),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Hủy thay đổi'),
+              ),
+            ],
+          ),
+        );
+        if (discard == true && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: DefaultTabController(
       length: 2,
       child: Scaffold(
         appBar: AppBar(
@@ -792,8 +761,34 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                             children: [
                               Expanded(
                                 child: RefreshIndicator(
-                                  onRefresh: () =>
-                                      scheduleProvider.fetchMySchedule(),
+                                  onRefresh: () async {
+                                    if (scheduleProvider
+                                        .hasUnsavedWeeklyChanges) {
+                                      final discard = await showDialog<bool>(
+                                        context: context,
+                                        builder: (ctx) => AlertDialog(
+                                          title: const Text(
+                                              'Tải lại sẽ mất thay đổi chưa lưu'),
+                                          content: const Text(
+                                              'Bạn có thay đổi lịch rảnh tuần chưa lưu. Tiếp tục tải lại từ máy chủ?'),
+                                          actions: [
+                                            TextButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx, false),
+                                              child: const Text('Hủy'),
+                                            ),
+                                            ElevatedButton(
+                                              onPressed: () =>
+                                                  Navigator.pop(ctx, true),
+                                              child: const Text('Tải lại'),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                      if (discard != true) return;
+                                    }
+                                    await scheduleProvider.fetchMySchedule();
+                                  },
                                   child: ListView(
                                     physics:
                                         const AlwaysScrollableScrollPhysics(),
@@ -871,16 +866,18 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                   Builder(builder: (context) {
                                     final ranges = _buildAvailableRanges(
                                         d.$1, slots, scheduleProvider);
-                                    int dayHours = 0;
-                                    for (final s in slots) {
-                                      if (!scheduleProvider.isSlotBusy(
-                                          d.$1, s.timeSlotId)) {
-                                        dayHours++;
+                                    final dayHours = ranges.fold<int>(
+                                        0, (acc, r) => acc + r.durationHours);
+                                    final seenLockedKeys = <String>{};
+                                    final lockedOnDay = <_WorkOccurrence>[];
+                                    for (final o in occurrences) {
+                                      if (o.date.weekday != d.$4) continue;
+                                      final dedupKey =
+                                          '${o.jobTitle}|${o.timeLabel}';
+                                      if (seenLockedKeys.add(dedupKey)) {
+                                        lockedOnDay.add(o);
                                       }
                                     }
-                                    final lockedOnDay = occurrences
-                                        .where((o) => o.date.weekday == d.$4)
-                                        .toList();
 
                                     return Card(
                                       margin: const EdgeInsets.only(bottom: 10),
@@ -1051,6 +1048,19 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                                             BorderRadius
                                                                 .circular(8),
                                                         onTap: () {
+                                                          for (final r
+                                                              in ranges) {
+                                                            for (final pair
+                                                                in r.daySlotPairs) {
+                                                              scheduleProvider
+                                                                  .setSlotBusy(
+                                                                pair.$1,
+                                                                pair.$2,
+                                                                true,
+                                                                notify: false,
+                                                              );
+                                                            }
+                                                          }
                                                           for (final s
                                                               in slots) {
                                                             scheduleProvider
@@ -1127,12 +1137,12 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                                         ),
                                                       ),
                                                       onDeleted: () {
-                                                        for (final id
-                                                            in r.slotIds) {
+                                                        for (final pair
+                                                            in r.daySlotPairs) {
                                                           scheduleProvider
                                                               .setSlotBusy(
-                                                            d.$1,
-                                                            id,
+                                                            pair.$1,
+                                                            pair.$2,
                                                             true,
                                                             notify: false,
                                                           );
@@ -1253,7 +1263,26 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                       child: (appProvider?.isLoadingConfirmed == true &&
                               occurrences.isEmpty)
                           ? const Center(child: CircularProgressIndicator())
-                          : occurrences.isEmpty
+                          : (appProvider?.errorMessage != null &&
+                                  occurrences.isEmpty)
+                              ? ListView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 48),
+                                  children: [
+                                    EmptyState(
+                                      icon: Icons.error_outline_rounded,
+                                      title: 'Không thể tải lịch làm việc',
+                                      description: appProvider!.errorMessage!,
+                                      buttonText: 'Thử lại',
+                                      onButtonPressed: () => context
+                                          .read<ApplicationProvider>()
+                                          .fetchConfirmedApplications(),
+                                    ),
+                                  ],
+                                )
+                              : occurrences.isEmpty
                               ? ListView(
                                   physics:
                                       const AlwaysScrollableScrollPhysics(),
@@ -1376,24 +1405,9 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
           ],
         ),
       ),
+    ),
     );
   }
-}
-
-class _AvailRange {
-  final int startHour;
-  final int endHour;
-  final String label;
-  final bool isOvernight;
-  final List<int> slotIds;
-
-  const _AvailRange({
-    required this.startHour,
-    required this.endHour,
-    required this.label,
-    required this.isOvernight,
-    required this.slotIds,
-  });
 }
 
 class _WorkOccurrence {

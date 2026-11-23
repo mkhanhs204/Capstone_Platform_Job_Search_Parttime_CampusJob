@@ -51,6 +51,8 @@ class ApiClient {
     _storage.saveBaseUrl(newUrl);
   }
 
+  Future<String?> getAccessToken() => _storage.getAccessToken();
+
   /// Các endpoint công khai không cần gắn header Authorization: Bearer.
   /// Lưu ý: /auth/logout và /auth/logout-all BẮT BUỘC phải gửi Bearer token để server thu hồi phiên Redis!
   static bool shouldSkipAuthHeader(String path) {
