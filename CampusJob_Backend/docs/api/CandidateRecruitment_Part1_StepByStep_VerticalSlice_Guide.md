@@ -2534,7 +2534,7 @@ UPDATE job_time_slots SET work_date = CURDATE() - INTERVAL 1 DAY WHERE id = <shi
 ```
 - Gọi `POST /api/jobs/{jobId}/applications/{applicationId}/complete` $\rightarrow$ đơn chuyển sang `COMPLETED`!
 - Với 1 đơn `CONFIRMED` khác, gọi `POST /api/jobs/{jobId}/applications/{applicationId}/no-show` với `{ "reason": "Không đến ca làm và không liên lạc được" }` $\rightarrow$ đơn chuyển sang `NO_SHOW`!
-- Với đơn `CONFIRMED` của tin `ProjectDeadline`, gọi cùng endpoint và kiểm tra phản hồi `409 Conflict` với mã `3032`. Đơn phải giữ `CONFIRMED` và không có bản ghi lịch sử, thông báo hoặc outbox mới.
+- Với đơn `CONFIRMED` của tin `ProjectDeadline` *(Cập nhật 23/11/2026)*: hỗ trợ gọi cùng endpoint trong cửa sổ từ sau **`job.Deadline`** đến **`job.Deadline + 72 giờ`** (bắt buộc nhập lý do `5..500` ký tự). Trước `job.Deadline` trả lỗi `3005`/`ShiftNotStartedCannotMarkOutcome`, quá `Deadline + 72 giờ` trả `3036`/`OutcomeGracePeriodExpired`; khi hợp lệ đơn chuyển `NO_SHOW`, giải phóng suất `Vacancies` và gửi thông báo *"Ghi nhận không bàn giao dự án"*.
 
 ---
 

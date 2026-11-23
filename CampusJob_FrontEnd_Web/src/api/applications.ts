@@ -350,10 +350,10 @@ export const APPLICATION_STATUS_META: Record<ApplicationStatus, ApplicationStatu
     description: "Bạn đã chủ động rút đơn ứng tuyển.",
   },
   NO_SHOW: {
-    label: "Vắng mặt",
-    shortLabel: "Vắng mặt",
+    label: "Vắng mặt / Không bàn giao",
+    shortLabel: "Vắng / Bỏ việc",
     badgeClass: "bg-pink text-[#b4235a]",
-    description: "Nhà tuyển dụng ghi nhận vắng mặt tại ca làm việc đã chốt.",
+    description: "Nhà tuyển dụng ghi nhận vắng mặt tại ca làm việc hoặc không bàn giao dự án đúng hạn.",
   },
 }
 
@@ -371,7 +371,7 @@ export const APPLICATION_STATUS_FILTER_OPTIONS: ReadonlyArray<{
   { value: "OFFER_EXPIRED", label: "Quá hạn lời mời" },
   { value: "CANCELLED_CONFLICT", label: "Hủy do trùng lịch" },
   { value: "REJECTED", label: "Không phù hợp" },
-  { value: "NO_SHOW", label: "Vắng mặt" },
+  { value: "NO_SHOW", label: "Vắng mặt / Không bàn giao" },
 ]
 
 export const AI_SCREENING_STATUS_META: Record<
@@ -407,8 +407,8 @@ const STATUS_REASON_LABELS: Record<string, string> = {
   OFFER_DECLINED: "Ứng viên từ chối lời mời nhận ca",
   OFFER_EXPIRED: "Quá thời hạn phản hồi lời mời nhận ca",
   RECRUITER_REJECTED: "Nhà tuyển dụng từ chối hồ sơ",
-  SHIFT_COMPLETED: "Nhà tuyển dụng xác nhận hoàn thành ca làm việc",
-  CANDIDATE_NO_SHOW: "Nhà tuyển dụng ghi nhận vắng mặt tại ca làm việc",
+  SHIFT_COMPLETED: "Nhà tuyển dụng xác nhận hoàn thành công việc / ca làm việc",
+  CANDIDATE_NO_SHOW: "Nhà tuyển dụng ghi nhận vắng mặt hoặc không bàn giao công việc",
 }
 
 export function formatStatusReasonVi(reasonCode?: string | null): string | null {

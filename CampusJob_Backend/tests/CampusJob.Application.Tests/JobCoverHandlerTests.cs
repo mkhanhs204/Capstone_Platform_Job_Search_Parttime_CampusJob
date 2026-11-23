@@ -116,6 +116,28 @@ public sealed class JobCoverHandlerTests
         Assert.Empty(_operations);
     }
 
+    [Fact]
+    public async Task Upload_RejectsTimeExpiredOpenJobAndModerationRejectedJob()
+    {
+        _job.Status = JobStatus.Open;
+        _job.ExpiredAtUtc = DateTime.UtcNow.AddMinutes(-5);
+        var handler = CreateHandler();
+        using var image = new MemoryStream(PngHeader);
+
+        var expiredErr = await Assert.ThrowsAsync<AppException>(() =>
+            handler.UploadAsync(_job.Id, image, "image/png", image.Length));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, expiredErr.ErrorCode);
+
+        _job.ExpiredAtUtc = DateTime.UtcNow.AddDays(3);
+        _job.ManagerModerationStatus = JobManagerModerationStatus.Rejected;
+        using var image2 = new MemoryStream(PngHeader);
+
+        var rejectedErr = await Assert.ThrowsAsync<AppException>(() =>
+            handler.UploadAsync(_job.Id, image2, "image/png", image2.Length));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, rejectedErr.ErrorCode);
+        Assert.Empty(_operations);
+    }
+
     private JobCoverHandler CreateHandler(string recruiterId = "owner", bool failSave = false) =>
         new(new RecruiterUser(recruiterId), new JobRepositoryStub(_job), new UnitOfWorkStub(_operations, failSave),
             new StorageStub(_operations), NullLogger<JobCoverHandler>.Instance);

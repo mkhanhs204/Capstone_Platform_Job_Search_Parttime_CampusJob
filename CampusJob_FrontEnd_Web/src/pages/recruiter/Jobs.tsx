@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
-import { JobCloseConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
+import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
 import { Card } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
 import {
@@ -57,6 +57,7 @@ export default function RJobs() {
   })
   const [confirmModal, setConfirmModal] = useState<{ job: RecruiterJobSummaryDto; nextHidden: boolean } | null>(null)
   const [confirmCloseModal, setConfirmCloseModal] = useState<RecruiterJobSummaryDto | null>(null)
+  const [confirmDeleteDraftModal, setConfirmDeleteDraftModal] = useState<RecruiterJobSummaryDto | null>(null)
   const [openMenuJobId, setOpenMenuJobId] = useState<number | null>(null)
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
 
@@ -311,6 +312,27 @@ export default function RJobs() {
     } catch (e) {
       setErrorMsg(getErrorMessage(e))
       setConfirmCloseModal(null)
+    } finally {
+      setActionLoading(false)
+      setActionJobId(null)
+    }
+  }
+
+  const handleConfirmDeleteDraft = async () => {
+    if (!confirmDeleteDraftModal) return
+    const job = confirmDeleteDraftModal
+    setActionJobId(job.id)
+    setActionLoading(true)
+    setErrorMsg("")
+    setSuccessMsg("")
+    try {
+      await recruitersApi.deleteDraftJob(job.id)
+      setSuccessMsg(`Đã xóa bản nháp "${job.title}" thành công.`)
+      setConfirmDeleteDraftModal(null)
+      setReloadVersion((version) => version + 1)
+    } catch (e) {
+      setErrorMsg(getErrorMessage(e))
+      setConfirmDeleteDraftModal(null)
     } finally {
       setActionLoading(false)
       setActionJobId(null)
@@ -842,12 +864,21 @@ export default function RJobs() {
                             Sửa tin ngay
                           </a>
                         ) : normStatus === "Draft" ? (
-                          <a
-                            href={`#/r/edit/${p.id}`}
-                            className="rounded-full bg-navy hover:bg-brand text-white px-3.5 py-1.5 text-xs font-bold transition-colors"
-                          >
-                            Tiếp tục soạn
-                          </a>
+                          <>
+                            <a
+                              href={`#/r/edit/${p.id}`}
+                              className="rounded-full bg-navy hover:bg-brand text-white px-3.5 py-1.5 text-xs font-bold transition-colors"
+                            >
+                              Tiếp tục soạn
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteDraftModal(p)}
+                              className="rounded-full border border-danger/30 bg-white px-3 py-1.5 text-xs font-semibold text-danger hover:bg-danger/10 transition-colors"
+                            >
+                              Xóa nháp
+                            </button>
+                          </>
                         ) : isEditable && !isExpired ? (
                           <a
                             href={`#/r/edit/${p.id}`}
@@ -1014,6 +1045,14 @@ export default function RJobs() {
         loading={actionLoading && actionJobId === confirmCloseModal?.id}
         onClose={() => setConfirmCloseModal(null)}
         onConfirm={() => void handleConfirmCloseJob()}
+      />
+
+      <JobDeleteDraftConfirmModal
+        open={Boolean(confirmDeleteDraftModal)}
+        jobTitle={confirmDeleteDraftModal?.title ?? ""}
+        loading={actionLoading && actionJobId === confirmDeleteDraftModal?.id}
+        onClose={() => setConfirmDeleteDraftModal(null)}
+        onConfirm={() => void handleConfirmDeleteDraft()}
       />
     </RecruiterShell>
   )

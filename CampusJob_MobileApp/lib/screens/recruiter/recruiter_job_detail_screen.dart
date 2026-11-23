@@ -68,7 +68,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
   bool _isExpired(RecruiterJobDetailDto job) {
     if (job.status == 'EXPIRED') return true;
     if (job.expiredAtUtc == null || job.expiredAtUtc!.isEmpty) return false;
-    final dt = DateTime.tryParse(job.expiredAtUtc!)?.toUtc();
+    final dt = DateFormatter.tryParseUtc(job.expiredAtUtc);
     return dt != null && dt.isBefore(DateTime.now().toUtc());
   }
 
@@ -170,6 +170,46 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
         backgroundColor: ok ? AppColors.success : AppColors.error,
       ),
     );
+  }
+
+  Future<void> _confirmDeleteDraft(RecruiterJobDetailDto job) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận xóa bản nháp'),
+        content: Text(
+          'Bạn có chắc chắn muốn xóa vĩnh viễn bản nháp "${job.title}"? Thao tác này không thể hoàn tác.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Hủy'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Xóa nháp'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final rec = context.read<RecruiterProvider>();
+    final ok = await rec.deleteDraftJob(job.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã xóa bản nháp thành công.'
+              : (rec.errorMessage ?? 'Không thể xóa bản nháp.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
+    if (ok) {
+      Navigator.pop(context, true);
+    }
   }
 
   Future<void> _showEditCriteriaDialog(RecruiterJobDetailDto job) async {
@@ -1006,19 +1046,50 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
                   child: job.status == 'DRAFT'
-                      ? FilledButton.icon(
-                          onPressed: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) =>
-                                    RecruiterCreateJobScreen(editingJob: job),
+                      ? Row(
+                          children: [
+                            OutlinedButton.icon(
+                              onPressed: rec.isSubmitting
+                                  ? null
+                                  : () => _confirmDeleteDraft(job),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: AppColors.error,
+                                side: BorderSide(
+                                  color:
+                                      AppColors.error.withValues(alpha: 0.5),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 14, vertical: 12),
                               ),
-                            );
-                            if (mounted) _reload();
-                          },
-                          icon: const Icon(Icons.edit_outlined),
-                          label: const Text('Tiếp tục soạn / Chỉnh sửa'),
+                              icon: const Icon(Icons.delete_outline, size: 18),
+                              label: const Text(
+                                'Xóa nháp',
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => RecruiterCreateJobScreen(
+                                          editingJob: job),
+                                    ),
+                                  );
+                                  if (mounted) _reload();
+                                },
+                                icon: const Icon(Icons.edit_outlined),
+                                label: const Text(
+                                  'Tiếp tục soạn',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ),
+                          ],
                         )
                       : FilledButton.icon(
                           onPressed: () => Navigator.push(

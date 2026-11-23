@@ -57,4 +57,10 @@ public interface IJobRepository
 
     Task<string?> GetLatestModerationReasonAsync(long jobId, CancellationToken cancellationToken = default)
         => Task.FromResult<string?>(null);
+
+    Task<int> CountDraftJobsByRecruiterAsync(string recruiterId, CancellationToken cancellationToken = default)
+        => Task.FromResult(0);
+
+    Task DeleteAsync(Job job, CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
 }

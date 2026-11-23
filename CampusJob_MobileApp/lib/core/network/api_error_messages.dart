@@ -55,14 +55,17 @@ class ApiErrorMessages {
     3032: 'Không áp dụng báo vắng mặt theo ca cho tin dạng Dự án.',
     3035: 'Không thể xác nhận lời mời vì tin tuyển dụng không còn mở.',
     3036:
-        'Đã quá hạn 72 giờ kể từ khi kết thúc ca/hạn bàn giao. Hệ thống đã chuyển sang tự động hoàn thành.',
-    3037: 'Lý do báo vắng mặt phải có ít nhất 5 ký tự.',
+        'Đã quá hạn 72 giờ kể từ khi kết thúc ca / hạn bàn giao. Hệ thống đã chuyển sang tự động hoàn thành.',
+    3037: 'Lý do báo vắng mặt / không bàn giao phải có ít nhất 5 ký tự.',
 
     // Geocoding & Xác minh NTD
     8002:
         'Không thể xác định tọa độ từ địa chỉ đã nhập. Vui lòng nhập địa chỉ chi tiết hơn.',
     9102: 'Bạn đã có một yêu cầu xác minh đang chờ Quản lý thẩm định.',
     9104: 'Hồ sơ doanh nghiệp đã được xác minh trước đó.',
+    4024:
+        'Bạn đã đạt giới hạn tối đa 10 bản nháp. Vui lòng xuất bản hoặc xóa bớt bản nháp cũ trước khi tạo thêm.',
+    4025: 'Chỉ có thể xóa tin tuyển dụng ở trạng thái Bản nháp.',
   };
 
   static String localize(String raw, {int? appCode}) {
