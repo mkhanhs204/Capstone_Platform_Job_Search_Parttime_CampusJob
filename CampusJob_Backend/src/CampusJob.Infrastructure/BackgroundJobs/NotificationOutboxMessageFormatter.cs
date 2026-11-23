@@ -109,10 +109,16 @@ public static class NotificationOutboxMessageFormatter
                 "Cập nhật kết quả ứng tuyển",
                 $"Rất tiếc, hồ sơ ứng tuyển của bạn cho {jobLabel} chưa phù hợp trong đợt tuyển này."
             ),
-            "APPLICATION_NO_SHOW" => (
-                "Ghi nhận vắng mặt ca làm việc (No-Show)",
-                $"Nhà tuyển dụng đã ghi nhận trạng thái vắng mặt đối với ca làm việc của {jobLabel}."
-            ),
+            "APPLICATION_NO_SHOW" => payload.TryGetValue("jobType", out var noShowJobType) &&
+                string.Equals(noShowJobType, "ProjectDeadline", StringComparison.OrdinalIgnoreCase)
+                ? (
+                    "Ghi nhận không bàn giao dự án",
+                    $"Nhà tuyển dụng đã ghi nhận bạn chưa bàn giao sản phẩm đúng hạn cho {jobLabel}."
+                )
+                : (
+                    "Ghi nhận vắng mặt ca làm việc (No-Show)",
+                    $"Nhà tuyển dụng đã ghi nhận trạng thái vắng mặt đối với ca làm việc của {jobLabel}."
+                ),
             "APPLICATION_WITHDRAWN" => (
                 "Ứng viên đã rút đơn ứng tuyển",
                 $"Một ứng viên vừa rút đơn ứng tuyển khỏi {jobLabel}."

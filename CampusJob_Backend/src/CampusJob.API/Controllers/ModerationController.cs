@@ -52,6 +52,7 @@ public sealed class ModerationJobListItemDto
     public bool IsRemote { get; init; }
     public DateTime? Deadline { get; init; }
     public int Vacancies { get; init; }
+    public string? CoverImageUrl { get; init; }
     public IReadOnlyList<ModerationRecurringShiftDto> RecurringShifts { get; init; } = [];
     public IReadOnlyList<ModerationJobTimeSlotDto> TimeSlots { get; init; } = [];
     public long Id { get; init; }
@@ -261,6 +262,7 @@ public class ModerationController : ControllerBase
                 IsRemote = j.IsRemote,
                 Deadline = j.Deadline.HasValue ? DateTime.SpecifyKind(j.Deadline.Value, DateTimeKind.Utc) : null,
                 Vacancies = vacancies,
+                CoverImageUrl = j.CoverImageUrl,
                 RecurringShifts = j.RecurringShifts
                     .Select(r => new ModerationRecurringShiftDto(r.Id, r.ShiftName, r.DaysOfWeek, r.StartDate, r.EndDate, r.StartTime, r.EndTime, r.Vacancies))
                     .ToArray(),

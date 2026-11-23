@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
-import { JobCloseConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
+import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
 import { JobLocationMap } from "../../components/JobLocationMap"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
@@ -59,6 +59,8 @@ export default function RJobDetail({ id }: { id: number }) {
   const [confirmHideModal, setConfirmHideModal] = useState<boolean>(false)
   const [closingJob, setClosingJob] = useState(false)
   const [confirmCloseModal, setConfirmCloseModal] = useState<boolean>(false)
+  const [deletingDraft, setDeletingDraft] = useState(false)
+  const [confirmDeleteDraftModal, setConfirmDeleteDraftModal] = useState(false)
   const [openMenu, setOpenMenu] = useState(false)
   const [showMapModal, setShowMapModal] = useState(false)
 
@@ -158,6 +160,27 @@ export default function RJobDetail({ id }: { id: number }) {
       setConfirmCloseModal(false)
     } finally {
       setClosingJob(false)
+    }
+  }
+
+  const handleConfirmDeleteDraft = async () => {
+    if (!job) return
+    setDeletingDraft(true)
+    setActionError("")
+    try {
+      await recruitersApi.deleteDraftJob(job.id)
+      try {
+        sessionStorage.setItem("recruiter_jobs_flash", `Đã xóa bản nháp "${job.title}" thành công.`)
+      } catch {
+        // ignore storage error
+      }
+      setConfirmDeleteDraftModal(false)
+      window.location.hash = "#/r/jobs"
+    } catch (e) {
+      setActionError(getErrorMessage(e))
+      setConfirmDeleteDraftModal(false)
+    } finally {
+      setDeletingDraft(false)
     }
   }
 
@@ -457,7 +480,16 @@ export default function RJobDetail({ id }: { id: number }) {
             </button>
           ) : null}
 
-          {normStatus !== "Draft" && (
+          {normStatus === "Draft" ? (
+            <button
+              type="button"
+              disabled={deletingDraft}
+              onClick={() => setConfirmDeleteDraftModal(true)}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-danger/30 bg-white px-4 text-xs font-bold text-danger hover:bg-danger/10 transition-colors"
+            >
+              Xóa nháp
+            </button>
+          ) : (
             <a
               href={`#/r/candidates?jobId=${job.id}`}
               className="inline-flex h-9 items-center justify-center rounded-full bg-sun hover:bg-sun-hover text-navy px-4 text-xs font-bold shadow-sm transition-colors"
@@ -1436,6 +1468,14 @@ export default function RJobDetail({ id }: { id: number }) {
         loading={closingJob}
         onClose={() => setConfirmCloseModal(false)}
         onConfirm={() => void handleConfirmCloseJob()}
+      />
+
+      <JobDeleteDraftConfirmModal
+        open={confirmDeleteDraftModal && Boolean(job)}
+        jobTitle={job.title}
+        loading={deletingDraft}
+        onClose={() => setConfirmDeleteDraftModal(false)}
+        onConfirm={() => void handleConfirmDeleteDraft()}
       />
 
       {showMapModal && !job.isRemote && Boolean(job.latitude && job.longitude) && (

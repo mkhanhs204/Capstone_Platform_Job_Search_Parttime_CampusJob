@@ -357,8 +357,8 @@ public sealed class CandidateEvaluationInputBuilder(
                 ? $"{rep.AverageRating.Value:0.0}/5.0 sao ({rep.TotalReviews} lượt đánh giá)"
                 : "Chưa có lượt đánh giá";
             prefRepSb.AppendLine($"- Điểm uy tín từ các nhà tuyển dụng trước: {ratingStr}");
-            prefRepSb.AppendLine($"- Số ca làm việc đã hoàn thành trên CampusJob: {rep.CompletedCount} ca");
-            prefRepSb.AppendLine($"- Số lần vắng mặt (bỏ ca): {rep.NoShowCount} lần");
+            prefRepSb.AppendLine($"- Số công việc / ca làm đã hoàn thành trên CampusJob: {rep.CompletedCount}");
+            prefRepSb.AppendLine($"- Số lần vắng mặt / không bàn giao công việc: {rep.NoShowCount} lần");
         }
         sources.Add(new CandidateTextSource("profile:preferences-and-reputation", prefRepSb.ToString().Trim()));
 

@@ -40,6 +40,13 @@ public class CreateJobPostingHandler(
         if (!await jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken))
             throw new AppException(ErrorCode.CategoryNotFound);
 
+        if (!command.PublishNow)
+        {
+            var draftCount = await jobRepository.CountDraftJobsByRecruiterAsync(recruiterId, cancellationToken);
+            if (draftCount >= JobPostingValidationRules.MaxDraftJobsPerRecruiter)
+                throw new AppException(ErrorCode.DraftJobLimitReached);
+        }
+
         string finalAddress = command.IsRemote && string.IsNullOrWhiteSpace(command.Address)
             ? "Làm việc trực tuyến (Online)"
             : command.Address.Trim();

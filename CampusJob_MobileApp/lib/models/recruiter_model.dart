@@ -1,3 +1,4 @@
+import '../core/utils/date_formatter.dart';
 import 'job_model.dart';
 
 String _normalizeStatusUpper(dynamic val, {List<String>? enumOrder, String fallback = 'PENDING'}) {
@@ -497,6 +498,7 @@ class RecruiterJobSummaryDto {
   final int categoryId;
   final String categoryName;
   final String title;
+  final String? coverImageUrl;
   final bool urgent;
   final String address;
   final double? latitude;
@@ -523,6 +525,7 @@ class RecruiterJobSummaryDto {
     required this.categoryId,
     required this.categoryName,
     required this.title,
+    this.coverImageUrl,
     required this.urgent,
     required this.address,
     this.latitude,
@@ -551,6 +554,7 @@ class RecruiterJobSummaryDto {
       categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Khác').toString(),
       title: (json['title'] ?? '').toString(),
+      coverImageUrl: json['coverImageUrl'] as String?,
       urgent: json['urgent'] as bool? ?? false,
       address: (json['address'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
@@ -592,7 +596,7 @@ class RecruiterJobSummaryDto {
   bool get isExpired {
     if (status == 'EXPIRED') return true;
     if (expiredAtUtc == null || expiredAtUtc!.isEmpty) return false;
-    final dt = DateTime.tryParse(expiredAtUtc!)?.toUtc();
+    final dt = DateFormatter.tryParseUtc(expiredAtUtc);
     return dt != null && dt.isBefore(DateTime.now().toUtc());
   }
 
@@ -661,6 +665,7 @@ class RecruiterJobDetailDto {
   final int categoryId;
   final String categoryName;
   final String title;
+  final String? coverImageUrl;
   final String description;
   final String? requirements;
   final bool urgent;
@@ -701,6 +706,7 @@ class RecruiterJobDetailDto {
     required this.categoryId,
     required this.categoryName,
     required this.title,
+    this.coverImageUrl,
     required this.description,
     this.requirements,
     required this.urgent,
@@ -733,6 +739,7 @@ class RecruiterJobDetailDto {
       categoryId: (json['categoryId'] as num?)?.toInt() ?? 0,
       categoryName: (json['categoryName'] ?? 'Khác').toString(),
       title: (json['title'] ?? '').toString(),
+      coverImageUrl: json['coverImageUrl'] as String?,
       description: (json['description'] ?? '').toString(),
       requirements: json['requirements'] as String?,
       urgent: json['urgent'] as bool? ?? false,
@@ -1791,14 +1798,28 @@ WorkActionGuardResult evaluateWorkActionGuard({
         now.isAfter(parsedDeadline.add(const Duration(hours: 72)))) {
       return const WorkActionGuardResult(
         canReportNoShow: false,
-        noShowDisabledReason: 'Tin dự án / Deadline không áp dụng báo vắng ca.',
+        noShowDisabledReason: 'Đã quá 72 giờ kể từ hạn bàn giao dự án.',
         canConfirmComplete: false,
         completeDisabledReason: 'Đã quá 72 giờ kể từ hạn bàn giao dự án.',
       );
     }
+    if (parsedDeadline == null) {
+      return const WorkActionGuardResult(
+        canReportNoShow: false,
+        noShowDisabledReason: 'Chưa xác định được hạn chót bàn giao dự án.',
+        canConfirmComplete: true,
+      );
+    }
+    if (now.isBefore(parsedDeadline)) {
+      return const WorkActionGuardResult(
+        canReportNoShow: false,
+        noShowDisabledReason:
+            'Chỉ có thể báo không bàn giao sau khi qua hạn chót dự án.',
+        canConfirmComplete: true,
+      );
+    }
     return const WorkActionGuardResult(
-      canReportNoShow: false,
-      noShowDisabledReason: 'Tin dự án / Deadline không áp dụng báo vắng ca.',
+      canReportNoShow: true,
       canConfirmComplete: true,
     );
   }
@@ -1908,7 +1929,7 @@ String? formatApplicationStatusReasonVi(String? reason, {String? reasonCode}) {
     case 'AUTO_COMPLETED_AFTER_72H':
       return 'Hệ thống tự động xác nhận hoàn thành (sau 72 giờ kết thúc ca).';
     case 'CANDIDATE_NO_SHOW':
-      return 'Ứng viên không đến nhận ca (vắng mặt).';
+      return 'Nhà tuyển dụng ghi nhận vắng mặt / không bàn giao công việc.';
     case 'OFFER_EXPIRED':
       return 'Lời mời nhận việc đã hết thời hạn phản hồi.';
     case 'CANCELLED_CONFLICT':

@@ -114,8 +114,10 @@ class ApiEndpoints {
   static const String recruiterMyJobs = '/jobs/my-jobs';
   static String recruiterJobManage(int jobId) => '/jobs/$jobId/manage';
   static String recruiterJobUpdate(int jobId) => '/jobs/$jobId';
+  static String recruiterJobCover(int jobId) => '/jobs/$jobId/cover-image';
   static String recruiterJobVisibility(int jobId) => '/jobs/$jobId/visibility';
   static String recruiterJobClose(int jobId) => '/jobs/$jobId/close';
+  static String recruiterJobDeleteDraft(int jobId) => '/jobs/$jobId';
   static String recruiterJobCriteria(int jobId) => '/jobs/$jobId/criteria';
 
   static String recruiterJobCandidates(int jobId) => '/jobs/$jobId/candidates';

@@ -12,6 +12,7 @@ public class Job : BaseEntity<long>
     public string Title { get; set; } = string.Empty;
     public string Description { get; set; } = string.Empty;
     public string? Requirements { get; set; }
+    public string? CoverImageUrl { get; set; }
     public bool Urgent { get; set; } = false;
     public string Address { get; set; } = string.Empty;
     public Point Location { get; set; } = null!;

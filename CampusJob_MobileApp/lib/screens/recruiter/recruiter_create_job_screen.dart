@@ -1,10 +1,14 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
+import '../../core/services/camera_service.dart';
 import '../../core/services/location_service.dart';
+import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
@@ -81,6 +85,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   final List<Map<String, dynamic>> _criteria = [];
   int? _editingShiftIndex;
   int? _editingRecurringIndex;
+
+  File? _coverImageFile;
+  String? _existingCoverImageUrl;
+  bool _removeExistingCover = false;
 
   bool get _isEditing => widget.editingJob != null;
   bool get _isOpenEditing =>
@@ -307,6 +315,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     super.initState();
     final job = widget.editingJob;
     if (job != null) {
+      _existingCoverImageUrl = job.coverImageUrl;
       _titleController.text = job.title;
       _descriptionController.text = job.description;
       _requirementsController.text = job.requirements ?? '';
@@ -332,7 +341,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _isRemote = job.isRemote;
       _publishNow = job.status.toUpperCase() == 'OPEN';
       if (job.deadline != null && job.deadline!.isNotEmpty) {
-        final dl = DateTime.tryParse(job.deadline!)?.toLocal();
+        final dl = DateFormatter.tryParseLocal(job.deadline);
         if (dl != null) {
           _deadlineController.text = _toIsoDate(dl);
           _deadlineTimeController.text =
@@ -342,7 +351,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         }
       }
       if (job.expiredAtUtc != null && job.expiredAtUtc!.isNotEmpty) {
-        final exp = DateTime.tryParse(job.expiredAtUtc!)?.toLocal();
+        final exp = DateFormatter.tryParseLocal(job.expiredAtUtc);
         if (exp != null) {
           _expiredDateController.text = _toIsoDate(exp);
           _expiredTimeController.text =
@@ -1512,7 +1521,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     final lifetimeAnchor = (_isOpenEditing &&
             widget.editingJob?.createdAtUtc.isNotEmpty == true)
-        ? (DateTime.tryParse(widget.editingJob!.createdAtUtc)?.toLocal() ?? now)
+        ? (DateFormatter.tryParseLocal(widget.editingJob!.createdAtUtc) ?? now)
         : now;
     if (expiredAt.isAfter(lifetimeAnchor.add(const Duration(days: 60)))) {
       _showNotice(
@@ -1824,6 +1833,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         shifts: shiftsPayload,
         recurringShifts: recurringPayload,
         candidateCriteria: _criteria,
+        coverImageFile: _coverImageFile,
+        removeExistingCover: _removeExistingCover,
       );
     } else {
       ok = await provider.createJobPosting(
@@ -1846,30 +1857,45 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         shifts: shiftsPayload,
         recurringShifts: recurringPayload,
         candidateCriteria: _criteria,
+        coverImageFile: _coverImageFile,
       );
     }
 
     if (!mounted) return;
     if (ok) {
+      if (!_isEditing &&
+          provider.coverUploadWarning != null &&
+          provider.coverUploadWarning!.isNotEmpty) {
+        _showNotice(
+          '${provider.coverUploadWarning!} Bạn có thể vào Sửa tin để tải lại ảnh bìa.',
+          color: AppColors.warning,
+        );
+        Navigator.pop(context, true);
+        return;
+      }
       final successText = _isEditing
           ? (widget.editingJob!.managerModerationStatus == 'CHANGES_REQUESTED'
               ? 'Đã cập nhật & gửi duyệt lại thành công!'
               : (!_isOpenEditing && _publishNow
                   ? 'Xuất bản tin tuyển dụng thành công!'
-                  : 'Cập nhật tin tuyển dụng thành công!'))
+                  : (!_isOpenEditing && !_publishNow
+                      ? 'Đã cập nhật bản nháp thành công!'
+                      : 'Cập nhật tin tuyển dụng thành công!')))
           : (_publishNow
               ? 'Đăng tin tuyển dụng thành công!'
               : 'Đã lưu tin ở dạng bản nháp.');
       _showNotice(successText, color: AppColors.success);
       Navigator.pop(context, true);
     } else {
-      _showNotice(
-        provider.errorMessage ??
-            (_isEditing
-                ? 'Không thể cập nhật tin tuyển dụng.'
-                : 'Không thể tạo tin tuyển dụng.'),
-        color: AppColors.error,
-      );
+      final errMsg = provider.errorMessage ??
+          (_isEditing
+              ? 'Không thể cập nhật tin tuyển dụng.'
+              : 'Không thể tạo tin tuyển dụng.');
+      if (errMsg.startsWith('Tải ảnh bìa thất bại') ||
+          errMsg.startsWith('Xóa ảnh bìa thất bại')) {
+        _goToStep(0);
+      }
+      _showNotice(errMsg, color: AppColors.error);
     }
   }
 
@@ -2430,6 +2456,198 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     );
   }
 
+  Future<void> _pickCoverImage() async {
+    final file = await CameraService().pickFromGallery();
+    if (file != null && mounted) {
+      setState(() {
+        _coverImageFile = file;
+        _removeExistingCover = false;
+      });
+    }
+  }
+
+  void _removeCoverImage() {
+    setState(() {
+      _coverImageFile = null;
+      _existingCoverImageUrl = null;
+      _removeExistingCover =
+          widget.editingJob?.coverImageUrl?.trim().isNotEmpty == true;
+    });
+  }
+
+  Widget _buildCoverImageSection() {
+    final hasImage = _coverImageFile != null ||
+        (_existingCoverImageUrl != null && _existingCoverImageUrl!.isNotEmpty);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Text(
+              'Ảnh bìa tin tuyển dụng',
+              style: TextStyle(
+                fontSize: 13.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              '(Tùy chọn)',
+              style: TextStyle(
+                fontSize: 12,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const Spacer(),
+            if (hasImage)
+              TextButton.icon(
+                onPressed: _removeCoverImage,
+                icon: const Icon(Icons.delete_outline,
+                    size: 16, color: AppColors.error),
+                label: const Text(
+                  'Xóa ảnh',
+                  style: TextStyle(color: AppColors.error, fontSize: 12.5),
+                ),
+                style: TextButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_coverImageFile != null) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                Image.file(
+                  _coverImageFile!,
+                  height: 180,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
+                Positioned(
+                  bottom: 10,
+                  right: 10,
+                  child: ElevatedButton.icon(
+                    onPressed: _pickCoverImage,
+                    icon: const Icon(Icons.photo_library_outlined, size: 16),
+                    label:
+                        const Text('Thay đổi', style: TextStyle(fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black.withValues(alpha: 0.7),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else if (_existingCoverImageUrl != null &&
+            _existingCoverImageUrl!.isNotEmpty) ...[
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(
+              children: [
+                Image.network(
+                  ApiClient.resolveMediaUrl(_existingCoverImageUrl!),
+                  height: 180,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                  errorBuilder: (context, error, stackTrace) => Container(
+                    height: 140,
+                    color: AppColors.mist,
+                    child: const Center(
+                      child: Icon(Icons.broken_image_outlined,
+                          size: 36, color: AppColors.textMuted),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 10,
+                  right: 10,
+                  child: ElevatedButton.icon(
+                    onPressed: _pickCoverImage,
+                    icon: const Icon(Icons.photo_library_outlined, size: 16),
+                    label:
+                        const Text('Thay đổi', style: TextStyle(fontSize: 12)),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.black.withValues(alpha: 0.7),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      minimumSize: Size.zero,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ] else ...[
+          InkWell(
+            onTap: _pickCoverImage,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              height: 120,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: AppColors.mist.withValues(alpha: 0.5),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppColors.border,
+                  width: 1.2,
+                  style: BorderStyle.solid,
+                ),
+              ),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.add_photo_alternate_outlined,
+                      size: 26,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Nhấn để chọn ảnh bìa (JPEG, PNG, WebP)',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  const Text(
+                    'Dung lượng tối đa 5MB • Giúp tin nổi bật hơn',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final rec = context.watch<RecruiterProvider>();
@@ -2445,7 +2663,9 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                 ? 'Lưu & Gửi duyệt lại'
                 : (!_isOpenEditing && _publishNow
                     ? 'Xuất bản tin tuyển dụng'
-                    : 'Cập nhật tin tuyển dụng'))
+                    : (!_isOpenEditing && !_publishNow
+                        ? 'Lưu bản nháp'
+                        : 'Cập nhật tin tuyển dụng')))
             : (_publishNow ? 'Đăng tin tuyển dụng' : 'Lưu bản nháp'));
 
     return Scaffold(
@@ -2583,6 +2803,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             ),
                           ],
                           if (_currentStep == 0) ...[
+                            _buildCoverImageSection(),
+                            const SizedBox(height: 16),
                             CustomTextField(
                               controller: _titleController,
                               label: 'Tiêu đề công việc',

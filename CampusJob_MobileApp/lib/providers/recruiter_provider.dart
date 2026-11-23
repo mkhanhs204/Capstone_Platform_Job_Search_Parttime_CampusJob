@@ -34,6 +34,9 @@ class RecruiterProvider extends ChangeNotifier {
   bool _isLoadingPackages = false;
   bool _isSubmitting = false;
   String? _errorMessage;
+  String? _coverUploadWarning;
+
+  String? get coverUploadWarning => _coverUploadWarning;
 
   RecruiterDashboardDto? get dashboard => _dashboard;
   RecruiterProfileDto? get profile => _profile;
@@ -392,9 +395,11 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
+    File? coverImageFile,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
+    _coverUploadWarning = null;
     notifyListeners();
 
     try {
@@ -422,6 +427,16 @@ class RecruiterProvider extends ChangeNotifier {
 
       final res = await _dio.post(ApiEndpoints.jobs, data: payload);
       if (res.statusCode == 200 || res.statusCode == 201) {
+        final jobId = (res.data is Map<String, dynamic>)
+            ? ((res.data['jobId'] ?? res.data['id']) as num?)?.toInt()
+            : null;
+        if (jobId != null && coverImageFile != null) {
+          final coverOk = await uploadJobCover(jobId, coverImageFile);
+          if (!coverOk) {
+            _coverUploadWarning = _errorMessage ??
+                'Đã tạo tin tuyển dụng nhưng tải ảnh bìa thất bại.';
+          }
+        }
         await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
         _isSubmitting = false;
@@ -459,9 +474,12 @@ class RecruiterProvider extends ChangeNotifier {
     List<Map<String, dynamic>> shifts = const [],
     List<Map<String, dynamic>> recurringShifts = const [],
     List<Map<String, dynamic>> candidateCriteria = const [],
+    File? coverImageFile,
+    bool removeExistingCover = false,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
+    _coverUploadWarning = null;
     notifyListeners();
 
     try {
@@ -496,8 +514,27 @@ class RecruiterProvider extends ChangeNotifier {
           _selectedJobDetail =
               RecruiterJobDetailDto.fromJson(res.data as Map<String, dynamic>);
         }
+        bool coverOk = true;
+        String? coverErr;
+        if (coverImageFile != null) {
+          coverOk = await uploadJobCover(jobId, coverImageFile);
+          coverErr = _errorMessage;
+        } else if (removeExistingCover) {
+          coverOk = await removeJobCover(jobId);
+          coverErr = _errorMessage;
+        }
+        if (coverImageFile != null || removeExistingCover) {
+          await fetchJobManageDetail(jobId);
+        }
         await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
+        if (!coverOk) {
+          _errorMessage = coverErr ??
+              'Đã lưu thông tin tin tuyển dụng nhưng chưa cập nhật được ảnh bìa.';
+          _isSubmitting = false;
+          notifyListeners();
+          return false;
+        }
         _isSubmitting = false;
         notifyListeners();
         return true;
@@ -509,6 +546,37 @@ class RecruiterProvider extends ChangeNotifier {
     _isSubmitting = false;
     notifyListeners();
     return false;
+  }
+
+  /// Tải ảnh bìa tin tuyển dụng (PUT /api/jobs/{jobId}/cover-image)
+  Future<bool> uploadJobCover(int jobId, File file) async {
+    try {
+      final name = file.path.split(RegExp(r'[/\\]')).last;
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(file.path, filename: name),
+      });
+      final res = await _dio.put(
+        ApiEndpoints.recruiterJobCover(jobId),
+        data: formData,
+      );
+      return res.statusCode == 200;
+    } catch (e) {
+      _errorMessage = 'Tải ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
+      return false;
+    }
+  }
+
+  /// Xóa ảnh bìa tin tuyển dụng (DELETE /api/jobs/{jobId}/cover-image)
+  Future<bool> removeJobCover(int jobId) async {
+    try {
+      final res = await _dio.delete(
+        ApiEndpoints.recruiterJobCover(jobId),
+      );
+      return res.statusCode == 200 || res.statusCode == 204;
+    } catch (e) {
+      _errorMessage = 'Xóa ảnh bìa thất bại: ${ApiClient.extractErrorMessage(e)}';
+      return false;
+    }
   }
 
   /// Ẩn / Hiện tin tuyển dụng (PATCH /api/jobs/{id}/visibility)
@@ -545,6 +613,30 @@ class RecruiterProvider extends ChangeNotifier {
     try {
       final res = await _dio.post(ApiEndpoints.recruiterJobClose(jobId));
       if (res.statusCode == 200) {
+        await fetchMyJobs(preserveLastFilter: true);
+        await fetchDashboard();
+        _isSubmitting = false;
+        notifyListeners();
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Xóa bản nháp tin tuyển dụng (DELETE /api/jobs/{id})
+  Future<bool> deleteDraftJob(int jobId) async {
+    if (_isSubmitting) return false;
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      final res =
+          await _dio.delete(ApiEndpoints.recruiterJobDeleteDraft(jobId));
+      if (res.statusCode == 200 || res.statusCode == 204) {
         await fetchMyJobs(preserveLastFilter: true);
         await fetchDashboard();
         _isSubmitting = false;

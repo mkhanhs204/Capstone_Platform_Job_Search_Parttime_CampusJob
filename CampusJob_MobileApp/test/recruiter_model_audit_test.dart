@@ -208,7 +208,7 @@ void main() {
       expect(pastGrace.canReportNoShow, isFalse);
     });
 
-    test('evaluateWorkActionGuard supports ProjectDeadline early completion and +72h cap', () {
+    test('evaluateWorkActionGuard supports ProjectDeadline early completion, post-deadline no-show, and +72h cap', () {
       final now = DateTime.utc(2026, 11, 22, 12, 0);
 
       final beforeDeadline = evaluateWorkActionGuard(
@@ -218,6 +218,14 @@ void main() {
       );
       expect(beforeDeadline.canConfirmComplete, isTrue);
       expect(beforeDeadline.canReportNoShow, isFalse);
+
+      final afterDeadlineWithin72h = evaluateWorkActionGuard(
+        jobType: 3,
+        deadline: '2026-11-22T06:00:00Z',
+        nowUtc: now,
+      );
+      expect(afterDeadlineWithin72h.canConfirmComplete, isTrue);
+      expect(afterDeadlineWithin72h.canReportNoShow, isTrue);
 
       final pastDeadlineGrace = evaluateWorkActionGuard(
         jobType: 3,
@@ -242,6 +250,8 @@ void main() {
       expect(msg3036, contains('72 giờ'));
       expect(msg3037, contains('5 ký tự'));
       expect(msg7013, contains('chính mình'));
+      expect(ErrorLocalizer.localize('', appCode: 4024), contains('10 bản nháp'));
+      expect(ErrorLocalizer.localize('', appCode: 4025), contains('Bản nháp'));
     });
 
     test('formatRecurringShiftTitle avoids duplicating HH:mm range', () {
@@ -410,6 +420,8 @@ void main() {
 
       expect(candidateStatusStyle('CONFIRMED', jobType: 1).label, 'Đã chốt ca');
       expect(candidateStatusStyle('CONFIRMED', jobType: 3).label, 'Đã nhận việc');
+      expect(candidateStatusStyle('NO_SHOW', jobType: 1).label, 'Vắng mặt');
+      expect(candidateStatusStyle('NO_SHOW', jobType: 3).label, 'Không bàn giao');
       expect(candidateStatusStyle('REJECTED').label, 'Đã từ chối');
       expect(candidateStatusStyle('DECLINED').label, 'Từ chối lời mời');
     });

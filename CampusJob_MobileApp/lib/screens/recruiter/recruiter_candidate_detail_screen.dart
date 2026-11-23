@@ -988,28 +988,80 @@ class _RecruiterCandidateDetailScreenState
     _showResultSnack(ok, 'Đã từ chối ứng viên.');
   }
 
-  Future<void> _showNoShowDialog() async {
+  Future<void> _showNoShowDialog({bool isProject = false}) async {
     final reasonController = TextEditingController();
     String? errorText;
+    final presets = isProject
+        ? const [
+            'Quá hạn không bàn giao sản phẩm',
+            'Mất liên lạc trong quá trình thực hiện',
+            'Tự ý hủy ngang dự án đã nhận',
+          ]
+        : const [
+            'Không đến nhận ca như đã chốt',
+            'Không liên lạc được qua điện thoại',
+            'Đến muộn quá thời gian quy định',
+          ];
     final submittedReason = await showDialog<String>(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Báo cáo vắng mặt'),
-          content: TextField(
-            controller: reasonController,
-            decoration: InputDecoration(
-              labelText: 'Chi tiết sự cố (tối thiểu 5 ký tự)',
-              hintText: 'VD: Ứng viên không đến làm đúng ca đã nhận...',
-              errorText: errorText,
+          title: Text(
+            isProject ? 'Báo không bàn giao dự án' : 'Báo cáo vắng mặt',
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: presets.map((preset) {
+                    final selected = reasonController.text.trim() == preset;
+                    return ActionChip(
+                      label: Text(
+                        preset,
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: selected ? AppColors.error : AppColors.navy,
+                        ),
+                      ),
+                      backgroundColor: selected
+                          ? AppColors.error.withValues(alpha: 0.1)
+                          : AppColors.snow,
+                      side: BorderSide(
+                        color: selected ? AppColors.error : AppColors.rule,
+                      ),
+                      onPressed: () {
+                        setDialogState(() {
+                          reasonController.text = preset;
+                          errorText = null;
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: reasonController,
+                  decoration: InputDecoration(
+                    labelText: 'Chi tiết sự cố (tối thiểu 5 ký tự)',
+                    hintText: isProject
+                        ? 'VD: Quá hạn nhưng ứng viên chưa bàn giao sản phẩm...'
+                        : 'VD: Ứng viên không đến làm đúng ca đã nhận...',
+                    errorText: errorText,
+                  ),
+                  maxLines: 3,
+                  maxLength: 500,
+                  onChanged: (_) {
+                    if (errorText != null) {
+                      setDialogState(() => errorText = null);
+                    }
+                  },
+                ),
+              ],
             ),
-            maxLines: 3,
-            maxLength: 500,
-            onChanged: (_) {
-              if (errorText != null) {
-                setDialogState(() => errorText = null);
-              }
-            },
           ),
           actions: [
             TextButton(
@@ -1035,7 +1087,9 @@ class _RecruiterCandidateDetailScreenState
                 }
                 Navigator.pop(ctx, trimmed);
               },
-              child: const Text('Gửi báo cáo'),
+              child: Text(
+                isProject ? 'Xác nhận không bàn giao' : 'Gửi báo cáo',
+              ),
             ),
           ],
         ),
@@ -1049,7 +1103,12 @@ class _RecruiterCandidateDetailScreenState
           submittedReason,
         );
     if (ok) await _refreshSiblingsIfNeeded();
-    _showResultSnack(ok, 'Đã ghi nhận báo cáo vắng mặt.');
+    _showResultSnack(
+      ok,
+      isProject
+          ? 'Đã ghi nhận báo cáo không bàn giao dự án.'
+          : 'Đã ghi nhận báo cáo vắng mặt.',
+    );
   }
 
   Future<void> _showReviewDialog() async {
@@ -2057,7 +2116,7 @@ class _RecruiterCandidateDetailScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    'Số lần vắng',
+                                    'Vắng / Bỏ việc',
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -3538,8 +3597,11 @@ class _RecruiterCandidateDetailScreenState
                           },
                         ),
                       if (c.status == 'CONFIRMED' && guard != null) ...[
-                        if (!guard.canConfirmComplete &&
-                            guard.completeDisabledReason != null)
+                        if ((!guard.canConfirmComplete &&
+                                guard.completeDisabledReason != null) ||
+                            (c.isProjectDeadline &&
+                                !guard.canReportNoShow &&
+                                guard.noShowDisabledReason != null))
                           Container(
                             margin: const EdgeInsets.only(bottom: 8),
                             padding: const EdgeInsets.symmetric(
@@ -3555,7 +3617,10 @@ class _RecruiterCandidateDetailScreenState
                                 const SizedBox(width: 6),
                                 Expanded(
                                   child: Text(
-                                    guard.completeDisabledReason!,
+                                    !guard.canConfirmComplete &&
+                                            guard.completeDisabledReason != null
+                                        ? guard.completeDisabledReason!
+                                        : guard.noShowDisabledReason!,
                                     style: const TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -3568,12 +3633,18 @@ class _RecruiterCandidateDetailScreenState
                           ),
                         Row(
                           children: [
-                            if (!c.isProjectDeadline) ...[
-                              OutlinedButton.icon(
+                            Tooltip(
+                              message: !guard.canReportNoShow &&
+                                      guard.noShowDisabledReason != null
+                                  ? guard.noShowDisabledReason!
+                                  : '',
+                              child: OutlinedButton.icon(
                                 onPressed: rec.isSubmitting ||
                                         !guard.canReportNoShow
                                     ? null
-                                    : _showNoShowDialog,
+                                    : () => _showNoShowDialog(
+                                          isProject: c.isProjectDeadline,
+                                        ),
                                 style: OutlinedButton.styleFrom(
                                   foregroundColor: AppColors.error,
                                   side: BorderSide(
@@ -3582,18 +3653,20 @@ class _RecruiterCandidateDetailScreenState
                                         : AppColors.rule,
                                   ),
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 13, vertical: 12),
+                                      horizontal: 12, vertical: 12),
                                 ),
                                 icon: const Icon(Icons.person_off_outlined,
                                     size: 17),
-                                label: const Text(
-                                  'Báo vắng',
+                                label: Text(
+                                  c.isProjectDeadline
+                                      ? 'Không bàn giao'
+                                      : 'Báo vắng',
                                   maxLines: 1,
                                   softWrap: false,
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                            ],
+                            ),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: ElevatedButton.icon(
                                 onPressed: rec.isSubmitting ||

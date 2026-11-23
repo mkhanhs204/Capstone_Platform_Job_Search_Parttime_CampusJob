@@ -65,8 +65,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 throw new AppException(ErrorCode.ApplicationNotFound);
             if (application.Status != ApplicationStatus.Confirmed)
                 throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
-            if (job.JobType == JobType.ProjectDeadline)
-                throw new AppException(ErrorCode.NoShowNotSupportedForProject);
 
             var nowUtc = DateTime.UtcNow;
             var recurringShift = application.JobRecurringShift;
@@ -75,8 +73,18 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
             DateTime graceEndUtc;
             string shiftDesc;
             int vacancies;
+            var isProjectDeadline = job.JobType == JobType.ProjectDeadline;
 
-            if (recurringShift != null)
+            if (isProjectDeadline)
+            {
+                var deadlineUtc = ApplicationWorkMapping.AsUtc(job.Deadline)
+                    ?? throw new AppException(ErrorCode.JobShiftNotFound);
+                shiftStartUtc = deadlineUtc;
+                graceEndUtc = deadlineUtc.Add(ApplicationAutoCompletionPolicy.GracePeriod);
+                shiftDesc = $"Hạn chót {deadlineUtc:yyyy-MM-dd HH:mm} UTC";
+                vacancies = job.Vacancies;
+            }
+            else if (recurringShift != null)
             {
                 var schedule = VietnamTimeHelper.GetRecurringShiftWindowUtc(recurringShift)
                     ?? throw new AppException(ErrorCode.JobShiftNotFound);
@@ -115,6 +123,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                     throw new AppException(ErrorCode.JobForbidden);
                 nowUtc = DateTime.UtcNow;
+                if (nowUtc > graceEndUtc)
+                    throw new AppException(ErrorCode.OutcomeGracePeriodExpired);
                 previousStatus = application.Status;
                 ApplicationTransitions.Apply(application, ApplicationStatus.NoShow, nowUtc);
                 application.StatusReason = "CANDIDATE_NO_SHOW";
@@ -134,12 +144,19 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                 };
                 await _applicationRepository.AddStatusHistoryAsync(history, cancellationToken);
 
+                var notificationTitle = isProjectDeadline
+                    ? "Ghi nhận không bàn giao dự án"
+                    : "Ghi nhận vắng mặt ca làm việc (No-Show)";
+                var notificationContent = isProjectDeadline
+                    ? $"Nhà tuyển dụng đã ghi nhận bạn chưa bàn giao sản phẩm đúng hạn cho dự án '{job.Title}'. Lý do: {normalizedReason}"
+                    : $"Nhà tuyển dụng đã báo cáo bạn vắng mặt không phép trong ca làm việc '{job.Title}' ({shiftDesc}). Lý do: {normalizedReason}";
+
                 var notification = new Notification
                 {
                     UserId = application.JobSeekerId,
                     NotificationType = "APPLICATION_NO_SHOW",
-                    Title = "Ghi nhận vắng mặt ca làm việc (No-Show)",
-                    Content = $"Nhà tuyển dụng đã báo cáo bạn vắng mặt không phép trong ca làm việc '{job.Title}' ({shiftDesc}). Lý do: {normalizedReason}",
+                    Title = notificationTitle,
+                    Content = notificationContent,
                     IsRead = false,
                     CreatedAtUtc = nowUtc
                 };
@@ -153,6 +170,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.ReportCandidateNoShow
                     {
                         applicationId = application.Id,
                         jobId = job.Id,
+                        jobType = job.JobType.ToString(),
                         jobTimeSlotId = application.JobTimeSlotId,
                         jobRecurringShiftId = application.JobRecurringShiftId,
                         newStatus = "NO_SHOW"

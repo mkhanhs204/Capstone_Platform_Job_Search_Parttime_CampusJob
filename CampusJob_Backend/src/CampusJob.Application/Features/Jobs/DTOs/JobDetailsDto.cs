@@ -55,6 +55,7 @@ public record JobDetailDto(
 ) : CampusJob.Application.Features.Applications.DTOs.ApplicationWorkDetailsDto
 {
     public IReadOnlyList<JobRecurringShiftDto> RecurringShifts { get; init; } = [];
+    public string? CoverImageUrl { get; init; }
     public int Vacancies { get; init; }
     public int RemainingVacancies { get; init; }
 }
