@@ -9,7 +9,11 @@ using CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfil
 using CampusJob.Application.Features.Recruiters.Commands.VerifyRecruiterEkyc;
 using CampusJob.Application.Features.Recruiters.DTOs;
 using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
+using CampusJob.Application.Features.Recruiters.Verification.Commands.SubmitRecruiterVerification;
+using CampusJob.Application.Features.Recruiters.Verification.Queries.GetMyRecruiterVerification;
+using CampusJob.Application.Features.Recruiters.Verification.Queries.GetRecruiterVerificationDocumentAccess;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -22,7 +26,8 @@ public record UpdateRecruiterProfileRequest(
     string? CompanyAddress,
     string? Description,
     string? WebsiteUrl,
-    string? LogoUrl = null
+    string? LogoUrl = null,
+    string? EmployerType = null
 );
 
 public class VerifyRecruiterEkycFormRequest
@@ -35,6 +40,40 @@ public class VerifyRecruiterEkycFormRequest
     public string? DeclaredDateOfBirth { get; set; }
     public string? DeclaredGender { get; set; }
     public string? DeclaredExpiryDate { get; set; }
+    public string? QrRawPayload { get; set; }
+}
+
+public class SubmitRecruiterVerificationFormRequest
+{
+    public string EmployerType { get; set; } = string.Empty;
+    public bool AgreePrivacyPolicy { get; set; }
+    public string ContactPersonName { get; set; } = string.Empty;
+    public string ContactPersonRole { get; set; } = string.Empty;
+    public string ContactPhone { get; set; } = string.Empty;
+    public string ContactEmail { get; set; } = string.Empty;
+    public string WorkplaceAddress { get; set; } = string.Empty;
+    // Group 1: INDIVIDUAL
+    public string? RelationToJob { get; set; }
+    public string? RecruitmentPurpose { get; set; }
+    public string? SocialProfileUrl { get; set; }
+    public string? BackupContactPhone { get; set; }
+    public string? DeclaredCitizenId { get; set; }
+    // Group 2: HOUSEHOLD_STORE
+    public string? StoreName { get; set; }
+    public string? OwnerOrManagerName { get; set; }
+    public string? HouseholdTaxCode { get; set; }
+    public string? StorefrontPublicUrl { get; set; }
+    // Group 3: ENTERPRISE
+    public string? LegalCompanyName { get; set; }
+    public string? BrandName { get; set; }
+    public string? EnterpriseTaxCode { get; set; }
+    public string? RegisteredHeadquartersAddress { get; set; }
+    public string? BranchAddress { get; set; }
+    public string? LegalRepresentativeName { get; set; }
+    public string? CompanyWebsiteUrl { get; set; }
+    // Proof files
+    public List<IFormFile>? Documents { get; set; }
+    public List<string>? DocumentTypes { get; set; }
 }
 
 [ApiController]
@@ -49,6 +88,9 @@ public class RecruitersController : ControllerBase
     private readonly GetMyRecruiterProfileHandler _getMyRecruiterProfileHandler;
     private readonly UpdateMyRecruiterProfileHandler _updateMyRecruiterProfileHandler;
     private readonly VerifyRecruiterEkycHandler _verifyRecruiterEkycHandler;
+    private readonly SubmitRecruiterVerificationHandler _submitVerificationHandler;
+    private readonly GetMyRecruiterVerificationHandler _getMyVerificationHandler;
+    private readonly GetRecruiterVerificationDocumentAccessHandler _getVerificationDocAccessHandler;
 
     public RecruitersController(
         GetRecruiterQuotaHandler getRecruiterQuotaHandler,
@@ -58,7 +100,10 @@ public class RecruitersController : ControllerBase
         ICurrentUser currentUser,
         GetMyRecruiterProfileHandler getMyRecruiterProfileHandler = null!,
         UpdateMyRecruiterProfileHandler updateMyRecruiterProfileHandler = null!,
-        VerifyRecruiterEkycHandler verifyRecruiterEkycHandler = null!)
+        VerifyRecruiterEkycHandler verifyRecruiterEkycHandler = null!,
+        SubmitRecruiterVerificationHandler submitVerificationHandler = null!,
+        GetMyRecruiterVerificationHandler getMyVerificationHandler = null!,
+        GetRecruiterVerificationDocumentAccessHandler getVerificationDocAccessHandler = null!)
     {
         _getRecruiterQuotaHandler = getRecruiterQuotaHandler;
         _getRecruiterQuotaHistoryHandler = getRecruiterQuotaHistoryHandler;
@@ -67,6 +112,9 @@ public class RecruitersController : ControllerBase
         _getMyRecruiterProfileHandler = getMyRecruiterProfileHandler;
         _updateMyRecruiterProfileHandler = updateMyRecruiterProfileHandler;
         _verifyRecruiterEkycHandler = verifyRecruiterEkycHandler;
+        _submitVerificationHandler = submitVerificationHandler;
+        _getMyVerificationHandler = getMyVerificationHandler;
+        _getVerificationDocAccessHandler = getVerificationDocAccessHandler;
     }
 
     /// <summary>Lấy thông tin hồ sơ công ty và trạng thái xác minh eKYC của Nhà tuyển dụng hiện tại.</summary>
@@ -93,7 +141,8 @@ public class RecruitersController : ControllerBase
             request.CompanyAddress,
             request.Description,
             request.WebsiteUrl,
-            request.LogoUrl);
+            request.LogoUrl,
+            request.EmployerType);
 
         var result = await _updateMyRecruiterProfileHandler.HandleAsync(command, cancellationToken);
         if (result.IsFailure)
@@ -116,26 +165,21 @@ public class RecruitersController : ControllerBase
         [FromForm] VerifyRecruiterEkycFormRequest request,
         CancellationToken cancellationToken)
     {
-        if (request.CardImage is null || request.CardImage.Length == 0)
-            return BadRequest(new { Message = "Vui lòng tải lên ảnh mặt trước thẻ CCCD." });
-
-        if (request.SelfieImage is null || request.SelfieImage.Length == 0)
-            return BadRequest(new { Message = "Vui lòng chụp hoặc tải lên ảnh chân dung (Selfie) để đối chiếu khuôn mặt." });
-
-        await using var cardStream = request.CardImage.OpenReadStream();
-        await using var selfieStream = request.SelfieImage.OpenReadStream();
+        await using var cardStream = request.CardImage?.Length > 0 ? request.CardImage.OpenReadStream() : null;
+        await using var selfieStream = request.SelfieImage?.Length > 0 ? request.SelfieImage.OpenReadStream() : null;
 
         var command = new VerifyRecruiterEkycCommand(
             CardImageStream: cardStream,
-            CardImageFileName: request.CardImage.FileName,
+            CardImageFileName: request.CardImage?.FileName,
             SelfieImageStream: selfieStream,
-            SelfieImageFileName: request.SelfieImage.FileName,
+            SelfieImageFileName: request.SelfieImage?.FileName,
             AgreePrivacyPolicy: request.AgreePrivacyPolicy,
             DeclaredIdNumber: request.DeclaredIdNumber,
             DeclaredFullName: request.DeclaredFullName,
             DeclaredDateOfBirth: request.DeclaredDateOfBirth,
             DeclaredGender: request.DeclaredGender,
-            DeclaredExpiryDate: request.DeclaredExpiryDate
+            DeclaredExpiryDate: request.DeclaredExpiryDate,
+            QrRawPayload: request.QrRawPayload
         );
 
         var result = await _verifyRecruiterEkycHandler.HandleAsync(command, cancellationToken);
@@ -182,4 +226,104 @@ public class RecruitersController : ControllerBase
         await _deductPostingQuotaHandler.HandleAsync(command, cancellationToken);
         return Ok(new { Success = true, Message = "Quota deducted and ledger recorded successfully." });
     }
+
+    /// <summary>Xem trạng thái xác minh uy tín và lịch sử hồ sơ đã gửi của Nhà tuyển dụng hiện tại.</summary>
+    [HttpGet("me/verification")]
+    public async Task<ActionResult<RecruiterVerificationSummaryDto>> GetMyVerification(CancellationToken cancellationToken)
+    {
+        var result = await _getMyVerificationHandler.HandleAsync(new GetMyRecruiterVerificationQuery(), cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>Gửi hồ sơ xác minh Nhà tuyển dụng theo loại hình (Cá nhân, Cửa hàng/HKD, Doanh nghiệp) để Manager duyệt.</summary>
+    [HttpPost("me/verification")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(30 * 1024 * 1024)]
+    public async Task<ActionResult<RecruiterVerificationRequestDto>> SubmitMyVerification(
+        [FromForm] SubmitRecruiterVerificationFormRequest request,
+        CancellationToken cancellationToken)
+    {
+        if (!RecruiterVerificationRules.TryParseEmployerType(request.EmployerType, out var employerType))
+            return BadRequest(new { Message = "Loại hình nhà tuyển dụng không hợp lệ. Chỉ hỗ trợ INDIVIDUAL, HOUSEHOLD_STORE hoặc ENTERPRISE." });
+
+        var openStreams = new List<Stream>();
+        try
+        {
+            var docInputs = new List<VerificationUploadFileInput>();
+            var files = request.Documents ?? [];
+            for (var i = 0; i < files.Count; i++)
+            {
+                var file = files[i];
+                var stream = file.OpenReadStream();
+                openStreams.Add(stream);
+                var docTypeRaw = request.DocumentTypes is not null && i < request.DocumentTypes.Count
+                    ? request.DocumentTypes[i]
+                    : null;
+                docInputs.Add(new VerificationUploadFileInput(
+                    stream,
+                    file.FileName,
+                    file.ContentType,
+                    file.Length,
+                    ParseDocumentType(docTypeRaw)));
+            }
+
+            var command = new SubmitRecruiterVerificationCommand(
+                EmployerType: employerType,
+                AgreePrivacyPolicy: request.AgreePrivacyPolicy,
+                ContactPersonName: request.ContactPersonName,
+                ContactPersonRole: request.ContactPersonRole,
+                ContactPhone: request.ContactPhone,
+                ContactEmail: request.ContactEmail,
+                WorkplaceAddress: request.WorkplaceAddress,
+                RelationToJob: request.RelationToJob,
+                RecruitmentPurpose: request.RecruitmentPurpose,
+                SocialProfileUrl: request.SocialProfileUrl,
+                BackupContactPhone: request.BackupContactPhone,
+                DeclaredCitizenId: request.DeclaredCitizenId,
+                StoreName: request.StoreName,
+                OwnerOrManagerName: request.OwnerOrManagerName,
+                HouseholdTaxCode: request.HouseholdTaxCode,
+                StorefrontPublicUrl: request.StorefrontPublicUrl,
+                LegalCompanyName: request.LegalCompanyName,
+                BrandName: request.BrandName,
+                EnterpriseTaxCode: request.EnterpriseTaxCode,
+                RegisteredHeadquartersAddress: request.RegisteredHeadquartersAddress,
+                BranchAddress: request.BranchAddress,
+                LegalRepresentativeName: request.LegalRepresentativeName,
+                CompanyWebsiteUrl: request.CompanyWebsiteUrl,
+                Documents: docInputs);
+
+            var result = await _submitVerificationHandler.HandleAsync(command, cancellationToken);
+            return Ok(result.Value);
+        }
+        finally
+        {
+            foreach (var s in openStreams)
+                await s.DisposeAsync();
+        }
+    }
+
+    /// <summary>Lấy URL ký tạm thời để Nhà tuyển dụng xem lại tài liệu minh chứng đã nộp.</summary>
+    [HttpGet("me/verification/documents/{documentId:long}/access")]
+    public async Task<IActionResult> GetMyVerificationDocumentAccess(
+        long documentId,
+        [FromQuery] bool download = false,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _getVerificationDocAccessHandler.HandleAsync(
+            new GetRecruiterVerificationDocumentAccessQuery(documentId, download),
+            isManagerOrAdmin: false,
+            cancellationToken);
+        return Ok(result.Value);
+    }
+
+    private static RecruiterVerificationDocumentType ParseDocumentType(string? raw) =>
+        (raw ?? string.Empty).Trim().ToUpperInvariant() switch
+        {
+            "BUSINESS_LICENSE" => RecruiterVerificationDocumentType.BusinessLicense,
+            "STOREFRONT_PHOTO" => RecruiterVerificationDocumentType.StorefrontPhoto,
+            "AUTHORIZATION_LETTER" => RecruiterVerificationDocumentType.AuthorizationLetter,
+            "REPRESENTATIVE_ID_CARD" => RecruiterVerificationDocumentType.RepresentativeIdCard,
+            _ => RecruiterVerificationDocumentType.OtherProof
+        };
 }

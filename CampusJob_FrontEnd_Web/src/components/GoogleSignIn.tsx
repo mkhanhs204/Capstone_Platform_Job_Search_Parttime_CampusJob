@@ -5,9 +5,10 @@ import { Button, Field, PasswordField } from "./ui"
 
 type Continuation = Exclude<GoogleSignInResult, { status: "AUTHENTICATED" }>
 
-export default function GoogleSignIn({ onSuccess, disabled = false }: {
+export default function GoogleSignIn({ onSuccess, disabled = false, clientType = "WEB" }: {
   onSuccess: (session: AuthTokensResultDto) => void
   disabled?: boolean
+  clientType?: "WEB" | "MOBILE"
 }) {
   const button = useRef<HTMLDivElement>(null)
   const success = useRef(onSuccess)
@@ -23,6 +24,15 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
   const [agreeTerms, setAgreeTerms] = useState(false)
   const [otp, setOtp] = useState("")
   const [notice, setNotice] = useState("")
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [resendCooldown])
 
   function accept(result: GoogleSignInResult) {
     if (result.status === "AUTHENTICATED") {
@@ -32,6 +42,9 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
     button.current?.replaceChildren()
     setContinuation(result)
     setFullName(result.status === "REGISTER_REQUIRED" ? result.fullName || "" : "")
+    if (result.status === "VERIFY_EMAIL") {
+      setResendCooldown(60)
+    }
   }
 
   useEffect(() => {
@@ -59,7 +72,7 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
             setError("")
             if (expires) clearTimeout(expires)
             try {
-              const result = await authApi.googleLogin(credential)
+              const result = await authApi.googleLogin(credential, clientType)
               if (active) accept(result)
             } catch (err) {
               if (active) {
@@ -130,7 +143,7 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
       } else {
         accept(await authApi.completeGoogleLogin({
           ticket: continuation.ticket,
-          fullName: fullName.trim(), agreeTerms, password,
+          fullName: fullName.trim(), agreeTerms, password, clientType,
         }))
         setPassword("")
       }
@@ -142,11 +155,12 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
   }
 
   async function resendOtp() {
-    if (continuation?.status !== "VERIFY_EMAIL" || busy) return
+    if (continuation?.status !== "VERIFY_EMAIL" || busy || resendCooldown > 0) return
     setBusy(true)
     setError("")
     try {
       await authApi.resendOtp({ email: continuation.email })
+      setResendCooldown(60)
       setNotice("Đã gửi lại mã xác nhận đến email của bạn.")
     } catch (err) { setError(getErrorMessage(err)) }
     finally { setBusy(false) }
@@ -183,7 +197,9 @@ export default function GoogleSignIn({ onSuccess, disabled = false }: {
           {continuation.status === "VERIFY_EMAIL" && <>
             <p className="text-sm text-ink-soft">Nhập mã OTP gửi đến email để kích hoạt tài khoản.</p>
             <Field label="Mã xác nhận" required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={otp} onChange={event => setOtp(event.target.value.replace(/\D/g, ""))} />
-            <button type="button" disabled={busy} onClick={resendOtp} className="text-sm text-brand underline">Gửi lại mã OTP</button>
+            <button type="button" disabled={busy || resendCooldown > 0} onClick={resendOtp} className="text-sm text-brand underline disabled:opacity-50">
+              {resendCooldown > 0 ? `Gửi lại mã OTP (${resendCooldown}s)` : "Gửi lại mã OTP"}
+            </button>
           </>}
           <Button type="submit" disabled={busy || disabled} className="w-full">{continuation.status === "REGISTER_REQUIRED" ? "Tạo tài khoản" : continuation.status === "LINK_REQUIRED" ? "Liên kết và đăng nhập" : "Xác nhận email"}</Button>
         </form>

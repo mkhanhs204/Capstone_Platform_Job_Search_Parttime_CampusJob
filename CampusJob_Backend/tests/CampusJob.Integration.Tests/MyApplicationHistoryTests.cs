@@ -182,7 +182,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task History_PreservesHiddenJobNullSalaryAndExpiredOfferWithoutWriting()
+    public async Task History_PreservesHiddenJobSalaryAndExpiredOfferWithoutWriting()
     {
         Authenticate("seeker-a");
         using var page = await GetPageAsync();
@@ -190,7 +190,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
             .Single(item => item.GetProperty("id").GetInt64() == 1);
         Assert.Equal("Hidden job", hiddenJobApplication.GetProperty("jobTitle").GetString());
         Assert.Equal("Company", hiddenJobApplication.GetProperty("companyName").GetString());
-        Assert.Equal(JsonValueKind.Null, hiddenJobApplication.GetProperty("salary").ValueKind);
+        Assert.Equal(25000m, hiddenJobApplication.GetProperty("salary").GetDecimal());
         Assert.Equal(11, hiddenJobApplication.GetProperty("jobTimeSlotId").GetInt64());
         Assert.Equal(1, hiddenJobApplication.GetProperty("jobId").GetInt64());
         Assert.True(hiddenJobApplication.TryGetProperty("appliedAtUtc", out _));
@@ -290,7 +290,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
         {
             Id = id, Title = hidden ? "Hidden job" : "Visible job", RecruiterId = recruiter.Id, Recruiter = recruiter,
             CategoryId = 1, Category = category, IsHidden = hidden, Status = hidden ? JobStatus.Closed : JobStatus.Open,
-            Location = Geometry.CreatePoint(new Coordinate(106, 10)), Salary = hidden ? null : 30000m
+            Location = Geometry.CreatePoint(new Coordinate(106, 10)), Salary = hidden ? 25000m : 30000m
         };
         var jobs = new[] { CreateJob(1, true), CreateJob(2, false) };
         var seekers = new[] { "seeker-a", "seeker-b" }.Select(id => new JobSeeker

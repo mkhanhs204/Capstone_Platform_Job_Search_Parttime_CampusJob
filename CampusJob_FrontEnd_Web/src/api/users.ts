@@ -67,7 +67,7 @@ export interface UpdateUserAccountPayload {
 }
 
 export interface UpdateUserAccountStatusPayload {
-  status: Exclude<UserAccountStatus, "PENDING_VERIFICATION">
+  status: UserAccountStatus
   reason: string
 }
 
@@ -153,8 +153,15 @@ export const usersApi = {
   /**
    * Tạo tài khoản người dùng mới (dành cho System Admin)
    */
-  async createUser(payload: CreateUserAccountPayload): Promise<{ id: string; message: string }> {
-    const { data } = await apiClient.post<{ id: string; message: string }>("/users", {
+  async createUser(
+    payload: CreateUserAccountPayload,
+  ): Promise<{ id: string; message: string; accountStatus?: string; verificationEmailSent?: boolean }> {
+    const { data } = await apiClient.post<{
+      id: string
+      message: string
+      accountStatus?: string
+      verificationEmailSent?: boolean
+    }>("/users", {
       username: payload.username.trim(),
       email: payload.email.trim(),
       fullName: payload.fullName.trim(),

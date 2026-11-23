@@ -1,4 +1,4 @@
-﻿using CampusJob.Domain.Enums;
+using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,7 +11,9 @@ namespace CampusJob.Application.Features.Jobs.DTOs
     {
         public long ApplicationId { get; init; }
         public long JobId { get; init; }
-        public long JobTimeSlotId { get; init; }
+        public long? JobTimeSlotId { get; init; }
+        public long? JobRecurringShiftId { get; init; }
+        public string? RecurringShiftName { get; init; }
         public string JobSeekerId { get; init; } = string.Empty;
         public ApplicationStatus PreviousStatus { get; init; }
         public ApplicationStatus CurrentStatus { get; init; }

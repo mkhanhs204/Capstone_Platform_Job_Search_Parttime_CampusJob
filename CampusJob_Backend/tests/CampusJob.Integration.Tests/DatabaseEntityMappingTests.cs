@@ -27,7 +27,7 @@ public class DatabaseEntityMappingTests
         var sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"));
         var tables = Regex.Matches(sql, @"CREATE TABLE (\w+) \(([\s\S]*?)\) ENGINE=InnoDB;");
         var entities = context.GetService<IDesignTimeModel>().Model.GetEntityTypes().ToList();
-        Assert.Equal(42, tables.Count);
+        Assert.Equal(46, tables.Count);
         Assert.Equal(tables.Count, entities.Count);
 
         foreach (Match table in tables)
@@ -39,7 +39,7 @@ public class DatabaseEntityMappingTests
             var body = Regex.Replace(table.Groups[2].Value, @"ENUM\(([\s\S]*?)\)\s+(NOT NULL|NULL)",
                 m => "ENUM(" + Regex.Replace(m.Groups[1].Value, @"\s+", "") + ") " + m.Groups[2].Value);
             var columns = Regex.Matches(body,
-                @"^\s*(\w+)\s+(BIGINT|INT|TINYINT|(?:VAR)?CHAR\(\d+\)|TEXT|DATE(?:TIME(?:\(\d+\))?)?|TIMESTAMP|TIME|BOOLEAN|DECIMAL\(\d+,\d+\)|JSON|POINT(?: SRID \d+)?|ENUM\([^)]*\))([^\r\n]*)", RegexOptions.Multiline);
+                @"^\s*(\w+)\s+(BIGINT|INT|TINYINT|(?:VAR)?CHAR\(\d+\)|TEXT|DATE(?:TIME(?:\(\d+\))?)?|TIMESTAMP|TIME|BOOLEAN|DECIMAL\(\d+,\d+\)|DOUBLE|JSON|POINT(?: SRID \d+)?|ENUM\([^)]*\))([^\r\n]*)", RegexOptions.Multiline);
             Assert.Equal(columns.Count, properties.Count);
             Assert.DoesNotContain(entity.GetProperties(), p => p.IsShadowProperty());
             foreach (Match column in columns)

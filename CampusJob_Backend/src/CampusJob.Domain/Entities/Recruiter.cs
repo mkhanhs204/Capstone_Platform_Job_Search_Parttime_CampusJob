@@ -14,6 +14,10 @@ public class Recruiter : BaseEntity<string>
     public string? LogoUrl { get; set; }
     public string? WebsiteUrl { get; set; }
     public bool IsVerified { get; set; } = false;
+    public RecruiterEmployerType? EmployerType { get; set; }
+    public RecruiterVerificationStatus VerificationStatus { get; set; } = RecruiterVerificationStatus.Unverified;
+    public RecruiterEmployerType? VerifiedEmployerType { get; set; }
+    public string? VerifiedTaxCode { get; set; }
 
     /// <summary>HMAC-SHA256 hash of 12-digit CCCD with server secret key (Unique index for anti-fraud/ban-evasion).</summary>
     public string? CitizenIdHash { get; set; }
@@ -30,10 +34,7 @@ public class Recruiter : BaseEntity<string>
     /// <summary>Expiry date extracted from CCCD.</summary>
     public DateOnly? CccdExpiryDate { get; set; }
 
-    /// <summary>Biometric face matching similarity score (0.00 - 100.00).</summary>
-    public decimal? FaceMatchScore { get; set; }
-
-    /// <summary>UTC timestamp when eKYC verification succeeded.</summary>
+    /// <summary>UTC timestamp when CCCD verification succeeded.</summary>
     public DateTime? VerifiedAtUtc { get; set; }
 
     /// <summary>UTC timestamp when recruiter explicitly consented to personal data processing (Decree 13/2023/ND-CP).</summary>
@@ -44,4 +45,5 @@ public class Recruiter : BaseEntity<string>
     public ICollection<RecruiterPackagePurchase> RecruiterPackagePurchases { get; set; } = new List<RecruiterPackagePurchase>();
     public RecruiterQuota? RecruiterQuota { get; set; }
     public ICollection<RecruiterQuotaLedger> RecruiterQuotaLedgers { get; set; } = new List<RecruiterQuotaLedger>();
+    public ICollection<RecruiterVerificationRequest> VerificationRequests { get; set; } = new List<RecruiterVerificationRequest>();
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import axios from "axios"
 import { actions } from "../store"
 import { authApi, mapBackendRoleToFrontend, getErrorMessage } from "../api"
 import {
@@ -10,7 +11,14 @@ import {
 } from "../components/ui"
 import GoogleSignIn from "../components/GoogleSignIn"
 import type { AuthTokensResultDto } from "../api"
-import { adminLoginDestination, navigate } from "../routing"
+import { adminLoginDestination, managerLoginDestination, navigate } from "../routing"
+
+function isAccountNotVerifiedError(err: unknown): boolean {
+  if (!axios.isAxiosError(err)) return false
+  const data = err.response?.data as { code?: number | string; Code?: number | string } | undefined
+  const code = Number(data?.code ?? data?.Code)
+  return code === 1005
+}
 
 export default function Login({ next }: { next: string | null }) {
   const [email, setEmail] = useState("")
@@ -18,7 +26,7 @@ export default function Login({ next }: { next: string | null }) {
   const [remember, setRemember] = useState(false)
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({})
   const [formError, setFormError] = useState("")
-  const [authNotice] = useState(() => sessionStorage.getItem("cjs_auth_notice"))
+  const [authNotice, setAuthNotice] = useState(() => sessionStorage.getItem("cjs_auth_notice") || "")
 
   useEffect(() => {
     sessionStorage.removeItem("cjs_auth_notice")
@@ -27,12 +35,31 @@ export default function Login({ next }: { next: string | null }) {
   const [pending, setPending] = useState(false)
   const [done, setDone] = useState(false)
 
+  // Inline email OTP activation flow when logging into a PENDING_VERIFICATION account
+  const [verifyRequired, setVerifyRequired] = useState(false)
+  const [verifyEmail, setVerifyEmail] = useState("")
+  const [otp, setOtp] = useState("")
+  const [verifyError, setVerifyError] = useState("")
+  const [verifyInfo, setVerifyInfo] = useState("")
+  const [verifying, setVerifying] = useState(false)
+  const [resending, setResending] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [resendCooldown])
+
   function completeLogin(authResult: AuthTokensResultDto) {
     actions.setAuthSession(authResult)
     setDone(true)
 
-    const userRole = mapBackendRoleToFrontend(authResult.user.role)
+    const userRole = mapBackendRoleToFrontend(authResult.user?.role)
     const destinations: Record<string, string> = {
+      home: "#/home",
       schedule: "#/schedule",
       applications: "#/applications",
       saved: "#/applications?tab=saved",
@@ -42,16 +69,17 @@ export default function Login({ next }: { next: string | null }) {
       me: "#/me",
     }
 
+    const isRecruiterDeepLink = Boolean(next && (next === "r" || next.startsWith("r-") || next.startsWith("r/")))
     const target =
       userRole === "recruiter"
-        ? "#/r"
+        ? (isRecruiterDeepLink ? `#/${next}` : (next && destinations[next]) || "#/")
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"
-            ? "#/m"
+            ? (next && destinations[next]) || managerLoginDestination(next)
             : next?.startsWith("job/")
               ? `#/${next}`
-              : (next && destinations[next]) || "#/me"
+              : (next && destinations[next]) || "#/home"
 
     navigate(target)
   }
@@ -83,37 +111,92 @@ export default function Login({ next }: { next: string | null }) {
         clientType: "WEB",
       })
 
-      // 2. Lưu phiên đăng nhập & Access Token vào Store
-      actions.setAuthSession(authResult)
-      setDone(true)
-
-      const userRole = mapBackendRoleToFrontend(authResult.user?.role)
-      const map: Record<string, string> = {
-        schedule: "#/schedule",
-        applications: "#/applications",
-        saved: "#/applications?tab=saved",
-        preferences: "#/preferences",
-        notifications: "#/notifications",
-        account: "#/account",
-        me: "#/me",
-      }
-
-      const target =
-        userRole === "recruiter"
-          ? "#/r"
-          : userRole === "admin"
-            ? adminLoginDestination(next)
-            : userRole === "manager"
-              ? "#/m"
-              : next?.startsWith("job/")
-                ? `#/${next}`
-                : (next && map[next]) || "#/me"
-
-      setTimeout(() => navigate(target), 800)
+      // 2. Lưu phiên đăng nhập & chuyển trang ngay lập tức
+      completeLogin(authResult)
     } catch (err: any) {
-      setFormError(getErrorMessage(err))
+      if (isAccountNotVerifiedError(err)) {
+        setVerifyRequired(true)
+        setVerifyEmail(trimmedInput.includes("@") ? trimmedInput : "")
+        setOtp("")
+        setVerifyError("")
+        setVerifyInfo(
+          trimmedInput.includes("@")
+            ? `Tài khoản chưa được xác minh email. Nhập mã OTP 6 chữ số đã gửi đến ${trimmedInput} để kích hoạt.`
+            : "Tài khoản chưa được xác minh email. Vui lòng nhập email của tài khoản và mã OTP 6 chữ số đã gửi về hộp thư để kích hoạt.",
+        )
+        setFormError("")
+      } else {
+        setFormError(getErrorMessage(err))
+      }
     } finally {
       setPending(false)
+    }
+  }
+
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault()
+    if (verifying) return
+
+    const targetEmail = verifyEmail.trim()
+    if (!targetEmail || !/^\S+@\S+\.\S+$/.test(targetEmail)) {
+      setVerifyError("Vui lòng nhập email hợp lệ của tài khoản.")
+      return
+    }
+    if (!/^\d{6}$/.test(otp.trim())) {
+      setVerifyError("Mã xác nhận (OTP) phải gồm 6 chữ số.")
+      return
+    }
+
+    setVerifyError("")
+    setVerifying(true)
+    try {
+      await authApi.verifyEmailOtp({
+        email: targetEmail,
+        otpCode: otp.trim(),
+      })
+
+      try {
+        const loginIdentifier = email.trim() || targetEmail
+        const authResult = await authApi.login({
+          usernameOrEmail: loginIdentifier,
+          email: loginIdentifier,
+          password,
+          clientType: "WEB",
+        })
+        completeLogin(authResult)
+      } catch {
+        setVerifyRequired(false)
+        setOtp("")
+        setAuthNotice("Email đã được xác minh thành công! Vui lòng đăng nhập lại.")
+      }
+    } catch (err) {
+      setVerifyError(getErrorMessage(err))
+    } finally {
+      setVerifying(false)
+    }
+  }
+
+  async function handleResendOtp() {
+    if (resending || resendCooldown > 0) return
+
+    const targetEmail = verifyEmail.trim()
+    if (!targetEmail || !/^\S+@\S+\.\S+$/.test(targetEmail)) {
+      setVerifyError("Vui lòng nhập email hợp lệ trước khi gửi lại mã OTP.")
+      return
+    }
+
+    setVerifyError("")
+    setResending(true)
+    try {
+      await authApi.resendOtp({ email: targetEmail })
+      setResendCooldown(60)
+      setVerifyInfo(
+        `Đã gửi lại mã OTP mới đến ${targetEmail}. Vui lòng kiểm tra hộp thư (kể cả mục Thư rác).`,
+      )
+    } catch (err) {
+      setVerifyError(getErrorMessage(err))
+    } finally {
+      setResending(false)
     }
   }
 
@@ -189,6 +272,75 @@ export default function Login({ next }: { next: string | null }) {
             Đang chuyển bạn đến không gian làm việc…
           </p>
         </div>
+      ) : verifyRequired ? (
+        <form onSubmit={handleVerifyOtp} noValidate className="mt-7 space-y-4">
+          <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-sm text-amber-900">
+            <p className="font-semibold">Kích hoạt tài khoản qua email</p>
+            <p className="mt-1 text-xs leading-relaxed text-amber-800">
+              {verifyInfo || "Nhập mã OTP 6 chữ số đã được gửi về email để kích hoạt tài khoản."}
+            </p>
+          </div>
+          {verifyError && (
+            <p
+              role="alert"
+              className="rounded-2xl border border-danger/40 bg-danger/5 px-4 py-3 text-sm text-danger"
+            >
+              {verifyError}
+            </p>
+          )}
+          <Field
+            label="Email tài khoản *"
+            type="email"
+            autoComplete="email"
+            placeholder="Nhập email đăng ký tài khoản"
+            value={verifyEmail}
+            onChange={(e) => {
+              setVerifyEmail(e.target.value)
+              if (verifyError) setVerifyError("")
+            }}
+          />
+          <Field
+            label="Mã xác nhận (OTP) *"
+            inputMode="numeric"
+            maxLength={6}
+            placeholder="······"
+            value={otp}
+            onChange={(e) => {
+              setOtp(e.target.value.replace(/\D/g, ""))
+              if (verifyError) setVerifyError("")
+            }}
+            style={{ letterSpacing: "0.45em", fontSize: "1.2rem", textAlign: "center" }}
+          />
+          <Button type="submit" disabled={verifying} className="w-full">
+            {verifying ? "Đang xác minh…" : "Xác minh & đăng nhập →"}
+          </Button>
+          <div className="flex items-center justify-between pt-1 text-sm">
+            <button
+              type="button"
+              disabled={verifying}
+              onClick={() => {
+                setVerifyRequired(false)
+                setVerifyError("")
+                setOtp("")
+              }}
+              className="font-medium text-ink-soft underline-offset-4 hover:text-navy hover:underline cursor-pointer"
+            >
+              ← Quay lại đăng nhập
+            </button>
+            <button
+              type="button"
+              disabled={resending || resendCooldown > 0}
+              onClick={handleResendOtp}
+              className="font-semibold text-brand underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+            >
+              {resending
+                ? "Đang gửi…"
+                : resendCooldown > 0
+                  ? `Gửi lại mã (${resendCooldown}s)`
+                  : "Gửi lại mã OTP"}
+            </button>
+          </div>
+        </form>
       ) : (
         <>
           <form onSubmit={submit} noValidate className="mt-7 space-y-5">

@@ -1,0 +1,134 @@
+{
+  "scenarios": [
+    {
+      "name": "TC1: Khởi tạo trang & Tải danh mục ngành nghề từ Backend",
+      "status": "passed",
+      "details": {
+        "pageTitle": "Tiêu chí tìm việc",
+        "categoryChipsCount": 12,
+        "categoriesPreview": [
+          "Bán lẻ và dịch vụ",
+          "Ăn uống – khách sạn",
+          "Giao hàng và vận chuyển",
+          "Giáo dục"
+        ],
+        "summaryAsideDetected": true,
+        "screenshot": "01_initial_load.png"
+      },
+      "time": "2026-11-03T16:54:25.177Z"
+    },
+    {
+      "name": "TC2: Chọn nhiều ngành nghề & kiểm tra Aside tóm tắt cập nhật",
+      "status": "passed",
+      "details": {
+        "selectedCountBadge": "3",
+        "asideIndustriesText": "Bán lẻ và dịch vụ, Thiết kế và công nghệ, Việc làm tại nhà",
+        "screenshot": "02_categories_selected.png"
+      },
+      "time": "2026-11-03T16:54:26.745Z"
+    },
+    {
+      "name": "TC3: Thay đổi mức lương tối thiểu (50.000đ/giờ)",
+      "status": "passed",
+      "details": {
+        "salaryLabel": "50.000đ/giờ",
+        "asideSalaryReflected": true,
+        "screenshot": "03_salary_adjusted.png"
+      },
+      "time": "2026-11-03T16:54:27.793Z"
+    },
+    {
+      "name": "TC4: Điều chỉnh bán kính (25km) & trọng số (Tổng 4.0)",
+      "status": "passed",
+      "details": {
+        "totalWeightBadge": "Tổng trọng số: 4",
+        "asideRadiusText": "Trong vòng 25 km",
+        "screenshot": "04_sliders_weights_adjusted.png"
+      },
+      "time": "2026-11-03T16:54:29.033Z"
+    },
+    {
+      "name": "TC5: Gửi PUT API & Nhận phản hồi HTTP 200 OK cùng thông báo Toast UI",
+      "status": "passed",
+      "details": {
+        "httpStatus": 200,
+        "sentPayload": {
+          "expectedSalaryMin": 50000,
+          "maxDistanceKm": 25,
+          "weightDistance": 2,
+          "weightSalary": 1.5,
+          "weightCategory": 0.5,
+          "preferredCategoryIds": [
+            1,
+            7,
+            12
+          ]
+        },
+        "responseSummary": {
+          "jobSeekerId": "78ca3215-1b7e-4286-82aa-b826be52508a",
+          "maxDistanceKm": 25,
+          "expectedSalaryMin": 50000,
+          "weights": {
+            "dist": 2,
+            "sal": 1.5,
+            "cat": 0.5
+          },
+          "preferredCategoriesCount": 3
+        },
+        "bannerText": "Đã lưu cài đặt tiêu chí tìm việc thành công!\n✕",
+        "screenshot": "05_saved_successfully.png"
+      },
+      "time": "2026-11-03T16:54:30.451Z"
+    },
+    {
+      "name": "TC6: Tải lại trang (F5) & Toàn bộ tiêu chí được lưu bền vững vào DB",
+      "status": "passed",
+      "details": {
+        "persistedSalary": "50000đ/giờ",
+        "persistedDistance": "25 km",
+        "persistedWeights": [
+          2,
+          1.5,
+          0.5
+        ],
+        "persistedChipsCount": 3,
+        "persistedCategoriesInAside": true,
+        "screenshot": "06_persistence_after_reload.png"
+      },
+      "time": "2026-11-03T16:54:32.927Z"
+    },
+    {
+      "name": "TC7: Khôi phục mặc định giao diện (Reset Defaults)",
+      "status": "passed",
+      "details": {
+        "resetDistance": "10 km",
+        "resetSalary": "25000đ/giờ",
+        "resetWeights": [
+          1,
+          1,
+          1
+        ],
+        "feedbackMessage": "Đã đặt lại các thông số về mặc định (chưa lưu).\n✕",
+        "screenshot": "07_reset_defaults.png"
+      },
+      "time": "2026-11-03T16:54:33.894Z"
+    },
+    {
+      "name": "TC8: Điều hướng CTA Xem danh sách việc này sang trang Danh sách việc làm",
+      "status": "passed",
+      "details": {
+        "urlBefore": "#/preferences",
+        "urlAfter": "#/jobs?cat=B%C3%A1n+l%E1%BA%BB+v%C3%A0+d%E1%BB%8Bch+v%E1%BB%A5",
+        "screenshot": "08_navigate_jobs_cta.png"
+      },
+      "time": "2026-11-03T16:54:34.727Z"
+    }
+  ],
+  "summary": {
+    "total": 8,
+    "passed": 8,
+    "failed": 0
+  },
+  "startTime": "2026-11-03T16:54:16.804Z",
+  "endTime": "2026-11-03T16:54:34.727Z"
+}

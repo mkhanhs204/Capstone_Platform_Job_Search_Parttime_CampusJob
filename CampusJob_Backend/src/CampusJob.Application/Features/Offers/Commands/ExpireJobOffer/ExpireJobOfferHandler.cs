@@ -23,7 +23,7 @@ public class ExpireJobOfferHandler(IApplicationRepository applications, IUnitOfW
         await unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
         try
         {
-            var snapshot = await applications.GetOfferMutationSnapshotAsync(command.JobSeekerId, command.ApplicationId, cancellationToken);
+            var snapshot = await applications.GetSeekerOfferMutationSnapshotAsync(command.JobSeekerId, command.ApplicationId, cancellationToken);
             var item = snapshot.Applications.SingleOrDefault(row => row.Id == command.ApplicationId && row.JobSeekerId == command.JobSeekerId);
             var now = clock.UtcNow; // Read after lock waits, using the same policy as confirm/decline.
             if (item is null || item.Status != ApplicationStatus.Offered)
@@ -56,8 +56,8 @@ public class ExpireJobOfferHandler(IApplicationRepository applications, IUnitOfW
             {
                 await applications.AddNotificationWithOutboxAsync(new Notification
                 {
-                    UserId = recipient, NotificationType = "JOB_OFFER_EXPIRED", Title = "Job offer expired",
-                    Content = $"The response deadline for '{item.Job.Title}' has been reached.", CreatedAtUtc = now
+                    UserId = recipient, NotificationType = "JOB_OFFER_EXPIRED", Title = "Lời mời nhận việc đã hết hạn",
+                    Content = $"Lời mời nhận việc cho công việc '{item.Job.Title}' đã hết hạn phản hồi.", CreatedAtUtc = now
                 }, new NotificationOutbox
                 {
                     EventKey = $"OFFER_EXPIRATION:{item.Id}:{recipient}", EventType = "APPLICATION_OFFER_EXPIRED",

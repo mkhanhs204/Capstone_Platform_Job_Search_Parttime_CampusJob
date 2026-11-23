@@ -12,12 +12,15 @@ public class JobSeeker : BaseEntity<string>
     public string? Address { get; set; }
     public Point Location { get; set; } = null!;
     public string? SelfIntroduction { get; set; }
+    // Retained storage for schema compatibility while profile discovery is deferred.
+    // No application feature currently publishes or changes these values.
     public ProfileVisibility ProfileVisibility { get; set; } = ProfileVisibility.Hidden;
     public DateTime? PublishedAtUtc { get; set; }
     public User User { get; set; } = null!;
     public ICollection<JobSeekerSkill> JobSeekerSkills { get; set; } = new List<JobSeekerSkill>();
     public JobSeekerCv? JobSeekerCv { get; set; }
     public ICollection<JobSeekerPortfolioMedia> JobSeekerPortfolioMedia { get; set; } = new List<JobSeekerPortfolioMedia>();
+    public ICollection<JobSeekerWorkExperience> WorkExperiences { get; set; } = new List<JobSeekerWorkExperience>();
     public JobSeekerPreference? JobSeekerPreference { get; set; }
     public ICollection<JobSeekerPreferredCategory> JobSeekerPreferredCategories { get; set; } = new List<JobSeekerPreferredCategory>();
     public ICollection<JobSeekerSchedule> JobSeekerSchedules { get; set; } = new List<JobSeekerSchedule>();
@@ -54,22 +57,6 @@ public class JobSeeker : BaseEntity<string>
         SelfIntroduction = string.IsNullOrEmpty(normalizedIntroduction)
             ? null
             : normalizedIntroduction;
-    }
-
-    public bool SetProfileVisibility(ProfileVisibility visibility, DateTime utcNow)
-    {
-        if (!Enum.IsDefined(visibility))
-            throw new ArgumentOutOfRangeException(nameof(visibility));
-
-        if (ProfileVisibility == visibility)
-            return false;
-
-        ProfileVisibility = visibility;
-        // Preserve the last publication time when hiding; repeated requests are no-ops.
-        if (visibility == ProfileVisibility.Public)
-            PublishedAtUtc = utcNow;
-
-        return true;
     }
 
     public void SetSkill(Skill skill, ProficiencyLevel? proficiencyLevel)

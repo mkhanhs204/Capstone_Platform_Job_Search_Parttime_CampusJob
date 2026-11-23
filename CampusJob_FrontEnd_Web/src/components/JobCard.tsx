@@ -1,6 +1,8 @@
+import { normalizeJobType, getJobTypeBadge } from "../api/recruiters"
 import { payText, type Job } from "../data"
-import type { JobSummaryDto } from "../api/jobs"
+import type { JobSummaryDto, MatchingJobDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
+import { formatShiftSalaryVi } from "../api/applications"
 import { actions, useStore } from "../store"
 
 const logoTint: Record<string, string> = {
@@ -27,42 +29,127 @@ function formatPosted(dateStr: string): string {
   }
 }
 
-export function JobCard({ j }: { j: Job | JobSummaryDto | SavedJobDto }) {
-  const { saved, user } = useStore()
-  const dto = "companyName" in j
-  const savedDto = "jobId" in j
+export type JobCardInput =
+  | Job
+  | (JobSummaryDto & { highlights?: string[] })
+  | SavedJobDto
+  | MatchingJobDto
 
-  const id = savedDto ? Number(j.jobId) : j.id
+export function JobCard({ j }: { j: JobCardInput }) {
+  const { saved, removedSavedIds = [], user } = useStore()
+  const isMatchingDto = "jobId" in j && "matchScore" in j && !("savedAtUtc" in j)
+  const savedDto = "jobId" in j && "savedAtUtc" in j
+  const dto = "companyName" in j && !isMatchingDto && !savedDto
+
+  const id = isMatchingDto || savedDto ? Number(j.jobId) : j.id
   const title = j.title
-  const company = dto ? j.companyName : j.company
-  const avatar = dto ? j.companyAvatarUrl : undefined
-  const category = dto ? j.categoryName || "Việc làm" : j.cat
-  const location = dto ? j.address : `${j.district}, Hà Nội`
-  const isUrgent = dto ? j.urgent : false
+  const company = isMatchingDto || dto || savedDto ? j.companyName : j.company
+  const avatar = isMatchingDto || dto || savedDto ? j.companyAvatarUrl : undefined
+  const category = isMatchingDto
+    ? j.category || "Việc làm"
+    : dto
+      ? j.categoryName || "Việc làm"
+      : savedDto
+        ? j.categoryName || "Việc làm"
+        : j.cat
+  const location = isMatchingDto
+    ? j.address || category
+    : dto
+      ? j.address
+      : savedDto
+        ? j.address || "Toàn quốc"
+        : j.district
+          ? `${j.district}`
+          : "Toàn quốc"
+  const isUrgent = isMatchingDto ? Boolean(j.urgent) : dto ? j.urgent : false
 
-  const isSaved = saved.includes(id)
-  const initials = company ? company.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase() : "CJ"
+  const rawMatchScore =
+    "matchScore" in j && j.matchScore != null ? Number(j.matchScore) : null
+  const matchPercent =
+    rawMatchScore != null && rawMatchScore > 0
+      ? Math.round(rawMatchScore > 1 ? rawMatchScore : rawMatchScore * 100)
+      : null
 
-  const payDisplay = dto
-    ? j.salaryPerHour
-      ? `${Number(j.salaryPerHour).toLocaleString("vi-VN")}đ/giờ`
-      : "Lương thỏa thuận"
-    : payText(j)
+  const distanceKm =
+    "distanceKm" in j && j.distanceKm != null && Number(j.distanceKm) > 0
+      ? Number(j.distanceKm)
+      : null
 
-  const shiftBadge = savedDto ? null : dto
-    ? j.availableShiftsCount > 0
-      ? `${j.availableShiftsCount} ca còn chỗ`
-      : "Hết ca"
-    : j.shiftType
+  const highlights: string[] = isMatchingDto
+    ? j.explanation?.highlights ?? []
+    : "highlights" in j && Array.isArray(j.highlights)
+      ? j.highlights
+      : []
 
-  const timeBadge = savedDto ? null : dto
-    ? j.nextStartTime && j.nextEndTime
-      ? `${j.nextStartTime.slice(0, 5)} - ${j.nextEndTime.slice(0, 5)}`
-      : "Giờ linh hoạt"
-    : j.shift
+  const isSaved = Boolean(
+    user && (
+      saved.includes(id) ||
+      (dto && Boolean(j.isSaved) && !removedSavedIds.includes(id)) ||
+      (savedDto && !removedSavedIds.includes(id))
+    )
+  )
+  const initials = company
+    ? company
+        .split(" ")
+        .map((w) => w[0])
+        .join("")
+        .slice(0, 2)
+        .toUpperCase()
+    : "CJ"
 
-  const postedText = savedDto ? `Đã lưu ${new Date(j.savedAtUtc).toLocaleDateString("vi-VN")}` : dto ? formatPosted(j.createdAtUtc) : j.posted
-  const closed = savedDto && (j.isExpired || j.jobStatus.toUpperCase() !== "OPEN")
+  const payDisplay =
+    (j as any).salaryDisplay
+      ? (j as any).salaryDisplay
+      : isMatchingDto || dto || savedDto
+        ? formatShiftSalaryVi((j as any).salary ?? j.salaryPerHour, (j as any).salaryType, title)
+        : payText(j)
+
+  const workType = normalizeJobType("jobType" in j ? j.jobType : undefined)
+  const isProject = workType === 3
+  const isRecurring = workType === 2
+
+  const shiftBadge = savedDto
+    ? null
+    : isMatchingDto
+      ? j.availableShiftsCount != null
+        ? j.availableShiftsCount > 0
+          ? `${j.availableShiftsCount} ca còn chỗ`
+          : null
+        : null
+      : dto
+        ? j.availableShiftsCount > 0
+          ? `${j.availableShiftsCount} ca còn chỗ`
+          : "Hết ca"
+        : "shiftType" in j
+          ? j.shiftType
+          : null
+
+  const timeBadge = savedDto
+    ? null
+    : isMatchingDto
+      ? j.nextStartTime && j.nextEndTime
+        ? `${String(j.nextStartTime).slice(0, 5)} - ${String(j.nextEndTime).slice(0, 5)}`
+        : null
+      : dto
+        ? j.nextStartTime && j.nextEndTime
+          ? `${j.nextStartTime.slice(0, 5)} - ${j.nextEndTime.slice(0, 5)}`
+          : "Giờ linh hoạt"
+        : "shift" in j
+          ? j.shift
+          : "Giờ linh hoạt"
+
+  const postedText = savedDto
+    ? `Đã lưu ${new Date(j.savedAtUtc).toLocaleDateString("vi-VN")}`
+    : dto
+      ? formatPosted(j.createdAtUtc)
+      : isMatchingDto
+        ? category
+        : "posted" in j
+          ? j.posted
+          : ""
+
+  const closed =
+    savedDto && (j.isExpired || j.jobStatus.toUpperCase() !== "OPEN")
 
   const handleToggleSave = (e: React.MouseEvent) => {
     e.preventDefault()
@@ -71,65 +158,171 @@ export function JobCard({ j }: { j: Job | JobSummaryDto | SavedJobDto }) {
       window.location.hash = `#/login?next=job/${id}`
       return
     }
-    actions.toggleSave(id)
+    actions.toggleSave(id, isSaved)
   }
 
   return (
     <a
       href={`#/job/${id}`}
-      className="group relative block rounded-3xl border border-rule bg-white p-5 transition-all duration-200 hover:-translate-y-1 hover:border-brand/40 hover:shadow-[0_20px_40px_-20px_rgba(29,78,216,.35)]"
+      className={`group relative flex h-full flex-col justify-between rounded-[24px] border p-5 transition-all duration-200 hover:-translate-y-0.5 ${
+        isUrgent
+          ? "border-[#f6c8c6] bg-gradient-to-br from-white via-white to-[#fff6f5] shadow-[0_10px_28px_-18px_rgba(229,50,45,0.16)] hover:border-[#f05248]/60 hover:shadow-[0_18px_36px_-18px_rgba(229,50,45,0.22)]"
+          : matchPercent != null && matchPercent >= 80
+            ? "border-emerald-200/90 bg-white shadow-[0_10px_28px_-18px_rgba(15,23,42,0.14)] hover:border-emerald-400 hover:shadow-[0_18px_36px_-18px_rgba(16,185,129,0.2)]"
+            : "border-[#dce5f5] bg-white shadow-[0_10px_28px_-18px_rgba(15,23,42,0.14)] hover:border-brand/40 hover:shadow-[0_18px_36px_-18px_rgba(29,78,216,0.22)]"
+      }`}
     >
-      <div className="flex items-start gap-4">
-        {avatar ? (
-          <img
-            src={avatar}
-            alt={company}
-            className="size-14 shrink-0 rounded-2xl object-cover border border-rule"
-          />
-        ) : (
-          <span className={`grid size-14 shrink-0 place-items-center rounded-2xl font-display text-lg font-bold ${logoTint[category] ?? "bg-sky text-brand"}`}>
-            {initials}
-          </span>
-        )}
-        <div className="min-w-0 flex-1">
-          <h3 className="font-display text-lg font-semibold leading-snug pr-2 truncate" title={title}>{title}</h3>
-          <p className="mt-0.5 text-sm text-ink-soft truncate">
-            <span className="font-medium text-ink">{company}</span> · {location}
-          </p>
-        </div>
-        <div className="flex flex-col items-end gap-1.5">
-          <button
-            type="button"
-            onClick={handleToggleSave}
-            title={isSaved ? "Bỏ lưu tin" : "Lưu tin"}
-            aria-label={isSaved ? "Bỏ lưu tin" : "Lưu tin"}
-            className={`grid size-8 place-items-center rounded-full transition-colors ${
-              isSaved
-                ? "bg-brand/10 text-brand hover:bg-brand/20"
-                : "text-ink-soft hover:bg-mist hover:text-ink"
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="size-4" fill={isSaved ? "currentColor" : "none"} stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 5a2 2 0 012-2h10a2 2 0 012 2v16l-7-3.5L5 21V5z" />
-            </svg>
-          </button>
-          {closed ? (
-            <span className="rounded-full bg-mist px-2 py-0.5 text-[11px] font-semibold text-ink-soft">{j.isExpired ? "Đã hết hạn" : "Đã đóng"}</span>
-          ) : isUrgent ? (
-            <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-600">Tuyển gấp</span>
+      <div>
+        <div className="flex items-start gap-3.5">
+          {avatar ? (
+            <img
+              src={avatar}
+              alt={company}
+              className="size-13 shrink-0 rounded-2xl border border-[#e2eaf8] object-cover shadow-2xs"
+            />
           ) : (
-            <span className="rounded-full bg-mint px-2 py-0.5 text-[11px] font-semibold text-[#12793a]">Đang tuyển</span>
+            <span
+              className={`grid size-13 shrink-0 place-items-center rounded-2xl font-display text-base font-bold ${
+                logoTint[category] ?? "bg-sky text-brand"
+              }`}
+            >
+              {initials}
+            </span>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              {"jobType" in j && <span className="text-xs font-semibold text-brand">{getJobTypeBadge(j.jobType)[0]}{"isRemote" in j && j.isRemote ? " · Từ xa" : ""}</span>}
+          <h3
+                className="truncate font-display text-[17px] font-bold leading-snug text-navy transition-colors group-hover:text-brand"
+                title={title}
+              >
+                {title}
+              </h3>
+
+              <button
+                type="button"
+                onClick={handleToggleSave}
+                title={isSaved ? "Bỏ lưu tin" : "Lưu tin"}
+                aria-label={isSaved ? "Bỏ lưu tin" : "Lưu tin"}
+                className={`-mr-1 -mt-0.5 grid size-8 shrink-0 place-items-center rounded-xl transition-colors ${
+                  isSaved
+                    ? "bg-brand/10 text-brand hover:bg-brand/15"
+                    : "text-ink-soft hover:bg-mist/70 hover:text-navy"
+                }`}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-4.5"
+                  fill={isSaved ? "currentColor" : "none"}
+                  stroke="currentColor"
+                  strokeWidth={1.8}
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M6.5 4.75A1.75 1.75 0 0 1 8.25 3h7.5A1.75 1.75 0 0 1 17.5 4.75v15.19a.6.6 0 0 1-.9.52L12 17.75l-4.6 2.71a.6.6 0 0 1-.9-.52V4.75Z"
+                  />
+                </svg>
+              </button>
+            </div>
+
+            <p className="mt-0.5 truncate text-[13px] text-ink-soft">
+              <span className="font-semibold text-[#334155]">{company}</span>
+              <span className="mx-1.5 text-ink-soft/50">·</span>
+              <span>{location}</span>
+            </p>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <span className="font-display text-[17px] font-extrabold leading-none text-brand">
+                {payDisplay}
+              </span>
+
+              {isUrgent ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#ffd0ce] bg-[#fff1f0] px-2.5 py-0.5 text-[11px] font-bold text-[#d92d20]">
+                  <svg viewBox="0 0 20 20" className="size-3" fill="currentColor" aria-hidden="true">
+                    <path d="M11.3 2.3a.75.75 0 0 1 .7.95L10.6 8h3.65a.75.75 0 0 1 .58 1.22l-6.3 7.7a.75.75 0 0 1-1.3-.68L8.65 11.5H5a.75.75 0 0 1-.58-1.22l6.3-7.7a.75.75 0 0 1 .58-.28Z" />
+                  </svg>
+                  Tuyển gấp
+                </span>
+              ) : !closed ? (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  <span className="size-1.5 rounded-full bg-emerald-500" />
+                  Đang tuyển
+                </span>
+              ) : (
+                <span className="rounded-full bg-mist px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft">
+                  {j.isExpired ? "Đã hết hạn" : "Đã đóng"}
+                </span>
+              )}
+
+              {matchPercent != null && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
+                    matchPercent >= 80
+                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      : matchPercent >= 60
+                        ? "border-blue-200 bg-blue-50 text-blue-700"
+                        : "border-purple-200 bg-purple-50 text-purple-700"
+                  }`}
+                >
+                  {matchPercent}% phù hợp
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-3.5 flex flex-wrap items-center gap-2 text-xs font-medium">
+          {isProject ? (
+            <span className="inline-flex items-center rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 font-semibold text-indigo-700">
+              Dự án / Freelance
+            </span>
+          ) : isRecurring ? (
+            <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-3 py-1 font-semibold text-purple-700">
+              Part-time cố định
+            </span>
+          ) : null}
+          {timeBadge && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e5ecf8] bg-[#f7f9fd] px-3 py-1 text-[#3c4a6e]">
+              <svg viewBox="0 0 20 20" className="size-3.5 text-ink-soft/80" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true">
+                <circle cx="10" cy="10" r="7" />
+                <path d="M10 6.5V10l2.3 1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {timeBadge}
+            </span>
+          )}
+          {shiftBadge && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-brand/15 bg-[#eef4ff] px-3 py-1 font-semibold text-brand">
+              {shiftBadge}
+            </span>
+          )}
+          {distanceKm != null && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[#e5ecf8] bg-[#f7f9fd] px-3 py-1 text-ink-soft">
+              Cách {distanceKm.toFixed(1)} km
+            </span>
           )}
         </div>
+
+        {highlights.length > 0 && (
+          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-rule/60 pt-3">
+            {highlights.slice(0, 3).map((h, idx) => (
+              <span
+                key={idx}
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200/70 bg-emerald-50/90 px-2.5 py-1 text-[11px] font-medium text-emerald-800"
+              >
+                <span className="text-emerald-600">✓</span> {h}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
-      <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
-        <span className="rounded-full bg-lilac/70 px-3 py-1.5 text-[#4c27b8]">{payDisplay}</span>
-        {shiftBadge && <span className="rounded-full bg-sky px-3 py-1.5 text-brand">{shiftBadge}</span>}
-        {timeBadge && <span className="rounded-full bg-mist px-3 py-1.5 text-ink-soft">{timeBadge}</span>}
-      </div>
-      <div className="mt-4 flex items-center justify-between text-sm">
-        <span className="text-ink-soft">{postedText}</span>
-        <span className="font-semibold text-brand transition-transform group-hover:translate-x-1">Xem chi tiết →</span>
+
+      <div className="mt-4 flex items-center justify-between border-t border-[#eef3fb] pt-3 text-xs">
+        <span className="font-medium text-ink-soft">{postedText}</span>
+        <span className="inline-flex items-center gap-1 font-bold text-brand transition-transform group-hover:translate-x-0.5">
+          Xem chi tiết <span aria-hidden="true">→</span>
+        </span>
       </div>
     </a>
   )

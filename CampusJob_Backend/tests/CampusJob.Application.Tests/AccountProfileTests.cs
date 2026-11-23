@@ -294,6 +294,9 @@ public class AccountProfileTests
         public Task<User?> GetByIdWithRoleAsync(string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Id == userId));
 
+        public Task<User?> GetForAvatarUpdateAsync(string userId, CancellationToken cancellationToken = default) =>
+            GetByIdWithRoleAsync(userId, cancellationToken);
+
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Email == email));
 

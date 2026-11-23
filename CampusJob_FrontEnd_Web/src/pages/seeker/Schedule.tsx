@@ -1,27 +1,174 @@
-import { useEffect, useMemo, useState } from "react"
-import { Card, Modal, SeekerShell } from "../../components/seeker"
+import { workOccurrences, vietnamDate, isCalendarRangeValid } from "../../api/workCalendar"
+import { formatWorkSummary } from "../../api/applicationWork"
+import { useEffect, useMemo, useState, useRef } from "react"
+import { JobCard } from "../../components/JobCard"
+import { Card, Modal, SeekerShell, initials } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { actions, useStore } from "../../store"
 import {
+  applicationsApi,
+  formatShiftSalaryVi,
   getErrorMessage,
   jobsApi,
+  type SeekerApplicationSummaryDto as ApplicationSummaryDto,
   type MatchingJobDto,
   type SpecificBusyDateItemDto,
 } from "../../api"
 import {
   FRONTEND_DAYS,
+  DAY_FULL_NAMES,
   HOURLY_SLOTS,
+  CYCLE_HOURS,
+  formatHour,
+  getDayFreeIntervals,
+  expandIntervalToKeys,
   normalizeBusyKeys,
   type FrontendDay,
+  type TimeInterval,
 } from "../../api/scheduleMapper"
+import {
+  isNightShift,
+  isOvernightShift,
+  getOvernightEndPeriodVi,
+  getShiftDurationMinutes,
+  formatShiftDurationVi,
+  formatShiftTimeRange,
+} from "../../utils/shiftTimeHelper"
+
+// 24 tiếng trong ngày phục vụ tùy chỉnh linh hoạt
+const START_HOURS = Array.from({ length: 24 }, (_, i) => i) // 0 -> 23
+
+// 4 ca làm việc tiêu chuẩn phủ kín 24h trong ngày (Sáng, Chiều, Tối, Đêm)
+const WORK_SHIFTS = [
+  { key: "morning", label: "Sáng", rangeLabel: "06:00–12:00", hours: [6, 7, 8, 9, 10, 11] },
+  { key: "afternoon", label: "Chiều", rangeLabel: "12:00–17:00", hours: [12, 13, 14, 15, 16] },
+  { key: "evening", label: "Tối", rangeLabel: "17:00–22:00", hours: [17, 18, 19, 20, 21] },
+  { key: "night", label: "Đêm", rangeLabel: "22:00–06:00", hours: [22, 23, 0, 1, 2, 3, 4, 5] },
+] as const
+
+// 5 ca nhận việc phổ biến trong popup chọn giờ (bao gồm Ca Đêm qua 00:00 hôm sau)
+const POPUP_SHIFT_PRESETS = [
+  {
+    id: "morning",
+    label: "Ca Sáng",
+    icon: "☀️",
+    start: 6,
+    end: 12,
+    timeStr: "06:00 – 12:00",
+    desc: "6 tiếng / ngày",
+    activeClass:
+      "border-amber-400 bg-amber-50/80 text-amber-950 ring-2 ring-amber-300 shadow-md shadow-amber-200/50",
+    badgeClass: "bg-amber-100 text-amber-800",
+  },
+  {
+    id: "afternoon",
+    label: "Ca Chiều",
+    icon: "🌤️",
+    start: 12,
+    end: 18,
+    timeStr: "12:00 – 18:00",
+    desc: "6 tiếng / ngày",
+    activeClass:
+      "border-sky-400 bg-sky-50/80 text-sky-950 ring-2 ring-sky-300 shadow-md shadow-sky-200/50",
+    badgeClass: "bg-sky-100 text-sky-800",
+  },
+  {
+    id: "evening",
+    label: "Ca Tối",
+    icon: "🌆",
+    start: 18,
+    end: 22,
+    timeStr: "18:00 – 22:00",
+    desc: "4 tiếng / ngày",
+    activeClass:
+      "border-indigo-400 bg-indigo-50/80 text-indigo-950 ring-2 ring-indigo-300 shadow-md shadow-indigo-200/50",
+    badgeClass: "bg-indigo-100 text-indigo-800",
+  },
+  {
+    id: "night",
+    label: "Ca Đêm",
+    icon: "🌌",
+    start: 22,
+    end: 6,
+    timeStr: "22:00 – 06:00",
+    desc: "8 tiếng qua đêm",
+    activeClass:
+      "border-indigo-500 bg-indigo-50/90 text-indigo-950 ring-2 ring-indigo-400 shadow-md shadow-indigo-300/50",
+    badgeClass: "bg-indigo-100 text-indigo-800",
+  },
+  {
+    id: "allday",
+    label: "Cả Ngày",
+    icon: "⚡",
+    start: 6,
+    end: 22,
+    timeStr: "06:00 – 22:00",
+    desc: "16 tiếng tối đa",
+    activeClass:
+      "border-emerald-400 bg-emerald-50/80 text-emerald-950 ring-2 ring-emerald-300 shadow-md shadow-emerald-200/50",
+    badgeClass: "bg-emerald-100 text-emerald-800",
+  },
+] as const
+
+function buildAllBusySet(): Set<string> {
+  const all = new Set<string>()
+  for (const d of FRONTEND_DAYS) {
+    for (const s of HOURLY_SLOTS) {
+      all.add(`${d}-${s.timeStr}`)
+    }
+  }
+  return all
+}
+
+function getDayKeyFromDateStr(dateStr: string): FrontendDay | null {
+  const d = new Date(`${dateStr}T00:00:00`)
+  if (isNaN(d.getTime())) return null
+  const map: Record<number, FrontendDay> = {
+    0: "CN",
+    1: "T2",
+    2: "T3",
+    3: "T4",
+    4: "T5",
+    5: "T6",
+    6: "T7",
+  }
+  return map[d.getDay()] ?? null
+}
+
+function formatShortDateVi(dateStr: string): string {
+  const parts = dateStr.split("-")
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}`
+  }
+  return dateStr
+}
 
 export default function Schedule() {
-  const { busy: rawBusy, scheduleOverview } = useStore()
+  const { busy: rawBusy, scheduleOverview, savedItems, user } = useStore()
   const [saved, setSaved] = useState(false)
 
-  // Drag-to-select states (SRS Mục 6.2 Multi-select drag)
-  const [isDragging, setIsDragging] = useState(false)
-  const [dragMode, setDragMode] = useState<"busy" | "free" | null>(null)
+  const jobsById = useMemo(() => {
+    const map = new Map<number, { companyAvatarUrl?: string | null; address?: string }>()
+    for (const j of savedItems || []) {
+      map.set(Number(j.jobId), { companyAvatarUrl: j.companyAvatarUrl, address: j.address })
+    }
+    return map
+  }, [savedItems])
+
+  // Thanh thêm nhanh khung giờ nhận việc cho nhiều ngày & Modal 2 bước
+  const [selectedDays, setSelectedDays] = useState<FrontendDay[]>(["T2", "T3", "T4", "T5", "T6"])
+  const [startHour, setStartHour] = useState<number>(17)
+  const [endHour, setEndHour] = useState<number>(22)
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false)
+  const [addModalStep, setAddModalStep] = useState<1 | 2>(1)
+
+  // Danh sách các ca làm việc đã chốt (CONFIRMED) sắp tới để hiển thị chống trùng lịch
+  const [confirmedShifts, setConfirmedShifts] = useState<ApplicationSummaryDto[]>([])
+  const [loadingConfirmed, setLoadingConfirmed] = useState(false)
+  const [confirmedError,setConfirmedError] = useState("")
+  const [calendarFrom,setCalendarFrom] = useState(vietnamDate())
+  const [calendarTo,setCalendarTo] = useState(vietnamDate(new Date(Date.now()+30*86400000)))
+  const calendarRequest = useRef(0)
 
   // Specific busy date modal states
   const [openAddDate, setOpenAddDate] = useState(false)
@@ -34,7 +181,7 @@ export default function Schedule() {
   const [adding, setAdding] = useState(false)
   const [addError, setAddError] = useState("")
 
-  // Delete Confirmation Modal state (SRS Mục 6.3)
+  // Delete Confirmation Modal state
   const [dateToDelete, setDateToDelete] = useState<SpecificBusyDateItemDto | null>(null)
   const [deleting, setDeleting] = useState(false)
 
@@ -57,32 +204,59 @@ export default function Schedule() {
     }
   }
 
-  useEffect(() => {
-    actions.fetchSchedule()
-    loadMatchingJobs()
-  }, [])
+  const loadConfirmedShifts = async () => {
+    const request = ++calendarRequest.current
+    const token = localStorage.getItem("cjs_access_token")
+    setLoadingConfirmed(true);setConfirmedShifts([]);setConfirmedError("")
+    if (!isCalendarRangeValid(calendarFrom, calendarTo)) {
+      setConfirmedError("Vui lòng chọn khoảng ngày hợp lệ, tối đa 367 ngày.");setLoadingConfirmed(false);return
+    }
+    const current = () => calendarRequest.current === request && localStorage.getItem("cjs_access_token") === token
+    try {
+      const items: ApplicationSummaryDto[]=[]
+      for(let pageNumber=1;;pageNumber++) {
+        const page = await applicationsApi.getSeekerApplications({pageNumber,pageSize:50,status:"CONFIRMED"})
+        if(!current())return
+        items.push(...page.items)
+        if(!page.hasNextPage || !page.items.length)break
+      }
+      if(current())setConfirmedShifts(items.flatMap(item=>workOccurrences(item,calendarFrom,calendarTo))
+        .sort((a,b)=>a.workDate.localeCompare(b.workDate)||a.startTime.localeCompare(b.startTime)))
+    } catch { if(current())setConfirmedError("Không thể tải lịch đã nhận. Vui lòng thử lại.") }
+    finally { if(current())setLoadingConfirmed(false) }
+  }
+  useEffect(()=>{actions.fetchSchedule();loadMatchingJobs()},[])
+  useEffect(()=>{loadConfirmedShifts();return ()=>{calendarRequest.current++}},[calendarFrom,calendarTo,user?.id])
 
-  // Stop dragging on window mouseup
-  useEffect(() => {
-    const handleGlobalMouseUp = () => {
-      if (isDragging) {
-        setIsDragging(false)
-        setDragMode(null)
+  // Nhóm các ca đã chốt (CONFIRMED) theo thứ trong tuần để hiển thị trực tiếp trên dòng thứ đó
+  const confirmedByDay = useMemo(() => {
+    const map: Record<FrontendDay, ApplicationSummaryDto[]> = {
+      T2: [],
+      T3: [],
+      T4: [],
+      T5: [],
+      T6: [],
+      T7: [],
+      CN: [],
+    }
+    for (const shift of confirmedShifts) {
+      const dayKey = getDayKeyFromDateStr(shift.workDate)
+      if (dayKey) {
+        map[dayKey].push(shift)
       }
     }
-    window.addEventListener("mouseup", handleGlobalMouseUp)
-    return () => window.removeEventListener("mouseup", handleGlobalMouseUp)
-  }, [isDragging])
+    return map
+  }, [confirmedShifts])
 
-  // Normalized busy set
+  // Lưu ý kỹ thuật: Backend lưu danh sách "busySlots".
+  // Để giữ tương thích 100% với API & thuật toán Matching:
+  // - Một ô giờ (key = "T2-07:00") KHÔNG nằm trong `busySet` => Người dùng NHẬN VIỆC (Available).
+  // - Một ô giờ NẰM trong `busySet` => Người dùng KHÔNG NHẬN VIỆC (Unavailable).
   const busy = useMemo(() => normalizeBusyKeys(rawBusy), [rawBusy])
   const busySet = useMemo(() => new Set(busy), [busy])
 
-  const isCellBusy = (d: string, timeStr: string) => busySet.has(`${d}-${timeStr}`)
-
-  // Total 7 days x 16 slots = 112 hours
-  const totalSlots = FRONTEND_DAYS.length * HOURLY_SLOTS.length
-  const freeHoursCount = useMemo(() => {
+  const totalSlots = FRONTEND_DAYS.length * HOURLY_SLOTS.length // 112
+  const availableHoursCount = useMemo(() => {
     let busyCount = 0
     for (const d of FRONTEND_DAYS) {
       for (const s of HOURLY_SLOTS) {
@@ -94,81 +268,147 @@ export default function Schedule() {
 
   const flash = () => {
     setSaved(true)
-    setTimeout(() => setSaved(false), 1600)
+    setTimeout(() => setSaved(false), 1800)
     loadMatchingJobs()
   }
 
-  // Handle Drag Selection
-  const handleCellMouseDown = (d: string, timeStr: string, e: React.MouseEvent) => {
-    if (e.button !== 0) return // Only left-click
-    const key = `${d}-${timeStr}`
-    const currentlyBusy = isCellBusy(d, timeStr)
-    const newMode: "busy" | "free" = currentlyBusy ? "free" : "busy"
-
-    setIsDragging(true)
-    setDragMode(newMode)
-
-    if (newMode === "busy") {
-      actions.setBusy([...busy, key])
-    } else {
-      actions.setBusy(busy.filter((k) => k !== key))
-    }
+  const syncBusySet = (nextSet: Set<string>) => {
+    actions.setBusy(Array.from(nextSet))
     flash()
   }
 
-  const handleCellMouseEnter = (d: string, timeStr: string) => {
-    if (!isDragging || !dragMode) return
-    const key = `${d}-${timeStr}`
-    const currentlyBusy = isCellBusy(d, timeStr)
+  const toggleSelectedDay = (day: FrontendDay) => {
+    setSelectedDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day]
+    )
+  }
 
-    if (dragMode === "busy" && !currentlyBusy) {
-      actions.setBusy([...busy, key])
-      flash()
-    } else if (dragMode === "free" && currentlyBusy) {
-      actions.setBusy(busy.filter((k) => k !== key))
-      flash()
+  const handleStartHourChange = (newStart: number) => {
+    setStartHour(newStart)
+    const currentDuration =
+      newStart === endHour ? 0 : endHour > newStart ? endHour - newStart : 24 - newStart + endHour
+    if (currentDuration <= 0 || currentDuration > 16) {
+      setEndHour((newStart + 4) % 24)
     }
   }
 
-  // Quick Preset Actions
-  const applyPreset = (preset: "morning-busy" | "afternoon-busy" | "weekend-free" | "all-free") => {
-    const current = new Set(busy)
+  // Thêm khung giờ NHẬN VIỆC cho các ngày đã chọn (hỗ trợ cả ca ngày và ca đêm qua 00:00)
+  const handleAddAvailableRange = () => {
+    if (selectedDays.length === 0 || startHour === endHour) return
+    const keys = expandIntervalToKeys(selectedDays, startHour, endHour)
+    const next = new Set(busySet)
+    keys.forEach((k) => next.delete(k))
+    syncBusySet(next)
+    setIsAddModalOpen(false)
+  }
+
+  const durationHours = useMemo(() => {
+    if (startHour === endHour) return 0
+    return endHour > startHour ? endHour - startHour : 24 - startHour + endHour
+  }, [startHour, endHour])
+
+  const isSelectedOvernight = useMemo(() => {
+    return endHour <= startHour && startHour !== endHour
+  }, [startHour, endHour])
+
+  const availableEndHourOptions = useMemo(() => {
+    const options: { value: number; label: string }[] = []
+    for (let step = 1; step <= 16; step++) {
+      const h = (startHour + step) % 24
+      const isNextDay = startHour + step >= 24
+      const timeStr = formatHour(h)
+      let label = `${timeStr} (${step} tiếng)`
+      if (isNextDay) {
+        const periodStr = getOvernightEndPeriodVi(timeStr)
+        label = `${timeStr} (${periodStr} · ${step} tiếng)`
+      }
+      options.push({ value: h, label })
+    }
+    return options
+  }, [startHour])
+
+  // Bật/tắt nhanh 1 ca (Sáng / Chiều / Tối) của 1 ngày
+  const handleToggleDayShift = (day: FrontendDay, hours: readonly number[]) => {
+    const next = new Set(busySet)
+    const isAllAvailable = hours.every((h) => !next.has(`${day}-${formatHour(h)}`))
+    for (const h of hours) {
+      const key = `${day}-${formatHour(h)}`
+      if (isAllAvailable) {
+        next.add(key) // Tắt nhận việc ca này
+      } else {
+        next.delete(key) // Bật nhận việc toàn bộ ca này
+      }
+    }
+    syncBusySet(next)
+  }
+
+  // Xóa 1 chip khung giờ nhận việc trên 1 ngày
+  const handleRemoveAvailableInterval = (day: FrontendDay, interval: TimeInterval) => {
+    const keys = expandIntervalToKeys([day], interval.startHour, interval.endHour)
+    const next = new Set(busySet)
+    keys.forEach((k) => next.add(k))
+    syncBusySet(next)
+  }
+
+  // Đặt 1 ngày thành "Nghỉ / Không nhận ca"
+  const handleSetDayOff = (day: FrontendDay) => {
+    const next = new Set(busySet)
+    for (const s of HOURLY_SLOTS) {
+      next.add(`${day}-${s.timeStr}`)
+    }
+    syncBusySet(next)
+  }
+
+  // Các mẫu lịch nhận việc 1 chạm phổ biến cho sinh viên
+  const handlePresetAfternoonEvening = () => {
+    const next = buildAllBusySet()
     const weekdays: FrontendDay[] = ["T2", "T3", "T4", "T5", "T6"]
+    expandIntervalToKeys(weekdays, 12, 22).forEach((k) => next.delete(k))
+    expandIntervalToKeys(["T7", "CN"], 6, 22).forEach((k) => next.delete(k))
+    syncBusySet(next)
+  }
 
-    if (preset === "morning-busy") {
-      // Mark 07:00 to 12:00 for T2-T6
-      const morningSlots = ["07:00", "08:00", "09:00", "10:00", "11:00"]
-      weekdays.forEach((d) => {
-        morningSlots.forEach((t) => current.add(`${d}-${t}`))
-      })
-    } else if (preset === "afternoon-busy") {
-      // Mark 12:00 to 17:00 for T2-T6
-      const afternoonSlots = ["12:00", "13:00", "14:00", "15:00", "16:00"]
-      weekdays.forEach((d) => {
-        afternoonSlots.forEach((t) => current.add(`${d}-${t}`))
-      })
-    } else if (preset === "weekend-free") {
-      // Clear T7 & CN
-      const weekendDays = ["T7", "CN"]
-      HOURLY_SLOTS.forEach((s) => {
-        weekendDays.forEach((d) => current.delete(`${d}-${s.timeStr}`))
-      })
-    } else if (preset === "all-free") {
-      actions.clearBusy()
-      flash()
-      return
-    }
+  const handlePresetMorningEvening = () => {
+    const next = buildAllBusySet()
+    const weekdays: FrontendDay[] = ["T2", "T3", "T4", "T5", "T6"]
+    expandIntervalToKeys(weekdays, 6, 12).forEach((k) => next.delete(k))
+    expandIntervalToKeys(weekdays, 17, 22).forEach((k) => next.delete(k))
+    expandIntervalToKeys(["T7", "CN"], 6, 22).forEach((k) => next.delete(k))
+    syncBusySet(next)
+  }
 
-    actions.setBusy(Array.from(current))
+  const handlePresetEveningAndWeekend = () => {
+    const next = buildAllBusySet()
+    const weekdays: FrontendDay[] = ["T2", "T3", "T4", "T5", "T6"]
+    expandIntervalToKeys(weekdays, 17, 22).forEach((k) => next.delete(k))
+    expandIntervalToKeys(["T7", "CN"], 6, 22).forEach((k) => next.delete(k))
+    syncBusySet(next)
+  }
+
+  // Mẫu nhanh Ca đêm: 22:00 -> 06:00 sáng hôm sau cho các ngày T2–T6 và cả tuần
+  const handlePresetNight = () => {
+    const next = buildAllBusySet()
+    const weekdays: FrontendDay[] = ["T2", "T3", "T4", "T5", "T6"]
+    expandIntervalToKeys(weekdays, 22, 6).forEach((k) => next.delete(k))
+    expandIntervalToKeys(["T7", "CN"], 22, 6).forEach((k) => next.delete(k))
+    syncBusySet(next)
+  }
+
+  const handleSelectAllWeek = () => {
+    actions.clearBusy()
     flash()
+  }
+
+  const handleClearAllWeek = () => {
+    syncBusySet(buildAllBusySet())
   }
 
   // Add Specific Date
   const handleAddSpecificDate = async (e: React.FormEvent) => {
     e.preventDefault()
     setAddError("")
-    if (!newDate.busyDate) return setAddError("Vui lòng chọn ngày bận.")
-    if (!newDate.startTime || !newDate.endTime) return setAddError("Vui lòng nhập khung giờ bận.")
+    if (!newDate.busyDate) return setAddError("Vui lòng chọn ngày nghỉ.")
+    if (!newDate.startTime || !newDate.endTime) return setAddError("Vui lòng nhập khung giờ nghỉ.")
 
     setAdding(true)
     try {
@@ -213,173 +453,476 @@ export default function Schedule() {
   return (
     <SeekerShell
       active="schedule"
-      title="Thời khóa biểu & Lịch rảnh"
-      intro="Nhấp hoặc kéo chuột qua các ô 60 phút để đánh dấu giờ bạn bận học. Những ô còn lại được tính là Rảnh để AI đề xuất ca làm phù hợp nhất."
+      title="Lịch cá nhân"
+      intro="Đăng ký khung giờ sẵn sàng đi làm trong tuần và theo dõi các ca làm sắp tới đã chốt."
+      action={
+        <a
+          href="#/preferences"
+          className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-bold text-navy shadow-2xs hover:border-brand/40 hover:text-brand transition-colors"
+        >
+          <span>🎯 Tiêu chí & Trọng số →</span>
+        </a>
+      }
     >
-      {/* 1. LƯỚI THỜI KHÓA BIỂU 60 PHÚT (SRS MỤC 6.2) */}
+      {/* Thanh hướng dẫn nhanh gọn gàng */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/15 bg-gradient-to-r from-sky/60 via-white to-emerald-50/50 px-4 py-3 text-xs">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <span className="inline-flex items-center gap-1.5 font-semibold text-navy">
+            <span className="grid size-5 place-items-center rounded-full bg-brand text-[10px] font-bold text-white">
+              1
+            </span>
+            Chọn nhanh <strong>Sáng · Chiều · Tối · Ca đêm</strong> hoặc khoảng giờ
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-navy">
+            <span className="grid size-5 place-items-center rounded-full bg-indigo-600 text-[10px] font-bold text-white">
+              2
+            </span>
+            Hỗ trợ tìm việc & nhận việc <strong>ca đêm qua 00:00</strong>
+          </span>
+          <span className="inline-flex items-center gap-1.5 font-semibold text-navy">
+            <span className="grid size-5 place-items-center rounded-full bg-emerald-600 text-[10px] font-bold text-white">
+              3
+            </span>
+            Tự động khóa ca đã chốt & Nổi bật nhãn <strong className="text-emerald-700">Khớp lịch</strong>
+          </span>
+        </div>
+      </div>
+
+      {/* 1. KHUNG GIỜ NHẬN VIỆC TRONG TUẦN */}
       <Card
-        title="Lịch bận cố định hàng tuần (Lưới 60 phút)"
+        title="Lịch nhận ca cố định hàng tuần"
         aside={
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             {saved && (
-              <span role="status" className="flex items-center gap-1 text-xs font-semibold text-[#12793a]">
-                <span className="size-1.5 rounded-full bg-[#12793a]" /> Đã lưu lịch
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700"
+              >
+                <span className="size-1.5 rounded-full bg-emerald-500" /> Đã tự động lưu
               </span>
             )}
-            <span className="rounded-full bg-snow px-3 py-1 text-xs font-semibold text-ink-soft">
-              {freeHoursCount} giờ rảnh / tuần
-            </span>
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-xs font-bold text-emerald-800">
+              <span className="size-2 rounded-full bg-emerald-500" />
+              <span>{availableHoursCount}h nhận việc / tuần</span>
+            </div>
           </div>
         }
       >
-        {/* Thanh Preset nhanh */}
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-rule pb-3">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="font-medium text-ink-soft mr-1">⚡ Chọn nhanh:</span>
+        {/* Thanh thiết lập nhanh & Nút Thêm giờ nhận việc */}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule/80 bg-snow/60 p-3 sm:p-3.5">
+          {/* Mẫu lịch sinh viên 1 chạm & Hành động nhanh */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-bold text-navy mr-0.5 flex items-center gap-1">
+              <span>⚡</span>
+              <span>Mẫu nhanh:</span>
+            </span>
             <button
               type="button"
-              onClick={() => applyPreset("morning-busy")}
-              className="rounded-lg bg-snow border border-rule px-2.5 py-1 font-semibold text-ink hover:bg-mist hover:text-brand"
+              onClick={handlePresetAfternoonEvening}
+              title="Nhận ca Chiều & Tối từ T2–T6 và cả ngày Cuối tuần"
+              className="rounded-xl border border-rule bg-white px-3 py-1.5 font-semibold text-ink hover:border-brand/40 hover:bg-sky/40 hover:text-brand transition-all cursor-pointer shadow-2xs"
             >
-              Bận các sáng (T2–T6)
+              🌤️ Chiều & Tối T2–T6
             </button>
             <button
               type="button"
-              onClick={() => applyPreset("afternoon-busy")}
-              className="rounded-lg bg-snow border border-rule px-2.5 py-1 font-semibold text-ink hover:bg-mist hover:text-brand"
+              onClick={handlePresetMorningEvening}
+              title="Nhận ca Sáng & Tối từ T2–T6 và cả ngày Cuối tuần"
+              className="rounded-xl border border-rule bg-white px-3 py-1.5 font-semibold text-ink hover:border-brand/40 hover:bg-sky/40 hover:text-brand transition-all cursor-pointer shadow-2xs"
             >
-              Bận các chiều (T2–T6)
+              ☀️ Sáng & Tối T2–T6
             </button>
             <button
               type="button"
-              onClick={() => applyPreset("weekend-free")}
-              className="rounded-lg bg-mint/30 border border-mint/60 px-2.5 py-1 font-semibold text-[#12793a] hover:bg-mint/50"
+              onClick={handlePresetEveningAndWeekend}
+              title="Nhận Ca tối từ T2–T6 và cả ngày Cuối tuần"
+              className="rounded-xl border border-rule bg-white px-3 py-1.5 font-semibold text-ink hover:border-brand/40 hover:bg-sky/40 hover:text-brand transition-all cursor-pointer shadow-2xs"
             >
-              Rảnh cuối tuần (T7, CN)
+              🌙 Ca tối T2–T6
+            </button>
+            <button
+              type="button"
+              onClick={handlePresetNight}
+              title="Nhận Ca đêm (22:00–06:00 sáng hôm sau) từ T2–T6 và cả ngày Cuối tuần"
+              className="rounded-xl border border-indigo-200/90 bg-indigo-50/70 px-3 py-1.5 font-semibold text-indigo-900 hover:border-indigo-400 hover:bg-indigo-100 hover:text-indigo-950 transition-all cursor-pointer shadow-2xs"
+            >
+              🌌 Ca đêm T2–T6
+            </button>
+
+            <div className="mx-0.5 h-4 w-px bg-rule/70" />
+
+            <button
+              type="button"
+              onClick={handleSelectAllWeek}
+              className="rounded-xl border border-emerald-200/80 bg-emerald-50/70 px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 transition-colors cursor-pointer"
+            >
+              Nhận cả tuần
+            </button>
+            <button
+              type="button"
+              onClick={handleClearAllWeek}
+              className="rounded-xl border border-rule bg-white px-3 py-1.5 font-semibold text-rose-600 hover:bg-rose-50 hover:border-rose-200 transition-colors cursor-pointer"
+            >
+              Xóa trống
             </button>
           </div>
+
+          {/* Nút mở popup Thêm giờ nhận việc nổi bật */}
           <button
             type="button"
-            onClick={() => applyPreset("all-free")}
-            className="text-xs font-semibold text-danger hover:underline"
+            onClick={() => {
+              setAddModalStep(1)
+              setIsAddModalOpen(true)
+            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-brand to-brand-deep px-4 py-2 font-display text-xs sm:text-sm font-bold text-white shadow-md shadow-brand/20 hover:from-brand-deep hover:to-navy hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer whitespace-nowrap"
           >
-            Đặt lại (Rảnh toàn bộ)
+            <span className="text-sm font-black leading-none">➕</span>
+            <span>Thêm giờ nhận việc</span>
           </button>
         </div>
 
-        {/* Lưới lịch 60 phút */}
-        <div
-          className="overflow-x-auto pb-2 select-none"
-          onMouseLeave={() => {
-            if (isDragging) {
-              setIsDragging(false)
-              setDragMode(null)
-            }
-          }}
-        >
-          <table className="w-full min-w-[640px] table-fixed border-collapse text-center">
-            <thead>
-              <tr className="border-b border-rule bg-snow/50">
-                <th className="w-32 p-2.5 text-left text-xs font-semibold uppercase tracking-wider text-ink-soft">
-                  Khung giờ (60p)
-                </th>
-                {FRONTEND_DAYS.map((d) => (
-                  <th key={d} className="p-2.5 text-xs font-bold text-ink">
-                    {d}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {HOURLY_SLOTS.map((slot, index) => {
-                const isFirstOfPeriod =
-                  index === 0 || slot.period !== HOURLY_SLOTS[index - 1].period
+        {/* DANH SÁCH 7 NGÀY — CHỈ HIỂN THỊ KHUNG GIỜ NHẬN VIỆC (MÀU XANH / MÀU CHÀM CA ĐÊM) + CA ĐÃ CHỐT */}
+        <div className="divide-y divide-rule/70 rounded-2xl border border-rule/80 bg-white">
+          {FRONTEND_DAYS.map((day) => {
+            const freeIntervals = getDayFreeIntervals(day, busySet)
+            const freeHours = freeIntervals.reduce((acc, item) => acc + item.duration, 0)
+            const isAllDayAvailable = freeHours === 24
+            const isDaytimeAllAvailable =
+              freeHours === 16 &&
+              freeIntervals.length === 1 &&
+              freeIntervals[0].startTime === "06:00" &&
+              freeIntervals[0].endTime === "22:00"
+            const isDayOff = freeHours === 0
+            const dayConfirmedShifts = confirmedByDay[day] || []
 
-                return (
-                  <tr
-                    key={slot.timeStr}
-                    className={`border-t border-rule/70 transition-colors ${
-                      isFirstOfPeriod ? "border-t-2 border-rule" : ""
-                    }`}
-                  >
-                    <td className="p-2 text-left">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={`size-2 rounded-full ${
-                            slot.period === "morning"
-                              ? "bg-amber-400"
-                              : slot.period === "afternoon"
-                              ? "bg-blue-400"
-                              : "bg-purple-400"
-                          }`}
-                        />
-                        <span className="font-mono text-xs font-semibold text-ink">
-                          {slot.timeStr}
-                        </span>
-                        <span className="text-[11px] text-ink-soft">({slot.periodName})</span>
+            return (
+              <div
+                key={day}
+                className="transition-colors hover:bg-snow/40"
+              >
+                {/* Dòng chính của từng ngày */}
+                <div className="flex flex-col gap-2.5 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+                  {/* Nhóm Trái: Tên thứ + Các Chip Khung giờ nhận việc */}
+                  <div className="flex flex-1 min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:gap-3">
+                    {/* Cột 1: Tên thứ & số giờ nhận việc */}
+                    <div className="flex items-center gap-2.5 sm:w-36 shrink-0">
+                      <span
+                        className={`grid size-9 shrink-0 place-items-center rounded-xl font-display text-xs font-extrabold ${
+                          isDayOff
+                            ? "bg-snow text-ink-soft border border-rule"
+                            : "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                        }`}
+                      >
+                        {day}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="font-display text-sm font-bold text-navy leading-tight truncate">
+                          {DAY_FULL_NAMES[day]}
+                        </p>
+                        <p className="mt-0.5 text-[11px] font-medium whitespace-nowrap">
+                          {isDayOff ? (
+                            <span className="text-ink-soft">Nghỉ / Không nhận ca</span>
+                          ) : (
+                            <span className="text-emerald-700 font-bold">
+                              Nhận việc: {freeHours}h
+                            </span>
+                          )}
+                        </p>
                       </div>
-                    </td>
-                    {FRONTEND_DAYS.map((d) => {
-                      const busy = isCellBusy(d, slot.timeStr)
-                      return (
-                        <td key={d} className="p-1">
+                    </div>
+
+                    {/* Cột 2: Các Chip khung giờ nhận việc + Nhãn Ca đã chốt (nếu có) */}
+                    <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
+                      {isDayOff ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-rule px-3 py-1 text-xs text-ink-soft">
+                          Chưa đăng ký ca (Bấm Sáng / Chiều / Tối / Đêm bên phải để bật)
+                        </span>
+                      ) : isAllDayAvailable ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-xs font-semibold text-emerald-900">
+                          <span className="size-1.5 rounded-full bg-emerald-500" />
+                          <span>Nhận việc trọn ngày 24/24 (gồm cả ca đêm)</span>
                           <button
                             type="button"
-                            onMouseDown={(e) => handleCellMouseDown(d, slot.timeStr, e)}
-                            onMouseEnter={() => handleCellMouseEnter(d, slot.timeStr)}
-                            className={`h-9 w-full rounded-xl border text-xs font-bold transition-all ${
-                              busy
-                                ? "border-rose-200 bg-rose-50 text-rose-700 shadow-inner hover:bg-rose-100"
-                                : "border-emerald-200/60 bg-emerald-50/40 text-emerald-700 hover:border-emerald-400 hover:bg-emerald-100/60"
-                            }`}
-                            title={`${d} ${slot.label}: ${busy ? "Bận học" : "Rảnh"}`}
+                            onClick={() => handleSetDayOff(day)}
+                            title="Tắt nhận việc ngày này"
+                            className="ml-1.5 grid size-4.5 place-items-center rounded-full text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950 transition-colors text-xs font-bold cursor-pointer"
                           >
-                            {busy ? "Bận" : "Rảnh"}
+                            ×
                           </button>
-                        </td>
-                      )
-                    })}
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
+                        </span>
+                      ) : isDaytimeAllAvailable ? (
+                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-xs font-semibold text-emerald-900">
+                          <span className="size-1.5 rounded-full bg-emerald-500" />
+                          <span>Nhận việc ca ngày (06:00–22:00)</span>
+                          <button
+                            type="button"
+                            onClick={() => handleSetDayOff(day)}
+                            title="Tắt nhận việc ngày này"
+                            className="ml-1.5 grid size-4.5 place-items-center rounded-full text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950 transition-colors text-xs font-bold cursor-pointer"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ) : (
+                        freeIntervals.map((interval) => {
+                          const isNight =
+                            interval.isNight ||
+                            interval.isOvernight ||
+                            isNightShift(interval.startTime, interval.endTime)
+                          const isOvernight =
+                            interval.isOvernight ||
+                            isOvernightShift(interval.startTime, interval.endTime)
 
-        {/* Chú thích & Hướng dẫn */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4 text-xs text-ink-soft">
-          <div className="flex flex-wrap items-center gap-4">
-            <span className="flex items-center gap-1.5 font-medium text-emerald-700">
-              <span className="size-3 rounded-md border border-emerald-300 bg-emerald-50" /> Ô Rảnh (Sẵn sàng nhận ca)
-            </span>
-            <span className="flex items-center gap-1.5 font-medium text-rose-700">
-              <span className="size-3 rounded-md border border-rose-300 bg-rose-50" /> Ô Bận (Trùng lịch học)
-            </span>
-          </div>
-          <span className="text-[11px] text-ink-soft">
-            💡 Mẹo: Nhấn giữ và kéo chuột qua các ô để chọn nhanh nhiều giờ cùng lúc.
-          </span>
+                          return (
+                            <span
+                              key={`${day}-${interval.startTime}-${interval.endTime}`}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 tabular-nums text-xs font-semibold transition-all ${
+                                isNight
+                                  ? "border border-indigo-200 bg-indigo-50/90 text-indigo-950 hover:bg-indigo-100/90 shadow-2xs"
+                                  : "border border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:border-emerald-300 hover:bg-emerald-50"
+                              }`}
+                            >
+                              <span
+                                className={`size-1.5 rounded-full ${
+                                  isNight
+                                    ? "bg-indigo-600 shadow-[0_0_6px_rgba(99,102,241,0.6)]"
+                                    : "bg-emerald-500"
+                                }`}
+                              />
+                              <span>
+                                {interval.startTime}–{interval.endTime}
+                              </span>
+                              {isNight && (
+                                <span className="rounded-md bg-indigo-100/90 border border-indigo-200/80 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 whitespace-nowrap">
+                                  {isOvernight ? "🌙 Ca qua đêm" : "🌙 Ca đêm"}
+                                </span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAvailableInterval(day, interval)}
+                                title={`Bỏ khung giờ nhận việc ${interval.startTime}–${interval.endTime}`}
+                                className={`ml-1 grid size-4.5 place-items-center rounded-full text-xs font-bold cursor-pointer transition-colors ${
+                                  isNight
+                                    ? "text-indigo-700 hover:bg-indigo-200 hover:text-indigo-950"
+                                    : "text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950"
+                                }`}
+                              >
+                                ×
+                              </button>
+                            </span>
+                          )
+                        })
+                      )}
+
+                      {/* Hiển thị trực tiếp các ca đã chốt (CONFIRMED) rơi vào thứ này — Tông Cam Hổ Phách ấm áp */}
+                      {dayConfirmedShifts.map((cs) => {
+                        const isNight = isNightShift(cs.startTime, cs.endTime)
+                        const isOvernight = isOvernightShift(cs.startTime, cs.endTime)
+                        return (
+                          <a
+                            key={`${cs.id}:${cs.workDate}`}
+                            href="#/applications"
+                            title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName}) ngày ${cs.workDate}`}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 tabular-nums text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 transition-colors"
+                          >
+                            <span className="text-amber-600">🔒 {formatWorkSummary(cs)}</span>
+                            <span>
+                              {cs.startTime ? `${cs.startTime.slice(0,5)}–${cs.endTime.slice(0,5)}` : "Mốc bàn giao"}
+                            </span>
+                            {isNight && (
+                              <span className="rounded-md bg-indigo-100 border border-indigo-200/70 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700">
+                                {isOvernight ? "🌙 Qua đêm" : "🌙 Ca đêm"}
+                              </span>
+                            )}
+                          </a>
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Cột 3: Bật/tắt nhanh 4 ca (Sáng/Chiều/Tối/Đêm) + Xóa/Nghỉ */}
+                  <div className="flex items-center justify-end gap-2 sm:shrink-0">
+                    {/* 4 nút chọn nhanh ca nhận việc có gap tách biệt rõ ràng */}
+                    <div className="inline-flex items-center gap-1 rounded-xl border border-rule/80 bg-snow/80 p-1 text-xs font-semibold">
+                      {WORK_SHIFTS.map((shift) => {
+                        const availableCountInShift = shift.hours.filter(
+                          (h) => !busySet.has(`${day}-${formatHour(h)}`)
+                        ).length
+                        const isFullShift = availableCountInShift === shift.hours.length
+                        const isPartialShift =
+                          availableCountInShift > 0 && !isFullShift
+                        const isNight = shift.key === "night"
+
+                        return (
+                          <button
+                            key={shift.key}
+                            type="button"
+                            onClick={() => handleToggleDayShift(day, shift.hours)}
+                            title={`Ca ${shift.label} (${shift.rangeLabel}) — Bấm để bật/tắt nhận việc`}
+                            className={`rounded-lg px-2.5 py-1 transition-all cursor-pointer ${
+                              isFullShift
+                                ? isNight
+                                  ? "bg-indigo-600 text-white font-bold shadow-2xs"
+                                  : "bg-emerald-600 text-white font-bold shadow-2xs"
+                                : isPartialShift
+                                ? isNight
+                                  ? "bg-indigo-100 text-indigo-900 font-bold border border-indigo-300/70"
+                                  : "bg-emerald-100 text-emerald-800 font-bold border border-emerald-300/70"
+                                : "text-ink-soft hover:bg-white hover:text-navy"
+                            }`}
+                          >
+                            {isNight ? "🌙 " : ""}
+                            {shift.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-0.5">
+                      {!isDayOff && (
+                        <button
+                          type="button"
+                          onClick={() => handleSetDayOff(day)}
+                          title={`Đặt ${DAY_FULL_NAMES[day]} thành Nghỉ / Không nhận ca`}
+                          className="grid size-8 place-items-center rounded-xl border border-transparent text-ink-soft hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition-all cursor-pointer"
+                        >
+                          <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                          </svg>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
         </div>
       </Card>
 
-      {/* 2. LỊCH BẬN ĐỘT XUẤT / LỊCH THI (SRS MỤC 6.3) */}
+      {/* 2. CA LÀM SẮP TỚI ĐÃ CHỐT */}
       <Card
         className="mt-6"
-        title="Lịch bận đột xuất & Lịch thi"
+        title="Ca làm và hạn bàn giao đã nhận"
+        aside={
+          <a
+            href="#/applications"
+            className="text-xs font-semibold text-brand hover:underline"
+          >
+            Quản lý việc của tôi →
+          </a>
+        }
+      >
+        <div className="mb-3 flex flex-wrap items-center gap-3 text-xs"><label>Từ <input aria-label="Lịch từ ngày" type="date" value={calendarFrom} onChange={e=>setCalendarFrom(e.target.value)} /></label><label>Đến <input aria-label="Lịch đến ngày" type="date" min={calendarFrom} value={calendarTo} onChange={e=>setCalendarTo(e.target.value)} /></label>{confirmedError && <button onClick={loadConfirmedShifts} className="text-red-600">{confirmedError}</button>}</div>
+        {loadingConfirmed ? (
+          <p className="py-2 text-xs text-ink-soft">Đang kiểm tra các ca làm đã chốt...</p>
+        ) : confirmedShifts.length > 0 ? (
+          <ul className="grid gap-3.5 sm:grid-cols-2">
+            {confirmedShifts.map((item) => {
+              const dayKey = getDayKeyFromDateStr(item.workDate)
+              const fallbackJob = jobsById.get(item.jobId)
+              const logoUrl = item.companyLogoUrl || fallbackJob?.companyAvatarUrl || null
+              const addressText = item.address || fallbackJob?.address || null
+
+              return (
+                <li
+                  key={`${item.id}:${item.workDate}`}
+                  className="flex items-start gap-3.5 rounded-2xl border border-rule bg-snow/60 p-4 transition hover:border-brand/35 hover:bg-white hover:shadow-xs"
+                >
+                  {/* Company Logo / Image */}
+                  <a
+                    href={`#/job/${item.jobId}`}
+                    className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-white"
+                  >
+                    {logoUrl ? (
+                      <img
+                        src={logoUrl}
+                        alt={item.companyName}
+                        className="size-13 object-cover"
+                      />
+                    ) : (
+                      <span className="grid size-13 place-items-center bg-gradient-to-br from-sky to-brand/15 font-display text-sm font-extrabold text-brand">
+                        {initials(item.companyName || "CJ")}
+                      </span>
+                    )}
+                  </a>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-brand/10 px-2 py-0.5 font-display text-[11px] font-bold text-brand">
+                        🗓️ {formatShortDateVi(item.workDate)} · {formatWorkSummary(item)}
+                        {isOvernightShift(item.startTime, item.endTime) && (
+                          <span className="font-sans font-medium text-indigo-700">
+                            ({getOvernightEndPeriodVi(item.endTime)})
+                          </span>
+                        )}
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {isNightShift(item.startTime, item.endTime) && (
+                          <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 whitespace-nowrap">
+                            {isOvernightShift(item.startTime, item.endTime) ? "🌙 Ca qua đêm" : "🌙 Ca đêm"}
+                          </span>
+                        )}
+                        <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          Đã chốt ca
+                        </span>
+                      </div>
+                    </div>
+
+                    <a
+                      href={`#/job/${item.jobId}`}
+                      className="mt-1.5 block truncate font-display text-base font-bold text-navy hover:text-brand"
+                    >
+                      {item.jobTitle}
+                    </a>
+                    <p className="truncate text-xs text-ink-soft">
+                      <span className="font-semibold text-ink">{item.companyName}</span>
+                      {addressText ? ` · 📍 ${addressText}` : ""}
+                    </p>
+                    <p className="mt-1 text-xs font-bold text-[#12793a]">
+                      💰 {formatShiftSalaryVi(item.salary,item.salaryType)}
+                    </p>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-dashed border-rule bg-snow/40 px-4 py-3 text-xs text-ink-soft">
+            <span>
+              🔒 Bạn chưa có ca làm sắp tới nào ở trạng thái <strong>Đã chốt ca</strong>. Khi bạn xác nhận nhận một ca làm việc, lịch ca sẽ hiển thị tại đây.
+            </span>
+            <a
+              href="#/offers"
+              className="shrink-0 font-semibold text-brand hover:underline"
+            >
+              Xem lời mời nhận việc →
+            </a>
+          </div>
+        )}
+      </Card>
+
+      {/* 3. BÁO NGHỈ ĐỘT XUẤT / LỊCH THI (TÙY CHỌN) */}
+      <Card
+        className="mt-6"
+        title="Báo nghỉ đột xuất theo ngày cụ thể (Tùy chọn)"
         aside={
           <Button
             variant="accent"
             onClick={() => setOpenAddDate(true)}
             className="!px-3.5 !py-1.5 !text-xs font-semibold"
           >
-            + Thêm ngày bận
+            + Thêm ngày nghỉ
           </Button>
         }
       >
         {specificDates.length > 0 ? (
           <ul className="divide-y divide-rule">
             {specificDates.map((item) => (
-              <li key={item.id} className="flex items-center justify-between py-3.5 first:pt-0 last:pb-0">
+              <li
+                key={item.id}
+                className="flex items-center justify-between py-3 first:pt-0 last:pb-0"
+              >
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="font-semibold text-ink">
@@ -407,19 +950,481 @@ export default function Schedule() {
             ))}
           </ul>
         ) : (
-          <p className="py-2 text-sm text-ink-soft">
-            Chưa có ngày bận đột xuất nào. Bạn có thể thêm lịch thi hoặc việc bận riêng để hệ thống tự động tránh các ca làm việc bị trùng.
+          <p className="py-1 text-xs text-ink-soft">
+            Chỉ cần thêm khi bạn có ngày bận bất thường (thi học kỳ, việc riêng...) trùng vào ca làm thường ngày.
           </p>
         )}
       </Card>
 
-      {/* Modal Thêm ngày bận đột xuất */}
+      {/* MODAL 2 BƯỚC: THÊM GIỜ NHẬN VIỆC (CHỌN THỨ TRONG TUẦN & CHỌN KHUNG GIỜ) */}
+      {isAddModalOpen && (
+        <Modal
+          title={addModalStep === 1 ? "Bước 1: Chọn ngày nhận việc trong tuần" : "Bước 2: Chọn khung giờ nhận việc"}
+          onClose={() => setIsAddModalOpen(false)}
+          className="max-w-2xl sm:max-w-3xl"
+        >
+          {/* Thanh chỉ báo bước (Step Indicator) */}
+          <div className="mb-6 flex items-center justify-between border-b border-rule/70 pb-4">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <button
+                type="button"
+                onClick={() => setAddModalStep(1)}
+                className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  addModalStep === 1
+                    ? "bg-brand text-white shadow-sm shadow-brand/30"
+                    : "bg-sky/60 text-brand hover:bg-sky"
+                }`}
+              >
+                <span className="grid size-5 place-items-center rounded-full bg-white/20 text-[11px] font-extrabold">
+                  1
+                </span>
+                <span>Chọn các ngày trong tuần</span>
+              </button>
+
+              <span className="text-xs text-ink-soft">→</span>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (selectedDays.length > 0) setAddModalStep(2)
+                }}
+                disabled={selectedDays.length === 0}
+                className={`flex items-center gap-2 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
+                  selectedDays.length === 0
+                    ? "opacity-40 cursor-not-allowed bg-snow text-ink-soft"
+                    : addModalStep === 2
+                    ? "bg-brand text-white shadow-sm shadow-brand/30 cursor-pointer"
+                    : "bg-snow text-ink-soft hover:bg-sky/50 hover:text-brand cursor-pointer"
+                }`}
+              >
+                <span className="grid size-5 place-items-center rounded-full bg-white/20 text-[11px] font-extrabold">
+                  2
+                </span>
+                <span>Chọn khung giờ nhận việc</span>
+              </button>
+            </div>
+
+            <span className="text-xs font-semibold text-ink-soft hidden sm:inline">
+              {addModalStep === 1 ? "1 / 2" : "2 / 2"}
+            </span>
+          </div>
+
+          {/* NỘI DUNG BƯỚC 1: HƯỚNG DẪN + 7 NÚT CHỌN NGÀY SIÊU ĐẸP, RỘNG RÃI */}
+          {addModalStep === 1 && (
+            <div>
+              {/* Banner Hướng dẫn / Giải thích */}
+              <div className="mb-5 rounded-2xl border border-blue-200/90 bg-gradient-to-r from-blue-50/90 via-sky-50/70 to-indigo-50/60 p-4">
+                <div className="flex items-start gap-3.5">
+                  <div className="grid size-10 shrink-0 place-items-center rounded-2xl bg-brand text-xl text-white shadow-md shadow-brand/20">
+                    🗓️
+                  </div>
+                  <div className="text-xs leading-relaxed">
+                    <p className="font-display text-sm font-bold text-navy">
+                      Chọn các ngày bạn sẵn sàng nhận ca làm việc cố định
+                    </p>
+                    <p className="mt-1 text-ink-soft">
+                      Hệ thống tự động sử dụng lịch này để đề xuất các ca làm khớp nhất với bạn (hỗ trợ đầy đủ ca ban ngày, ca tối và <strong>ca đêm qua 00:00 hôm sau</strong>). Bạn có thể chọn nhiều ngày cùng lúc để áp dụng cùng một khung giờ nhận việc tại bước tiếp theo.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Các nút chọn nhanh */}
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-bold text-navy">Chọn nhanh các nhóm ngày:</span>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDays(["T2", "T3", "T4", "T5", "T6"])}
+                    className="rounded-xl border border-rule bg-snow/80 px-2.5 py-1 font-semibold text-ink hover:border-brand/40 hover:bg-sky/40 hover:text-brand transition-all cursor-pointer"
+                  >
+                    🏢 Thứ 2 – Thứ 6
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDays(["T7", "CN"])}
+                    className="rounded-xl border border-rule bg-snow/80 px-2.5 py-1 font-semibold text-ink hover:border-brand/40 hover:bg-sky/40 hover:text-brand transition-all cursor-pointer"
+                  >
+                    🏖️ Cuối tuần (T7, CN)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDays([...FRONTEND_DAYS])}
+                    className="rounded-xl border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 font-semibold text-emerald-800 hover:bg-emerald-100 transition-all cursor-pointer"
+                  >
+                    🌐 Chọn cả tuần (7 ngày)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedDays([])}
+                    className="rounded-xl border border-rose-200 bg-rose-50/80 px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-100 transition-all cursor-pointer"
+                  >
+                    Bỏ chọn hết
+                  </button>
+                </div>
+              </div>
+
+              {/* 7 Thẻ Chọn Ngày: Rộng rãi, thoáng, hiệu ứng bóng đổ, mượt mà */}
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 md:grid-cols-7">
+                {FRONTEND_DAYS.map((day) => {
+                  const isSelected = selectedDays.includes(day)
+                  const freeIntervals = getDayFreeIntervals(day, busySet)
+                  const freeHours = freeIntervals.reduce((acc, item) => acc + item.duration, 0)
+                  const isWeekend = day === "T7" || day === "CN"
+
+                  return (
+                    <button
+                      key={day}
+                      type="button"
+                      onClick={() => toggleSelectedDay(day)}
+                      className={`group relative flex flex-col items-center justify-between rounded-2xl p-4 text-center transition-all duration-200 cursor-pointer select-none ${
+                        isSelected
+                          ? "border-2 border-brand bg-gradient-to-b from-blue-50/90 via-white to-sky-50/60 shadow-lg shadow-brand/15 -translate-y-1 scale-102 ring-2 ring-brand/20"
+                          : "border border-rule/90 bg-white hover:border-brand/40 hover:bg-sky/30 hover:shadow-md hover:-translate-y-0.5"
+                      }`}
+                    >
+                      {/* Checkmark badge */}
+                      <div className="absolute top-2.5 right-2.5">
+                        <span
+                          className={`grid size-5 place-items-center rounded-full text-[11px] font-extrabold transition-all ${
+                            isSelected
+                              ? "bg-brand text-white shadow-xs scale-100"
+                              : "border border-rule text-transparent scale-90 group-hover:border-brand/40"
+                          }`}
+                        >
+                          ✓
+                        </span>
+                      </div>
+
+                      {/* Icon Thứ */}
+                      <div
+                        className={`grid size-12 place-items-center rounded-2xl font-display text-base font-extrabold transition-all ${
+                          isSelected
+                            ? "bg-gradient-to-br from-brand to-brand-deep text-white shadow-md shadow-brand/30"
+                            : isWeekend
+                            ? "bg-amber-50 text-amber-700 border border-amber-200/80"
+                            : "bg-snow text-navy border border-rule group-hover:bg-white"
+                        }`}
+                      >
+                        {day}
+                      </div>
+
+                      {/* Tên thứ đầy đủ */}
+                      <span
+                        className={`mt-2 font-display text-xs font-bold transition-colors ${
+                          isSelected ? "text-brand-deep" : "text-navy"
+                        }`}
+                      >
+                        {DAY_FULL_NAMES[day]}
+                      </span>
+
+                      {/* Trạng thái hiện tại của ngày */}
+                      <span
+                        className={`mt-1.5 inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold tabular-nums transition-colors ${
+                          freeHours > 0
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200/60"
+                            : "bg-slate-100 text-ink-soft border border-rule/50"
+                        }`}
+                      >
+                        {freeHours > 0 ? `Đang có ${freeHours}h` : "Chưa có ca"}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+
+              {/* Chân bước 1 */}
+              <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-rule/70 pt-5">
+                <div className="text-xs text-ink-soft">
+                  {selectedDays.length === 0 ? (
+                    <span className="font-semibold text-rose-600">
+                      ⚠️ Vui lòng chọn ít nhất 1 ngày để tiếp tục
+                    </span>
+                  ) : (
+                    <span>
+                      Đã chọn: <strong className="text-navy">{selectedDays.length} ngày</strong> (
+                      <span className="font-semibold text-brand">
+                        {selectedDays.map((d) => DAY_FULL_NAMES[d]).join(", ")}
+                      </span>
+                      )
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2.5">
+                  <Button type="button" variant="ghost" onClick={() => setIsAddModalOpen(false)}>
+                    Hủy
+                  </Button>
+                  <button
+                    type="button"
+                    disabled={selectedDays.length === 0}
+                    onClick={() => setAddModalStep(2)}
+                    className={`inline-flex items-center gap-2 rounded-xl px-5 py-2.5 font-display text-sm font-bold text-white transition-all cursor-pointer ${
+                      selectedDays.length === 0
+                        ? "bg-slate-300 opacity-60 cursor-not-allowed"
+                        : "bg-gradient-to-r from-brand to-brand-deep shadow-md shadow-brand/25 hover:from-brand-deep hover:to-navy hover:shadow-lg hover:-translate-y-0.5 active:translate-y-0"
+                    }`}
+                  >
+                    <span>Tiếp theo: Chọn giờ nhận việc</span>
+                    <span>→</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* NỘI DUNG BƯỚC 2: CHỌN GIỜ NHẬN VIỆC (CÓ ĐIỂM NHẤN ẤN TƯỢNG) */}
+          {addModalStep === 2 && (
+            <div>
+              {/* Thanh tóm tắt ngày đã chọn */}
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-brand/20 bg-sky/30 px-4 py-3 text-xs">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-navy">
+                    Áp dụng cho ({selectedDays.length} ngày):
+                  </span>
+                  <div className="flex flex-wrap gap-1">
+                    {selectedDays.map((d) => (
+                      <span
+                        key={d}
+                        className="rounded-lg border border-brand/30 bg-white px-2 py-0.5 font-bold text-brand shadow-2xs"
+                      >
+                        {DAY_FULL_NAMES[d]}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setAddModalStep(1)}
+                  className="font-semibold text-brand hover:underline cursor-pointer"
+                >
+                  ← Đổi ngày khác
+                </button>
+              </div>
+
+              {/* Phần 1: Chọn nhanh theo các ca tiêu chuẩn */}
+              <div className="mb-5">
+                <label className="text-xs font-bold text-navy">
+                  Cách 1: Chọn nhanh các ca làm việc tiêu chuẩn (Sáng, Chiều, Tối, Đêm)
+                </label>
+                <div className="mt-2.5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {POPUP_SHIFT_PRESETS.map((preset) => {
+                    const isCurrent = startHour === preset.start && endHour === preset.end
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => {
+                          setStartHour(preset.start)
+                          setEndHour(preset.end)
+                        }}
+                        className={`group flex flex-col items-start justify-between rounded-2xl border p-3.5 text-left transition-all duration-200 cursor-pointer ${
+                          isCurrent
+                            ? preset.activeClass
+                            : "border-rule/90 bg-white hover:border-brand/40 hover:bg-snow/60 hover:shadow-xs"
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between">
+                          <span className="text-2xl">{preset.icon}</span>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                              isCurrent ? preset.badgeClass : "bg-snow text-ink-soft"
+                            }`}
+                          >
+                            {isCurrent ? "✓ Đang chọn" : preset.desc}
+                          </span>
+                        </div>
+                        <div className="mt-3">
+                          <p className="font-display text-sm font-bold text-navy">{preset.label}</p>
+                          <p className="mt-0.5 tabular-nums text-xs font-semibold text-ink-soft">
+                            {preset.timeStr}
+                          </p>
+                        </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {/* Phần 2: Chọn khung giờ tùy chỉnh có Điểm Nhấn Ấn Tượng */}
+              <div className="rounded-2xl border border-rule/90 bg-snow/50 p-4 sm:p-5">
+                <label className="text-xs font-bold text-navy">
+                  Cách 2: Tùy chỉnh giờ bắt đầu và kết thúc cụ thể (Hỗ trợ ca qua đêm)
+                </label>
+
+                {/* Khối hiển thị đồng hồ điện tử */}
+                <div className="mt-3 flex flex-col items-center gap-3 sm:flex-row">
+                  {/* Hộp Giờ Bắt Đầu */}
+                  <div className="w-full sm:flex-1 rounded-2xl border-2 border-rule bg-white p-3.5 transition-all focus-within:border-brand focus-within:shadow-md focus-within:shadow-brand/10">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                      Giờ bắt đầu nhận ca
+                    </span>
+                    <div className="mt-1 flex items-center justify-between">
+                      <select
+                        aria-label="Giờ bắt đầu nhận ca"
+                        value={startHour}
+                        onChange={(e) => handleStartHourChange(Number(e.target.value))}
+                        className="w-full bg-transparent font-display text-2xl font-extrabold text-navy tabular-nums focus:outline-none cursor-pointer"
+                      >
+                        {START_HOURS.map((h) => (
+                          <option key={h} value={h}>
+                            {formatHour(h)} {h >= 22 || h < 6 ? "🌙 (Đêm)" : h < 12 ? "☀️ (Sáng)" : h < 18 ? "🌤️ (Chiều)" : "🌆 (Tối)"}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-2xl">{startHour >= 22 || startHour < 6 ? "🌙" : "☀️"}</span>
+                    </div>
+                  </div>
+
+                  {/* Nhãn thời lượng ở giữa */}
+                  <div className="flex flex-col items-center justify-center px-2 py-1">
+                    <span className="rounded-full bg-brand/10 px-3 py-1 font-display text-xs font-extrabold text-brand tabular-nums shadow-2xs">
+                      {durationHours} tiếng
+                    </span>
+                    <span className="mt-0.5 text-base font-bold text-brand">→</span>
+                  </div>
+
+                  {/* Hộp Giờ Kết Thúc */}
+                  <div className="w-full sm:flex-1 rounded-2xl border-2 border-rule bg-white p-3.5 transition-all focus-within:border-brand focus-within:shadow-md focus-within:shadow-brand/10">
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-ink-soft">
+                      Giờ kết thúc nhận ca
+                    </span>
+                    <div className="mt-1 flex items-center justify-between">
+                      <select
+                        aria-label="Giờ kết thúc nhận ca"
+                        value={endHour}
+                        onChange={(e) => setEndHour(Number(e.target.value))}
+                        className="w-full bg-transparent font-display text-2xl font-extrabold text-navy tabular-nums focus:outline-none cursor-pointer"
+                      >
+                        {availableEndHourOptions.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                      <span className="text-2xl">{endHour <= 6 || endHour >= 22 ? "🌙" : "🌤️"}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Banner Thông báo Ca làm qua đêm (nếu có) */}
+                {isSelectedOvernight && (
+                  <div className="mt-3 rounded-2xl border border-indigo-200 bg-indigo-50/90 p-3 text-xs font-medium text-indigo-900 shadow-2xs">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base">🌙</span>
+                      <p>
+                        <strong>Ca làm qua đêm ({durationHours} tiếng):</strong> Bắt đầu lúc{" "}
+                        <strong>{formatHour(startHour)}</strong> và kết thúc lúc{" "}
+                        <strong>{formatHour(endHour)} {getOvernightEndPeriodVi(formatHour(endHour))}</strong>.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Thước đo thời gian phát sáng 24h (Illuminated 24h Timeline Ruler) */}
+                <div className="mt-5 rounded-2xl border border-rule/70 bg-white p-4 shadow-2xs">
+                  <div className="mb-2 flex items-center justify-between text-xs">
+                    <span className="font-bold text-navy">
+                      Mô phỏng trục thời gian nhận việc 24h (Gồm ca ngày & ca đêm):
+                    </span>
+                    <span className="font-bold text-emerald-700 tabular-nums">
+                      {formatHour(startHour)} → {formatHour(endHour)} ({durationHours}h nhận ca)
+                      {isSelectedOvernight ? (
+                        <span className="ml-1 font-sans text-indigo-700 font-extrabold">· 🌙 Ca qua đêm</span>
+                      ) : startHour >= 22 || endHour <= 6 ? (
+                        <span className="ml-1 font-sans text-indigo-700 font-extrabold">· 🌙 Ca đêm</span>
+                      ) : null}
+                    </span>
+                  </div>
+
+                  {/* Thanh thời gian 24 slot */}
+                  <div className="relative h-6 w-full overflow-hidden rounded-xl bg-slate-100 p-0.5 shadow-inner">
+                    <div
+                      className="grid h-full w-full gap-0.5"
+                      style={{ gridTemplateColumns: "repeat(24, minmax(0, 1fr))" }}
+                    >
+                      {CYCLE_HOURS.map((hour) => {
+                        const inRange =
+                          endHour > startHour
+                            ? hour >= startHour && hour < endHour
+                            : hour >= startHour || hour < endHour
+                        const isNightSlot = hour >= 22 || hour < 6
+
+                        return (
+                          <div
+                            key={hour}
+                            title={`${formatHour(hour)} – ${formatHour((hour + 1) % 24)}${
+                              isNightSlot ? " (🌙 Ca đêm)" : ""
+                            }`}
+                            className={`h-full rounded-md transition-all duration-200 ${
+                              inRange
+                                ? isNightSlot
+                                  ? "bg-gradient-to-r from-indigo-500 to-purple-600 shadow-[0_0_8px_rgba(99,102,241,0.6)]"
+                                  : "bg-gradient-to-r from-emerald-500 to-teal-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]"
+                                : isNightSlot
+                                ? "bg-indigo-100/70 border-b-2 border-indigo-200"
+                                : "bg-slate-200/60"
+                            }`}
+                          />
+                        )
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Các mốc thời gian */}
+                  <div className="mt-1.5 flex justify-between text-[10px] font-bold text-ink-soft tabular-nums">
+                    <span>06:00 (Sáng)</span>
+                    <span>12:00 (Trưa)</span>
+                    <span>18:00 (Tối)</span>
+                    <span className="text-indigo-700 font-extrabold">22:00 (🌙 Đêm)</span>
+                    <span className="text-indigo-700 font-extrabold">00:00</span>
+                    <span>06:00 (+1 ngày)</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Chân bước 2 */}
+              <div className="mt-7 flex flex-wrap items-center justify-between gap-3 border-t border-rule/70 pt-5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setAddModalStep(1)}
+                  className="text-xs"
+                >
+                  ← Quay lại chọn ngày
+                </Button>
+
+                <div className="flex items-center gap-2.5">
+                  <Button type="button" variant="ghost" onClick={() => setIsAddModalOpen(false)}>
+                    Hủy
+                  </Button>
+                  <button
+                    type="button"
+                    onClick={handleAddAvailableRange}
+                    className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 px-6 py-2.5 font-display text-sm font-bold text-white shadow-lg shadow-emerald-600/30 hover:from-emerald-700 hover:to-teal-800 hover:shadow-xl hover:-translate-y-0.5 active:translate-y-0 transition-all cursor-pointer"
+                  >
+                    <span>✓</span>
+                    <span>Áp dụng khung giờ nhận việc</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </Modal>
+      )}
+
+      {/* Modal Thêm ngày nghỉ đột xuất */}
       {openAddDate && (
-        <Modal title="Thêm ngày bận đột xuất / Lịch thi" onClose={() => setOpenAddDate(false)}>
+        <Modal
+          title="Thêm ngày nghỉ đột xuất / Lịch thi"
+          onClose={() => setOpenAddDate(false)}
+        >
           <form onSubmit={handleAddSpecificDate} className="space-y-4">
-            {addError && <p className="rounded-xl bg-danger/10 p-3 text-xs text-danger">{addError}</p>}
+            {addError && (
+              <p className="rounded-xl bg-danger/10 p-3 text-xs text-danger">{addError}</p>
+            )}
             <Field
-              label="Ngày bận *"
+              label="Ngày nghỉ *"
               type="date"
               value={newDate.busyDate}
               onChange={(e) => setNewDate({ ...newDate, busyDate: e.target.value })}
@@ -427,14 +1432,14 @@ export default function Schedule() {
             />
             <div className="grid grid-cols-2 gap-3">
               <Field
-                label="Giờ bắt đầu *"
+                label="Từ giờ *"
                 type="time"
                 value={newDate.startTime}
                 onChange={(e) => setNewDate({ ...newDate, startTime: e.target.value })}
                 required
               />
               <Field
-                label="Giờ kết thúc *"
+                label="Đến giờ *"
                 type="time"
                 value={newDate.endTime}
                 onChange={(e) => setNewDate({ ...newDate, endTime: e.target.value })}
@@ -442,8 +1447,8 @@ export default function Schedule() {
               />
             </div>
             <Field
-              label="Lý do / Tên môn thi (tùy chọn)"
-              placeholder="Ví dụ: Thi kết thúc học phần Giải tích"
+              label="Lý do (tùy chọn)"
+              placeholder="Ví dụ: Thi kết thúc học phần"
               value={newDate.note}
               onChange={(e) => setNewDate({ ...newDate, note: e.target.value })}
             />
@@ -452,19 +1457,19 @@ export default function Schedule() {
                 Hủy
               </Button>
               <Button type="submit" disabled={adding}>
-                {adding ? "Đang lưu..." : "Thêm ngày bận"}
+                {adding ? "Đang lưu..." : "Lưu ngày nghỉ"}
               </Button>
             </div>
           </form>
         </Modal>
       )}
 
-      {/* MODAL XÁC NHẬN XÓA NGÀY BẬN ĐỘT XUẤT (SRS MỤC 6.3 DELETE CONFIRMATION) */}
+      {/* Modal Xác nhận xóa ngày nghỉ đột xuất */}
       {dateToDelete && (
-        <Modal title="Xác nhận xóa ngày bận" onClose={() => setDateToDelete(null)}>
+        <Modal title="Xác nhận xóa ngày nghỉ" onClose={() => setDateToDelete(null)}>
           <div className="space-y-4">
             <p className="text-sm text-ink-soft">
-              Bạn có chắc chắn muốn xóa ngày bận đột xuất sau khỏi lịch cá nhân?
+              Bạn có chắc chắn muốn xóa ngày nghỉ đột xuất này?
             </p>
             <div className="rounded-2xl border border-rule bg-snow p-4 text-xs space-y-2">
               <div className="flex items-center justify-between">
@@ -484,18 +1489,7 @@ export default function Schedule() {
                   {dateToDelete.startTime.slice(0, 5)} – {dateToDelete.endTime.slice(0, 5)}
                 </span>
               </div>
-              {dateToDelete.note && (
-                <div className="flex items-start justify-between">
-                  <span className="text-ink-soft">Ghi chú:</span>
-                  <span className="font-medium text-ink max-w-[200px] text-right truncate">
-                    {dateToDelete.note}
-                  </span>
-                </div>
-              )}
             </div>
-            <p className="text-xs text-amber-700 bg-amber-50 rounded-xl p-3 border border-amber-200">
-              ⚠️ Sau khi xóa, khoảng thời gian này sẽ được tính là <strong>Rảnh</strong> và AI có thể đề xuất các ca làm việc trùng vào khung giờ này.
-            </p>
             <div className="mt-6 flex justify-end gap-3">
               <Button
                 type="button"
@@ -518,23 +1512,28 @@ export default function Schedule() {
         </Modal>
       )}
 
-      {/* 3. MỤC CA LÀM KHỚP LỊCH AI MATCHING (FEATURE 07) */}
+      {/* 4. MỤC CA LÀM KHỚP LỊCH AI MATCHING */}
       <div className="mb-4 mt-10 flex items-end justify-between gap-3">
         <div>
-          <h2 className="font-display text-2xl font-extrabold text-navy">Ca làm khớp lịch của bạn</h2>
+          <h2 className="font-display text-2xl font-extrabold text-navy">
+            Ca làm khớp với khung giờ của bạn
+          </h2>
           <p className="mt-1 text-sm text-ink-soft">
-            Gợi ý bởi AI Matching Engine dựa trên khung giờ rảnh và tiêu chí tìm việc của bạn.
+            Tự động lọc theo khung giờ nhận việc và loại trừ những khoảng thời gian bạn đã chốt ca khác.
           </p>
         </div>
-        <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">
-          Xem tất cả việc làm →
+        <a href="#/jobs?tab=matching" className="text-sm font-semibold text-brand hover:underline">
+          Xem tất cả việc khớp lịch →
         </a>
       </div>
 
       {loadingMatches ? (
         <div className="grid gap-4 md:grid-cols-2">
           {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="h-40 animate-pulse rounded-3xl border border-rule bg-white p-5">
+            <div
+              key={i}
+              className="h-40 animate-pulse rounded-3xl border border-rule bg-white p-5"
+            >
               <div className="h-4 w-1/3 rounded bg-mist" />
               <div className="mt-3 h-5 w-3/4 rounded bg-mist" />
               <div className="mt-2 h-4 w-1/2 rounded bg-mist" />
@@ -554,87 +1553,22 @@ export default function Schedule() {
         </div>
       ) : matchingJobs.length > 0 ? (
         <ul className="grid gap-4 md:grid-cols-2">
-          {matchingJobs.map((m) => {
-            const percent = Math.round(m.matchScore * 100)
-            const isHighMatch = percent >= 80
-            const isGoodMatch = percent >= 60
-
-            return (
-              <li key={m.jobId}>
-                <a
-                  href={`#/job/${m.jobId}`}
-                  className="group relative block rounded-3xl border border-rule bg-white p-5 transition-all duration-200 hover:-translate-y-1 hover:border-brand/40 hover:shadow-[0_20px_40px_-20px_rgba(29,78,216,.35)]"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-bold border ${
-                            isHighMatch
-                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                              : isGoodMatch
-                              ? "bg-blue-50 text-blue-700 border-blue-200"
-                              : "bg-purple-50 text-purple-700 border-purple-200"
-                          }`}
-                        >
-                          {isHighMatch ? "🔥" : "✨"} {percent}% phù hợp
-                        </span>
-                        <span className="text-xs text-ink-soft">· Cách {m.distanceKm.toFixed(1)} km</span>
-                      </div>
-                      <h3
-                        className="mt-2 font-display text-lg font-semibold leading-snug truncate group-hover:text-brand"
-                        title={m.title}
-                      >
-                        {m.title}
-                      </h3>
-                      <p className="mt-0.5 text-sm text-ink-soft truncate">
-                        <span className="font-medium text-ink">{m.companyName}</span> · {m.category}
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <span className="rounded-full bg-lilac/70 px-3 py-1 text-xs font-bold text-[#4c27b8]">
-                        {Number(m.salaryPerHour).toLocaleString("vi-VN")}đ/h
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Highlights / Score explanation */}
-                  {m.explanation?.highlights && m.explanation.highlights.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-rule/60 pt-3">
-                      {m.explanation.highlights.slice(0, 3).map((h, idx) => (
-                        <span
-                          key={idx}
-                          className="inline-flex items-center gap-1 rounded-md bg-snow px-2 py-0.5 text-[11px] font-medium text-ink-soft"
-                        >
-                          <svg className="size-3 text-emerald-600 shrink-0" fill="currentColor" viewBox="0 0 20 20">
-                            <path
-                              fillRule="evenodd"
-                              d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                              clipRule="evenodd"
-                            />
-                          </svg>
-                          {h}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="mt-4 flex items-center justify-between text-xs font-semibold text-brand">
-                    <span>Xem chi tiết ca làm →</span>
-                  </div>
-                </a>
-              </li>
-            )
-          })}
+          {matchingJobs.map((m) => (
+            <li key={m.jobId}>
+              <JobCard j={m} />
+            </li>
+          ))}
         </ul>
       ) : (
         <div className="rounded-[28px] border-2 border-dashed border-rule bg-white/70 p-8 text-center">
-          <p className="font-display text-base font-semibold text-ink">Chưa tìm thấy ca làm phù hợp với lịch hiện tại</p>
+          <p className="font-display text-base font-semibold text-ink">
+            Chưa tìm thấy ca làm phù hợp với khung giờ hiện tại
+          </p>
           <p className="mt-1 text-sm text-ink-soft">
-            Hãy mở thêm khung giờ rảnh trong tuần hoặc cập nhật mức lương và bán kính trong mục Tiêu chí tìm việc.
+            Hãy bật thêm khung giờ nhận việc trong tuần hoặc cập nhật mức lương và bán kính trong mục Tiêu chí tìm việc.
           </p>
           <a
-            href="#/seeker/preferences"
+            href="#/preferences"
             className="mt-4 inline-block rounded-full bg-sky px-4 py-2 text-xs font-semibold text-brand hover:bg-sky/80"
           >
             Cấu hình tiêu chí tìm việc →

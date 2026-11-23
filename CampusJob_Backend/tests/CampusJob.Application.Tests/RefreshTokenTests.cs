@@ -195,7 +195,7 @@ public class RefreshTokenTests
         var fakeToken = new FakeTokenService { ParseSuccess = true, ParsedSessionId = "sid-100", ParsedHash = "reused-old-hash" };
         var fakeSession = new FakeAuthSessionService
         {
-            ExistingSession = CreateValidSession(),
+            ExistingSession = CreateValidSession() with { PreviousRefreshTokenHash = "reused-old-hash" },
             CurrentUserAuthVersion = 2L,
             RotateSuccess = false
         };

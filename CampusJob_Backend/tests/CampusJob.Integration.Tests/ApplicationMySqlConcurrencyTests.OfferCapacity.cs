@@ -32,7 +32,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var second = SendOffer(secondContext, a).HandleAsync(new(a.JobId, secondId), timeout.Token);
         try
         {
-            await database.WaitForRowLockAsync(secondContext, timeout.Token, "job_time_slots");
+            await database.WaitForRowLockAsync(secondContext, timeout.Token, "jobs");
             Assert.False(second.IsCompleted);
         }
         finally { gate.Release.TrySetResult(); await ObserveAsync(first, second); }
@@ -69,8 +69,8 @@ public partial class ApplicationMySqlConcurrencyTests
         await WaitFlushedAsync(send, gate, timeout.Token);
         var uow = new EfUnitOfWork(editing);
         await uow.BeginReadCommittedTransactionAsync(timeout.Token);
-        var validation = new JobRepository(editing).ValidateShiftChangesForUpdateAsync(job, ApplicationMySqlTestDatabase.Now, timeout.Token);
-        try { await database.WaitForRowLockAsync(editing, timeout.Token, "job_time_slots"); }
+        var validation = new JobRepository(editing, new Clock()).ValidateShiftChangesForUpdateAsync(job, ApplicationMySqlTestDatabase.Now, timeout.Token);
+        try { await database.WaitForRowLockAsync(editing, timeout.Token, "jobs"); }
         finally { gate.Release.TrySetResult(); await ObserveAsync(send, validation); }
         Assert.True((await send).IsSuccess);
         Assert.Same(ErrorCode.ShiftVacanciesBelowReservedCount, (await Assert.ThrowsAsync<AppException>(() => validation)).ErrorCode);

@@ -1,4 +1,5 @@
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using ApplicationEntity = CampusJob.Domain.Entities.Application;
@@ -11,14 +12,23 @@ public static class ApplicationAutoCompletionPolicy
 
     public static bool IsEligible(ApplicationEntity application, DateTime nowUtc)
     {
-        var shift = application.JobTimeSlot;
-        return application.Status == ApplicationStatus.Confirmed && IsValidShift(shift) &&
-            nowUtc >= DateTime.MinValue.Add(GracePeriod) &&
-            VietnamTimeHelper.GetShiftEndUtc(shift) <= nowUtc.Subtract(GracePeriod);
+        if (application.Status != ApplicationStatus.Confirmed || nowUtc < DateTime.MinValue.Add(GracePeriod))
+            return false;
+
+        var cutoffUtc = nowUtc.Subtract(GracePeriod);
+        if (application.JobTimeSlot is { } shift)
+            return IsValidShift(shift) && VietnamTimeHelper.GetShiftEndUtc(shift) <= cutoffUtc;
+
+        if (application.JobRecurringShift is { } recurring)
+            return VietnamTimeHelper.GetRecurringShiftWindowUtc(recurring) is { } window && window.EndUtc <= cutoffUtc;
+
+        if (application.Job?.JobType == JobType.ProjectDeadline)
+            return ApplicationWorkMapping.AsUtc(application.Job.Deadline) is { } deadlineUtc && deadlineUtc <= cutoffUtc;
+
+        return false;
     }
 
-    // The current shift contract is same-day work in Vietnam (UTC+7).
+    // Shared with job posting and offer validation, including next-day end times.
     public static bool IsValidShift(JobTimeSlot? shift) => shift is not null &&
-        shift.WorkDate != DateOnly.MinValue && shift.StartTime >= TimeSpan.Zero &&
-        shift.EndTime < TimeSpan.FromDays(1) && shift.StartTime < shift.EndTime;
+        CampusJob.Domain.Rules.ShiftTimeRules.IsValidShift(shift.WorkDate, shift.StartTime, shift.EndTime);
 }

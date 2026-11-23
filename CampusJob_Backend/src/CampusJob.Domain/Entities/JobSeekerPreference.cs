@@ -12,5 +12,6 @@ public class JobSeekerPreference
     public decimal WeightDistance { get; set; } = 1.00m;
     public decimal WeightSalary { get; set; } = 1.00m;
     public decimal WeightCategory { get; set; } = 1.00m;
+    public decimal WeightSchedule { get; set; } = 1.00m;
     public JobSeeker JobSeeker { get; set; } = null!;
 }

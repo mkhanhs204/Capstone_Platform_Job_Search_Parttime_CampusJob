@@ -1,6 +1,7 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Community.DTOs;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -47,7 +48,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 query = query.Where(p => p.CreatedAtUtc >= filters.FromDateUtc.Value);
             if (filters.ToDateUtc.HasValue)
                 query = query.Where(p => p.CreatedAtUtc <= filters.ToDateUtc.Value);
-            return await query
+            var items = await query
                          .OrderByDescending(p => p.Id)
                          .Take(take)
                          .Select(p => new PostItemDto
@@ -56,8 +57,12 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              Content = p.Content,
                              Type = p.Type,
                              IsHidden = p.IsHidden,
-                             ModerationStatus = CampusJob.Application.Features.Moderation.DTOs.PostModerationDecision.StatusCode(p.ModerationStatus),
+                             ModerationStatus = p.ModerationStatus == PostModerationStatus.Passed ? "PASSED"
+                                : p.ModerationStatus == PostModerationStatus.Flagged ? "FLAGGED"
+                                : p.ModerationStatus == PostModerationStatus.PendingReview ? "PENDING_REVIEW"
+                                : p.ModerationStatus == PostModerationStatus.Hidden ? "HIDDEN" : "NOT_ANALYZED",
                              AiConfidenceScore = p.AiConfidenceScore,
+                             AiModerationResultJson = p.AiModerationResultJson,
                              CreatedAtUtc = p.CreatedAtUtc,
                              AuthorId = p.UserId,
                              AuthorName = p.User.FullName ?? p.User.Username,
@@ -65,6 +70,41 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                              CommentCount = p.PostComments.Count(comment => !comment.IsDeleted),
         })
                          .ToListAsync(cancellationToken);
+
+            if (items.Count > 0)
+            {
+                var authorIds = items.Select(i => i.AuthorId).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToList();
+                var roleMap = await _context.Users
+                    .AsNoTracking()
+                    .Where(u => authorIds.Contains(u.Id))
+                    .Join(_context.Roles.AsNoTracking(), u => u.RoleId, r => r.Id, (u, r) => new { u.Id, r.Name })
+                    .ToDictionaryAsync(x => x.Id, x => x.Name, cancellationToken);
+
+                var postIds = items.Select(i => i.Id.ToString()).ToList();
+                var modActions = await _context.ModerationActions
+                    .AsNoTracking()
+                    .Where(m => m.ContentType == ModerationActionContentType.Post && postIds.Contains(m.TargetId) && !string.IsNullOrWhiteSpace(m.Reason))
+                    .OrderByDescending(m => m.Id)
+                    .ToListAsync(cancellationToken);
+
+                var reasonMap = modActions
+                    .GroupBy(m => m.TargetId)
+                    .ToDictionary(g => g.Key, g => g.First().Reason);
+
+                foreach (var item in items)
+                {
+                    if (roleMap.TryGetValue(item.AuthorId, out var roleName))
+                    {
+                        item.AuthorRole = roleName;
+                    }
+                    if (reasonMap.TryGetValue(item.Id.ToString(), out var mgrReason) && !string.IsNullOrWhiteSpace(mgrReason))
+                    {
+                        item.ModerationReason = mgrReason;
+                    }
+                }
+            }
+
+            return items;
         }
         public async Task AddAsync(Post post,CancellationToken cancellationToken = default)
         {
@@ -85,7 +125,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         public async Task<PostItemDto?> GetPostDetailAsync(long id, bool canManage, CancellationToken cancellationToken = default)
         {
             await EnsureUtcSessionAsync(cancellationToken);
-            return await _context.Posts
+            var item = await _context.Posts
                 .AsNoTracking()
                 .Where(post => post.Id == id && (canManage || !post.IsHidden))
                 .Select(post => new PostItemDto
@@ -94,8 +134,12 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     Content = post.Content,
                     Type = post.Type,
                     IsHidden = post.IsHidden,
-                    ModerationStatus = CampusJob.Application.Features.Moderation.DTOs.PostModerationDecision.StatusCode(post.ModerationStatus),
+                    ModerationStatus = post.ModerationStatus == PostModerationStatus.Passed ? "PASSED"
+                        : post.ModerationStatus == PostModerationStatus.Flagged ? "FLAGGED"
+                        : post.ModerationStatus == PostModerationStatus.PendingReview ? "PENDING_REVIEW"
+                        : post.ModerationStatus == PostModerationStatus.Hidden ? "HIDDEN" : "NOT_ANALYZED",
                     AiConfidenceScore = post.AiConfidenceScore,
+                    AiModerationResultJson = post.AiModerationResultJson,
                     CreatedAtUtc = post.CreatedAtUtc,
                     AuthorId = post.UserId,
                     AuthorName = post.User.FullName ?? post.User.Username,
@@ -103,6 +147,33 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                     CommentCount = post.PostComments.Count(comment => !comment.IsDeleted)
                 })
                 .FirstOrDefaultAsync(cancellationToken);
+
+            if (item != null)
+            {
+                if (!string.IsNullOrWhiteSpace(item.AuthorId))
+                {
+                    item.AuthorRole = await _context.Users
+                        .AsNoTracking()
+                        .Where(u => u.Id == item.AuthorId)
+                        .Join(_context.Roles.AsNoTracking(), u => u.RoleId, r => r.Id, (u, r) => r.Name)
+                        .FirstOrDefaultAsync(cancellationToken);
+                }
+
+                var targetIdStr = id.ToString();
+                var mgrReason = await _context.ModerationActions
+                    .AsNoTracking()
+                    .Where(m => m.ContentType == ModerationActionContentType.Post && m.TargetId == targetIdStr && !string.IsNullOrWhiteSpace(m.Reason))
+                    .OrderByDescending(m => m.Id)
+                    .Select(m => m.Reason)
+                    .FirstOrDefaultAsync(cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(mgrReason))
+                {
+                    item.ModerationReason = mgrReason;
+                }
+            }
+
+            return item;
         }
 
         public void DeletePost(Post post)
@@ -115,8 +186,11 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             if (_context.Database.ProviderName != "Pomelo.EntityFrameworkCore.MySql") return;
             // TIMESTAMP converts through the connection's zone. Keep this scoped community
             // connection in UTC for both materialization and the following UnitOfWork save.
-            if (_context.Database.GetDbConnection().State != System.Data.ConnectionState.Open)
+            var connection = _context.Database.GetDbConnection();
+            if (connection.State != System.Data.ConnectionState.Open)
                 await _context.Database.OpenConnectionAsync(cancellationToken);
+            if (connection.State != System.Data.ConnectionState.Open)
+                return;
             await _context.Database.ExecuteSqlRawAsync("SET time_zone = '+00:00'", cancellationToken);
         }
 
@@ -171,6 +245,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                                             Id = p.Id,
                                             PostId = p.PostId,
                                             UserId = p.UserId,
+                                            UserRole = p.User.Role != null ? p.User.Role.Name : null,
                                             Content = p.Content,
                                             CreatedAtUtc = p.CreatedAtUtc
                                         })
@@ -192,6 +267,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                                   PostId = c.PostId,
                                   UserId = c.UserId,
                                   UserName = c.User.FullName ?? c.User.Username ?? "Thành viên",
+                                  UserRole = c.User.Role != null ? c.User.Role.Name : null,
                                   Content = c.Content,
                                   CreatedAtUtc = c.CreatedAtUtc
                               })

@@ -1,4 +1,5 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
@@ -21,6 +22,7 @@ public class UserAccountHandlerTests
     {
         public List<string> VersionChanges { get; } = [];
         public List<string> RevokedUsers { get; } = [];
+        public List<(string Email, OtpPurpose Purpose, string Otp)> GeneratedOtps { get; } = [];
         public Task<long> IncrementUserAuthVersionAsync(string userId, CancellationToken cancellationToken = default)
         {
             VersionChanges.Add(userId);
@@ -37,11 +39,32 @@ public class UserAccountHandlerTests
         public Task<bool> ValidateRequestSessionAsync(string sessionId, string userId, long tokenAuthVersion, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> RotateRefreshTokenAsync(string sessionId, string expectedOldHash, string newHash, DateTime nowUtc, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RevokeSessionAsync(string sessionId, string userId, CancellationToken cancellationToken = default) => throw new NotSupportedException();
-        public Task<string> GenerateAndStoreOtpAsync(string email, OtpPurpose purpose, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<string> GenerateAndStoreOtpAsync(string email, OtpPurpose purpose, CancellationToken cancellationToken = default)
+        {
+            const string otp = "123456";
+            GeneratedOtps.Add((email, purpose, otp));
+            return Task.FromResult(otp);
+        }
         public Task<bool> VerifyAndConsumeOtpAsync(string email, OtpPurpose purpose, string otp, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<bool> IsLoginAllowedAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task RecordFailedLoginAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task ClearFailedLoginAsync(string email, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+    }
+
+    private sealed class FakeEmailSender : IEmailSender
+    {
+        public bool ShouldFail { get; set; }
+        public List<(string To, string? Name, string Otp, OtpPurpose Purpose)> SentOtps { get; } = [];
+
+        public Task SendEmailAsync(string to, string subject, string htmlBody, CancellationToken cancellationToken = default) =>
+            ShouldFail ? Task.FromException(new AppException(ErrorCode.EmailSendingFailed)) : Task.CompletedTask;
+
+        public Task SendOtpEmailAsync(string to, string? recipientName, string otpCode, OtpPurpose purpose, CancellationToken cancellationToken = default)
+        {
+            if (ShouldFail) throw new AppException(ErrorCode.EmailSendingFailed);
+            SentOtps.Add((to, recipientName, otpCode, purpose));
+            return Task.CompletedTask;
+        }
     }
 
     private class FakeCurrentUser : ICurrentUser
@@ -266,11 +289,14 @@ public class UserAccountHandlerTests
     public async Task CreateUserAccount_AdminCaller_Success(string role)
     {
         var (repo, currentUser, uow) = SetupContext();
-        var handler = new CreateUserAccountHandler(repo, uow, currentUser, new FakePasswordHasher(), new CreateUserAccountValidator());
+        var sessions = new FakeAuthSessions();
+        var emailSender = new FakeEmailSender();
+        var handler = new CreateUserAccountHandler(
+            repo, uow, currentUser, new FakePasswordHasher(), new CreateUserAccountValidator(), sessions, emailSender);
 
         var command = new CreateUserAccountCommand(
             Username: "student_new",
-            Email: "student@gmail.com",
+            Email: "Student@Gmail.com",
             FullName: "Nguyễn Văn A",
             Password: "Password123!",
             Role: role
@@ -280,8 +306,43 @@ public class UserAccountHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value);
+        Assert.False(string.IsNullOrWhiteSpace(result.Value.Id));
+        Assert.True(result.Value.VerificationEmailSent);
         Assert.Equal(1, uow.SaveChangesCalls);
         var created = Assert.Single(repo.Users, u => u.Username == "student_new");
+        Assert.Equal("student@gmail.com", created.Email);
+        Assert.Equal(AccountStatus.PendingVerification, created.AccountStatus);
+        Assert.Null(created.EmailVerifiedAtUtc);
+        var sentOtp = Assert.Single(emailSender.SentOtps);
+        Assert.Equal("student@gmail.com", sentOtp.To);
+        Assert.Equal("Nguyễn Văn A", sentOtp.Name);
+        Assert.Equal(OtpPurpose.EmailVerification, sentOtp.Purpose);
+    }
+
+    [Fact]
+    public async Task CreateUserAccount_WhenEmailSendingFails_StillPersistsPendingAccount()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var sessions = new FakeAuthSessions();
+        var emailSender = new FakeEmailSender { ShouldFail = true };
+        var handler = new CreateUserAccountHandler(
+            repo, uow, currentUser, new FakePasswordHasher(), new CreateUserAccountValidator(), sessions, emailSender);
+
+        var command = new CreateUserAccountCommand(
+            Username: "student_mail_fail",
+            Email: "mailfail@gmail.com",
+            FullName: "Nguyễn Văn B",
+            Password: "Password123!",
+            Role: "JOBSEEKER"
+        );
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.False(result.Value.VerificationEmailSent);
+        Assert.Equal(1, uow.SaveChangesCalls);
+        var created = Assert.Single(repo.Users, u => u.Username == "student_mail_fail");
         Assert.Equal(AccountStatus.PendingVerification, created.AccountStatus);
         Assert.Null(created.EmailVerifiedAtUtc);
     }
@@ -326,12 +387,13 @@ public class UserAccountHandlerTests
     public async Task UpdateUserAccount_ValidInput_Success()
     {
         var (repo, currentUser, uow) = SetupContext();
-        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator(), new FakeAuthSessions());
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator(), sessions);
 
         var command = new UpdateUserAccountCommand(
             UserId: "target_recruiter_id",
-            Username: "recruiter1_updated",
-            Email: "recruiter1_new@gmail.com",
+            Username: "recruiter1",
+            Email: "  RECRUITER1_NEW@GMAIL.COM ",
             FullName: "Tên cập nhật",
             PhoneNumber: "0912345678"
         );
@@ -341,10 +403,53 @@ public class UserAccountHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(1, uow.SaveChangesCalls);
         var updated = repo.Users.First(u => u.Id == "target_recruiter_id");
-        Assert.Equal("recruiter1_updated", updated.Username);
+        Assert.Equal("recruiter1", updated.Username);
         Assert.Equal("recruiter1_new@gmail.com", updated.Email);
         Assert.Null(updated.EmailVerifiedAtUtc);
         Assert.Equal(AccountStatus.PendingVerification, updated.AccountStatus);
+        Assert.Single(sessions.VersionChanges, "target_recruiter_id");
+        Assert.Single(sessions.RevokedUsers, "target_recruiter_id");
+    }
+
+    [Fact]
+    public async Task UpdateUserAccount_ChangedUsername_RejectsBeforeSavingProfileOrRevokingSessions()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new(), sessions);
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(
+            new(target.Id, "new_username", "changed@example.com", "Changed name")));
+
+        Assert.Contains("Username", error.Errors.Keys);
+        Assert.Equal("recruiter1", target.Username);
+        Assert.Equal("recruiter1@gmail.com", target.Email);
+        Assert.Equal(0, uow.SaveChangesCalls);
+        Assert.Empty(sessions.VersionChanges);
+        Assert.Empty(sessions.RevokedUsers);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccount_EmailDifferingOnlyByCase_NormalizesAndPreservesSessions()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var target = repo.Users.Single(user => user.Id == "target_recruiter_id");
+        var verifiedAt = target.EmailVerifiedAtUtc;
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountHandler(repo, uow, currentUser, new UpdateUserAccountValidator(), sessions);
+
+        await handler.HandleAsync(new UpdateUserAccountCommand(
+            target.Id,
+            target.Username,
+            "  RECRUITER1@GMAIL.COM  ",
+            target.FullName!));
+
+        Assert.Equal("recruiter1@gmail.com", target.Email);
+        Assert.Equal(verifiedAt, target.EmailVerifiedAtUtc);
+        Assert.Equal(AccountStatus.Active, target.AccountStatus);
+        Assert.Empty(sessions.VersionChanges);
+        Assert.Empty(sessions.RevokedUsers);
     }
 
     [Theory]
@@ -537,5 +642,53 @@ public class UserAccountHandlerTests
         Assert.Empty(repo.ModerationActions);
         Assert.Empty(sessions.VersionChanges);
         Assert.Empty(sessions.RevokedUsers);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccountStatus_BlockUser_SendsNotificationWithReason()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        var notifications = new FakeModerationNotificationService();
+        var handler = new UpdateUserAccountStatusHandler(
+            repo, uow, currentUser, new UpdateUserAccountStatusValidator(), new FakeAuthSessions(), notifications);
+
+        var command = new UpdateUserAccountStatusCommand(
+            UserId: "target_recruiter_id",
+            Status: "BLOCKED",
+            Reason: "  Vi phạm quy định đăng tin lừa đảo  "
+        );
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        var sent = Assert.Single(notifications.AccountStatusNotifications);
+        Assert.Equal("target_recruiter_id", sent.UserId);
+        Assert.Equal("recruiter1@gmail.com", sent.Email);
+        Assert.Equal(AccountStatus.Blocked, sent.Status);
+        Assert.Equal("Vi phạm quy định đăng tin lừa đảo", sent.Reason);
+    }
+
+    private sealed class FakeModerationNotificationService : IModerationNotificationService
+    {
+        public List<(string UserId, string? Email, string? Name, AccountStatus Status, string Reason)> AccountStatusNotifications { get; } = new();
+
+        public Task NotifyManagersPendingJobAsync(long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobModeratedAsync(string recruiterId, long jobId, string jobTitle, string decision, string? note, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostModeratedAsync(string authorId, long postId, string contentSnippet, bool isHidden, string? reason, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task NotifyUserAccountStatusChangedAsync(
+            string userId,
+            string? recipientEmail,
+            string? recipientName,
+            AccountStatus newStatus,
+            string reason,
+            CancellationToken cancellationToken = default)
+        {
+            AccountStatusNotifications.Add((userId, recipientEmail, recipientName, newStatus, reason));
+            return Task.CompletedTask;
+        }
     }
 }

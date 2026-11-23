@@ -27,6 +27,7 @@ import Preferences from "./pages/seeker/Preferences"
 import Schedule from "./pages/seeker/Schedule"
 
 import Candidates from "./pages/recruiter/Candidates"
+import RCandidateDetail from "./pages/recruiter/CandidateDetail"
 
 import Company from "./pages/recruiter/Company"
 
@@ -61,6 +62,8 @@ import MDash from "./pages/manager/Dashboard"
 
 import MJobs from "./pages/manager/Jobs"
 
+import MVerifications from "./pages/manager/RecruiterVerifications"
+
 import MReports from "./pages/manager/Reports"
 
 import MCommunity from "./pages/manager/Community"
@@ -79,7 +82,10 @@ import MHistory from "./pages/manager/History"
 
 import Community from "./pages/Community"
 
+import GoogleMobileAuth from "./pages/GoogleMobileAuth"
+
 import Info from "./pages/Info"
+import ForRecruiters from "./pages/ForRecruiters"
 
 import MAccount from "./pages/manager/Account"
 
@@ -87,15 +93,11 @@ import { useStore, update, actions, ractions, mactions, aactions } from "./store
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
+import { RealtimeNotificationToast } from "./components/RealtimeNotificationToast"
+import { initRealtimeNotifications, stopRealtimeNotifications } from "./services/realtimeNotifications"
 
-const guarded = [
-  "me",
-  "schedule",
-  "applications",
-  "preferences",
-  "notifications",
-  "account",
-]
+const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
+const guarded = [...seekerOnly, "notifications"]
 
 function parse() {
   return parseAppLocation(window.location)
@@ -116,25 +118,24 @@ export default function App() {
 
   const isA = s.route === "admin"
 
-  const isM = s.route === "m"
+  const isM = s.route === "manager"
 
   const blocked = (guarded.includes(s.route) || isR || isA || isM) && !user
-
   const home =
     user?.role === "admin"
       ? "/admin"
       : user?.role === "manager"
-        ? "#/m"
+        ? "/manager"
         : user?.role === "recruiter"
           ? "#/r"
-          : "#/me"
+          : "#/home"
 
   const wrongRole =
     !!user &&
     ((isR && user.role !== "recruiter") ||
       (isA && user.role !== "admin") ||
       (isM && user.role !== "manager") ||
-      (guarded.includes(s.route) &&
+      (seekerOnly.includes(s.route) &&
         user.role !== undefined &&
         user.role !== "seeker"))
 
@@ -148,14 +149,23 @@ export default function App() {
 
       localStorage.removeItem("cjs_user")
 
-      update((state) => ({ ...state, user: null }))
+      update((state) => ({
+        ...state,
+        user: null,
+        saved: [],
+        savedItems: [],
+        removedSavedIds: [],
+      }))
 
       setAuthError("")
 
       setAuthReady(true)
 
       const current = parseAppLocation(window.location)
-      const next = current.route === "admin" ? `?next=${encodeURIComponent(current.path + (current.query ? "?" + current.query : ""))}` : ""
+      const next =
+        current.route === "admin" || current.route === "manager"
+          ? `?next=${encodeURIComponent(current.path + (current.query ? "?" + current.query : ""))}`
+          : ""
       navigate("/#/login" + next, true)
     }
 
@@ -175,7 +185,7 @@ export default function App() {
       void authApi
         .getMyProfile(controller.signal)
         .then((profile) => {
-          if (controller.signal.aborted) return
+          if (controller.signal.aborted || !localStorage.getItem("cjs_access_token")) return
 
           const role = mapBackendRoleToFrontend(profile.role)
 
@@ -199,6 +209,8 @@ export default function App() {
             },
           }))
 
+          actions.fetchNotifications()
+
           if (role === "seeker") {
             actions.fetchNotifications(profile.id)
             actions.fetchSavedJobs()
@@ -210,6 +222,7 @@ export default function App() {
           } else if (role === "manager") {
             actions.fetchNotifications(profile.id)
             mactions.fetchPackages()
+            mactions.fetchTransactions()
           } else if (role === "admin") {
             actions.fetchNotifications(profile.id)
             aactions.fetchUsers()
@@ -232,6 +245,17 @@ export default function App() {
   }, [authRevision])
 
   useEffect(() => {
+    if (user?.id) {
+      initRealtimeNotifications(user.id)
+    } else {
+      stopRealtimeNotifications()
+    }
+    return () => {
+      stopRealtimeNotifications()
+    }
+  }, [user?.id])
+
+  useEffect(() => {
     if (!authReady || authError) return
 
     if (blocked) navigate(`/#/login?next=${encodeURIComponent(s.path + (s.query ? "?" + s.query : ""))}`, true)
@@ -251,7 +275,9 @@ export default function App() {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href)
-      if (url.origin !== window.location.origin || !/^\/(admin|community)(?:\/|$)/.test(url.pathname)) return
+      const isCurrentManaged = /^\/(admin|manager|community)(?:\/|$)/.test(window.location.pathname)
+      const isTargetManaged = /^\/(admin|manager|community)(?:\/|$)/.test(url.pathname)
+      if (url.origin !== window.location.origin || (!isCurrentManaged && !isTargetManaged)) return
       event.preventDefault()
       navigate(url.pathname + url.search + url.hash)
     }
@@ -285,6 +311,11 @@ export default function App() {
 
     case "login":
       page = <Login next={s.params.get("next")} />
+
+      break
+
+    case "google-mobile-auth":
+      page = <GoogleMobileAuth callback={s.params.get("callback")} />
 
       break
 
@@ -325,7 +356,7 @@ export default function App() {
       break
 
     case "notifications":
-      page = <Notifications />
+      page = user?.role === "admin" ? <AdminNotifications /> : <Notifications />
 
       break
 
@@ -339,7 +370,7 @@ export default function App() {
 
       switch (s.arg) {
         case "jobs":
-          page = <RJobs />
+          page = s.rest[0] === "new" ? <JobForm key="new" /> : <RJobs key={s.query} />
           break
 
         case "new":
@@ -355,7 +386,17 @@ export default function App() {
           break
 
         case "candidates":
-          page = <Candidates />
+          page = <Candidates key={s.query} />
+          break
+
+        case "candidate":
+          page = (
+            <RCandidateDetail
+              key={`${s.rest[0]}-${s.rest[1]}`}
+              jobId={Number(s.rest[0])}
+              applicationId={Number(s.rest[1])}
+            />
+          )
           break
 
         case "packages":
@@ -399,6 +440,10 @@ export default function App() {
           page = <Backups />
           break
 
+        case "notifications":
+          page = <AdminNotifications />
+          break
+
         case "account":
           page = <AAccount />
           break
@@ -419,7 +464,12 @@ export default function App() {
 
       break
 
-    case "m":
+    case "for-recruiters":
+      page = <ForRecruiters />
+
+      break
+
+    case "manager":
       switch (s.arg) {
         case "jobs":
           page = <MJobs />
@@ -441,6 +491,10 @@ export default function App() {
           page = <MPackages />
           break
 
+        case "verifications":
+          page = <MVerifications />
+          break
+
         case "tx":
           page = <MTx />
           break
@@ -455,6 +509,10 @@ export default function App() {
 
         case "history":
           page = <MHistory />
+          break
+
+        case "notifications":
+          page = <Notifications />
           break
 
         case "account":
@@ -508,15 +566,22 @@ export default function App() {
       </div>
     )
 
-  const adminConsole = isA && user?.role === "admin"
+  const isDashboard =
+    isA ||
+    isR ||
+    isM ||
+    s.route === "google-mobile-auth" ||
+    (s.route === "notifications" && !!user && user.role !== "seeker")
 
   return (
     <div className="flex min-h-screen flex-col">
-      {!adminConsole && <Header route={s.route} />}
+      <RealtimeNotificationToast />
+      {!isDashboard && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}
       </div>
-      {!adminConsole && <Footer />}
+      {!isDashboard && <Footer />}
     </div>
   )
 }
+

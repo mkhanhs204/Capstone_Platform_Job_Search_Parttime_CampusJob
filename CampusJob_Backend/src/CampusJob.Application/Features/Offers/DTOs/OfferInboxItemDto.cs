@@ -1,4 +1,5 @@
 using CampusJob.Domain.Enums;
+using CampusJob.Application.Features.Applications.DTOs;
 
 namespace CampusJob.Application.Features.Offers.DTOs;
 
@@ -6,7 +7,7 @@ namespace CampusJob.Application.Features.Offers.DTOs;
 public sealed record OfferInboxItemDto(
     long ApplicationId,
     long JobId,
-    long JobTimeSlotId,
+    long? JobTimeSlotId,
     string JobTitle,
     string RecruiterId,
     string CompanyName,
@@ -24,4 +25,6 @@ public sealed record OfferInboxItemDto(
     bool IsExpired,
     bool HasConfirmedShiftConflict,
     bool CanConfirm,
-    bool CanDecline);
+    bool CanDecline,
+    string? CompanyLogoUrl = null,
+    string? Address = null) : ApplicationWorkDetailsDto;

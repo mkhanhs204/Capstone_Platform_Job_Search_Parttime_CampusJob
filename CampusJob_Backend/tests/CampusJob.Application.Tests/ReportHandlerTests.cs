@@ -59,6 +59,18 @@ public class ReportHandlerTests
     }
 
     [Fact]
+    public async Task CreateReport_ThrowsWhenReportingOwnContent()
+    {
+        var store = new Store { IsTargetOwnedByUser = true };
+        var command = ValidCommand();
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            new CreateReportHandler(store, store, new()).HandleAsync(command, "reporter"));
+        Assert.Same(ErrorCode.CannotReportOwnContent, ex.ErrorCode);
+        Assert.Equal(0, store.Saves);
+        Assert.Null(store.Added);
+    }
+
+    [Fact]
     public void Validator_EnforcesReasonLengthAndNormalizesInput()
     {
         var validator = new CreateReportCommandValidator();
@@ -473,6 +485,7 @@ public class ReportHandlerTests
             new() { Id = 3, ReporterId = "reporter", TargetId = "3", Reason = "Spam" }
         ];
         public bool TargetExists { get; set; } = true;
+        public bool IsTargetOwnedByUser { get; set; } = false;
         public Task<IReadOnlyList<ModerationDto>> GetPendingJobsAsync(
             long? afterId, int take, ModerationJobFilters filters, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ModerationDto>>(Array.Empty<ModerationDto>());
@@ -485,6 +498,9 @@ public class ReportHandlerTests
         public CancellationToken LastModerationCreateToken { get; private set; }
         public Task<bool> TargetExistsAsync(ReportTargetType targetType, string targetId, CancellationToken cancellationToken = default) =>
             Task.FromResult(TargetExists);
+        public Task<bool> IsTargetOwnedByUserAsync(ReportTargetType targetType, string targetId, string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsTargetOwnedByUser);
+        public Task EnrichTargetTitlesAsync(IReadOnlyList<ReportDto> items, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<Job?> GetJobForModerationAsync(long id, CancellationToken cancellationToken = default) =>
             Task.FromResult(TargetExists && Job.Id == id ? Job : null);
         public Task<Post?> GetPostForModerationAsync(long id, CancellationToken cancellationToken = default) =>
@@ -501,6 +517,12 @@ public class ReportHandlerTests
             Added = report;
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyList<string>> NotifyManagersNewReportAsync(ReportEntity report, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
+
+        public Task<IReadOnlyList<string>> NotifyReportResolvedAsync(ReportEntity report, ReportStatus newStatus, string? managerId, string? managerNote = null, string? actionNote = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<string>>(Array.Empty<string>());
 
         public Task<IReadOnlyList<ModerationDto>> GetHistoryJobsAsync(long? afterId, int take,
             ModerationJobFilters filters, CancellationToken cancellationToken = default) => throw new NotSupportedException();

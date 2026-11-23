@@ -18,7 +18,7 @@ public class GetPackagesHandler
         var packages = await _packageRepository.GetActivePackagesAsync(cancellationToken);
 
         var dtos = packages.Select(p => new PackageDto(
-            p.Id, p.Name, p.Price, p.NormalPostLimit, p.UrgentPostLimit
+            p.Id, p.Name, p.Price, p.NormalPostLimit, p.UrgentPostLimit, p.Description
         )).ToList();
 
         return Result<IReadOnlyList<PackageDto>>.Success(dtos);

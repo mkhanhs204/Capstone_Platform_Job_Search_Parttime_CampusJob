@@ -23,6 +23,75 @@ public class ReportCandidateNoShowHandlerTests
     private readonly FakeApplicationRepository _appRepo = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
 
+    [Fact]
+    public async Task HandleAsync_ReportsNoShowAndReleasesRecurringGroupCapacity()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.RecurringParttime;
+        _jobRepo.JobToReturn = job;
+        var group = new JobRecurringShift
+        {
+            Id = 21, ShiftName = "Ca sáng", StartDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-2)),
+            EndDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(5)), DaysOfWeek = "[1,2,3,4,5,6,7]",
+            StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12), Vacancies = 2
+        };
+        var application = CreateApplication();
+        application.JobTimeSlotId = null;
+        application.JobRecurringShiftId = group.Id;
+        application.JobRecurringShift = group;
+        group.Applications.Add(application);
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var result = await CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Ứng viên vắng mặt", job.Id, application.Id));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.NoShow, result.Value.CurrentStatus);
+        Assert.Equal(group.Id, result.Value.JobRecurringShiftId);
+        Assert.Equal(group.ShiftName, result.Value.RecurringShiftName);
+        Assert.Equal(2, result.Value.ShiftAvailableVacancies);
+        Assert.Equal("NO_SHOW", _appRepo.AddedStatusHistory!.NewStatus);
+        Assert.NotNull(_appRepo.AddedNotification);
+        Assert.Equal($"APP_STATUS:{application.Id}:NO_SHOW", _appRepo.AddedOutbox!.EventKey);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowNoShowReasonTooShort_WhenReasonLessThan5Chars()
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("abc", job.Id, 1)));
+
+        Assert.Equal(ErrorCode.NoShowReasonTooShort, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOutcomeGracePeriodExpired_WhenShiftEndedOver72HoursAgo()
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+        var shiftEndVn = VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow.AddHours(-74));
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = job.Id,
+            WorkDate = DateOnly.FromDateTime(shiftEndVn.AddHours(-2)),
+            StartTime = new TimeSpan(shiftEndVn.AddHours(-2).Hour, shiftEndVn.AddHours(-2).Minute, 0),
+            EndTime = new TimeSpan(shiftEndVn.Hour, shiftEndVn.Minute, 0),
+            Vacancies = 3
+        };
+        var application = CreateApplication();
+        application.JobTimeSlot = shift;
+        application.JobTimeSlotId = shift.Id;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Ứng viên vắng mặt không báo trước", job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.OutcomeGracePeriodExpired, ex.ErrorCode);
+    }
+
     private ReportCandidateNoShowHandler CreateHandler()
     {
         return new ReportCandidateNoShowHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);
@@ -36,7 +105,6 @@ public class ReportCandidateNoShowHandlerTests
             RecruiterId = recruiterId,
             Title = title,
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
     }
@@ -186,6 +254,31 @@ public class ReportCandidateNoShowHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Equal(ApplicationStatus.NoShow, result.Value.CurrentStatus);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandleAsync_RejectsProjectNoShowWithoutWritingChanges(bool hasTimeSlot)
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        _jobRepo.JobToReturn = job;
+        var shift = hasTimeSlot ? CreateStartedShift() : null;
+        var application = CreateApplication(shift: shift);
+        application.JobTimeSlotId = shift?.Id;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Ứng viên vắng mặt", job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.NoShowNotSupportedForProject, ex.ErrorCode);
+        Assert.Equal(ApplicationStatus.Confirmed, application.Status);
+        Assert.False(_unitOfWork.BeginTransactionCalled);
+        Assert.Null(_appRepo.UpdatedApplication);
+        Assert.Null(_appRepo.AddedStatusHistory);
+        Assert.Null(_appRepo.AddedNotification);
+        Assert.Null(_appRepo.AddedOutbox);
     }
 
     // =========================================================================
@@ -584,7 +677,6 @@ public class ReportCandidateNoShowHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
@@ -603,6 +695,12 @@ public class ReportCandidateNoShowHandlerTests
 
     private sealed class FakeApplicationRepository : IApplicationRepository
     {
+        public Task<CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner,long selectedId,CancellationToken token=default)
+        {
+            var a=ApplicationWithShiftToReturn;
+            return Task.FromResult(new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot(a is null?[]:[a],a?.JobTimeSlot is null?[]:[a.JobTimeSlot],a?.JobTimeSlot?.Applications.ToArray()??[]));
+        }
+
         public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
         public ApplicationEntity? UpdatedApplication { get; private set; }
         public ApplicationStatusHistory? AddedStatusHistory { get; private set; }
@@ -661,6 +759,9 @@ public class ReportCandidateNoShowHandlerTests
             long? jobTimeSlotId,
             ApplicationStatus? status,
             string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)

@@ -1,4 +1,5 @@
 import { apiClient } from "./client"
+import type { PaginatedResult } from "./savedJobs"
 
 export type NotificationType = "SYSTEM" | "MAINTENANCE" | "POLICY" | "EVENT"
 export type NotificationTargetRole = "ALL" | "JOBSEEKER" | "RECRUITER" | "MANAGER"
@@ -29,7 +30,27 @@ export interface UserNotificationItem {
   createdAtUtc: string
 }
 
+export interface NotificationDto {
+  id: number
+  notificationType: string
+  title: string
+  content: string
+  isRead: boolean
+  createdAtUtc: string
+}
+
+export interface UnreadNotificationCountDto {
+  unreadCount: number
+}
+
+export interface GetNotificationsParams {
+  isRead?: boolean
+  pageNumber?: number
+  pageSize?: number
+}
+
 export const notificationsApi = {
+  // Admin broadcast endpoints
   async getBroadcastHistory(): Promise<BroadcastNotificationItem[]> {
     const res = await apiClient.get<BroadcastNotificationItem[]>("/admin/notifications")
     return res.data
@@ -54,24 +75,45 @@ export const notificationsApi = {
     return res.data
   },
 
-  async getMyNotifications(userId?: string): Promise<{ items: UserNotificationItem[]; unreadCount: number }> {
-    const res = await apiClient.get<{ items: UserNotificationItem[]; unreadCount: number }>("/notifications", {
-      params: userId ? { userId } : undefined,
+  /**
+   * Lấy danh sách thông báo của người dùng hiện tại (hỗ trợ phân trang và lọc trạng thái đọc/chưa đọc) (UC-13)
+   */
+  async getNotifications(params?: GetNotificationsParams, signal?: AbortSignal): Promise<PaginatedResult<NotificationDto>> {
+    const query: Record<string, string | number | boolean> = {
+      pageNumber: params?.pageNumber ?? 1,
+      pageSize: params?.pageSize ?? 20,
+    }
+    if (typeof params?.isRead === "boolean") {
+      query.isRead = params.isRead
+    }
+
+    const { data } = await apiClient.get<PaginatedResult<NotificationDto>>("/Notifications", {
+      params: query,
+      signal,
     })
-    return res.data
+    return data
   },
 
-  async markAsRead(id: number, userId?: string): Promise<{ id: number; isRead: boolean }> {
-    const res = await apiClient.post<{ id: number; isRead: boolean }>(`/notifications/${id}/mark-read`, null, {
-      params: userId ? { userId } : undefined,
-    })
-    return res.data
+  /**
+   * Đếm số lượng thông báo chưa đọc của người dùng hiện tại
+   */
+  async getUnreadCount(signal?: AbortSignal): Promise<number> {
+    const { data } = await apiClient.get<UnreadNotificationCountDto>("/Notifications/unread-count", { signal })
+    return data.unreadCount
   },
 
-  async markAllAsRead(userId?: string): Promise<{ success: boolean; affectedCount: number }> {
-    const res = await apiClient.post<{ success: boolean; affectedCount: number }>("/notifications/mark-all-read", null, {
-      params: userId ? { userId } : undefined,
-    })
-    return res.data
+  /**
+   * Đánh dấu một thông báo cụ thể là đã đọc (UC-13)
+   */
+  async markAsRead(id: number, signal?: AbortSignal): Promise<void> {
+    await apiClient.post(`/Notifications/${id}/mark-read`, undefined, { signal })
+  },
+
+  /**
+   * Đánh dấu tất cả thông báo của người dùng hiện tại là đã đọc (UC-13)
+   */
+  async markAllAsRead(signal?: AbortSignal): Promise<number> {
+    const { data } = await apiClient.post<{ success: boolean; updatedCount: number }>("/Notifications/mark-all-read", undefined, { signal })
+    return data.updatedCount
   },
 }

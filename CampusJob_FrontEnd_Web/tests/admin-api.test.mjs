@@ -40,15 +40,16 @@ registerHooks({
   },
 })
 const { adminApi } = await import("../src/api/admin.ts")
+const { aiModerationPoliciesApi } = await import("../src/api/aiModerationPolicies.ts")
 const { apiClient, getErrorMessage } = await import("../src/api/client.ts")
 const { authApi, mapBackendRoleToFrontend } = await import("../src/api/auth.ts")
-const { validateUserForm, getUserFieldErrors } = await import("../src/pages/admin/userValidation.ts")
-const { canonicalAppUrl, parseAppLocation, adminLoginDestination } = await import("../src/routing.ts")
-const { loadUserSummary } = await import("../src/pages/admin/userSummary.ts")
-const { userStatusTransitions, effectiveUserStatus } = await import("../src/pages/admin/userStatus.ts")
-const { reportGrowthBuckets } = await import("../src/pages/admin/reportMetrics.ts")
-const { canRestoreBackup, operationPending, backupDate, backupRequestName } = await import("../src/pages/admin/backupPresentation.ts")
-const { validatePolicy, validateBackup, validateRestore, validateStatus, validatePasswordChange, validateDateRange, apiFieldErrors } = await import("../src/pages/admin/formValidation.ts")
+const { validateUserForm, getUserFieldErrors } = await import("../src/utils/userValidation.ts")
+const { canonicalAppUrl, parseAppLocation, adminLoginDestination, managerLoginDestination } = await import("../src/routing.ts")
+const { loadUserSummary } = await import("../src/utils/userSummary.ts")
+const { userStatusTransitions, effectiveUserStatus } = await import("../src/utils/userStatus.ts")
+const { reportGrowthBuckets } = await import("../src/utils/reportMetrics.ts")
+const { canRestoreBackup, operationPending, backupDate, backupRequestName } = await import("../src/utils/backupPresentation.ts")
+const { validatePolicy, validateBackup, validateRestore, validateStatus, validatePasswordChange, validateDateRange, apiFieldErrors } = await import("../src/utils/formValidation.ts")
 const values = new Map()
 globalThis.localStorage = {
   getItem: (key) => values.get(key) ?? null,
@@ -245,6 +246,7 @@ test("backup and restore mutations preserve the queued response", async () => {
   assert.deepEqual(JSON.parse(calls[1].data), {
     backupId: 8,
     reason: "Verify saved data",
+    applyToPrimary: false,
   })
 })
 
@@ -473,7 +475,33 @@ test("admin login returns to an allowed subpage and rejects unsafe destinations"
   assert.equal(adminLoginDestination("a/users"), "/admin/users")
   assert.equal(adminLoginDestination("admin/logs?search=example"), "/admin/logs?search=example")
   for (const target of [null, "https://evil.invalid", "//evil.invalid", "admin/../r", "admin/users#bad", "admin\\users", "administrator", "admin/unknown"])
-    assert.equal(adminLoginDestination(target), "/admin")
+    assert.equal(adminLoginDestination(target), "/")
+})
+
+test("legacy manager bookmarks resolve to clean paths and preserve query values", () => {
+  const cases = [
+    ["http://app/#/m", "/manager"],
+    ["http://app/#/m/jobs", "/manager/jobs"],
+    ["http://app/#/manager/reports/?search=test/", "/manager/reports?search=test/"],
+    ["http://app/manager/jobs/", "/manager/jobs"],
+    ["http://app/manager?range=7", "/manager?range=7"],
+    ["http://app/#/me", "/#/me"],
+    ["http://app/manager/jobs#/login", "/#/login"],
+  ]
+  for (const [input, expected] of cases) assert.equal(canonicalAppUrl(new URL(input)), expected)
+  const parsed = parseAppLocation(new URL("http://app/manager/jobs?q=a%3Fb"))
+  assert.equal(parsed.route, "manager")
+  assert.equal(parsed.arg, "jobs")
+  assert.equal(parsed.path, "manager/jobs")
+  assert.equal(parsed.params.get("q"), "a?b")
+  assert.equal(parseAppLocation(new URL("http://app/#/m/reports")).arg, "reports")
+})
+
+test("manager login returns to an allowed subpage and rejects unsafe destinations", () => {
+  assert.equal(managerLoginDestination("m/jobs"), "/manager/jobs")
+  assert.equal(managerLoginDestination("manager/reports?status=OPEN"), "/manager/reports?status=OPEN")
+  for (const target of [null, "https://evil.invalid", "//evil.invalid", "manager/../r", "manager/jobs#bad", "manager\\jobs", "managers", "manager/unknown"])
+    assert.equal(managerLoginDestination(target), "/#/home")
 })
 
 test("AI policy validation rejects missing values, invalid enums and invalid thresholds", () => {
@@ -571,4 +599,42 @@ test("user summary uses server totals and only includes managed roles in its act
 test("user summary exposes API failures instead of showing sample data", async () => {
   adapter(config => response(config, { detail: "Admin access required" }, 403))
   await assert.rejects(() => loadUserSummary(), error => error.response.status === 403)
+})
+
+test("aiModerationPoliciesApi passes server-side moderationAction and omits blank filters", async () => {
+  await aiModerationPoliciesApi.getPolicies({
+    search: "   ",
+    scope: "",
+    moderationAction: " hide ",
+    pageNumber: 2,
+    pageSize: 6,
+  })
+  assert.equal(calls.length, 1)
+  assert.equal(calls[0].url, "/admin/ai-moderation-policies")
+  assert.deepEqual(calls[0].params, {
+    pageNumber: 2,
+    pageSize: 6,
+    moderationAction: "HIDE",
+  })
+})
+
+test("manager dashboard and analytics endpoints carry range and role filters", async () => {
+  await adminApi.managerDashboard({ fromDate: "2026-11-01", toDate: "2026-11-07" })
+  await adminApi.operationalStatistics({ fromDate: "2026-11-01", toDate: "2026-11-07", role: "RECRUITER" })
+  await adminApi.jobPostingPerformance({ fromDate: "2026-11-01", toDate: "2026-11-07", pageNumber: 1, pageSize: 8 })
+  await adminApi.operationalStatisticsExport({ fromDate: "2026-11-01", toDate: "2026-11-07", role: "" })
+  await adminApi.jobPostingPerformanceExport({ fromDate: "2026-11-01", toDate: "2026-11-07", categoryId: 2, status: "Expired" })
+
+  assert.equal(calls[0].url, "/dashboards/manager")
+  assert.deepEqual(calls[0].params, { fromDate: "2026-11-01", toDate: "2026-11-07" })
+  assert.equal(calls[1].url, "/analytics/operational-statistics")
+  assert.deepEqual(calls[1].params, { fromDate: "2026-11-01", toDate: "2026-11-07", role: "RECRUITER" })
+  assert.equal(calls[2].url, "/analytics/job-posting-performance")
+  assert.deepEqual(calls[2].params, { fromDate: "2026-11-01", toDate: "2026-11-07", pageNumber: 1, pageSize: 8 })
+  assert.equal(calls[3].url, "/analytics/operational-statistics/export")
+  assert.deepEqual(calls[3].params, { fromDate: "2026-11-01", toDate: "2026-11-07" })
+  assert.equal(calls[3].responseType, "blob")
+  assert.equal(calls[4].url, "/analytics/job-posting-performance/export")
+  assert.deepEqual(calls[4].params, { fromDate: "2026-11-01", toDate: "2026-11-07", categoryId: 2, status: "Expired" })
+  assert.equal(calls[4].responseType, "blob")
 })

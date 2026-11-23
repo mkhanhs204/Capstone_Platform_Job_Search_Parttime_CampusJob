@@ -5,10 +5,15 @@ using System.Text;
 using System.Threading.Tasks;
 using CampusJob.Domain.Enums;
 
-namespace CampusJob.Application.Features.Moderation.DTOs
-{
-    public class ModerationDto
+namespace CampusJob.Application.Features.Moderation.DTOs;
+    public record ModerationDto
     {
+        public JobType JobType { get; init; }
+        public bool IsRemote { get; init; }
+        public DateTime? Deadline { get; init; }
+        public int Vacancies { get; init; }
+        public SalaryType SalaryType { get; init; }
+        public IReadOnlyList<ModerationRecurringShiftDto> RecurringShifts { get; init; } = [];
         public long Id { get; init; }
         public string RecruiterId { get; init; } = string.Empty;
         public string Title { get; init; } = string.Empty;
@@ -25,4 +30,5 @@ namespace CampusJob.Application.Features.Moderation.DTOs
         public DateTime CreatedAtUtc { get; init; }
         public DateTime? ExpiredAtUtc { get; init; }
     }
-}
+
+public sealed record ModerationRecurringShiftDto(long Id, string ShiftName, string DaysOfWeek, DateOnly StartDate, DateOnly EndDate, TimeSpan StartTime, TimeSpan EndTime, int Vacancies);

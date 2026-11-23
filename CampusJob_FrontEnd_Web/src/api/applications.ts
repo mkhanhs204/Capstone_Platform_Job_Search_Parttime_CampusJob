@@ -1,6 +1,8 @@
+import { normalizeWork, type ApplicationWork } from './applicationWork'
 import axios from "axios"
 import { apiClient, getErrorMessage } from "./client"
 import { jobsApi } from "./jobs"
+import { isOvernightShift, getNextWorkDateShortVi } from "../utils/shiftTimeHelper"
 
 export type ApplicationStatus =
   | "PENDING"
@@ -18,10 +20,14 @@ export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FA
 
 export type CriteriaMatchStatus = "MATCH" | "NO_MATCH" | "UNKNOWN"
 
-export interface ApplicationSummaryDto {
+// Legacy discovery/calendar consumers keep their original numeric shift contract.
+export type ApplicationSummaryDto = Omit<SeekerApplicationSummaryDto, "jobTimeSlotId"> & { jobTimeSlotId: number }
+export type SeekerPaginatedApplicationsDto = Omit<PaginatedApplicationsDto, "items"> & { items: SeekerApplicationSummaryDto[] }
+
+export interface SeekerApplicationSummaryDto extends ApplicationWork {
   id: number
   jobId: number
-  jobTimeSlotId: number
+  jobTimeSlotId: number | null
   jobTitle: string
   companyName: string
   workDate: string
@@ -31,6 +37,8 @@ export interface ApplicationSummaryDto {
   status: ApplicationStatus
   appliedAtUtc: string
   offerExpiresAtUtc: string | null
+  companyLogoUrl?: string | null
+  address?: string | null
 }
 
 export interface PaginatedApplicationsDto {
@@ -58,10 +66,10 @@ export interface ApplicationCriterionResultDto {
   evaluatedAtUtc: string
 }
 
-export interface ApplicationDetailDto {
+export interface ApplicationDetailDto extends ApplicationWork {
   id: number
   jobId: number
-  jobTimeSlotId: number
+  jobTimeSlotId: number | null
   jobTitle: string
   jobDescription: string
   address: string
@@ -96,10 +104,13 @@ export interface GetMyApplicationsParams {
   pageNumber?: number
   pageSize?: number
   status?: ApplicationStatus | null
+  jobId?: number
 }
 
 export interface ApplyForShiftPayload {
-  jobTimeSlotId: number
+  jobId?: number
+  jobRecurringShiftId?: number | null
+  jobTimeSlotId: number | null
   coverNote?: string | null
   attachCurrentCv?: boolean
 }
@@ -111,12 +122,6 @@ export interface JobShiftOptionDto {
   endTime: string
   vacancies: number
   remainingVacancies: number
-}
-
-export interface PublicJobSkillDto {
-  skillId: number
-  skillName: string
-  minimumLevel: string | null
 }
 
 export interface PublicJobCriterionDto {
@@ -131,11 +136,18 @@ export interface PublicJobRecruiterSummaryDto {
   companyName: string
   companyAddress: string | null
   avatarUrl: string | null
+  isVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
 }
 
-export interface PublicJobDetailDto {
+export interface PublicJobDetailDto extends ApplicationWork {
+  recurringShifts?: import("./recruiters").JobRecurringShiftDto[]
+  remainingVacancies?: number
+  vacancies?: number
   id: number
   title: string
+  coverImageUrl?: string | null
   description: string
   requirements: string | null
   urgent: boolean
@@ -149,7 +161,6 @@ export interface PublicJobDetailDto {
   categoryName: string
   recruiter: PublicJobRecruiterSummaryDto
   shifts: JobShiftOptionDto[]
-  requiredSkills: PublicJobSkillDto[]
   candidateCriteria: PublicJobCriterionDto[]
   isSaved: boolean
   hasApplied: boolean
@@ -386,7 +397,7 @@ const STATUS_REASON_LABELS: Record<string, string> = {
   JOBSEEKER_APPLIED: "Ứng viên nộp hồ sơ ứng tuyển",
   INITIAL_APPLICATION: "Nộp hồ sơ ứng tuyển ban đầu",
   MANUAL_WITHDRAWAL: "Ứng viên chủ động rút hồ sơ",
-  AUTO_COMPLETED_AFTER_72H: "Hệ thống tự động hoàn tất sau 72 giờ kết thúc ca",
+  AUTO_COMPLETED_AFTER_72H: "Hệ thống tự động hoàn tất sau 72 giờ kết thúc ca / lịch làm việc",
   CONFLICT_AUTO_RESOLVED: "Tự động đóng do trùng lịch với ca đã chốt",
   AUTO_WITHDRAWN_CONFLICT: "Hệ thống tự động rút đơn do trùng lịch với ca đã chốt",
   AUTO_CANCELLED_CONFLICT: "Hệ thống tự động hủy lời mời do trùng lịch với ca đã chốt",
@@ -431,16 +442,35 @@ export function formatShiftWindowVi(
   const datePart = formatWorkDateVi(workDate)
   const start = normalizeTimeString(startTime)
   const end = normalizeTimeString(endTime)
-  if (start && end) return `${datePart} · ${start} – ${end}`
+  if (start && end) return `${datePart} · ${start} – ${end}${isOvernightShift(start, end) ? ` (${getNextWorkDateShortVi(workDate)}, hôm sau)` : ""}`
   if (start) return `${datePart} · ${start}`
   return datePart
 }
 
-export function formatShiftSalaryVi(salary?: number | null): string {
+export function formatShiftSalaryVi(
+  salary?: number | null,
+  salaryType?: string | unknown,
+  jobTitle?: string,
+): string {
   if (salary === null || salary === undefined || Number.isNaN(Number(salary))) {
     return "Thỏa thuận"
   }
-  return `${Number(salary).toLocaleString("vi-VN")}đ/giờ`
+  const num = Number(salary)
+  const st = String(salaryType ?? "").toUpperCase()
+  const title = String(jobTitle ?? "").toUpperCase()
+
+  let unit = "đ/giờ"
+  if (st === "PROJECT" || st === "4" || title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
+    unit = "đ/dự án"
+  } else if (st === "MONTHLY" || st === "3" || title.includes("THÁNG") || (num >= 2000000 && !st)) {
+    unit = "đ/tháng"
+  } else if (st === "DAILY" || st === "2" || title.includes("NGÀY")) {
+    unit = "đ/ngày"
+  } else if (st === "SHIFT" || st === "1" || (num >= 80000 && num <= 500000 && !st) || title.includes("CA ")) {
+    unit = "đ/ca"
+  }
+
+  return `${num.toLocaleString("vi-VN")}${unit}`
 }
 
 export function formatOfferRemainingVi(
@@ -470,11 +500,12 @@ function normalizeTimeString(raw: unknown): string {
   return text
 }
 
-function normalizeApplicationSummaryDto(raw: any): ApplicationSummaryDto {
+function normalizeApplicationSummaryDto(raw: any): SeekerApplicationSummaryDto {
   return {
     id: Number(raw.id),
     jobId: Number(raw.jobId),
-    jobTimeSlotId: Number(raw.jobTimeSlotId),
+    ...normalizeWork(raw),
+    jobTimeSlotId: raw.jobTimeSlotId == null ? null : Number(raw.jobTimeSlotId),
     jobTitle: raw.jobTitle ?? "",
     companyName: raw.companyName ?? "",
     workDate: String(raw.workDate ?? ""),
@@ -484,6 +515,8 @@ function normalizeApplicationSummaryDto(raw: any): ApplicationSummaryDto {
     status: normalizeApplicationStatus(raw.status),
     appliedAtUtc: raw.appliedAtUtc ?? "",
     offerExpiresAtUtc: raw.offerExpiresAtUtc ?? null,
+    companyLogoUrl: raw.companyLogoUrl ?? raw.companyAvatarUrl ?? null,
+    address: raw.address ?? null,
   }
 }
 
@@ -513,7 +546,8 @@ function normalizeApplicationDetailDto(raw: any): ApplicationDetailDto {
   return {
     id: Number(raw.id),
     jobId: Number(raw.jobId),
-    jobTimeSlotId: Number(raw.jobTimeSlotId),
+    ...normalizeWork(raw),
+    jobTimeSlotId: raw.jobTimeSlotId == null ? null : Number(raw.jobTimeSlotId),
     jobTitle: raw.jobTitle ?? "",
     jobDescription: raw.jobDescription ?? "",
     address: raw.address ?? "",
@@ -616,13 +650,6 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
   const shifts = Array.isArray(raw?.shifts)
     ? raw.shifts.map(normalizeJobShiftOptionDto).filter((s: JobShiftOptionDto) => s.id > 0)
     : []
-  const requiredSkills = Array.isArray(raw?.requiredSkills ?? raw?.skills)
-    ? (raw.requiredSkills ?? raw.skills).map((s: any) => ({
-        skillId: Number(s.skillId ?? s.id ?? 0),
-        skillName: String(s.skillName ?? s.name ?? ""),
-        minimumLevel: s.minimumLevel ?? null,
-      }))
-    : []
   const candidateCriteria = Array.isArray(raw?.candidateCriteria ?? raw?.criteria)
     ? (raw.candidateCriteria ?? raw.criteria).map((c: any) => ({
         id: Number(c.id ?? 0),
@@ -633,8 +660,15 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
     : []
 
   return {
+    ...normalizeWork(raw),
+    recurringShifts: raw.recurringShifts ?? [], remainingVacancies: raw.remainingVacancies ?? 0, vacancies: raw.vacancies,
     id: Number(raw?.id ?? fallbackJobId),
     title: String(raw?.title ?? ""),
+    coverImageUrl:
+      typeof (raw?.coverImageUrl ?? raw?.CoverImageUrl) === "string" &&
+      String(raw?.coverImageUrl ?? raw?.CoverImageUrl).trim() !== ""
+        ? String(raw?.coverImageUrl ?? raw?.CoverImageUrl).trim()
+        : null,
     description: String(raw?.description ?? ""),
     requirements:
       raw?.requirements === null || raw?.requirements === undefined
@@ -659,9 +693,9 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
       companyName: String(recruiterRaw.companyName ?? raw?.companyName ?? ""),
       companyAddress: recruiterRaw.companyAddress ?? null,
       avatarUrl: recruiterRaw.avatarUrl ?? recruiterRaw.logoUrl ?? null,
+      isVerified: Boolean(recruiterRaw.isVerified ?? raw?.recruiterIsVerified ?? raw?.isVerified),
     },
     shifts,
-    requiredSkills,
     candidateCriteria,
     isSaved: Boolean(raw?.isSaved),
     hasApplied: Boolean(raw?.hasApplied),
@@ -673,19 +707,27 @@ export const applicationsApi = {
    * 09.01 — Xem lịch sử ứng tuyển của chính mình có lọc theo trạng thái và phân trang (UC-28, UC-40)
    */
   async getMyApplications(params?: GetMyApplicationsParams): Promise<PaginatedApplicationsDto> {
+    const page = await applicationsApi.getSeekerApplications(params)
+    return { ...page, items: page.items.map(item => ({ ...item, jobTimeSlotId: item.jobTimeSlotId ?? 0 })) }
+  },
+
+  async getSeekerApplications(params?: GetMyApplicationsParams, signal?: AbortSignal): Promise<SeekerPaginatedApplicationsDto> {
     const queryParams: Record<string, string | number> = {}
     if (params?.pageNumber !== undefined) queryParams.pageNumber = params.pageNumber
     if (params?.pageSize !== undefined) queryParams.pageSize = params.pageSize
+    if (params?.jobId !== undefined) queryParams.jobId = params.jobId
     const statusParam = mapApplicationStatusToQueryParam(params?.status)
     if (statusParam) queryParams.status = statusParam
 
     const { data } = await apiClient.get<any>("/applications/my-applications", {
       params: queryParams,
+      signal,
     })
 
-    const items = Array.isArray(data?.items)
-      ? data.items.map(normalizeApplicationSummaryDto)
-      : []
+    if (!data || !Array.isArray(data.items)) {
+      throw new Error("Không thể xác nhận danh sách đơn ứng tuyển. Vui lòng tải lại.")
+    }
+    const items = data.items.map(normalizeApplicationSummaryDto)
 
     return {
       items,
@@ -695,6 +737,34 @@ export const applicationsApi = {
       totalPages: Number(data?.totalPages ?? 0),
       hasPreviousPage: Boolean(data?.hasPreviousPage),
       hasNextPage: Boolean(data?.hasNextPage),
+    }
+  },
+
+  /** Load the complete owned history for one posting, including withdrawn targets. */
+  async getApplicationsForJob(jobId: number, signal?: AbortSignal): Promise<SeekerApplicationSummaryDto[]> {
+    if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new Error("Tin tuyển dụng không hợp lệ.")
+    const items = new Map<number, SeekerApplicationSummaryDto>()
+    let pageNumber = 1
+    while (true) {
+      signal?.throwIfAborted()
+      const page = await applicationsApi.getSeekerApplications({ jobId, pageNumber, pageSize: 50 }, signal)
+      signal?.throwIfAborted()
+      if (page.pageNumber !== pageNumber || !Number.isSafeInteger(page.totalCount) || page.totalCount < 0 ||
+          !Number.isSafeInteger(page.totalPages) || page.totalPages < 0 ||
+          page.items.some(item => item.jobId !== jobId || !Number.isSafeInteger(item.id) || item.id <= 0)) {
+        throw new Error("Dữ liệu ứng tuyển chưa đầy đủ. Vui lòng tải lại trước khi ứng tuyển.")
+      }
+      const previousSize = items.size
+      for (const item of page.items) items.set(item.id, item)
+      if (!page.hasNextPage) {
+        if (items.size < page.totalCount) throw new Error("Chưa tải đủ đơn ứng tuyển. Vui lòng thử lại.")
+        return [...items.values()]
+      }
+      if (items.size === previousSize || pageNumber * 50 > Number.MAX_SAFE_INTEGER ||
+          page.totalPages > 0 && pageNumber >= page.totalPages) {
+        throw new Error("Không thể tải tiếp danh sách đơn ứng tuyển. Vui lòng thử lại.")
+      }
+      pageNumber++
     }
   },
 
@@ -729,6 +799,7 @@ export const applicationsApi = {
     const trimmedNote = payload.coverNote?.trim() ?? null
     const { data } = await apiClient.post<any>("/applications", {
       jobTimeSlotId: payload.jobTimeSlotId,
+      jobId: payload.jobId, jobRecurringShiftId: payload.jobRecurringShiftId,
       coverNote: trimmedNote ? trimmedNote : null,
       attachCurrentCv: Boolean(payload.attachCurrentCv),
     })

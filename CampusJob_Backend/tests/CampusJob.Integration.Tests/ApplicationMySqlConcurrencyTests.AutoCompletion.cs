@@ -101,8 +101,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var workerContext = database.Context();
         await using var recruiterContext = database.Context();
         var gate = new GateUnitOfWork(new EfUnitOfWork(workerContext)) { Pause = true };
-        var recruiterCommit = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var recruiterUow = new GateUnitOfWork(new EfUnitOfWork(recruiterContext)) { BeforeCommit = () => recruiterCommit.TrySetResult() };
+        var recruiterUow = new EfUnitOfWork(recruiterContext);
         var recruiterId = await RecruiterIdAsync(data.Source);
         using var timeout = Timeout();
         var worker = AutoComplete(workerContext, data, gate).HandleAsync(new(data.Id, data.Source.Owner), timeout.Token);
@@ -110,16 +109,14 @@ public partial class ApplicationMySqlConcurrencyTests
         var recruiter = RecruiterOutcomeAsync(recruiterContext, data, recruiterId, noShow, recruiterUow, timeout.Token);
         try
         {
-            await Task.WhenAny(recruiter, recruiterCommit.Task).WaitAsync(timeout.Token);
-            if (recruiter.IsCompleted) await recruiter;
-            await recruiterCommit.Task.WaitAsync(timeout.Token);
-            await database.WaitForRowLockAsync(recruiterContext, timeout.Token, "applications");
+            // Recruiter now waits on the same owner lock before re-reading the outcome.
+            await database.WaitForRowLockAsync(recruiterContext, timeout.Token, "jobseeker");
             Assert.False(recruiter.IsCompleted);
         }
         finally { gate.Release.TrySetResult(); await ObserveAsync(worker, recruiter); }
         Assert.True((await worker).Value);
         var error = await Assert.ThrowsAsync<AppException>(() => recruiter);
-        Assert.Same(ErrorCode.ApplicationConcurrencyConflict, error.ErrorCode);
+        Assert.Same(ErrorCode.ApplicationInvalidStateTransition, error.ErrorCode);
         await AssertAutoCompletedAsync(data);
     }
 
@@ -367,7 +364,18 @@ public partial class ApplicationMySqlConcurrencyTests
         using var payload = JsonDocument.Parse(outbox.Payload);
         Assert.True(payload.RootElement.GetProperty("autoCompleted").GetBoolean());
         Assert.Equal(expectReminder ? 1 : 0, outboxes.Count(item => item.EventType == "POST_JOB_REVIEW_REMINDER"));
-        Assert.Equal(1, await read.Notifications.CountAsync(item => item.UserId == data.Source.Owner));
+        var notification = await read.Notifications.SingleAsync(item => item.UserId == data.Source.Owner);
+        Assert.Equal("Ca làm đã được tự động hoàn thành", notification.Title);
+        var slot = (await read.JobTimeSlots.FindAsync(data.Source.FirstShift))!;
+        var job = (await read.Jobs.FindAsync(data.Source.JobId))!;
+        Assert.Contains($"ngày {slot.WorkDate:dd/MM/yyyy}", notification.Content);
+        Assert.Contains(job.Title, notification.Content);
+        Assert.Contains("sau 72 giờ kể từ khi kết thúc ca", notification.Content);
+        Assert.Equal(notification.Title, outbox.Title); Assert.Equal(notification.Content, outbox.Content);
+        var realtime = CampusJob.Application.Features.Notifications.NotificationOutboxEvent.ToRealtimeEvent(outbox);
+        Assert.Equal(notification.Title, realtime.Title); Assert.Equal(notification.Content, realtime.Message);
+        var email = NotificationOutboxMessageFormatter.BuildHtmlEmail("bạn", realtime.Title, realtime.Message, outbox.EventType);
+        Assert.Contains(notification.Content, System.Net.WebUtility.HtmlDecode(email));
         Assert.Equal(1, await read.AiScreeningTasks.CountAsync(item => item.ApplicationId == data.Id));
         Assert.Equal(1, (await read.JobTimeSlots.FindAsync(data.Source.FirstShift))!.Vacancies);
     }

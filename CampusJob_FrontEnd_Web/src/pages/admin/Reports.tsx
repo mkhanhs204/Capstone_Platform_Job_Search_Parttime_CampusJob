@@ -1,30 +1,17 @@
 import { useEffect, useRef, useState } from "react"
-import { AdminShell } from "../../components/admin"
+import { AdminShell, showAdminToast } from "../../components/admin"
 import AdminReportContent from "../../components/AdminReportContent"
 import { Button } from "../../components/ui"
 import { adminApi } from "../../api/admin"
-import { validateDateRange } from "./formValidation"
-import { reportDate } from "./reportMetrics"
+import { validateDateRange } from "../../utils/formValidation"
+import { reportDate } from "../../utils/reportMetrics"
 import { DataState, DateFilters, dateRange, dateTime, downloadCsv, roleNames, statusNames, useAdminQuery, vietnamDate } from "../../components/adminData"
-
-function downloadFile(filename: string, content: string, mime: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: mime }))
-  const anchor = document.createElement("a")
-  anchor.href = url
-  anchor.download = filename
-  document.body.appendChild(anchor)
-  anchor.click()
-  anchor.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 export default function Reports() {
   const [range, setRange] = useState(() => dateRange(30))
   const [activePreset, setActivePreset] = useState<number | null>(30)
   const [draftRange, setDraftRange] = useState(range)
-  const [exportOpen, setExportOpen] = useState(false)
   const pickerRef = useRef<HTMLDetailsElement>(null)
-  const exportRef = useRef<HTMLDivElement>(null)
 
   const datesValid = Object.keys(validateDateRange(range, vietnamDate())).length === 0
   const draftValid = Object.keys(validateDateRange(draftRange, vietnamDate())).length === 0
@@ -42,9 +29,6 @@ export default function Reports() {
       if (event.target instanceof Node) {
         if (pickerRef.current && !pickerRef.current.contains(event.target)) {
           pickerRef.current.open = false
-        }
-        if (exportRef.current && !exportRef.current.contains(event.target)) {
-          setExportOpen(false)
         }
       }
     }
@@ -95,38 +79,9 @@ export default function Reports() {
 
   const exportCsv = () => {
     if (!data) return
-    setExportOpen(false)
     const { overview } = data
     downloadCsv(`bao-cao-quan-tri-${overview.period.fromDate}-${overview.period.toDate}.csv`, buildReportRows())
-  }
-
-  const exportExcel = () => {
-    if (!data) return
-    setExportOpen(false)
-    const { overview } = data
-    const rows = buildReportRows()
-    const tsv = "\uFEFF" + rows.map(r => r.map(c => String(c ?? "")).join("\t")).join("\r\n")
-    downloadFile(
-      `bao-cao-quan-tri-${overview.period.fromDate}-${overview.period.toDate}.xls`,
-      tsv,
-      "application/vnd.ms-excel;charset=utf-8",
-    )
-  }
-
-  const exportJson = () => {
-    if (!data) return
-    setExportOpen(false)
-    const { overview } = data
-    downloadFile(
-      `bao-cao-quan-tri-${overview.period.fromDate}-${overview.period.toDate}.json`,
-      JSON.stringify(data, null, 2),
-      "application/json;charset=utf-8",
-    )
-  }
-
-  const exportPdfPrint = () => {
-    setExportOpen(false)
-    window.print()
+    showAdminToast("Đã tải xuống tệp báo cáo CSV thành công.")
   }
 
   return (
@@ -136,151 +91,118 @@ export default function Reports() {
       intro="Phân tích tăng trưởng, trạng thái tài khoản và hoạt động hệ thống theo kỳ báo cáo."
       action={
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Preset nhanh kỳ báo cáo */}
-          <div className="flex items-center rounded-lg border border-[#E2E8F0] bg-white p-1 text-xs">
+          {/* Preset nhanh kỳ báo cáo kiểu Manager */}
+          <div className="flex items-center gap-1 rounded-full border border-slate-200/85 bg-slate-50/80 p-1 text-xs font-semibold shadow-2xs">
             {[
               [7, "7 ngày"],
               [30, "30 ngày"],
               [90, "Quý này"],
               [365, "Năm nay"],
-            ].map(([days, label]) => {
-              const isAct = activePreset === days
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => applyPreset(Number(days))}
-                  className={`rounded-md px-2.5 py-1.5 font-semibold transition cursor-pointer ${
-                    isAct ? "bg-[#EFF6FF] text-[#1D4ED8]" : "text-[#64748B] hover:text-[#111827]"
-                  }`}
-                >
-                  {label}
-                </button>
-              )
-            })}
+            ].map(([days, label]) => (
+              <button
+                key={days}
+                type="button"
+                onClick={() => applyPreset(Number(days))}
+                className={`rounded-full px-3.5 py-1.5 transition cursor-pointer ${
+                  activePreset === days
+                    ? "bg-brand text-white shadow-xs"
+                    : "text-ink-soft hover:text-navy"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          {/* Chọn khoảng ngày tùy chỉnh */}
-          <details
-            ref={pickerRef}
-            className="relative"
-            onToggle={event => {
-              if (event.currentTarget.open) setDraftRange(range)
-            }}
-            onKeyDown={event => {
-              if (event.key === "Escape" && pickerRef.current) pickerRef.current.open = false
-            }}
-          >
-            <summary
-              className="inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-lg border border-[#E2E8F0] bg-white px-3.5 text-xs font-semibold text-[#111827] transition hover:border-[#CBD5E1] hover:bg-[#F8FAFC] [&::-webkit-details-marker]:hidden"
-              aria-label="Chọn kỳ báo cáo"
-            >
-              <svg viewBox="0 0 24 24" className="size-4 text-[#2563EB]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-                <rect x="3" y="5" width="18" height="16" rx="2" />
-                <path d="M7 3v4M17 3v4M3 11h18" />
+          {/* Chọn ngày tùy chỉnh */}
+          <details ref={pickerRef} className="relative">
+            <summary className="flex h-10 items-center gap-2 rounded-full border border-slate-200/85 bg-white px-4 text-xs font-semibold text-navy shadow-2xs hover:border-brand/40 hover:bg-snow transition cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <svg viewBox="0 0 20 20" className="size-4 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.7">
+                <rect x="3" y="4" width="14" height="13" rx="2" />
+                <path d="M7 2v4M13 2v4M3 8h14" />
               </svg>
-              <span>
-                {reportDate(range.fromDate)} – {reportDate(range.toDate)}
-              </span>
-              <svg viewBox="0 0 20 20" className="size-3.5 text-[#64748B]" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m5 7.5 5 5 5-5" />
+              <span>{reportDate(range.fromDate)} – {reportDate(range.toDate)}</span>
+              <svg viewBox="0 0 20 20" className="size-3.5 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="1.8">
+                <path d="m6 8 4 4 4-4" />
               </svg>
             </summary>
+
             <form
-              noValidate
-              className="absolute right-0 top-full z-30 mt-2 w-[min(90vw,420px)] rounded-xl border border-[#E2E8F0] bg-white p-5 shadow-xl"
-              onSubmit={event => {
-                event.preventDefault()
+              onSubmit={(e) => {
+                e.preventDefault()
                 if (!draftValid) return
                 setActivePreset(null)
-                setRange({ ...draftRange })
-                query.reload()
+                setRange(draftRange)
                 if (pickerRef.current) pickerRef.current.open = false
               }}
+              className="absolute right-0 top-full z-40 mt-2 w-72 rounded-[24px] border border-slate-200/85 bg-white p-4 shadow-xl"
             >
-              <h2 className="mb-3.5 text-sm font-semibold text-[#111827]">Tùy chỉnh kỳ báo cáo</h2>
-              <DateFilters {...draftRange} onChange={setDraftRange} />
-              <div className="mt-4 flex justify-end gap-2">
-                <Button
+              <p className="font-display font-bold text-sm text-navy mb-3">Tùy chọn khoảng ngày</p>
+              <div className="space-y-3">
+                <label className="block text-xs font-semibold text-ink-soft">
+                  Từ ngày:
+                  <input
+                    type="date"
+                    value={draftRange.fromDate}
+                    max={draftRange.toDate || vietnamDate()}
+                    onChange={(e) => setDraftRange((cur) => ({ ...cur, fromDate: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-slate-200/90 bg-snow px-3 py-2 text-xs font-medium text-navy focus:border-brand focus:bg-white focus:outline-none"
+                  />
+                </label>
+                <label className="block text-xs font-semibold text-ink-soft">
+                  Đến ngày:
+                  <input
+                    type="date"
+                    value={draftRange.toDate}
+                    min={draftRange.fromDate}
+                    max={vietnamDate()}
+                    onChange={(e) => setDraftRange((cur) => ({ ...cur, toDate: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-slate-200/90 bg-snow px-3 py-2 text-xs font-medium text-navy focus:border-brand focus:bg-white focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              {!draftValid && (
+                <p className="mt-2 text-[11px] font-semibold text-danger">
+                  {Object.values(validateDateRange(draftRange, vietnamDate()))[0]}
+                </p>
+              )}
+
+              <div className="mt-4 flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+                <button
                   type="button"
-                  variant="ghost"
                   onClick={() => {
                     setDraftRange(range)
                     if (pickerRef.current) pickerRef.current.open = false
                   }}
+                  className="rounded-full px-3.5 py-1.5 text-xs font-semibold text-ink-soft hover:bg-snow hover:text-navy cursor-pointer"
                 >
                   Hủy
-                </Button>
-                <Button type="submit" disabled={!draftValid}>
+                </button>
+                <Button
+                  type="submit"
+                  disabled={!draftValid}
+                  className="!px-4 !py-1.5 !text-xs cursor-pointer"
+                >
                   Áp dụng
                 </Button>
               </div>
             </form>
           </details>
 
-          {/* Dropdown Xuất báo cáo (CSV / Excel / JSON / PDF) */}
-          <div className="relative" ref={exportRef}>
-            <button
-              type="button"
-              disabled={!data || query.loading}
-              aria-expanded={exportOpen}
-              onClick={() => setExportOpen(!exportOpen)}
-              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-[#2563EB] px-4 text-sm font-semibold text-white transition hover:bg-[#1D4ED8] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
-            >
-              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-                <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
-              </svg>
-              Xuất báo cáo
-              <svg viewBox="0 0 20 20" className={`size-3.5 transition-transform ${exportOpen ? "rotate-180" : ""}`} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="m5 7.5 5 5 5-5" />
-              </svg>
-            </button>
-
-            {exportOpen && data && (
-              <div
-                role="menu"
-                aria-label="Chọn định dạng xuất báo cáo"
-                className="absolute right-0 top-full z-40 mt-1.5 w-48 rounded-xl border border-[#E2E8F0] bg-white p-1.5 text-xs shadow-lg"
-              >
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={exportCsv}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 font-medium text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
-                >
-                  <span>Bảng dữ liệu CSV</span>
-                  <span className="rounded bg-[#F1F5F9] px-1.5 py-0.5 font-mono text-[10px] text-[#64748B]">.csv</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={exportExcel}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 font-medium text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
-                >
-                  <span>Bảng tính Excel</span>
-                  <span className="rounded bg-[#DCFCE7] px-1.5 py-0.5 font-mono text-[10px] text-[#166534]">.xls</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={exportJson}
-                  className="flex w-full items-center justify-between rounded-lg px-3 py-2 font-medium text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
-                >
-                  <span>Dữ liệu thô JSON</span>
-                  <span className="rounded bg-[#EFF6FF] px-1.5 py-0.5 font-mono text-[10px] text-[#1D4ED8]">.json</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={exportPdfPrint}
-                  className="mt-1 flex w-full items-center justify-between rounded-lg border-t border-[#E2E8F0] px-3 py-2 pt-2.5 font-medium text-[#111827] hover:bg-[#F8FAFC] cursor-pointer"
-                >
-                  <span>In / Lưu PDF</span>
-                  <span className="rounded bg-[#FEF2F2] px-1.5 py-0.5 font-mono text-[10px] text-[#B91C1C]">.pdf</span>
-                </button>
-              </div>
-            )}
-          </div>
+          {/* Nút Xuất báo cáo CSV */}
+          <button
+            type="button"
+            disabled={!data || query.loading}
+            onClick={exportCsv}
+            title="Xuất bảng dữ liệu CSV"
+            className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-brand px-4 text-sm font-semibold text-white shadow-[0_8px_20px_-8px_rgba(29,78,216,.7)] transition hover:bg-[#1741b8] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          >
+            <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
+            </svg>
+            <span>Xuất CSV</span>
+          </button>
         </div>
       }
     >
@@ -288,8 +210,8 @@ export default function Reports() {
       {data && (
         <>
           <AdminReportContent data={data.overview} />
-          <p className="mt-5 text-xs text-[#64748B]">
-            Kỳ báo cáo: <b className="font-semibold text-[#111827]">{reportDate(data.overview.period.fromDate)} – {reportDate(data.overview.period.toDate)}</b> · {data.overview.timeZone}. Cập nhật lúc {dateTime(data.overview.generatedAtUtc)}.
+          <p className="mt-5 text-xs text-ink-soft">
+            Kỳ báo cáo: <b className="font-bold text-navy">{reportDate(data.overview.period.fromDate)} – {reportDate(data.overview.period.toDate)}</b> · {data.overview.timeZone}. Cập nhật lúc {dateTime(data.overview.generatedAtUtc)}.
           </p>
         </>
       )}

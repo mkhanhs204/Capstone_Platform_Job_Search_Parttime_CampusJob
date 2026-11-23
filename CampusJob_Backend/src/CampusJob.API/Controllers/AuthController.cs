@@ -107,11 +107,12 @@ public class AuthController : ControllerBase
         var result = await _loginHandler.HandleAsync(command, cancellationToken);
         var data = result.Value;
 
-        HttpContext.Features.Set(new AuditActor(data.User.Id, data.User.FullName ?? data.User.Username));
+        HttpContext.Features.Set(new AuditActor(data.User.Id, data.User.Email ?? data.User.FullName ?? data.User.Username));
 
+        SetNoStoreHeaders();
         SetRefreshTokenCookie(data.RefreshToken, data.RefreshTokenExpiresAtUtc);
 
-        var isMobile = string.Equals(command.ClientType, "MOBILE", StringComparison.OrdinalIgnoreCase);
+        var isMobile = string.Equals(command.ClientType?.Trim(), "MOBILE", StringComparison.OrdinalIgnoreCase);
         return Ok(new
         {
             data.AccessToken,
@@ -138,6 +139,7 @@ public class AuthController : ControllerBase
             cancellationToken);
 
         var data = result.Value;
+        SetNoStoreHeaders();
         SetRefreshTokenCookie(data.RefreshToken, data.RefreshTokenExpiresAtUtc);
 
         return Ok(new
@@ -149,6 +151,12 @@ public class AuthController : ControllerBase
         });
     }
 
+    private void SetNoStoreHeaders()
+    {
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.Pragma = "no-cache";
+    }
+
     private void SetRefreshTokenCookie(string refreshToken, DateTime expiresAtUtc)
     {
         Response.Cookies.Append(RefreshTokenCookieName, refreshToken, new CookieOptions
@@ -158,6 +166,17 @@ public class AuthController : ControllerBase
             SameSite = SameSiteMode.Strict,
             Path = "/",
             Expires = expiresAtUtc
+        });
+    }
+
+    private void DeleteRefreshTokenCookie()
+    {
+        Response.Cookies.Delete(RefreshTokenCookieName, new CookieOptions
+        {
+            HttpOnly = true,
+            Secure = true,
+            SameSite = SameSiteMode.Strict,
+            Path = "/"
         });
     }
 
@@ -173,7 +192,8 @@ public class AuthController : ControllerBase
             LogoutAllDevices = false
         }, cancellationToken);
 
-        Response.Cookies.Delete(RefreshTokenCookieName);
+        SetNoStoreHeaders();
+        DeleteRefreshTokenCookie();
         return Ok(new { Message = result.Value });
     }
 
@@ -186,7 +206,8 @@ public class AuthController : ControllerBase
             LogoutAllDevices = true
         }, cancellationToken);
 
-        Response.Cookies.Delete(RefreshTokenCookieName);
+        SetNoStoreHeaders();
+        DeleteRefreshTokenCookie();
         return Ok(new { Message = result.Value });
     }
 
@@ -203,7 +224,8 @@ public class AuthController : ControllerBase
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordCommand command, CancellationToken cancellationToken)
     {
         var result = await _resetPasswordHandler.HandleAsync(command, cancellationToken);
-        Response.Cookies.Delete(RefreshTokenCookieName);
+        SetNoStoreHeaders();
+        DeleteRefreshTokenCookie();
         return Ok(new { Message = result.Value });
     }
 
@@ -211,8 +233,26 @@ public class AuthController : ControllerBase
     [Authorize]
     public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordCommand command, CancellationToken cancellationToken)
     {
+        var isFromCookie = !string.IsNullOrWhiteSpace(Request.Cookies[RefreshTokenCookieName]);
         var result = await _changePasswordHandler.HandleAsync(command, cancellationToken);
-        Response.Cookies.Delete(RefreshTokenCookieName);
-        return Ok(new { Message = result.Value });
+        var value = result.Value;
+
+        SetNoStoreHeaders();
+        if (value.StayedSignedIn && !string.IsNullOrEmpty(value.RefreshToken))
+        {
+            SetRefreshTokenCookie(value.RefreshToken, value.RefreshTokenExpiresAtUtc ?? DateTime.UtcNow.AddDays(7));
+        }
+        else
+        {
+            DeleteRefreshTokenCookie();
+        }
+
+        // Hide raw RefreshToken from Web clients (delivered exclusively via __Host-cjs_rt HttpOnly cookie)
+        if (isFromCookie)
+        {
+            return Ok(value with { RefreshToken = null });
+        }
+
+        return Ok(value);
     }
 }

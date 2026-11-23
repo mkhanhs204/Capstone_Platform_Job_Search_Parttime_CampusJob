@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -37,15 +38,18 @@ public class GetMyJobOffersHandler(
         {
             var application = entry.Application;
             var shift = application.JobTimeSlot;
-            var job = application.Job;
+            var job = application.Job ?? shift?.Job;
+            var recruiter = job?.Recruiter;
             var window = OfferDeadlinePolicy.Evaluate(application, nowUtc);
             return new OfferInboxItemDto(application.Id, application.JobId, application.JobTimeSlotId,
-                job?.Title ?? string.Empty, job?.RecruiterId ?? string.Empty, job?.Recruiter?.CompanyName ?? string.Empty,
-                shift?.WorkDate ?? DateOnly.MinValue, shift?.StartTime ?? TimeSpan.Zero, shift?.EndTime ?? TimeSpan.Zero,
+                job?.Title ?? string.Empty, job?.RecruiterId ?? string.Empty, recruiter?.CompanyName ?? string.Empty,
+                shift?.WorkDate ?? application.JobRecurringShift?.StartDate ?? DateOnly.MinValue, shift?.StartTime ?? application.JobRecurringShift?.StartTime ?? TimeSpan.Zero, shift?.EndTime ?? application.JobRecurringShift?.EndTime ?? TimeSpan.Zero,
                 job?.Salary, application.Status, AsUtc(application.OfferedAtUtc), AsUtc(application.OfferExpiresAtUtc),
                 window.EffectiveDeadlineUtc, AsUtc(application.RespondedAtUtc), AsUtc(application.ConfirmedAtUtc),
                 window.HasValidOfferTerms, window.IsExpired, entry.HasConfirmedShiftConflict,
-                window.CanRespond && !entry.HasConfirmedShiftConflict, window.CanRespond);
+                window.CanRespond && !entry.HasConfirmedShiftConflict, window.CanRespond,
+                recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
+                job?.Address ?? recruiter?.CompanyAddress).WithWorkDetails(application);
         }).ToArray();
         return Result<PaginatedResult<OfferInboxItemDto>>.Success(new(items, count, query.PageNumber, query.PageSize));
     }

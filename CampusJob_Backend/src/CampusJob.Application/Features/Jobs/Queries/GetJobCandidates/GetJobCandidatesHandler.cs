@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 using System;
@@ -34,6 +35,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobId(query.JobId);
+
             var pageNumber = query.PageNumber < 1 ? 1 : query.PageNumber;
             var pageSize = query.PageSize switch
             {
@@ -52,15 +55,107 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             // Kiem tra ca loc co thuoc ve Job ko
             if (query.JobTimeSlotId.HasValue && !job.JobTimeSlots.Any(s => s.Id == query.JobTimeSlotId.Value))
                 throw new AppException(ErrorCode.JobShiftNotFound);
+            if (query.JobRecurringShiftId.HasValue && !job.RecurringShifts.Any(r => r.Id == query.JobRecurringShiftId.Value))
+                throw new AppException(ErrorCode.JobShiftNotFound);
 
-            var (applications, totalCount) = await _applicationRepository.GetJobCandidatesPagedAsync(
-                query.JobId,
-                query.JobTimeSlotId,
-                query.Status,
-                query.Keyword,
-                pageNumber,
-                pageSize,
-                cancellationToken);
+            // Kiem tra va chuan hoa bo loc tieu chi AI 
+            var normalizedMatchMode = string.IsNullOrWhiteSpace(query.MatchMode)
+                ? "AND"
+                : query.MatchMode.Trim().ToUpperInvariant();
+
+            if (normalizedMatchMode is not ("AND" or "OR"))
+                throw new AppException(ErrorCode.InvalidAiMatchFilterMode);
+
+            bool matchAllCriteria = normalizedMatchMode == "AND";
+            var selectedCriterionIds = new HashSet<long>();
+            var requiredCriterionIds = new HashSet<long>();
+
+            if (query.MatchedCriterionIds is { Count: > 0 })
+            {
+                var jobCriterionIds = job.JobCandidateCriteria.Select(c => c.Id).ToHashSet();
+                foreach (var criterionId in query.MatchedCriterionIds)
+                {
+                    if (!jobCriterionIds.Contains(criterionId))
+                        throw new AppException(ErrorCode.JobCriterionNotFound);
+
+                    selectedCriterionIds.Add(criterionId);
+                }
+            }
+
+            if (query.OnlyRequiredCriteriaMatched == true)
+            {
+                foreach (var reqCriterion in job.JobCandidateCriteria.Where(c => c.IsRequired))
+                {
+                    requiredCriterionIds.Add(reqCriterion.Id);
+                }
+            }
+
+            (IReadOnlyList<Domain.Entities.Application> applications, int totalCount) pagedResult;
+            if (requiredCriterionIds.Count > 0 && selectedCriterionIds.Count > 0 && !matchAllCriteria)
+            {
+                // Tach rieng: loai bo cac tieu chi bat buoc (*) khoi tap OR de tranh luat hap thu Boolean A AND (A OR B) == A.
+                // Bat buoc phai dat TAT CA tieu chi (*), VA neu co chon tieu chi tuy chon thi dat it nhat 1 (OR) trong cac tieu chi tuy chon do.
+                var optionalSelectedIds = selectedCriterionIds
+                    .Where(id => !requiredCriterionIds.Contains(id))
+                    .ToList();
+
+                if (optionalSelectedIds.Count > 0)
+                {
+                    pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                        query.JobId,
+                        query.JobTimeSlotId,
+                        query.Status,
+                        query.Keyword,
+                        optionalSelectedIds,
+                        false,
+                        query.AiScreeningStatus,
+                        pageNumber,
+                        pageSize,
+                        cancellationToken,
+                        query.JobRecurringShiftId,
+                        requiredCriterionIds.ToList());
+                }
+                else
+                {
+                    pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                        query.JobId,
+                        query.JobTimeSlotId,
+                        query.Status,
+                        query.Keyword,
+                        requiredCriterionIds.ToList(),
+                        true,
+                        query.AiScreeningStatus,
+                        pageNumber,
+                        pageSize,
+                        cancellationToken,
+                        query.JobRecurringShiftId);
+                }
+            }
+            else
+            {
+                var combinedIds = new HashSet<long>(selectedCriterionIds);
+                combinedIds.UnionWith(requiredCriterionIds);
+                bool effectiveMatchAll = requiredCriterionIds.Count > 0 && selectedCriterionIds.Count == 0
+                    ? true
+                    : matchAllCriteria;
+                IReadOnlyCollection<long>? criterionFilterList = combinedIds.Count > 0
+                    ? combinedIds.ToList()
+                    : null;
+
+                pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                    query.JobId,
+                    query.JobTimeSlotId,
+                    query.Status,
+                    query.Keyword,
+                    criterionFilterList,
+                    effectiveMatchAll,
+                    query.AiScreeningStatus,
+                    pageNumber,
+                    pageSize,
+                    cancellationToken,
+                    query.JobRecurringShiftId);
+            }
+            var (applications, totalCount) = pagedResult;
 
             if (applications.Count == 0)
             {
@@ -81,33 +176,134 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 .DistinctBy(s => s.Id)
                 .ToDictionary(s => s.Id, s => s.GetCapacityStats(nowUtc));
 
+            var capacityByRecurringShiftId = applications
+                .Where(a => a.JobRecurringShift is not null)
+                .Select(a => a.JobRecurringShift!)
+                .DistinctBy(s => s.Id)
+                .ToDictionary(s => s.Id, s => s.GetCapacityStats(nowUtc));
+
+            var jobConfirmedCount = job.Applications?.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed) ?? 0;
+            var jobActiveOfferedCount = job.Applications?.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)) ?? 0;
+
             var dtos = applications.Select(a =>
             {
-                capacityBySlotId.TryGetValue(a.JobTimeSlotId, out var cap);
+                (int ConfirmedCount, int ActiveOfferedCount, int AvailableVacancies) cap;
+                int vacancies;
+                DateOnly workDate;
+                TimeSpan startTime;
+                TimeSpan endTime;
+                DateTime? workStartsAtUtc = null;
+                DateTime? workEndsAtUtc = null;
+                DateTime? firstShiftEndsAtUtc = null;
+                DateTime? projectDeadline = null;
+
+                if (a.JobRecurringShiftId.HasValue && capacityByRecurringShiftId.TryGetValue(a.JobRecurringShiftId.Value, out var recCap))
+                {
+                    cap = recCap;
+                    vacancies = a.JobRecurringShift?.Vacancies ?? 0;
+                    workDate = a.JobRecurringShift?.StartDate ?? DateOnly.MinValue;
+                    startTime = a.JobRecurringShift?.StartTime ?? TimeSpan.Zero;
+                    endTime = a.JobRecurringShift?.EndTime ?? TimeSpan.Zero;
+                    if (a.JobRecurringShift is not null)
+                    {
+                        var window = VietnamTimeHelper.GetRecurringShiftWindowUtc(a.JobRecurringShift);
+                        workStartsAtUtc = window?.StartUtc;
+                        workEndsAtUtc = window?.EndUtc;
+                        firstShiftEndsAtUtc = VietnamTimeHelper.GetRecurringFirstShiftEndUtc(a.JobRecurringShift);
+                    }
+                }
+                else if (a.JobTimeSlotId.HasValue && capacityBySlotId.TryGetValue(a.JobTimeSlotId.Value, out var slotCap))
+                {
+                    cap = slotCap;
+                    vacancies = a.JobTimeSlot?.Vacancies ?? 0;
+                    workDate = a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue;
+                    startTime = a.JobTimeSlot?.StartTime ?? TimeSpan.Zero;
+                    endTime = a.JobTimeSlot?.EndTime ?? TimeSpan.Zero;
+                    if (a.JobTimeSlot is not null)
+                    {
+                        var interval = VietnamTimeHelper.GetShiftIntervalUtc(a.JobTimeSlot.WorkDate, a.JobTimeSlot.StartTime, a.JobTimeSlot.EndTime);
+                        workStartsAtUtc = interval.StartUtc;
+                        workEndsAtUtc = interval.EndUtc;
+                        firstShiftEndsAtUtc = interval.EndUtc;
+                    }
+                }
+                else if (job.JobType == JobType.ProjectDeadline || a.Job?.JobType == JobType.ProjectDeadline)
+                {
+                    cap = (jobConfirmedCount, jobActiveOfferedCount, Math.Max(0, job.Vacancies - (jobConfirmedCount + jobActiveOfferedCount)));
+                    vacancies = job.Vacancies;
+                    projectDeadline = (a.Job ?? job).Deadline;
+                    workDate = projectDeadline.HasValue ? DateOnly.FromDateTime(projectDeadline.Value) : DateOnly.MinValue;
+                    startTime = TimeSpan.Zero;
+                    endTime = TimeSpan.Zero;
+                }
+                else
+                {
+                    cap = (0, 0, 0);
+                    vacancies = 0;
+                    workDate = DateOnly.MinValue;
+                    startTime = TimeSpan.Zero;
+                    endTime = TimeSpan.Zero;
+                }
+
                 reputationMap.TryGetValue(a.JobSeekerId, out var rep);
 
                 var aiStatus = totalJobCriteriaCount == 0 ? "NOT_REQUIRED" : a.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
                 var matchedCount = a.ApplicationCriteriaResults.Count(cr => cr.MatchStatus == CriteriaMatchStatus.Match);
+
+                var resultsByCriterionId = a.ApplicationCriteriaResults
+                    .GroupBy(cr => cr.CriterionId)
+                    .ToDictionary(g => g.Key, g => g.First());
+
+                var criteriaBadges = job.JobCandidateCriteria
+                    .OrderBy(c => c.Id)
+                    .Select(c =>
+                    {
+                        var badgeStatus = resultsByCriterionId.TryGetValue(c.Id, out var res)
+                            ? res.MatchStatus switch
+                            {
+                                CriteriaMatchStatus.Match => "MATCH",
+                                CriteriaMatchStatus.NoMatch => "NO_MATCH",
+                                _ => "UNKNOWN"
+                            }
+                            : "UNPROCESSED";
+
+                        return new CandidateCriterionBadgeDto
+                        {
+                            CriterionId = c.Id,
+                            CriterionName = c.CriterionName,
+                            IsRequired = c.IsRequired,
+                            MatchStatus = badgeStatus
+                        };
+                    })
+                    .ToList();
 
                 return new RecruiterCandidateSummaryDto
                 {
                     ApplicationId = a.Id,
                     JobId = a.JobId,
                     JobTimeSlotId = a.JobTimeSlotId,
-                    WorkDate = a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-                    StartTime = a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-                    EndTime = a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+                    JobRecurringShiftId = a.JobRecurringShiftId,
+                    RecurringShiftName = a.JobRecurringShift?.ShiftName,
+                    RecurringDaysOfWeek = a.JobRecurringShift?.DaysOfWeek,
+                    JobType = (a.Job ?? job).JobType,
+                    WorkDate = workDate,
+                    StartTime = startTime,
+                    EndTime = endTime,
+                    Deadline = projectDeadline,
+                    WorkStartsAtUtc = workStartsAtUtc,
+                    WorkEndsAtUtc = workEndsAtUtc,
+                    FirstShiftEndsAtUtc = firstShiftEndsAtUtc,
 
                     // Thong ke suc chua ca lam
-                    ShiftVacancies = a.JobTimeSlot?.Vacancies ?? 0,
+                    ShiftVacancies = vacancies,
                     ShiftConfirmedCount = cap.ConfirmedCount,
                     ShiftActiveOfferedCount = cap.ActiveOfferedCount,
 
                     // Thong tin ung vien
                     JobSeekerId = a.JobSeekerId,
                     FullName = a.JobSeeker?.User?.FullName ?? a.JobSeeker?.User?.Username ?? string.Empty,
-                    Email = a.JobSeeker?.User?.Email,
-                    PhoneNumber = a.JobSeeker?.User?.PhoneNumber,
+                    Email = CandidateContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.Email : null,
+                    PhoneNumber = CandidateContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.PhoneNumber : null,
                     AvatarUrl = a.JobSeeker?.User?.AvatarUrl,
                     Skills = a.JobSeeker?.JobSeekerSkills
                         .Where(s => s.Skill != null)
@@ -135,6 +331,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     AiScreeningStatus = aiStatus,
                     MatchedCriteriaCount = matchedCount,
                     TotalCriteriaCount = totalJobCriteriaCount,
+                    CriteriaResults = criteriaBadges,
                     HasReview = a.Review != null
                 };
             }).ToList();

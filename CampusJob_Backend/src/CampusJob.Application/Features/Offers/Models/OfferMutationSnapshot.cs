@@ -1,4 +1,5 @@
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using JobApplication = CampusJob.Domain.Entities.Application;
@@ -6,11 +7,35 @@ using JobApplication = CampusJob.Domain.Entities.Application;
 namespace CampusJob.Application.Features.Offers.Models;
 
 public sealed record OfferMutationSnapshot(IReadOnlyList<JobApplication> Applications, IReadOnlyList<JobTimeSlot> Shifts,
-    IReadOnlyList<JobApplication> Reservations)
+    IReadOnlyList<JobApplication> Reservations, IReadOnlyList<JobRecurringShift>? RecurringShifts = null,
+    IReadOnlyList<Job>? Jobs = null)
 {
     public (int Confirmed, int Offered, int Available) Capacity(JobTimeSlot shift, DateTime now, bool validateTerms = true)
+        => Count(shift.Vacancies, item => item.JobTimeSlotId == shift.Id, now, validateTerms);
+
+    public (int Confirmed, int Offered, int Available) Capacity(JobRecurringShift shift, DateTime now, bool validateTerms = true)
+        => Count(shift.Vacancies, item => item.JobRecurringShiftId == shift.Id && item.JobId == shift.JobId, now, validateTerms);
+
+    public (int Confirmed, int Offered, int Available) Capacity(Job job, DateTime now, bool validateTerms = true)
     {
-        var rows = Reservations.Concat(Applications).Where(item => item.JobTimeSlotId == shift.Id)
+        if (job.JobType != JobType.ProjectDeadline) throw new AppException(ErrorCode.ApplicationShiftUnavailable);
+        return Count(job.Vacancies, item => item.JobId == job.Id && !item.JobTimeSlotId.HasValue && !item.JobRecurringShiftId.HasValue,
+            now, validateTerms);
+    }
+
+    public (int Confirmed, int Offered, int Available) Capacity(JobApplication application, DateTime now, bool validateTerms = true)
+        => ApplicationWorkSchedule.GetJobType(application) switch
+        {
+            JobType.SpecificShift when application.JobTimeSlot is { } shift => Capacity(shift, now, validateTerms),
+            JobType.RecurringParttime when application.JobRecurringShift is { } recurring => Capacity(recurring, now, validateTerms),
+            JobType.ProjectDeadline when application.Job is { } job => Capacity(job, now, validateTerms),
+            _ => throw new AppException(ErrorCode.ApplicationShiftUnavailable)
+        };
+
+    private (int Confirmed, int Offered, int Available) Count(int vacancies, Func<JobApplication, bool> matches,
+        DateTime now, bool validateTerms)
+    {
+        var rows = Reservations.Concat(Applications).Where(matches)
             .GroupBy(item => item.Id).Select(group => group.Last()).ToArray();
         var confirmed = rows.Count(item => item.Status is ApplicationStatus.Confirmed or ApplicationStatus.Completed);
         var offered = 0;
@@ -24,6 +49,6 @@ public sealed record OfferMutationSnapshot(IReadOnlyList<JobApplication> Applica
             }
             if (!window.IsExpired) offered++;
         }
-        return (confirmed, offered, Math.Max(0, shift.Vacancies - confirmed - offered));
+        return (confirmed, offered, Math.Max(0, vacancies - confirmed - offered));
     }
 }

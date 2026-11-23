@@ -1,3 +1,5 @@
+import { filterSavedJobs, formatSavedSalary, SAVED_SALARY_UNITS, SAVED_SALARY_LABELS, type SavedSalaryUnit, type SavedSortOrder } from "../../utils/savedJobs"
+import { formatWorkSummary, formatWithdrawalWarning, type ApplicationWork } from "../../api/applicationWork"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   AI_SCREENING_STATUS_META,
@@ -20,7 +22,7 @@ import {
   offersApi,
   type ApplicationDetailDto,
   type ApplicationStatus,
-  type ApplicationSummaryDto,
+  type SeekerApplicationSummaryDto as ApplicationSummaryDto,
   type OfferDetailDto,
   type OfferInboxFilterStatus,
   type OfferInboxItemDto,
@@ -32,7 +34,7 @@ import { actions, useStore } from "../../store"
 
 const PAGE_SIZE = 10
 const SAVED_PAGE_SIZE = 6
-type SavedSortOrder = "newest" | "salary-desc" | "salary-asc" | "title"
+type WithdrawTarget = Pick<ApplicationSummaryDto, "id" | "jobTitle" | "companyName"> & ApplicationWork
 
 const QUICK_STATUS_FILTERS: ReadonlyArray<{ value: "" | ApplicationStatus; label: string }> = [
   { value: "", label: "Tất cả" },
@@ -48,9 +50,17 @@ export default function Applications({
 }: {
   initialTab: "applied" | "offers" | "saved"
 }) {
-  const { user, saved, savedItems } = useStore()
+  const { user, saved, savedItems, savedStatus, savedError } = useStore()
   const userId = user?.id
   const [tab, setTab] = useState<"applied" | "offers" | "saved">(initialTab)
+
+  const jobsById = useMemo(() => {
+    const map = new Map<number, { companyAvatarUrl?: string | null; address?: string }>()
+    for (const j of savedItems || []) {
+      map.set(Number(j.jobId), { companyAvatarUrl: j.companyAvatarUrl, address: j.address })
+    }
+    return map
+  }, [savedItems])
 
   // Request & session guards (prevent cross-account cache bleed — F02 pattern)
   const requestScope = useRef(0)
@@ -82,14 +92,7 @@ export default function Applications({
   const [cvAccessError, setCvAccessError] = useState("")
 
   // 09.04 — Withdraw confirmation modal state
-  const [withdrawTarget, setWithdrawTarget] = useState<{
-    id: number
-    jobTitle: string
-    companyName: string
-    workDate: string
-    startTime: string
-    endTime: string
-  } | null>(null)
+  const [withdrawTarget, setWithdrawTarget] = useState<WithdrawTarget | null>(null)
   const [withdrawing, setWithdrawing] = useState(false)
   const [withdrawError, setWithdrawError] = useState("")
 
@@ -121,6 +124,7 @@ export default function Applications({
   const [searchQuery, setSearchQuery] = useState("")
   const [selectedCat, setSelectedCat] = useState("all")
   const [minPayFilter, setMinPayFilter] = useState(0)
+  const [salaryUnitFilter, setSalaryUnitFilter] = useState<SavedSalaryUnit | "all">("all")
   const [sortOrder, setSortOrder] = useState<SavedSortOrder>("newest")
   const [currentPage, setCurrentPage] = useState(1)
 
@@ -145,7 +149,7 @@ export default function Applications({
       setListError("")
 
       try {
-        const page = await applicationsApi.getMyApplications({
+        const page = await applicationsApi.getSeekerApplications({
           pageNumber: targetPage,
           pageSize: PAGE_SIZE,
           status: targetStatus || null,
@@ -330,6 +334,8 @@ export default function Applications({
     setOfferImpactReloadedNotice("")
     setAcknowledgedImpactVersion(null)
     setConfirmingDecline(false)
+    setSalaryUnitFilter("all")
+    setMinPayFilter(0)
 
     if (!userId) {
       setLoadingList(false)
@@ -585,14 +591,7 @@ export default function Applications({
     }
   }
 
-  const promptWithdraw = (target: {
-    id: number
-    jobTitle: string
-    companyName: string
-    workDate: string
-    startTime: string
-    endTime: string
-  }) => {
+  const promptWithdraw = (target: WithdrawTarget) => {
     setWithdrawError("")
     setWithdrawTarget(target)
   }
@@ -654,51 +653,12 @@ export default function Applications({
   // Reset page when filter changes
   useEffect(() => {
     setCurrentPage(1)
-  }, [userId, searchQuery, selectedCat, minPayFilter, sortOrder])
+  }, [userId, searchQuery, selectedCat, minPayFilter, salaryUnitFilter, sortOrder])
 
-  // Filter & Sort saved jobs
-  const filteredSavedJobs = useMemo(() => {
-    let list = [...savedJobs]
-
-    // 1. Text search
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase().trim()
-      list = list.filter(
-        (j) =>
-          j.title.toLowerCase().includes(q) ||
-          j.companyName.toLowerCase().includes(q) ||
-          j.address.toLowerCase().includes(q) ||
-          j.categoryName?.toLowerCase().includes(q)
-      )
-    }
-
-    // 2. Category filter
-    if (selectedCat !== "all") {
-      list = list.filter((j) => j.categoryName === selectedCat)
-    }
-
-    // 3. Min pay filter
-    if (minPayFilter > 0) {
-      list = list.filter((j) => (j.salaryPerHour ?? 0) >= minPayFilter)
-    }
-
-    // 4. Sort
-    list.sort((a, b) => {
-      if (sortOrder === "salary-desc") {
-        return (b.salaryPerHour ?? 0) - (a.salaryPerHour ?? 0)
-      }
-      if (sortOrder === "salary-asc") {
-        return (a.salaryPerHour ?? 0) - (b.salaryPerHour ?? 0)
-      }
-      if (sortOrder === "title") {
-        return a.title.localeCompare(b.title, "vi")
-      }
-      // The saved-jobs endpoint returns the newest saves first.
-      return 0
-    })
-
-    return list
-  }, [savedJobs, searchQuery, selectedCat, minPayFilter, sortOrder])
+  // Amounts are comparable only within the same declared salary unit.
+  const filteredSavedJobs = useMemo(() => filterSavedJobs(savedJobs, {
+    query: searchQuery, category: selectedCat, salaryUnit: salaryUnitFilter, minPay: minPayFilter, sort: sortOrder,
+  }), [savedJobs, searchQuery, selectedCat, salaryUnitFilter, minPayFilter, sortOrder])
 
   // Pagination calculation
   const totalItems = filteredSavedJobs.length
@@ -707,12 +667,13 @@ export default function Applications({
   const savedPageOffset = (visibleSavedPage - 1) * SAVED_PAGE_SIZE
   const paginatedJobs = filteredSavedJobs.slice(savedPageOffset, savedPageOffset + SAVED_PAGE_SIZE)
 
-  const hasActiveFilters = searchQuery.trim() !== "" || selectedCat !== "all" || minPayFilter > 0 || sortOrder !== "newest"
+  const hasActiveFilters = searchQuery.trim() !== "" || selectedCat !== "all" || minPayFilter > 0 || salaryUnitFilter !== "all" || sortOrder !== "newest"
 
   const handleResetFilters = () => {
     setSearchQuery("")
     setSelectedCat("all")
     setMinPayFilter(0)
+    setSalaryUnitFilter("all")
     setSortOrder("newest")
     setCurrentPage(1)
   }
@@ -731,8 +692,8 @@ export default function Applications({
   return (
     <SeekerShell
       active="applications"
-      title="Ứng tuyển & Lời mời nhận ca"
-      intro="Theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã đánh dấu."
+      title="Việc của tôi"
+      intro="Theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã lưu."
     >
       {/* Top-level tab switcher */}
       <div role="tablist" className="mb-6 flex flex-wrap gap-2">
@@ -749,8 +710,10 @@ export default function Applications({
             role="tab"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`rounded-full px-5 py-2 text-sm font-semibold transition-colors ${
-              tab === k ? "bg-navy text-white" : "bg-white text-ink-soft hover:text-brand"
+            className={`rounded-full px-5 py-2.5 text-sm font-semibold transition-colors duration-100 ${
+              tab === k
+                ? "bg-navy text-white shadow-sm"
+                : "border border-rule bg-white text-ink-soft hover:border-brand/40 hover:text-brand"
             }`}
           >
             {l}
@@ -843,46 +806,94 @@ export default function Applications({
                     item.status === "OFFERED"
                       ? formatOfferRemainingVi(item.offerExpiresAtUtc, nowTickMs)
                       : null
+                  const fallbackJob = jobsById.get(item.jobId)
+                  const logoUrl = item.companyLogoUrl || fallbackJob?.companyAvatarUrl || null
+                  const addressText = item.address || fallbackJob?.address || null
 
                   return (
                     <li key={item.id}>
-                      <Card className="!p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <a
-                              href={`#/job/${item.jobId}`}
-                              className="font-display text-lg font-bold text-navy hover:text-brand"
-                            >
-                              {item.jobTitle || `Tin tuyển dụng #${item.jobId}`}
-                            </a>
-                            <p className="mt-0.5 text-sm text-ink-soft">
-                              <span className="font-semibold text-ink">{item.companyName}</span>
-                              {" · "}
-                              {formatShiftWindowVi(item.workDate, item.startTime, item.endTime)}
-                              {" · "}
-                              <span className="font-medium text-navy">
-                                {formatShiftSalaryVi(item.salary)}
-                              </span>
-                            </p>
-                          </div>
-                          <span
-                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${meta.badgeClass}`}
+                      <Card
+                        className={`!p-5 transition hover:border-brand/35 hover:shadow-md ${
+                          item.status === "OFFERED" ? "border-2 border-[#f59e0b]/40" : ""
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start gap-4">
+                          {/* Company Logo / Avatar */}
+                          <a
+                            href={`#/job/${item.jobId}`}
+                            className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
-                            {meta.label}
-                          </span>
+                            {logoUrl ? (
+                              <img
+                                src={logoUrl}
+                                alt={item.companyName}
+                                className="size-14 object-cover"
+                              />
+                            ) : (
+                              <span className="grid size-14 place-items-center bg-gradient-to-br from-sky to-brand/15 font-display text-base font-extrabold text-brand">
+                                {initials(item.companyName || "CJ")}
+                              </span>
+                            )}
+                          </a>
+
+                          {/* Main Job Info */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <a
+                                  href={`#/job/${item.jobId}`}
+                                  className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
+                                >
+                                  {item.jobTitle || `Tin tuyển dụng #${item.jobId}`}
+                                </a>
+                                <p className="mt-0.5 text-sm font-semibold text-ink">
+                                  {item.companyName}
+                                  {addressText && (
+                                    <span className="font-normal text-ink-soft">
+                                      {" · 📍 "}
+                                      {addressText}
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-bold ${meta.badgeClass}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </div>
+
+                            {/* Shift & Salary Badges */}
+                            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-navy">
+                                🗓️ {formatWorkSummary(item)}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-mint/70 px-3 py-1.5 font-bold text-[#12793a]">
+                                💰 {formatShiftSalaryVi(item.salary, item.salaryType)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
 
                         {offerCountdown && (
-                          <p className="mt-3 rounded-2xl bg-butter px-3.5 py-2 text-xs font-semibold text-[#8a6a00]">
-                            {offerCountdown} (Hạn: {formatUtcDateTimeVi(item.offerExpiresAtUtc)})
-                          </p>
+                          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-butter px-4 py-2.5 text-xs font-semibold text-[#8a6a00]">
+                            <span>
+                              ⏳ {offerCountdown} (Hạn phản hồi: {formatUtcDateTimeVi(item.offerExpiresAtUtc)})
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => openOfferModal(item.id)}
+                              className="rounded-full bg-navy px-3.5 py-1 font-bold text-white transition hover:bg-brand"
+                            >
+                              Xác nhận ngay →
+                            </button>
+                          </div>
                         )}
 
-                        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule/70 pt-3 text-sm text-ink-soft">
-                          <span>Nộp lúc: {formatUtcDateTimeVi(item.appliedAtUtc)}</span>
-                          <span>Mã ca: #{item.jobTimeSlotId}</span>
+                        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule/70 pt-3 text-xs text-ink-soft">
+                          <span>Ứng tuyển lúc: {formatUtcDateTimeVi(item.appliedAtUtc)}</span>
 
-                          <div className="ml-auto flex flex-wrap items-center gap-4">
+                          <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
                             {item.status === "OFFERED" && (
                               <button
                                 type="button"
@@ -895,7 +906,7 @@ export default function Applications({
                             <button
                               type="button"
                               onClick={() => openDetailModal(item.id)}
-                              className="font-semibold text-brand hover:underline"
+                              className="text-xs font-semibold text-brand hover:underline"
                             >
                               Xem chi tiết
                             </button>
@@ -903,17 +914,8 @@ export default function Applications({
                               <button
                                 type="button"
                                 disabled={withdrawing}
-                                onClick={() =>
-                                  promptWithdraw({
-                                    id: item.id,
-                                    jobTitle: item.jobTitle,
-                                    companyName: item.companyName,
-                                    workDate: item.workDate,
-                                    startTime: item.startTime,
-                                    endTime: item.endTime,
-                                  })
-                                }
-                                className="font-semibold text-danger hover:underline disabled:opacity-50"
+                                onClick={() => promptWithdraw(item)}
+                                className="text-xs font-semibold text-danger hover:underline disabled:opacity-50"
                               >
                                 Rút hồ sơ
                               </button>
@@ -1046,38 +1048,78 @@ export default function Applications({
                     : null
                   const canRespondNow =
                     !isCardOfferExpired && (offer.canConfirm || offer.canDecline)
+                  const fallbackJob = jobsById.get(offer.jobId)
+                  const logoUrl = offer.companyLogoUrl || fallbackJob?.companyAvatarUrl || null
+                  const addressText = offer.address || fallbackJob?.address || null
 
                   return (
                     <li key={offer.applicationId}>
-                      <Card className="!p-5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <a
-                              href={`#/job/${offer.jobId}`}
-                              className="font-display text-lg font-bold text-navy hover:text-brand"
-                            >
-                              {offer.jobTitle || `Tin tuyển dụng #${offer.jobId}`}
-                            </a>
-                            <p className="mt-0.5 text-sm text-ink-soft">
-                              <span className="font-semibold text-ink">{offer.companyName}</span>
-                              {" · "}
-                              {formatShiftWindowVi(offer.workDate, offer.startTime, offer.endTime)}
-                              {" · "}
-                              <span className="font-medium text-navy">
-                                {formatShiftSalaryVi(offer.salary)}
-                              </span>
-                            </p>
-                          </div>
-                          <span
-                            className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${meta.badgeClass}`}
+                      <Card
+                        className={`!p-5 transition hover:border-brand/35 hover:shadow-md ${
+                          canRespondNow ? "border-2 border-[#f59e0b]/45" : ""
+                        }`}
+                      >
+                        <div className="flex flex-wrap items-start gap-4">
+                          {/* Company Logo / Avatar */}
+                          <a
+                            href={`#/job/${offer.jobId}`}
+                            className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
-                            {meta.label}
-                          </span>
+                            {logoUrl ? (
+                              <img
+                                src={logoUrl}
+                                alt={offer.companyName}
+                                className="size-14 object-cover"
+                              />
+                            ) : (
+                              <span className="grid size-14 place-items-center bg-gradient-to-br from-sky to-brand/15 font-display text-base font-extrabold text-brand">
+                                {initials(offer.companyName || "CJ")}
+                              </span>
+                            )}
+                          </a>
+
+                          {/* Main Offer Info */}
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <a
+                                  href={`#/job/${offer.jobId}`}
+                                  className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
+                                >
+                                  {offer.jobTitle || `Tin tuyển dụng #${offer.jobId}`}
+                                </a>
+                                <p className="mt-0.5 text-sm font-semibold text-ink">
+                                  {offer.companyName}
+                                  {addressText && (
+                                    <span className="font-normal text-ink-soft">
+                                      {" · 📍 "}
+                                      {addressText}
+                                    </span>
+                                  )}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-bold ${meta.badgeClass}`}
+                              >
+                                {meta.label}
+                              </span>
+                            </div>
+
+                            {/* Shift & Salary Badges */}
+                            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-snow px-3 py-1.5 font-semibold text-navy">
+                                🗓️ {formatWorkSummary(offer)}
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 rounded-xl bg-mint/70 px-3 py-1.5 font-bold text-[#12793a]">
+                                💰 {formatShiftSalaryVi(offer.salary, offer.salaryType)}
+                              </span>
+                            </div>
+                          </div>
                         </div>
 
                         {/* Offer deadline & conflict banners */}
                         {!offer.hasValidOfferTerms && (
-                          <p className="mt-3 rounded-2xl bg-peach px-3.5 py-2 text-xs font-semibold text-[#a24b00]">
+                          <p className="mt-3.5 rounded-2xl bg-peach px-3.5 py-2 text-xs font-semibold text-[#a24b00]">
                             Thông tin thời hạn lời mời chưa hợp lệ. Vui lòng xem chi tiết hoặc tải lại dữ liệu.
                           </p>
                         )}
@@ -1086,12 +1128,13 @@ export default function Applications({
                           offer.status === "OFFERED" &&
                           offer.effectiveDeadlineUtc && (
                             <p
-                              className={`mt-3 rounded-2xl px-3.5 py-2 text-xs font-semibold ${
+                              className={`mt-3.5 rounded-2xl px-4 py-2.5 text-xs font-semibold ${
                                 isCardOfferExpired
                                   ? "bg-peach text-[#a24b00]"
                                   : "bg-butter text-[#8a6a00]"
                               }`}
                             >
+                              ⏳{" "}
                               {isCardOfferExpired
                                 ? "Lời mời đã quá thời hạn phản hồi"
                                 : deadlineText}{" "}
@@ -1101,18 +1144,17 @@ export default function Applications({
 
                         {offer.hasConfirmedShiftConflict && offer.status === "OFFERED" && (
                           <p className="mt-2.5 rounded-2xl bg-danger/10 px-3.5 py-2 text-xs font-semibold text-danger">
-                            Ca làm việc này bị trùng khung giờ với một ca khác bạn đã chốt — bạn chỉ có thể xem chi tiết hoặc từ chối lời mời.
+                            ⚠️ Ca làm việc này bị trùng khung giờ với một ca khác bạn đã chốt — bạn chỉ có thể xem chi tiết hoặc từ chối lời mời.
                           </p>
                         )}
 
-                        <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule/70 pt-3 text-sm text-ink-soft">
+                        <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule/70 pt-3 text-xs text-ink-soft">
                           {offer.offeredAtUtc && (
                             <span>Nhận lời mời: {formatUtcDateTimeVi(offer.offeredAtUtc)}</span>
                           )}
                           {offer.respondedAtUtc && (
                             <span>Phản hồi lúc: {formatUtcDateTimeVi(offer.respondedAtUtc)}</span>
                           )}
-                          <span>Mã ca: #{offer.jobTimeSlotId}</span>
 
                           <div className="ml-auto flex flex-wrap items-center gap-3">
                             <button
@@ -1201,7 +1243,16 @@ export default function Applications({
       {/* TAB 2: ĐÃ LƯU (SAVED JOBS WITH SEARCH, FILTERS & PAGINATION - SRS MỤC 5.7) */}
       {tab === "saved" && (
         <div>
-          {savedJobs.length === 0 ? (
+          {savedError && (
+            <div role="alert" className="mb-4 rounded-2xl border border-danger/25 bg-danger/5 p-4 text-sm text-danger">
+              <p>{savedError}</p>
+              {savedJobs.length > 0 && <p className="mt-1">Đang hiển thị dữ liệu đã tải trước đó; danh sách mới nhất chưa được xác nhận.</p>}
+              <Button type="button" variant="ghost" disabled={savedStatus === "loading"} onClick={() => void actions.fetchSavedJobs()} className="mt-2 !px-3 !py-1.5">Thử lại</Button>
+            </div>
+          )}
+          {savedJobs.length === 0 && (savedStatus === "idle" || savedStatus === "loading") ? (
+            <Card><p role="status" className="text-sm text-ink-soft">Đang tải danh sách việc làm đã lưu...</p></Card>
+          ) : savedJobs.length === 0 && savedStatus === "error" ? null : savedJobs.length === 0 ? (
             <Empty
               title="Chưa có tin nào được lưu"
               text="Nhấn biểu tượng bookmark “Lưu tin” trên trang việc làm hoặc chi tiết để xem lại sau."
@@ -1251,19 +1302,21 @@ export default function Applications({
                     </select>
                   </div>
 
-                  {/* Lọc mức lương tối thiểu */}
+                  {/* Chọn cùng đơn vị trước khi so sánh số tiền. */}
                   <div>
-                    <select
-                      value={minPayFilter}
-                      onChange={(e) => setMinPayFilter(Number(e.target.value))}
-                      className="w-full rounded-xl border border-rule bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none"
-                    >
-                      <option value={0}>Mọi mức lương</option>
-                      <option value={20000}>Từ 20.000đ/giờ</option>
-                      <option value={25000}>Từ 25.000đ/giờ</option>
-                      <option value={30000}>Từ 30.000đ/giờ</option>
-                      <option value={35000}>Từ 35.000đ/giờ</option>
+                    <select aria-label="Đơn vị lương" value={salaryUnitFilter}
+                      onChange={e => { setSalaryUnitFilter(e.target.value as SavedSalaryUnit | "all"); setMinPayFilter(0) }}
+                      className="w-full rounded-xl border border-rule bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none">
+                      <option value="all">Tất cả đơn vị lương</option>
+                      {SAVED_SALARY_UNITS.map(unit => <option key={unit} value={unit}>Theo {SAVED_SALARY_LABELS[unit]}</option>)}
                     </select>
+                  </div>
+                  <div>
+                    <input aria-label="Mức lương tối thiểu" type="number" min="0" step="any" value={minPayFilter || ""}
+                      disabled={salaryUnitFilter === "all"}
+                      onChange={e => setMinPayFilter(Math.max(0, Number(e.target.value) || 0))}
+                      placeholder={salaryUnitFilter === "all" ? "Chọn đơn vị để lọc lương" : 'Tối thiểu (đ/' + SAVED_SALARY_LABELS[salaryUnitFilter] + ')'}
+                      className="w-full rounded-xl border border-rule bg-white px-3 py-2 text-sm text-ink focus:border-brand focus:outline-none disabled:bg-snow disabled:text-ink-soft" />
                   </div>
 
                   {/* Sắp xếp */}
@@ -1281,6 +1334,9 @@ export default function Applications({
                   </div>
                 </div>
 
+                {salaryUnitFilter === "all" && (sortOrder === "salary-asc" || sortOrder === "salary-desc") && (
+                  <p className="mt-2 text-xs text-ink-soft">Nhóm theo đơn vị lương; chỉ so sánh số tiền trong cùng đơn vị.</p>
+                )}
                 {/* Dòng tóm tắt kết quả lọc */}
                 <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule/60 pt-3 text-xs text-ink-soft">
                   <div className="flex items-center gap-2">
@@ -1317,14 +1373,14 @@ export default function Applications({
                   </button>
                 </div>
               ) : (
-                <ul className="grid gap-4 md:grid-cols-2">
+                <ul aria-label="Danh sách việc làm đã lưu" className="grid gap-4 md:grid-cols-2">
                   {paginatedJobs.map((j) => (
                     <li key={j.jobId} className="relative flex flex-col justify-between">
-                      <JobCard j={j} />
+                      <JobCard j={{ ...j, salaryDisplay: formatSavedSalary(j) }} />
                       <div className="mt-2 flex items-center justify-between px-3">
                         <button
                           type="button"
-                          onClick={() => actions.toggleSave(Number(j.jobId))}
+                          onClick={() => actions.toggleSave(Number(j.jobId), true)}
                           className="text-xs font-semibold text-danger hover:underline"
                         >
                           ✕ Bỏ lưu việc này
@@ -1491,15 +1547,15 @@ export default function Applications({
               {/* Shift & Application Facts */}
               <dl className="grid gap-3 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs text-ink-soft">Ca làm việc (#{detail.jobTimeSlotId})</dt>
+                  <dt className="text-xs text-ink-soft">Lịch / hình thức làm việc</dt>
                   <dd className="mt-0.5 font-semibold text-navy">
-                    {formatShiftWindowVi(detail.workDate, detail.startTime, detail.endTime)}
+                    {formatWorkSummary(detail)}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs text-ink-soft">Mức lương ca</dt>
                   <dd className="mt-0.5 font-semibold text-navy">
-                    {formatShiftSalaryVi(detail.salary)}
+                    {formatShiftSalaryVi(detail.salary, detail.salaryType)}
                   </dd>
                 </div>
                 <div className="sm:col-span-2">
@@ -1679,16 +1735,7 @@ export default function Applications({
                       type="button"
                       variant="ghost"
                       disabled={withdrawing}
-                      onClick={() =>
-                        promptWithdraw({
-                          id: detail.id,
-                          jobTitle: detail.jobTitle,
-                          companyName: detail.companyName,
-                          workDate: detail.workDate,
-                          startTime: detail.startTime,
-                          endTime: detail.endTime,
-                        })
-                      }
+                      onClick={() => promptWithdraw(detail)}
                       className="!border-danger/30 !px-4 !py-2 text-xs !text-danger hover:!border-danger"
                     >
                       Rút hồ sơ
@@ -1790,13 +1837,9 @@ export default function Applications({
               {/* Shift Facts */}
               <dl className="grid gap-3 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <dt className="text-xs text-ink-soft">Ca làm việc (#{offerDetail.jobTimeSlotId})</dt>
+                  <dt className="text-xs text-ink-soft">Lịch / hình thức làm việc</dt>
                   <dd className="mt-0.5 font-semibold text-navy">
-                    {formatShiftWindowVi(
-                      offerDetail.workDate,
-                      offerDetail.startTime,
-                      offerDetail.endTime,
-                    )}
+                    {formatWorkSummary(offerDetail)}
                   </dd>
                 </div>
                 <div>
@@ -1835,7 +1878,7 @@ export default function Applications({
                           </span>{" "}
                           <span className="text-ink-soft">({b.companyName})</span>
                           <p className="mt-0.5 text-ink-soft">
-                            {formatShiftWindowVi(b.workDate, b.startTime, b.endTime)}
+                            {formatWorkSummary(b)}
                           </p>
                         </div>
                         <span
@@ -1898,7 +1941,7 @@ export default function Applications({
                               </p>
                               <p className="mt-0.5 text-ink-soft">
                                 {aff.companyName} ·{" "}
-                                {formatShiftWindowVi(aff.workDate, aff.startTime, aff.endTime)}
+                                {formatWorkSummary(aff)}
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -2059,19 +2102,16 @@ export default function Applications({
           <p className="text-sm leading-relaxed text-ink-soft">
             Bạn có chắc chắn muốn rút đơn ứng tuyển cho vị trí{" "}
             <strong className="text-navy">{withdrawTarget.jobTitle}</strong> tại{" "}
-            <strong className="text-navy">{withdrawTarget.companyName}</strong> (ca{" "}
+            <strong className="text-navy">{withdrawTarget.companyName}</strong> ({" "}
             <strong className="text-navy">
-              {formatShiftWindowVi(
-                withdrawTarget.workDate,
-                withdrawTarget.startTime,
-                withdrawTarget.endTime,
-              )}
+              {formatWorkSummary(withdrawTarget)}
             </strong>
             )?
           </p>
           <p className="mt-2 text-xs text-ink-soft">
             Sau khi rút, đơn ứng tuyển sẽ chuyển sang trạng thái <strong>Đã rút hồ sơ</strong> và
-            nhà tuyển dụng sẽ không còn tiếp tục xét duyệt đơn này.
+            nhà tuyển dụng sẽ không còn tiếp tục xét duyệt đơn này.{" "}
+            <strong>{formatWithdrawalWarning(withdrawTarget)}</strong>
           </p>
           {withdrawError && (
             <p

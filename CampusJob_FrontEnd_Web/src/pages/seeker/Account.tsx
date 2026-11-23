@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { Card, SeekerShell } from "../../components/seeker"
 import { Button, Field, PasswordField } from "../../components/ui"
+import LocationPickerModal from "../../components/LocationPickerModal"
 import { actions, useStore } from "../../store"
-import { authApi, getErrorMessage, getValidationErrors } from "../../api"
+import { authApi, getErrorMessage, getValidationErrors, jobSeekersApi } from "../../api"
 
 export default function Account() {
   const { user } = useStore()
@@ -13,9 +14,6 @@ export default function Account() {
     phone: user?.phone ?? "",
     dateOfBirth: user?.dateOfBirth ?? "",
     gender: user?.gender ?? "Male",
-    school: user?.school ?? "",
-    major: user?.major ?? "",
-    year: user?.year ?? "1",
   })
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "")
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
@@ -26,10 +24,19 @@ export default function Account() {
   const [pw, setPw] = useState({ cur: "", next: "", again: "" })
   const [we, setWe] = useState<Record<string, string>>({})
   const [wok, setWok] = useState(false)
+  const [staySignedIn, setStaySignedIn] = useState(true)
+  const [pwSuccessMessage, setPwSuccessMessage] = useState("")
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPw, setSavingPw] = useState(false)
 
-  // Fetch full user profile on mount (UC-10)
+  // Address and Geolocation state for Job Matching
+  const [address, setAddress] = useState("")
+  const [coords, setCoords] = useState<{ lat: number | null; lng: number | null }>({ lat: null, lng: null })
+  const [isLocationPickerOpen, setIsLocationPickerOpen] = useState(false)
+  const [savingAddress, setSavingAddress] = useState(false)
+  const [addressMsg, setAddressMsg] = useState<{ type: "success" | "error"; text: string } | null>(null)
+
+  // Fetch full user profile and workspace on mount (UC-10)
   useEffect(() => {
     actions.fetchUserProfile().then((p) => {
       if (p) {
@@ -43,6 +50,19 @@ export default function Account() {
         if (p.avatarUrl) setAvatarUrl(p.avatarUrl)
       }
     })
+
+    jobSeekersApi
+      .getMyProfile()
+      .then((workspace) => {
+        if (workspace) {
+          setAddress(workspace.address ?? "")
+          setCoords({
+            lat: workspace.location?.latitude ?? null,
+            lng: workspace.location?.longitude ?? null,
+          })
+        }
+      })
+      .catch(() => {})
   }, [])
 
   if (!user) return null
@@ -52,12 +72,12 @@ export default function Account() {
     const file = e.target.files?.[0]
     if (!file) return
 
-    if (!file.type.startsWith("image/")) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
       setAvatarMsg({ type: "error", text: "Vui lòng chọn file hình ảnh hợp lệ (JPG, PNG, WebP)." })
       return
     }
-    if (file.size > 5 * 1024 * 1024) {
-      setAvatarMsg({ type: "error", text: "Kích thước ảnh không được vượt quá 5MB." })
+    if (file.size > 2 * 1024 * 1024) {
+      setAvatarMsg({ type: "error", text: "Kích thước ảnh không được vượt quá 2MB." })
       return
     }
 
@@ -77,24 +97,56 @@ export default function Account() {
     }
   }
 
+  // Address and Geolocation Update Handler for Job Matching
+  const handleAddressConfirm = async (loc: {
+    address: string
+    latitude: number
+    longitude: number
+    formattedAddress?: string
+  }) => {
+    setIsLocationPickerOpen(false)
+    setSavingAddress(true)
+    setAddressMsg(null)
+    try {
+      const chosenAddress = loc.formattedAddress || loc.address
+      const res = await jobSeekersApi.updateAddress({
+        address: chosenAddress,
+        latitude: loc.latitude,
+        longitude: loc.longitude,
+      })
+      setAddress(res.address)
+      setCoords({ lat: res.latitude, lng: res.longitude })
+      setAddressMsg({ type: "success", text: "Đã cập nhật địa chỉ nơi ở và tọa độ định vị thành công!" })
+      setTimeout(() => setAddressMsg(null), 4000)
+    } catch (err) {
+      setAddressMsg({ type: "error", text: getErrorMessage(err) })
+    } finally {
+      setSavingAddress(false)
+    }
+  }
+
   // Save Profile Handler (UC-11)
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault()
     const n: Record<string, string> = {}
     if (!f.name.trim()) n.name = "Vui lòng nhập họ và tên."
-    if (f.phone && !/^(0|\+84)\d{9}$/.test(f.phone.replace(/\s/g, ""))) {
-      n.phone = "Số điện thoại di động chưa hợp lệ (10 chữ số, VD: 0912345678)."
+    else if (f.name.trim().length > 100) n.name = "Họ và tên không được vượt quá 100 ký tự."
+    const cleanedPhone = f.phone.trim().replace(/[\s-]/g, "")
+    if (cleanedPhone && !/^(0|\+84)(3|5|7|8|9)\d{8}$/.test(cleanedPhone)) {
+      n.phone = "Số điện thoại di động chưa hợp lệ (10 chữ số, VD: 0912345678 hoặc +84912345678)."
     }
     if (f.dateOfBirth) {
       const birth = new Date(f.dateOfBirth)
       const now = new Date()
-      let age = now.getFullYear() - birth.getFullYear()
-      const m = now.getMonth() - birth.getMonth()
-      if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--
-      if (age < 15 || age > 100) n.dateOfBirth = "Độ tuổi tham gia tìm việc phải từ 15 đến 100 tuổi."
+      if (birth > now) {
+        n.dateOfBirth = "Ngày sinh không được ở tương lai."
+      } else {
+        let age = now.getFullYear() - birth.getFullYear()
+        const m = now.getMonth() - birth.getMonth()
+        if (m < 0 || (m === 0 && now.getDate() < birth.getDate())) age--
+        if (age < 15 || age > 100) n.dateOfBirth = "Độ tuổi tham gia tìm việc phải từ 15 đến 100 tuổi."
+      }
     }
-    if (!f.school.trim()) n.school = "Vui lòng nhập trường đang theo học."
-
     setPe(n)
     if (Object.keys(n).length || savingProfile) return setOk("")
 
@@ -109,9 +161,6 @@ export default function Account() {
       actions.account({
         name: f.name.trim(),
         phone: f.phone.trim(),
-        school: f.school.trim(),
-        major: f.major.trim(),
-        year: f.year,
         dateOfBirth: f.dateOfBirth,
         gender: f.gender,
       })
@@ -130,7 +179,7 @@ export default function Account() {
     }
   }
 
-  const isStrongPassword = (p: string) => p.length >= 8 && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p)
+  const isStrongPassword = (p: string) => p.length >= 8 && p.length <= 128 && /\d/.test(p) && /[^\p{L}\p{Nd}]/u.test(p)
 
   // Save Password Handler
   const savePw = async (e: React.FormEvent) => {
@@ -150,14 +199,28 @@ export default function Account() {
 
     setSavingPw(true)
     try {
-      await authApi.changePassword({
+      const res = await authApi.changePassword({
         currentPassword: pw.cur,
         newPassword: pw.next,
         confirmNewPassword: pw.again,
+        staySignedIn,
       })
+      if (res.accessToken && res.stayedSignedIn) {
+        localStorage.setItem("cjs_access_token", res.accessToken)
+        setPwSuccessMessage(res.message || "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.")
+      } else {
+        const notice = res.message || "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."
+        setPwSuccessMessage(notice)
+        sessionStorage.setItem("cjs_auth_notice", notice)
+        setTimeout(() => {
+          localStorage.removeItem("cjs_access_token")
+          localStorage.removeItem("cjs_user")
+          window.dispatchEvent(new Event("cjs-session-expired"))
+        }, 1200)
+      }
       setWok(true)
       setPw({ cur: "", next: "", again: "" })
-      setTimeout(() => setWok(false), 4000)
+      setTimeout(() => setWok(false), 5000)
     } catch (err) {
       const fieldErrors = getValidationErrors(err)
       if (fieldErrors.currentpassword) {
@@ -195,48 +258,53 @@ export default function Account() {
       intro="Quản lý thông tin định danh cá nhân, ảnh đại diện và bảo mật tài khoản sinh viên của bạn."
     >
       <div className="space-y-6">
-        {/* Card Ảnh đại diện (Avatar) */}
-        <Card title="Ảnh đại diện">
-          <div className="flex flex-wrap items-center gap-6">
+        {/* Card Ảnh đại diện + Thông tin cá nhân hợp nhất */}
+        <Card title="Hồ sơ định danh & Liên hệ">
+          <div className="mb-6 flex flex-wrap items-center gap-5 rounded-2xl border border-rule bg-snow/70 p-4">
             <div className="relative group size-20 shrink-0">
               {avatarUrl ? (
                 <img
                   src={avatarUrl}
                   alt={f.name || "Ảnh đại diện"}
-                  className="size-20 rounded-full object-cover border-2 border-brand/30 shadow-sm"
+                  className="size-20 rounded-3xl object-cover border-2 border-white shadow-sm"
                 />
               ) : (
-                <div className="grid size-20 place-items-center rounded-full bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
+                <div className="grid size-20 place-items-center rounded-3xl bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
                   {initials}
                 </div>
               )}
               {uploadingAvatar && (
-                <div className="absolute inset-0 grid place-items-center rounded-full bg-black/40 text-white text-xs font-semibold">
+                <div className="absolute inset-0 grid place-items-center rounded-3xl bg-black/40 text-white text-xs font-semibold">
                   Đang tải...
                 </div>
               )}
             </div>
 
-            <div className="space-y-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/jpg,image/webp"
-                className="hidden"
-                onChange={handleAvatarChange}
-                disabled={uploadingAvatar}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                className="!text-xs !py-2 !px-4 font-semibold"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={uploadingAvatar}
-              >
-                {uploadingAvatar ? "Đang xử lý ảnh..." : "📷 Thay đổi ảnh đại diện"}
-              </Button>
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-3">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/jpg,image/webp"
+                  className="hidden"
+                  onChange={handleAvatarChange}
+                  disabled={uploadingAvatar}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="!text-xs !py-2 !px-4 font-semibold"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingAvatar}
+                >
+                  {uploadingAvatar ? "Đang xử lý ảnh..." : "📷 Thay đổi ảnh đại diện"}
+                </Button>
+                <span className="text-xs text-ink-soft">
+                  JPG, PNG, WebP ≤ 5MB
+                </span>
+              </div>
               <p className="text-xs text-ink-soft">
-                Hỗ trợ định dạng JPG, PNG, WebP dung lượng ≤ 5MB. Ảnh rõ mặt giúp tăng cơ hội được tuyển dụng.
+                Ảnh đại diện rõ mặt giúp nhà tuyển dụng nhận diện và tin tưởng hồ sơ của bạn hơn.
               </p>
               {avatarMsg && (
                 <p
@@ -249,10 +317,7 @@ export default function Account() {
               )}
             </div>
           </div>
-        </Card>
 
-        {/* Card Thông tin cá nhân */}
-        <Card title="Thông tin cá nhân & Sinh viên">
           <form onSubmit={saveProfile} noValidate className="grid gap-4 sm:grid-cols-2">
             <Field
               label="Họ và tên *"
@@ -265,7 +330,7 @@ export default function Account() {
               label="Email đăng nhập"
               value={user.email}
               disabled
-              hint="Email dùng để đăng nhập và nhận thông báo, không thể thay đổi."
+              hint="Email dùng để đăng nhập và nhận thông báo."
             />
             <Field
               label="Số điện thoại liên hệ"
@@ -282,7 +347,6 @@ export default function Account() {
               value={f.dateOfBirth}
               onChange={(e) => setF({ ...f, dateOfBirth: e.target.value })}
               error={pe.dateOfBirth}
-              hint="Độ tuổi đi làm part-time phù hợp từ 15 tuổi trở lên."
             />
 
             {/* Giới tính (Gender) */}
@@ -302,35 +366,6 @@ export default function Account() {
               {pe.gender && <p className="mt-1 text-xs text-danger">{pe.gender}</p>}
             </div>
 
-            <Field
-              label="Trường đang theo học *"
-              value={f.school}
-              onChange={(e) => setF({ ...f, school: e.target.value })}
-              error={pe.school}
-              placeholder="VD: Đại học Quốc gia Hà Nội"
-            />
-            <Field
-              label="Ngành học"
-              value={f.major}
-              onChange={(e) => setF({ ...f, major: e.target.value })}
-              placeholder="VD: Quản trị kinh doanh"
-            />
-
-            <label className="block">
-              <span className="mb-1.5 block text-sm font-semibold text-navy">Năm học</span>
-              <select
-                value={f.year}
-                onChange={(e) => setF({ ...f, year: e.target.value })}
-                className="w-full rounded-xl border border-rule bg-white px-4 py-2.5 text-sm text-ink focus:border-brand focus:outline-none"
-              >
-                {["1", "2", "3", "4", "5", "Đã tốt nghiệp"].map((y) => (
-                  <option key={y} value={y}>
-                    {y.startsWith("Đã") ? y : `Sinh viên năm ${y}`}
-                  </option>
-                ))}
-              </select>
-            </label>
-
             <div className="flex items-center gap-4 sm:col-span-2 pt-2">
               <Button type="submit" disabled={savingProfile}>
                 {savingProfile ? "Đang lưu thay đổi..." : "Lưu thay đổi hồ sơ"}
@@ -342,6 +377,62 @@ export default function Account() {
               )}
             </div>
           </form>
+        </Card>
+
+        {/* Card Địa chỉ nơi ở & Định vị tìm việc (Matching) */}
+        <Card title="Địa chỉ nơi ở & Vị trí tìm việc">
+          <p className="text-xs text-ink-soft mb-4">
+            Vị trí này dùng làm tâm điểm để hệ thống tính khoảng cách và gợi ý các ca làm gần bạn nhất.
+          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-2xl bg-snow border border-rule">
+            <div className="flex items-start gap-3">
+              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand text-lg">
+                📍
+              </span>
+              <div className="min-w-0">
+                <p className="font-semibold text-navy text-sm">
+                  {address || "Chưa cập nhật địa chỉ nơi ở"}
+                </p>
+                <p className="text-xs text-ink-soft mt-0.5">
+                  {coords.lat && coords.lng
+                    ? `Đã ghim tọa độ định vị trên bản đồ`
+                    : "Chọn vị trí trên bản đồ để tính khoảng cách chính xác"}
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              className="!text-xs !py-2 !px-4 shrink-0 font-semibold"
+              onClick={() => setIsLocationPickerOpen(true)}
+              disabled={savingAddress}
+            >
+              {savingAddress ? "Đang lưu..." : "🗺️ Chọn vị trí trên bản đồ"}
+            </Button>
+          </div>
+
+          {addressMsg && (
+            <p
+              className={`mt-3 text-xs font-semibold ${
+                addressMsg.type === "success" ? "text-[#12793a]" : "text-danger"
+              }`}
+            >
+              {addressMsg.text}
+            </p>
+          )}
+
+          {isLocationPickerOpen && (
+            <LocationPickerModal
+              isOpen={isLocationPickerOpen}
+              onClose={() => setIsLocationPickerOpen(false)}
+              onConfirm={handleAddressConfirm}
+              initialAddress={address}
+              initialLatitude={coords.lat}
+              initialLongitude={coords.lng}
+              title="Chọn địa chỉ nơi ở của bạn"
+              subtitle="Chọn địa chỉ hoặc ghim vị trí phòng trọ/nhà ở trên bản đồ để tìm việc làm part-time gần bạn nhất"
+            />
+          )}
         </Card>
 
         {/* Card Đổi mật khẩu */}
@@ -368,9 +459,20 @@ export default function Account() {
               onChange={(e) => setPw({ ...pw, again: e.target.value })}
               error={we.again}
             />
+            <div className="pt-0.5">
+              <label className="flex cursor-pointer items-start gap-2.5 text-sm text-ink-soft hover:text-ink">
+                <input
+                  type="checkbox"
+                  checked={staySignedIn}
+                  onChange={(e) => setStaySignedIn(e.target.checked)}
+                  className="mt-0.5 size-4 accent-[var(--color-brand)]"
+                />
+                <span>Duy trì đăng nhập trên thiết bị này (tự động đăng xuất khỏi các thiết bị khác)</span>
+              </label>
+            </div>
             {wok && (
               <p role="status" className="rounded-2xl bg-mint px-4 py-2.5 text-sm font-semibold text-[#12793a]">
-                ✓ Đổi mật khẩu thành công.
+                ✓ {pwSuccessMessage}
               </p>
             )}
             <div>
@@ -390,10 +492,8 @@ export default function Account() {
             </div>
             <Button
               variant="ghost"
-              onClick={async () => {
-                await authApi.logout()
-                actions.logout()
-                window.location.hash = "#/home"
+              onClick={() => {
+                void actions.logout("/#/home")
               }}
             >
               Đăng xuất

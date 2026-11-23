@@ -19,10 +19,15 @@ public record CreateJobPostingCommand
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; } = SalaryType.Hourly;
+    public JobType JobType { get; init; } = JobType.SpecificShift;
+    public int Vacancies { get; init; } = 1;
+    public DateTime? Deadline { get; init; }
+    public bool IsRemote { get; init; } = false;
     public DateTime? ExpiredAtUtc { get; init; }
     public bool PublishNow { get; init; }
 
     public List<CreateJobShiftInput> Shifts { get; init; } = new();
-    public List<CreateJobSkillInput> RequiredSkills { get; init; } = new();
+    public List<CreateRecurringShiftInput> RecurringShifts { get; init; } = new();
     public List<CreateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }

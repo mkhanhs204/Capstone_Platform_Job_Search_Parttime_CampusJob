@@ -1,4 +1,5 @@
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -21,9 +22,14 @@ public record UpdateJobPostingCommand
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; } = SalaryType.Hourly;
+    public JobType? JobType { get; init; }
+    public int Vacancies { get; init; } = 1;
+    public DateTime? Deadline { get; init; }
+    public bool IsRemote { get; init; } = false;
     public DateTime? ExpiredAtUtc { get; init; }
     public bool PublishNow { get; init; }
     public List<UpdateJobShiftInput> Shifts { get; init; } = new();
-    public List<UpdateJobSkillInput> RequiredSkills { get; init; } = new();
+    public List<UpdateRecurringShiftInput> RecurringShifts { get; init; } = new();
     public List<UpdateJobCriterionInput> CandidateCriteria { get; init; } = new();
 }

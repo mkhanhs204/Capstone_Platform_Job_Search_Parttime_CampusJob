@@ -5,7 +5,7 @@ namespace CampusJob.Application.Features.Applications.DTOs;
 public sealed record ApplicationDetailDto(
     long Id,
     long JobId,
-    long JobTimeSlotId,
+    long? JobTimeSlotId,
     string JobTitle,
     string JobDescription,
     string Address,
@@ -29,4 +29,4 @@ public sealed record ApplicationDetailDto(
     AiScreeningTaskStatus? AiScreeningStatus,
     IReadOnlyList<ApplicationStatusHistoryDto> StatusHistory,
     IReadOnlyList<ApplicationCriterionResultDto> CriteriaResults
-);
+) : ApplicationWorkDetailsDto;

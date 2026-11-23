@@ -1,54 +1,164 @@
-import { useEffect, useState } from "react"
+import { useState, useEffect } from "react"
 import { Card, Empty, SeekerShell } from "../../components/seeker"
+import { RecruiterShell } from "../../components/recruiter"
+import { ManagerShell } from "../../components/manager"
+import { AdminShell } from "../../components/admin"
 import { Button } from "../../components/ui"
 import { actions, useStore } from "../../store"
 
+function getNotifVisual(title: string) {
+  const lower = (title || "").toLowerCase()
+  if (lower.includes("lời mời") || lower.includes("offer") || lower.includes("chấp nhận") || lower.includes("duyệt")) {
+    return { icon: "🎉", tint: "bg-mint text-[#12793a]" }
+  }
+  if (lower.includes("ca làm") || lower.includes("lịch") || lower.includes("chốt ca")) {
+    return { icon: "📅", tint: "bg-sky text-brand" }
+  }
+  if (lower.includes("ứng tuyển") || lower.includes("hồ sơ") || lower.includes("cv")) {
+    return { icon: "💼", tint: "bg-lilac text-[#5b34c9]" }
+  }
+  return { icon: "🔔", tint: "bg-butter text-[#8a6a00]" }
+}
+
 export default function Notifications() {
-  const { user, notifs } = useStore()
+  const { user, notifs, unreadNotifs, unreadNotificationCount } = useStore()
   const [onlyUnread, setOnlyUnread] = useState(false)
-  const list = onlyUnread ? notifs.filter((n) => !n.read) : notifs
-  const unread = notifs.filter((n) => !n.read).length
+  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    actions.fetchNotifications(user?.id)
+    let mounted = true
+    setLoading(true)
+    actions
+      .fetchNotifications()
+      .finally(() => {
+        if (mounted) setLoading(false)
+      })
+    return () => {
+      mounted = false
+    }
   }, [user?.id])
 
+  const list = onlyUnread ? unreadNotifs : notifs
+  const unread = unreadNotificationCount
+
+  const Shell =
+    user?.role === "recruiter"
+      ? RecruiterShell
+      : user?.role === "manager"
+      ? ManagerShell
+      : user?.role === "admin"
+      ? AdminShell
+      : SeekerShell
+
   return (
-    <SeekerShell
+    <Shell
       active="notifications"
       title="Thông báo"
       intro={unread ? `Bạn có ${unread} thông báo chưa đọc.` : "Bạn đã đọc hết thông báo."}
-      action={<Button variant="ghost" className="!px-5 !py-2" disabled={!unread} onClick={actions.readAll}>Đánh dấu đã đọc tất cả</Button>}
+      action={
+        <Button
+          variant="ghost"
+          className="!px-5 !py-2"
+          disabled={!unread || loading}
+          onClick={() => actions.readAll()}
+        >
+          Đánh dấu đã đọc tất cả
+        </Button>
+      }
     >
       <div className="mb-5 flex gap-2">
         {([[false, "Tất cả"], [true, "Chưa đọc"]] as const).map(([v, l]) => (
-          <button key={l} onClick={() => setOnlyUnread(v)} aria-pressed={onlyUnread === v} className={`rounded-full px-5 py-2 text-sm font-semibold ${onlyUnread === v ? "bg-navy text-white" : "bg-white text-ink-soft hover:text-brand"}`}>{l}</button>
+          <button
+            key={l}
+            onClick={() => setOnlyUnread(v)}
+            aria-pressed={onlyUnread === v}
+            className={`rounded-full px-5 py-2 text-sm font-semibold transition ${
+              onlyUnread === v ? "bg-navy text-white shadow-sm" : "bg-white text-ink-soft hover:text-brand"
+            }`}
+          >
+            {l}
+          </button>
         ))}
       </div>
-      {list.length ? (
+
+      {loading && notifs.length === 0 ? (
+        <div className="py-12 text-center text-ink-soft">
+          <div className="inline-block size-6 animate-spin rounded-full border-2 border-brand border-t-transparent" />
+          <p className="mt-2 text-sm">Đang tải thông báo...</p>
+        </div>
+      ) : list.length ? (
         <ul className="space-y-3">
-          {list.map((n) => (
-            <li key={n.id}>
-              <Card className={`!p-5 ${n.read ? "" : "!border-brand/30"}`}>
-                <div className="flex items-start gap-4">
-                  <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${n.read ? "bg-rule" : "bg-brand"}`} aria-label={n.read ? "Đã đọc" : "Chưa đọc"} />
-                  <div className="min-w-0 flex-1">
-                    <p className="font-semibold">{n.title}</p>
-                    <p className="mt-1 text-sm text-ink-soft">{n.body}</p>
-                    <div className="mt-3 flex items-center gap-4 text-xs">
-                      <span className="text-ink-soft">{n.at}</span>
-                      {n.href && <a href={n.href} onClick={() => actions.read(n.id)} className="font-semibold text-brand hover:underline">Xem →</a>}
-                      {!n.read && <button onClick={() => actions.read(n.id)} className="font-semibold text-ink-soft hover:text-brand">Đánh dấu đã đọc</button>}
+          {list.map((n) => {
+            const visual = getNotifVisual(n.title)
+            return (
+              <li
+                key={n.id}
+                onClick={() => !n.read && actions.read(n.id)}
+                className={n.read ? "" : "cursor-pointer"}
+              >
+                <Card
+                  className={`!p-5 transition hover:shadow-sm ${
+                    n.read ? "" : "!border-brand/40 bg-brand/5"
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`relative grid size-11 shrink-0 place-items-center rounded-2xl text-base ${visual.tint}`}
+                    >
+                      <span aria-hidden="true">{visual.icon}</span>
+                      <span
+                        className={`absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-white ${
+                          n.read ? "bg-rule" : "bg-brand animate-pulse"
+                        }`}
+                        aria-label={n.read ? "Đã đọc" : "Chưa đọc"}
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-display text-base font-bold text-navy">{n.title}</p>
+                      <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-ink-soft">
+                        {n.body}
+                      </p>
+                      <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
+                        <span className="text-ink-soft">{n.at}</span>
+                        {n.href && (
+                          <a
+                            href={n.href}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              actions.read(n.id)
+                            }}
+                            className="font-semibold text-brand hover:underline"
+                          >
+                            Xem →
+                          </a>
+                        )}
+                        {!n.read && (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              actions.read(n.id)
+                            }}
+                            className="font-semibold text-ink-soft transition hover:text-brand"
+                          >
+                            Đánh dấu đã đọc
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
-                </div>
-              </Card>
-            </li>
-          ))}
+                </Card>
+              </li>
+            )
+          })}
         </ul>
       ) : (
-        <Empty title="Không có thông báo" text="Khi có cập nhật về hệ thống hoặc việc làm mới, bạn sẽ thấy ở đây." href="#/jobs" cta="Khám phá việc làm →" />
+<Empty
+          title="Không có thông báo"
+          text="Khi có cập nhật về hệ thống hoặc việc làm mới, bạn sẽ thấy ở đây."
+          href="#/jobs"
+          cta="Khám phá việc làm →"
+        />
       )}
-    </SeekerShell>
+    </Shell>
   )
 }

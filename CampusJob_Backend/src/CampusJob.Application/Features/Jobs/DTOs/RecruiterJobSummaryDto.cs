@@ -16,13 +16,19 @@ public record RecruiterJobSummaryDto
     public bool Urgent { get; init; }
     public string Address { get; init; } = string.Empty;
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; }
     public JobStatus Status { get; init; }
     public bool IsHidden { get; init; }
     public JobAiModerationStatus AiModerationStatus { get; init; }
     public JobManagerModerationStatus ManagerModerationStatus { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
+    public JobType JobType { get; init; } = JobType.SpecificShift;
+    public DateTime? Deadline { get; init; }
+    public bool IsRemote { get; init; } = false;
     public int TotalShifts { get; init; }
+    public int TotalRecurringShifts { get; init; }
     public int TotalVacancies { get; init; }
+    public int TotalConfirmed { get; init; }
     public int TotalApplications { get; init; }
 }

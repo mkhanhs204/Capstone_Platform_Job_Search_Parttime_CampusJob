@@ -11,9 +11,13 @@ public record RecruiterProfileDto(
     string? CitizenIdMasked,
     string? VerifiedFullName,
     DateOnly? CccdExpiryDate,
-    decimal? FaceMatchScore,
     DateTime? VerifiedAtUtc,
-    DateTime? PrivacyConsentAtUtc
+    DateTime? PrivacyConsentAtUtc,
+    string? EmployerType = null,
+    string VerificationStatus = "UNVERIFIED",
+    string? VerifiedEmployerType = null,
+    string? VerifiedBadgeLabel = null,
+    string? VerifiedTaxCode = null
 );
 
 public record RecruiterEkycVerificationResultDto(
@@ -22,7 +26,11 @@ public record RecruiterEkycVerificationResultDto(
     string? CitizenIdMasked,
     string? VerifiedFullName,
     DateOnly? CccdExpiryDate,
-    decimal? FaceMatchScore,
     DateTime? VerifiedAtUtc,
-    DateTime? PrivacyConsentAtUtc
+    DateTime? PrivacyConsentAtUtc,
+    string? EmployerType = null,
+    string VerificationStatus = "UNVERIFIED",
+    string? VerifiedEmployerType = null,
+    string? VerifiedBadgeLabel = null,
+    string? VerifiedTaxCode = null
 );

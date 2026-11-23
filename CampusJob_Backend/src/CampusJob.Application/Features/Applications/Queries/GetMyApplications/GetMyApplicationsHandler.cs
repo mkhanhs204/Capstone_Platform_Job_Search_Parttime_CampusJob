@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -32,23 +33,34 @@ public class GetMyApplicationsHandler
         if (query.Status.HasValue && !Enum.IsDefined(query.Status.Value))
             throw new AppException(ErrorCode.ApplicationHistoryStatusInvalid);
 
-        var (applications, totalCount) = await _applicationRepository.GetMyApplicationsPagedAsync(
-            userId, query.Status, query.PageNumber, query.PageSize, cancellationToken);
+        if (query.JobId is <= 0)
+            throw new AppException(ErrorCode.ApplicationTargetInvalid);
 
-        var dtos = applications.Select(a => new ApplicationDto(
-            a.Id,
-            a.JobId,
-            a.JobTimeSlotId,
-            a.JobTimeSlot?.Job?.Title ?? string.Empty,
-            a.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,
-            a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-            a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-            a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
-            a.JobTimeSlot?.Job?.Salary,
-            a.Status,
-            a.AppliedAtUtc,
-            a.OfferExpiresAtUtc
-        )).ToList();
+        var (applications, totalCount) = await _applicationRepository.GetMyApplicationsPagedAsync(
+            userId, query.Status, query.PageNumber, query.PageSize, query.JobId, cancellationToken);
+
+        var dtos = applications.Select(a =>
+        {
+            var job = a.JobTimeSlot?.Job ?? a.Job;
+            var recruiter = job?.Recruiter;
+            return new ApplicationDto(
+                a.Id,
+                a.JobSeekerId,
+                a.JobId != 0 ? a.JobId : (a.JobTimeSlot?.JobId ?? 0),
+                a.JobTimeSlotId,
+                job?.Title ?? string.Empty,
+                recruiter?.CompanyName ?? string.Empty,
+                a.JobTimeSlot?.WorkDate ?? a.JobRecurringShift?.StartDate ?? DateOnly.MinValue,
+                a.JobTimeSlot?.StartTime ?? a.JobRecurringShift?.StartTime ?? TimeSpan.Zero,
+                a.JobTimeSlot?.EndTime ?? a.JobRecurringShift?.EndTime ?? TimeSpan.Zero,
+                job?.Salary,
+                a.Status,
+                a.AppliedAtUtc,
+                a.OfferExpiresAtUtc,
+                recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
+                job?.Address ?? recruiter?.CompanyAddress
+            ).WithWorkDetails(a);
+        }).ToList();
 
         return Result<PaginatedResult<ApplicationDto>>.Success(
             new PaginatedResult<ApplicationDto>(dtos, totalCount, query.PageNumber, query.PageSize));

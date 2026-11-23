@@ -7,6 +7,10 @@ namespace CampusJob.Application.Abstractions.Persistence;
 
 public interface IApplicationRepository
 {
+    Task<Job?> GetForApplicationUpdateAsync(long id, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<OfferMutationSnapshot> GetSeekerOfferMutationSnapshotAsync(string owner, long selectedId, CancellationToken cancellationToken = default) => GetOfferMutationSnapshotAsync(owner, selectedId, cancellationToken);
+    Task<IReadOnlyList<Domain.Entities.Application>> GetSeekerApplicationsAsync(string owner, CancellationToken cancellationToken = default) => GetBySeekerIdAsync(owner, cancellationToken);
+
     Task<Domain.Entities.Application?> GetByIdAsync(long id, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default);
     Task<(IReadOnlyList<OfferInboxEntry> Items, int TotalCount)> GetMyOffersPagedAsync(
@@ -22,6 +26,11 @@ public interface IApplicationRepository
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
         string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetMyApplicationsPagedAsync(
+        string jobSeekerId, ApplicationStatus? status, int pageNumber, int pageSize, long? jobId,
+        CancellationToken cancellationToken = default) => jobId is null
+            ? GetMyApplicationsPagedAsync(jobSeekerId, status, pageNumber, pageSize, cancellationToken)
+            : throw new NotImplementedException("Filtered application history must be implemented by the repository.");
     Task<Domain.Entities.Application?> GetMyApplicationDetailAsync(long applicationId, string jobSeekerId,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
     // Requires an active transaction; caller acquires the shared owner lock first.
@@ -35,7 +44,13 @@ public interface IApplicationRepository
     Task<bool> HasAlreadyAppliedAsync(string seekerId, long timeSlotId, CancellationToken cancellationToken = default);
     Task<bool> HasConfirmedShiftConflictAsync(string jobSeekerId, DateOnly workDate, TimeSpan startTime, TimeSpan endTime,
         CancellationToken cancellationToken = default) => throw new NotImplementedException();
-    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId,long? jobTimeSlotId,ApplicationStatus? status,string? keyword,int pageNumber,int pageSize,CancellationToken cancellationToken = default);
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, int pageNumber, int pageSize, CancellationToken cancellationToken = default) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, null, false, null, pageNumber, pageSize, cancellationToken);
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus, int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria, aiScreeningStatus, pageNumber, pageSize, cancellationToken);
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus, int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId, IReadOnlyCollection<long>? requiredCriterionIds) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria, aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId);
     Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds,CancellationToken cancellationToken = default);
     Task<Domain.Entities.Application?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default);
     Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId,long applicationId,CancellationToken cancellationToken = default) => throw new NotImplementedException();
@@ -46,4 +61,7 @@ public interface IApplicationRepository
     Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(
         DateTime shiftEndedBeforeUtc, int batchSize = 50, CancellationToken cancellationToken = default,
         long afterApplicationId = 0) => throw new NotImplementedException();
+    Task<IReadOnlyList<AiScreeningTask>> ClaimEligibleAiScreeningTasksAsync(string workerId, DateTime nowUtc, TimeSpan leaseDuration, int batchSize = 10, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<Domain.Entities.Application?> GetApplicationForAiScreeningAsync(long applicationId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task UpsertApplicationCriteriaResultsAsync(long applicationId, IReadOnlyList<ApplicationCriteriaResult> evaluations, CancellationToken cancellationToken = default) => throw new NotImplementedException();
 }

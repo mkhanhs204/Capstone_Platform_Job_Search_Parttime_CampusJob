@@ -7,6 +7,7 @@ using CampusJob.API.Controllers;
 using CampusJob.API.Extensions;
 using CampusJob.API.Middleware;
 using CampusJob.Application;
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.Community.DTOs;
@@ -16,6 +17,7 @@ using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using CampusJob.Infrastructure.Persistence.Transactions;
+using CampusJob.API.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -45,6 +47,9 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
         builder.Services.AddScoped<IContentModerationPolicyRepository, ContentModerationPolicyRepository>();
         builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         builder.Services.AddSingleton<IAIClient>(_ai);
+        builder.Services.AddHttpContextAccessor();
+        builder.Services.AddScoped<ICurrentUser, CurrentUser>();
+        builder.Services.AddSingleton<IFileStorage, StubFileStorage>();
         builder.Services.AddAuthentication("Test")
             .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("Test", _ => { });
         builder.Services.AddCustomAuthorization();
@@ -302,6 +307,15 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
 
         public Task<AiScreeningResult> ScreenApplicationAsync(string cvText, string jobDescription, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+    }
+
+    private sealed class StubFileStorage : IFileStorage
+    {
+        public Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType, CancellationToken cancellationToken = default)
+            => Task.FromResult("https://cdn.example/uploaded");
+
+        public Task DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class TestAuthenticationHandler(

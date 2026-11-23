@@ -1,4 +1,6 @@
 import { useSyncExternalStore } from "react"
+import { getErrorMessage } from "./api/client"
+import { navigate } from "./routing"
 import {
   authApi,
   mapBackendRoleToFrontend,
@@ -25,8 +27,13 @@ import {
   type AIModerationPolicyDto,
   type PolicyModerationAction,
   managerPackagesApi,
+  managerTransactionsApi,
   packagesApi,
   notificationsApi,
+type NotificationDto,
+  reportsApi,
+  normalizeReportStatus,
+  normalizeReportTargetType,
 } from "./api"
 
 export const SLOTS = ["Sáng", "Chiều", "Tối"] as const
@@ -42,7 +49,7 @@ export type PostStatus = "DRAFT" | "OPEN" | "CLOSED"
 export type Mod = "PENDING" | "APPROVED" | "CHANGES_REQUESTED" | "REJECTED"
 export type Criterion = { id: number; name: string; value: string; required: boolean }
 export type Posting = {
-  id: number; title: string; cat: string; district: string; address: string
+  id: number; title: string; cat: string; district: string; address: string; provinceCode?: string; districtCode?: string
   min: number; max: number; unit: "giờ" | "ngày" | "buổi"
   shift: string; days: string; slots: number; urgent: boolean
   desc: string; req: string; status: PostStatus; hidden: boolean; mod: Mod
@@ -62,6 +69,11 @@ export type Company = {
   desc: string
   website: string
   verified: boolean
+  employerType?: string | null
+  verificationStatus?: string
+  verifiedEmployerType?: string | null
+  verifiedBadgeLabel?: string | null
+  verifiedTaxCode?: string | null
   citizenIdMasked?: string | null
   verifiedFullName?: string | null
   cccdExpiryDate?: string | null
@@ -80,7 +92,7 @@ const defaultPkgs: Pkg[] = [
 
 
 export type ModJob = { key: string; title: string; company: string; cat: string; pay: string; desc: string; req: string; mod: Mod; modNote?: string; created: string }
-export type VReport = { id: number; code: string; type: "USER" | "JOB" | "POST" | "COMMENT" | "REVIEW"; target: string; reporter: string; reason: string; detail: string; at: string; status: "PENDING" | "RESOLVED" | "REJECTED"; outcome?: string }
+export type VReport = { id: number; code: string; type: "USER" | "JOB" | "POST" | "COMMENT" | "REVIEW"; target: string; reporter: string; reason: string; detail: string; at: string; status: "PENDING" | "RESOLVED" | "REJECTED" | "IN_REVIEW" | "ACCEPTED"; outcome?: string }
 export type Community = { id: number; parent?: number; kind: "POST" | "COMMENT"; author: string; text: string; at: string; reports: number; reasons: string[]; vis: "VISIBLE" | "HIDDEN" | "PENDING_REVIEW"; hideReason?: string }
 export type Review = { id: number; reviewer: string; target: string; rating: number; comment: string; at: string; reports: number; hidden: boolean; hideReason?: string }
 export type Tx = { order: string; recruiter: string; pkg: string; price: number; status: Purchase["status"]; at: string }
@@ -116,14 +128,19 @@ export type State = {
   user: { id?: string; role?: Role; name: string; email: string; phone: string; school: string; major: string; year: string; dateOfBirth?: string; gender?: string; avatarUrl?: string; accountStatus?: string } | null
   saved: number[]
   savedItems: SavedJobDto[]
+  removedSavedIds: number[]
+  savedStatus: "idle" | "loading" | "ready" | "error"
+  savedError: string | null
   apps: Application[]
   busy: string[]
   scheduleOverview: JobSeekerScheduleOverviewDto | null
   seekerPreferences: JobSeekerPreferencesDto | null
   prefs: { cats: string[]; districts: string[]; minPay: number; shiftType: string; alert: boolean }
-  profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null; published: boolean }
+  profile: { intro: string; skills: string[]; exps: Exp[]; cvs: CV[]; defaultCv: number | null }
   profileOwnerId: string | null
   notifs: Notif[]
+  unreadNotifs: Notif[]
+  unreadNotificationCount: number
   reports: { jobId: number; reason: string; at: string }[]
 }
 
@@ -146,7 +163,7 @@ const recruiterSeed: State["recruiter"] = {
     verifiedAtUtc: null,
     privacyConsentAtUtc: null,
   },
-  quota: { normal: 4, urgent: 1 },
+  quota: { normal: 5, urgent: 3 },
   postings: [
     { id: 1, title: "Nhân viên phục vụ Part-time", cat: "Phục vụ", district: "Cầu Giấy", address: "25 Trần Thái Tông, Cầu Giấy", min: 25000, max: 30000, unit: "giờ", shift: "Ca tối · 18:00 – 22:00", days: "Thứ 2 – Chủ nhật (4–6 ca/tuần)", slots: 3, urgent: false, desc: "Tiếp đón khách, ghi order bằng máy POS, hỗ trợ pha chế và dọn bàn.", req: "Sinh viên Hà Nội, đúng giờ, làm tối thiểu 4 ca/tuần.", status: "OPEN", hidden: false, mod: "APPROVED", created: "10/02/2026", deadline: "28/02/2026", criteria: [crit(1, "Kinh nghiệm phục vụ", "phục vụ"), crit(2, "Giao tiếp tốt", "giao tiếp", true)] },
     { id: 2, title: "Nhân viên pha chế ca sáng", cat: "Phục vụ", district: "Cầu Giấy", address: "25 Trần Thái Tông, Cầu Giấy", min: 28000, max: 32000, unit: "giờ", shift: "Ca sáng · 07:00 – 11:00", days: "Thứ 2 – Thứ 6", slots: 2, urgent: true, desc: "Pha chế đồ uống theo công thức, giữ quầy bar sạch sẽ.", req: "Ưu tiên có kinh nghiệm pha chế.", status: "OPEN", hidden: false, mod: "APPROVED", created: "12/02/2026", deadline: "25/02/2026", criteria: [crit(3, "Pha chế", "pha chế", true)] },
@@ -183,6 +200,16 @@ export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
   }
 }
 
+
+export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
+  return {
+    id: dto.id,
+    title: dto.title,
+    body: dto.content,
+    at: formatUtcDateVi(dto.createdAtUtc),
+    read: dto.isRead,
+  }
+}
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
   return {
     id: dto.id,
@@ -253,7 +280,25 @@ const managerSeed: ManagerState = {
 }
 
 function emptyProfile(): State["profile"] {
-  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null, published: false }
+  return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null }
+}
+
+function emptyRecruiterState(): State["recruiter"] {
+  return {
+    company: { ...recruiterSeed.company },
+    quota: { normal: 0, urgent: 0 },
+    postings: [],
+    cands: [],
+    purchases: [],
+  }
+}
+
+function emptyAdminState(): AdminState {
+  return { users: [], rules: [], logs: [], backups: [], restores: [] }
+}
+
+function emptyManagerState(): ManagerState {
+  return { history: [], jobs: [], reports: [], community: [], reviews: [], pkgs: [], tx: [] }
 }
 
 const initial: State = {
@@ -261,8 +306,11 @@ const initial: State = {
   admin: adminSeed,
   recruiter: recruiterSeed,
   user: null,
-  saved: [9018, 9005],
+  saved: [],
   savedItems: [],
+  removedSavedIds: [],
+  savedStatus: "idle",
+  savedError: null,
   apps: [
     { jobId: 9014, status: "Mời phỏng vấn", at: "12/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
     { jobId: 8992, status: "Đã xem hồ sơ", at: "14/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
@@ -273,11 +321,9 @@ const initial: State = {
   prefs: { cats: ["Phục vụ", "Gia sư"], districts: ["Cầu Giấy"], minPay: 25000, shiftType: "Tất cả", alert: true },
   profile: emptyProfile(),
   profileOwnerId: null,
-  notifs: [
-    { id: 3, title: "Moon Cafe mời bạn phỏng vấn", body: "Nhà tuyển dụng đã chấp nhận hồ sơ cho vị trí Nhân viên phục vụ ca tối. Vui lòng xác nhận lịch.", at: "Hôm nay", read: false, href: "#/applications" },
-    { id: 2, title: "Có 3 việc mới khớp lịch rảnh của bạn", body: "Các ca tối ở Cầu Giấy vừa được đăng.", at: "Hôm qua", read: false, href: "#/schedule" },
-    { id: 1, title: "Hồ sơ của bạn đã được hiển thị", body: "Nhà tuyển dụng có thể tìm thấy hồ sơ của bạn.", at: "3 ngày trước", read: true, href: "#/me" },
-  ],
+  notifs: [],
+  unreadNotifs: [],
+  unreadNotificationCount: 0,
   reports: [],
 }
 
@@ -294,9 +340,22 @@ try {
     if (Array.isArray(parsed?.admin?.rules) && parsed.admin.rules.some((r: any) => !r?.moderationAction)) {
       parsed.admin.rules = []
     }
-    state = { ...initial, ...parsed }
-    // Old caches did not record ownership. Never reuse those profiles for a session.
-    if (!state.user?.id || state.profileOwnerId !== state.user.id || !localStorage.getItem("cjs_access_token")) {
+    state = { ...initial, ...parsed, savedStatus: "idle", savedError: null }
+    // Restore only active profile fields from caches written by older versions.
+    const cachedProfile = state.profile
+    state.profile = {
+      intro: cachedProfile?.intro ?? "", skills: cachedProfile?.skills ?? [],
+      exps: cachedProfile?.exps ?? [], cvs: cachedProfile?.cvs ?? [],
+      defaultCv: cachedProfile?.defaultCv ?? null,
+    }
+    // Notifications must be reloaded for the authenticated session.
+    state.notifs = []
+    state.unreadNotifs = []
+    state.unreadNotificationCount = 0
+    // Old caches did not record ownership, and a missing access token means there is no active session.
+    if (!localStorage.getItem("cjs_access_token")) {
+      state = { ...state, user: null, profile: emptyProfile(), profileOwnerId: null }
+    } else if (!state.user?.id || state.profileOwnerId !== state.user.id) {
       state = { ...state, profile: emptyProfile(), profileOwnerId: state.user?.id ?? null }
     }
   }
@@ -305,6 +364,41 @@ try {
 }
 
 const subs = new Set<() => void>()
+// Explicit auth sessions are distinct from automatic access-token refreshes.
+let authSessionVersion = 0
+let savedRequestId = 0
+let savedRevision = 0
+const savedWrites = new Map<number, symbol>()
+function invalidateSavedSession() {
+  savedRequestId++
+  savedRevision++
+  savedWrites.clear()
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("storage", (e: StorageEvent) => {
+    if (e.key === "cjs_access_token" && !e.newValue && state.user) {
+      update((s) => ({
+        ...s,
+        user: null,
+        saved: [],
+        savedItems: [],
+        removedSavedIds: [],
+      }))
+    } else if (e.key === null && state.user) {
+      update((s) => ({
+        ...s,
+        user: null,
+        saved: [],
+        savedItems: [],
+        removedSavedIds: [],
+      }))
+    }
+  })
+}
+let notificationSession = 0
+let notificationRevision = 0
+let notificationRequests = new AbortController()
+let notificationRefresh: { ownerId: string; session: number; token: string; dirty: boolean; promise: Promise<void> } | null = null
 
 export function update(fn: (s: State) => State) {
   const next = fn(state)
@@ -312,17 +406,36 @@ export function update(fn: (s: State) => State) {
   const accountChanged = ownerId !== (state.user?.id ?? null)
     || next.user?.email !== state.user?.email
     || next.user?.role !== state.user?.role
+  if (accountChanged) {
+    authSessionVersion++
+    invalidateSavedSession()
+    notificationSession++
+    notificationRevision++
+    notificationRequests.abort()
+    notificationRequests = new AbortController()
+  }
   state = accountChanged || next.profileOwnerId !== ownerId
     ? {
         ...next,
         profile: emptyProfile(),
         profileOwnerId: ownerId,
+        recruiter: emptyRecruiterState(),
+        admin: emptyAdminState(),
+        manager: emptyManagerState(),
+        apps: [],
+        reports: [],
         saved: [],
         savedItems: [],
+        removedSavedIds: [],
+        savedStatus: "idle",
+        savedError: null,
         scheduleOverview: null,
         seekerPreferences: null,
         busy: [],
         prefs: initial.prefs,
+        notifs: [],
+        unreadNotifs: [],
+        unreadNotificationCount: 0,
       }
     : next
   try {
@@ -344,10 +457,15 @@ export function useStore(): State {
 }
 
 export const actions = {
+  getAuthSessionVersion(): number {
+    return authSessionVersion
+  },
   isCurrentUser(userId: string | undefined): boolean {
     return Boolean(userId && state.user?.id === userId && state.profileOwnerId === userId)
   },
   setAuthSession(tokens: AuthTokensResultDto) {
+    authSessionVersion++
+    invalidateSavedSession()
     if (tokens.accessToken) {
       localStorage.setItem("cjs_access_token", tokens.accessToken)
     }
@@ -360,10 +478,13 @@ export const actions = {
         ? { role, name: u.fullName || u.username || "Quản trị hệ thống", phone: u.phoneNumber || "", school: "", major: "", year: "" }
         : role === "recruiter"
         ? { role, name: u.fullName || u.username || "Trần Thu Hà", phone: u.phoneNumber || "0243 765 4321", school: "", major: "", year: "" }
-        : { role, name: u.fullName || u.username || "Nguyễn Minh Anh", phone: u.phoneNumber || "0912 345 678", school: "ĐH Quốc gia Hà Nội", major: "Quản trị kinh doanh", year: "2" }
+        : { role, name: u.fullName || u.username || "", phone: u.phoneNumber || "", school: "", major: "", year: "" }
 
     update((s) => ({
       ...s,
+      removedSavedIds: [],
+      savedStatus: "idle",
+      savedError: null,
       user: {
         ...(s.user?.id === u.id && s.user?.role === role ? s.user : demo),
         id: u.id,
@@ -376,6 +497,8 @@ export const actions = {
       } as State["user"],
     }))
 
+    actions.fetchNotifications()
+
     if (role === "seeker") {
       actions.fetchSavedJobs()
       actions.fetchSchedule()
@@ -384,6 +507,8 @@ export const actions = {
       ractions.fetchQuota()
     } else if (role === "manager") {
       mactions.fetchPackages()
+      mactions.fetchTransactions()
+      mactions.fetchReports()
     } else if (role === "admin") {
       aactions.fetchUsers()
       aactions.fetchModerationPolicies()
@@ -399,19 +524,33 @@ export const actions = {
         ? { role, name: "Quản trị hệ thống", phone: "", school: "", major: "", year: "" }
         : role === "recruiter"
         ? { role, name: "Trần Thu Hà", phone: "0243 765 4321", school: "", major: "", year: "" }
-        : { role, name: "Nguyễn Minh Anh", phone: "0912 345 678", school: "ĐH Quốc gia Hà Nội", major: "Quản trị kinh doanh", year: "2" }
+        : { role, name: "", phone: "", school: "", major: "", year: "" }
     update((s) => ({ ...s, user: { ...(s.user?.role === role ? s.user : demo), role, email } as State["user"] }))
   },
-  async logout() {
-    try {
-      await authApi.logout()
-    } catch {
-      // Ignore network errors during logout
-    } finally {
-      localStorage.removeItem("cjs_access_token")
-      localStorage.removeItem("cjs_user")
-      update((s) => ({ ...s, user: null }))
-      window.location.hash = "#/login"
+  async logout(redirectTo = "/#/login") {
+    const token = localStorage.getItem("cjs_access_token") ?? undefined
+    localStorage.removeItem("cjs_access_token")
+    localStorage.removeItem("cjs_user")
+    update((s) => ({
+      ...s,
+      user: null,
+      saved: [],
+      savedItems: [],
+      removedSavedIds: [],
+    }))
+    if (typeof window !== "undefined") {
+      if (window.location?.origin && typeof window.history?.pushState === "function") {
+        navigate(redirectTo, true)
+      } else {
+        window.location.hash = redirectTo.replace(/^\/#/, "#")
+      }
+    }
+    if (token) {
+      try {
+        await authApi.logout(token)
+      } catch {
+        // Ignore network errors during logout
+      }
     }
   },
   async fetchUserProfile() {
@@ -440,54 +579,97 @@ export const actions = {
     }
   },
   async fetchSavedJobs() {
+    const owner = state.user?.id
+    const session = authSessionVersion
+    if (!localStorage.getItem("cjs_access_token") || !actions.isCurrentUser(owner)) return
+    // The final writer always refreshes; never publish a snapshot taken during a write.
+    if (savedWrites.size > 0) return
+    const request = ++savedRequestId
+    const revision = savedRevision
+    const current = () => session === authSessionVersion && request === savedRequestId
+      && revision === savedRevision && savedWrites.size === 0 && actions.isCurrentUser(owner)
+      && !!localStorage.getItem("cjs_access_token")
+    update(s => ({ ...s, savedStatus: "loading", savedError: null }))
     try {
-      const token = localStorage.getItem("cjs_access_token")
-      const userId = state.user?.id
-      if (!token || !actions.isCurrentUser(userId)) return
-      const items: SavedJobDto[] = []
+      const items = new Map<number, SavedJobDto>()
       let page = 1
       while (true) {
         const result = await savedJobsApi.getMySavedJobs(page, 50)
-        if (!actions.isCurrentUser(userId)) return
-        items.push(...result.items)
-        if (!result.hasNextPage || result.items.length === 0) break
-        page += 1
+        if (!current()) return
+        if (!Array.isArray(result?.items) || (result.hasNextPage && result.items.length === 0))
+          throw new Error("Danh sách việc làm đã lưu trả về không hợp lệ. Vui lòng thử lại.")
+        const previousSize = items.size
+        for (const item of result.items) {
+          const id = Number(item.jobId)
+          if (!Number.isSafeInteger(id) || id <= 0) throw new Error("Dữ liệu việc làm đã lưu không hợp lệ.")
+          items.set(id, item)
+        }
+        if (!result.hasNextPage) {
+          if (Number.isFinite(result.totalCount) && items.size < result.totalCount)
+            throw new Error("Chưa tải đủ danh sách việc làm đã lưu. Vui lòng thử lại.")
+          break
+        }
+        if (items.size === previousSize) throw new Error("Danh sách việc làm đã lưu không tiến sang trang tiếp theo.")
+        if (result.page != null && result.page !== page) throw new Error("Phân trang việc làm đã lưu không hợp lệ.")
+        page++
       }
-      update((s) => ({
-        ...s,
-        saved: items.map((item) => Number(item.jobId)),
-        savedItems: items,
+      if (!current()) return
+      const savedItems = [...items.values()]
+      const savedIds = savedItems.map(item => Number(item.jobId))
+      update(s => ({ ...s, saved: savedIds, savedItems, savedStatus: "ready", savedError: null,
+        removedSavedIds: s.removedSavedIds.filter(id => !savedIds.includes(id)),
       }))
-    } catch {
-      // Keep local mock if API fails
+    } catch (error) {
+      if (!current()) return
+      update(s => ({ ...s, savedStatus: "error", savedError: getErrorMessage(error) || "Không thể tải danh sách việc làm đã lưu." }))
     }
   },
-  async toggleSave(id: number) {
-    const isSaved = state.saved.includes(id)
-    const token = localStorage.getItem("cjs_access_token")
-    const userId = state.user?.id
-
-    // Optimistic Update
-    update((s) => ({
-      ...s,
-      saved: isSaved ? s.saved.filter((x) => x !== id) : [id, ...s.saved],
+  async toggleSave(id: number, forceCurrentSavedState?: boolean) {
+    const owner = state.user?.id
+    const session = authSessionVersion
+    if (!Number.isSafeInteger(id) || id <= 0 || !localStorage.getItem("cjs_access_token")
+      || !actions.isCurrentUser(owner) || savedWrites.has(id)) return
+    const operation = Symbol()
+    savedWrites.set(id, operation)
+    savedRevision++
+    savedRequestId++
+    const current = () => session === authSessionVersion && savedWrites.get(id) === operation
+      && actions.isCurrentUser(owner) && !!localStorage.getItem("cjs_access_token")
+    const wasSaved = forceCurrentSavedState ?? (state.saved.includes(id) && !state.removedSavedIds.includes(id))
+    const previousItem = state.savedItems.find(item => Number(item.jobId) === id)
+    const wasRemoved = state.removedSavedIds.includes(id)
+    update(s => ({ ...s,
+      saved: wasSaved ? s.saved.filter(x => x !== id) : [...new Set([id, ...s.saved])],
+      savedItems: wasSaved ? s.savedItems.filter(item => Number(item.jobId) !== id) : s.savedItems,
+      removedSavedIds: wasSaved ? [...new Set([...s.removedSavedIds, id])] : s.removedSavedIds.filter(x => x !== id),
+      savedStatus: "loading", savedError: null,
     }))
-
-    if (token) {
-      try {
-        if (isSaved) {
-          await savedJobsApi.removeSavedJob(id)
-        } else {
-          await savedJobsApi.saveJob(id)
-          if (actions.isCurrentUser(userId)) void actions.fetchSavedJobs()
+    let writeError: string | null = null
+    try {
+      if (wasSaved) await savedJobsApi.removeSavedJob(id)
+      else await savedJobsApi.saveJob(id)
+    } catch (error) {
+      if (!current()) return
+      writeError = getErrorMessage(error)
+      // Roll back only this job; another job's concurrent write must be preserved.
+      update(s => ({ ...s,
+        saved: wasSaved ? [...new Set([id, ...s.saved])] : s.saved.filter(x => x !== id),
+        savedItems: previousItem && !s.savedItems.some(item => Number(item.jobId) === id)
+          ? [...s.savedItems, previousItem] : s.savedItems,
+        removedSavedIds: wasRemoved ? [...new Set([...s.removedSavedIds, id])] : s.removedSavedIds.filter(x => x !== id),
+      }))
+    } finally {
+      if (current()) {
+        savedWrites.delete(id)
+        savedRevision++
+        savedRequestId++
+        if (savedWrites.size === 0) {
+          const completionRevision = savedRevision
+          await actions.fetchSavedJobs()
+          if (session === authSessionVersion && completionRevision === savedRevision && actions.isCurrentUser(owner)
+            && writeError && state.savedStatus === "ready")
+            update(s => ({ ...s, savedStatus: "error", savedError: writeError }))
         }
-      } catch {
-        if (!actions.isCurrentUser(userId)) return
-        // Rollback on server error
-        update((s) => ({
-          ...s,
-          saved: isSaved ? [id, ...s.saved] : s.saved.filter((x) => x !== id),
-        }))
       }
     }
   },
@@ -613,34 +795,77 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  fetchNotifications: async (userId?: string) => {
-    try {
-      const res = await notificationsApi.getMyNotifications(userId)
-      if (res?.items && Array.isArray(res.items)) {
-        const mapped = res.items.map((item) => ({
-          id: item.id,
-          title: item.title,
-          body: item.content,
-          at: new Date(item.createdAtUtc).toLocaleDateString("vi-VN"),
-          read: item.isRead,
-        }))
-        update((s) => {
-          const ids = new Set(mapped.map((m) => m.id))
-          const remaining = s.notifs.filter((n) => !ids.has(n.id))
-          return { ...s, notifs: [...mapped, ...remaining] }
-        })
-      }
-    } catch {
-      // Ignore network error
+  addRealtimeNotification(item: { id?: number | string; title: string; body: string; href?: string }, ownerId?: string) {
+    const id = Number(item.id)
+    if (!actions.isCurrentUser(ownerId) || !localStorage.getItem("cjs_access_token") || !Number.isSafeInteger(id) || id <= 0) return
+    update(s => {
+      if (s.notifs.some(existing => existing.id === id)) return s
+      return { ...s, notifs: [{ id, title: item.title, body: item.body, at: "Vừa xong", read: false, href: item.href }, ...s.notifs],
+        unreadNotificationCount: s.unreadNotificationCount + 1 }
+    })
+  },
+  async fetchNotifications(_legacyFilter?: boolean | string) {
+    const ownerId = state.user?.id
+    const token = localStorage.getItem("cjs_access_token")
+    if (!token || !ownerId || !actions.isCurrentUser(ownerId)) return
+    const session = notificationSession
+    const signal = notificationRequests.signal
+    if (notificationRefresh?.ownerId === ownerId && notificationRefresh.session === session && notificationRefresh.token === token) {
+      notificationRefresh.dirty = true
+      return notificationRefresh.promise
     }
+    const refresh = { ownerId, session, token, dirty: false, promise: Promise.resolve() }
+    const isCurrent = () => session === notificationSession && actions.isCurrentUser(ownerId)
+      && localStorage.getItem("cjs_access_token") === token
+    notificationRefresh = refresh
+    refresh.promise = (async () => {
+      do {
+        refresh.dirty = false
+        const revision = notificationRevision
+        try {
+          // Separate pages keep older unread items visible even when the latest 50 are all read.
+          const [res, unreadRes, unreadCount] = await Promise.all([
+            notificationsApi.getNotifications({ pageNumber: 1, pageSize: 50 }, signal),
+            notificationsApi.getNotifications({ isRead: false, pageNumber: 1, pageSize: 50 }, signal),
+            notificationsApi.getUnreadCount(signal),
+          ])
+          if (isCurrent() && !refresh.dirty && revision === notificationRevision) {
+            const unique = new Map(res.items.map(dto => [dto.id, mapNotificationDtoToNotif(dto)]))
+            const unreadUnique = new Map(unreadRes.items.map(dto => [dto.id, mapNotificationDtoToNotif(dto)]))
+            update(s => ({ ...s, notifs: [...unique.values()], unreadNotifs: [...unreadUnique.values()], unreadNotificationCount: unreadCount }))
+          }
+        } catch {
+          // Preserve this session's last confirmed snapshot; polling/focus can retry.
+        }
+      } while (isCurrent() && refresh.dirty)
+    })().finally(() => { if (notificationRefresh === refresh) notificationRefresh = null })
+    return refresh.promise
   },
-  read: (id: number) => {
-    update((s) => ({ ...s, notifs: s.notifs.map((n) => (n.id === id ? { ...n, read: true } : n)) }))
-    notificationsApi.markAsRead(id).catch(() => {})
+  async read(id: number) {
+    const ownerId = state.user?.id
+    const session = notificationSession
+    const token = localStorage.getItem("cjs_access_token")
+    if (!token || !actions.isCurrentUser(ownerId)) return false
+    try { await notificationsApi.markAsRead(id, notificationRequests.signal) } catch { return false }
+    if (session !== notificationSession || !actions.isCurrentUser(ownerId) || localStorage.getItem("cjs_access_token") !== token) return false
+    notificationRevision++
+    update(s => ({ ...s, notifs: s.notifs.map(n => n.id === id ? { ...n, read: true } : n),
+      unreadNotifs: s.unreadNotifs.filter(n => n.id !== id),
+      unreadNotificationCount: Math.max(0, s.unreadNotificationCount - (s.notifs.some(n => n.id === id && !n.read) || s.unreadNotifs.some(n => n.id === id) ? 1 : 0)) }))
+    await actions.fetchNotifications()
+    return true
   },
-  readAll: () => {
-    update((s) => ({ ...s, notifs: s.notifs.map((n) => ({ ...n, read: true })) }))
-    notificationsApi.markAllAsRead().catch(() => {})
+  async readAll() {
+    const ownerId = state.user?.id
+    const session = notificationSession
+    const token = localStorage.getItem("cjs_access_token")
+    if (!token || !actions.isCurrentUser(ownerId)) return false
+    try { await notificationsApi.markAllAsRead(notificationRequests.signal) } catch { return false }
+    if (session !== notificationSession || !actions.isCurrentUser(ownerId) || localStorage.getItem("cjs_access_token") !== token) return false
+    notificationRevision++
+    update(s => ({ ...s, notifs: s.notifs.map(n => ({ ...n, read: true })), unreadNotifs: [], unreadNotificationCount: 0 }))
+    await actions.fetchNotifications()
+    return true
   },
   report: (jobId: number, reason: string) =>
     update((s) => ({
@@ -701,6 +926,11 @@ export const ractions = {
           desc: dto.description ?? "",
           website: dto.websiteUrl ?? "",
           verified: Boolean(dto.isVerified),
+          employerType: dto.employerType ?? null,
+          verificationStatus: dto.verificationStatus ?? (dto.isVerified ? "VERIFIED" : "UNVERIFIED"),
+          verifiedEmployerType: dto.verifiedEmployerType ?? null,
+          verifiedBadgeLabel: dto.verifiedBadgeLabel ?? null,
+          verifiedTaxCode: dto.verifiedTaxCode ?? null,
           citizenIdMasked: dto.citizenIdMasked ?? null,
           verifiedFullName: dto.verifiedFullName ?? null,
           cccdExpiryDate: dto.cccdExpiryDate ?? null,
@@ -843,6 +1073,26 @@ export const mactions = {
   setUser(id: string, status: AcctStatus, reason: string) {
     update((s) => ({ ...s, manager: hist(s.manager, "Đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. ${reason}`), admin: log({ ...s.admin, users: s.admin.users.map((x) => (x.id === id ? { ...x, status, reason } : x)) }, "Quản lý đổi trạng thái tài khoản", `${s.admin.users.find((x) => x.id === id)?.username} → ${status}. Lý do: ${reason}.`, "ADMIN", "manager") }))
   },
+  async fetchTransactions() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await managerTransactionsApi.getTransactions({ pageNumber: 1, pageSize: 50 })
+      mgr((m) => ({
+        ...m,
+        tx: res.transactions.items.map((t) => ({
+          order: t.orderCode ? `#${t.orderCode}` : `TX-${t.purchaseId}`,
+          recruiter: t.companyName && t.companyName !== "string" ? t.companyName : (t.recruiterId ? `NTD #${t.recruiterId.slice(0, 8)}` : "Nhà tuyển dụng"),
+          pkg: t.packageName || "Gói dịch vụ",
+          price: t.pricePaid,
+          status: (t.status as Purchase["status"]) || "PENDING",
+          at: formatUtcDateVi(t.purchasedAtUtc),
+        })),
+      }))
+    } catch {
+      // Keep local tx if API fails
+    }
+  },
   async fetchPackages() {
     try {
       const token = localStorage.getItem("cjs_access_token")
@@ -870,6 +1120,37 @@ export const mactions = {
   },
   hidePkg: (id: string) => mgr((m) => ({ ...m, pkgs: m.pkgs.map((x) => (x.id === id ? { ...x, hidden: !x.hidden } : x)) }), ["Ẩn/hiện gói đăng tin", id]),
   deletePkg: (id: string) => mgr((m) => ({ ...m, pkgs: m.pkgs.filter((x) => x.id !== id) }), ["Xóa gói đăng tin", id]),
+  async fetchReports() {
+    try {
+      const token = localStorage.getItem("cjs_access_token")
+      if (!token) return
+      const res = await reportsApi.getReports({ limit: 50 })
+      const mapped: VReport[] = (res.items || []).map((r) => {
+        const type = normalizeReportTargetType(r.targetType) as VReport["type"]
+        const status = normalizeReportStatus(r.status)
+        return {
+          id: r.id,
+          code: "VR-" + String(r.id).padStart(4, "0"),
+          type,
+          target: r.targetTitle || (type + " #" + r.targetId),
+          reporter: r.reporterName
+            ? (r.reporterName + (r.reporterEmail ? " (" + r.reporterEmail + ")" : ""))
+            : (r.reporterEmail || r.reporterId),
+          reason: r.reason,
+          detail: r.reason,
+          at: formatUtcDateVi(r.createdAtUtc),
+          status,
+        }
+      })
+      mgr((m) => ({
+        ...m,
+        reports: mapped,
+      }))
+      return mapped
+    } catch {
+      // Keep local reports if API fails
+    }
+  },
 }
 
 const wordsOf = (scope: Scope[]) => state.admin.rules.filter((r) => r.active && scope.includes(r.scope)).flatMap((r) => r.pattern.split("|").map((w) => w.trim()).filter(Boolean))

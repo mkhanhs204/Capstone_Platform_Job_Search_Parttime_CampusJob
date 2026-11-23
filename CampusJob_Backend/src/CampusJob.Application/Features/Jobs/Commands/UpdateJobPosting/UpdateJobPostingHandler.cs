@@ -8,17 +8,22 @@ using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
+using Microsoft.Extensions.Logging;
 using NetTopologySuite.Geometries;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 {
     public class UpdateJobPostingHandler
     {
+        private readonly IModerationNotificationService? _moderationNotifications;
+        private readonly INotificationOutboxRepository? _notificationOutboxRepository;
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IRecruiterRepository _recruiterRepository;
@@ -26,6 +31,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         private readonly IUnitOfWork _unitOfWork;
         private readonly UpdateJobPostingValidator _validator;
         private readonly AnalyzeJobHandler _analyzeJobHandler;
+        private readonly IContentModerationPolicyRepository? _moderationPolicies;
+        private readonly ILogger<UpdateJobPostingHandler>? _logger;
         public UpdateJobPostingHandler(
         ICurrentUser currentUser,
         IJobRepository jobRepository,
@@ -33,8 +40,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         ILocationService locationService,
         IUnitOfWork unitOfWork,
         UpdateJobPostingValidator validator,
-        AnalyzeJobHandler analyzeJobHandler)
+        AnalyzeJobHandler analyzeJobHandler,
+        IModerationNotificationService? moderationNotifications = null,
+        ILogger<UpdateJobPostingHandler>? logger = null,
+        INotificationOutboxRepository? notificationOutboxRepository = null,
+        IContentModerationPolicyRepository? moderationPolicies = null)
         {
+            _moderationNotifications = moderationNotifications;
+            _notificationOutboxRepository = notificationOutboxRepository;
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _recruiterRepository = recruiterRepository;
@@ -42,6 +55,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             _unitOfWork = unitOfWork;
             _validator = validator;
             _analyzeJobHandler = analyzeJobHandler;
+            _moderationPolicies = moderationPolicies;
+            _logger = logger;
         }
 
         public async Task<Result<RecruiterJobDetailDto>> HandleAsync(UpdateJobPostingCommand command, CancellationToken cancellationToken = default)
@@ -50,9 +65,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
-            _validator.Validate(command);
+            _validator.ValidateCommonFields(command);
 
-            // Tai Job kem Shift, Application, Skill, Criteria
+            // Tai Job kem Shift, Application, Criteria
             var job = await _jobRepository.GetWithDetailsByIdAsync(command.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);
@@ -60,9 +75,63 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
 
-            // Chi cho phep chinh sua Job kji dang trang thai DRAFT hoac OPEN
-            if (job.Status is JobStatus.Closed or JobStatus.Expired)
+            var previousModerationStatus = job.ManagerModerationStatus;
+
+            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN (va khong bi tu choi kiem duyet)
+            if (job.Status is JobStatus.Closed or JobStatus.Expired
+                || job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
+                || job.AiModerationStatus == JobAiModerationStatus.Rejected)
                 throw new AppException(ErrorCode.JobStatusNotEditable);
+
+            // Tin OPEN da co ung vien nop don thi khoa toan bo chinh sua (tru khi Manager yeu cau Can chinh sua)
+            if (job.Status == JobStatus.Open
+                && job.Applications.Count > 0
+                && job.ManagerModerationStatus != JobManagerModerationStatus.ChangesRequested)
+            {
+                throw new AppException(ErrorCode.AppliedJobCannotBeModified);
+            }
+
+            var newTitle = command.Title.Trim();
+            var newDescription = command.Description.Trim();
+            var newRequirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim();
+            var newAddress = command.IsRemote && string.IsNullOrWhiteSpace(command.Address)
+                ? "Làm việc trực tuyến (Online)"
+                : command.Address.Trim();
+
+            bool jobHasApplications = job.Applications.Count > 0;
+            bool isRestrictedChangesRequested = job.Status == JobStatus.Open
+                && jobHasApplications
+                && previousModerationStatus == JobManagerModerationStatus.ChangesRequested;
+
+            if (isRestrictedChangesRequested)
+            {
+                // Khi Manager yeu cau sua tin da co ung vien, khoa toan bo core terms (ca lam, han nop, luong, dia diem...).
+                // Xac nhan core terms khong doi va bo qua check han nop/ca cu phai nam o tuong lai de tranh deadlock.
+                EnsureAppliedJobCoreTermsUnchanged(job, command, newAddress);
+            }
+            else
+            {
+                bool allowJobTypeChange = job.Status == JobStatus.Draft;
+                _validator.ValidateForStoredJobType(command, job.JobType, allowJobTypeChange);
+
+                if (job.Status == JobStatus.Open)
+                {
+                    var lifetimeErrors = new Dictionary<string, string[]>();
+                    var lifetimeRef = job.CreatedAtUtc;
+                    JobPostingValidationRules.ValidateMaxJobLifetime(command.ExpiredAtUtc, lifetimeRef, lifetimeErrors);
+                    if (lifetimeErrors.Count > 0)
+                        throw new ValidationException(lifetimeErrors);
+                }
+
+                if (allowJobTypeChange && command.JobType.HasValue && command.JobType.Value != job.JobType)
+                {
+                    job.JobTimeSlots.Clear();
+                    job.RecurringShifts.Clear();
+                    job.Vacancies = 1;
+                    job.Deadline = null;
+                    job.JobType = command.JobType.Value;
+                }
+            }
 
             if (job.CategoryId != command.CategoryId)
             {
@@ -71,111 +140,164 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     throw new AppException(ErrorCode.CategoryNotFound);
             }
 
-            if (command.RequiredSkills is { Count: > 0 })
-            {
-                var skillIds = command.RequiredSkills.Select(s => s.SkillId).ToList();
-                var allSkillsExist = await _jobRepository.AllSkillsExistAsync(skillIds, cancellationToken);
-                if (!allSkillsExist)
-                    throw new AppException(ErrorCode.SkillNotFound);
-            }
-
             var previousCriteria = job.JobCandidateCriteria.Select(criterion =>
                 (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)).ToHashSet();
 
             // Xy ly dong bo danh sach ca lam
             var nowUtc = DateTime.UtcNow;
-            var existingShiftsById = job.JobTimeSlots.ToDictionary(s => s.Id);
-            var incomingShiftIds = command.Shifts
-                .Where(s => s.Id.HasValue)
-                .Select(s => s.Id!.Value)
-                .ToHashSet();
 
-            // Kiem tra cac ca cu bi xoa khoi request
-            var shiftsToRemovw = job.JobTimeSlots
-                .Where(s => !incomingShiftIds.Contains(s.Id))
-                .ToList();
-
-            foreach (var removeShift in shiftsToRemovw)
+            if (job.JobType == JobType.SpecificShift)
             {
-                if (removeShift.Applications.Count > 0)
-                    throw new AppException(ErrorCode.AppliedShiftCannotBeDeleted);
+                var existingShiftsById = job.JobTimeSlots.ToDictionary(s => s.Id);
+                var incomingShiftIds = command.Shifts
+                    .Where(s => s.Id.HasValue)
+                    .Select(s => s.Id!.Value)
+                    .ToHashSet();
 
-                job.JobTimeSlots.Remove(removeShift);
-            }
+                // Kiem tra cac ca cu bi xoa khoi request
+                var shiftsToRemovw = job.JobTimeSlots
+                    .Where(s => !incomingShiftIds.Contains(s.Id))
+                    .ToList();
 
-            // Cap nhat ca cu hoac them moi ca chua co id
-            foreach (var shiftInput in command.Shifts)
-            {
-                if (shiftInput.Id.HasValue)
+                foreach (var removeShift in shiftsToRemovw)
                 {
-                    if (!existingShiftsById.TryGetValue(shiftInput.Id.Value, out var existingShift))
-                    {
-                        throw new AppException(ErrorCode.JobShiftNotFound);
-                    }
-                    bool hasApplications = existingShift.Applications.Count > 0;
-                    if (hasApplications)
-                    {
-                        // Neu ca da co ung vien khong doi WorkDate, EndDate, StartDate
-                        if (existingShift.WorkDate != shiftInput.WorkDate ||
-                            existingShift.StartTime != shiftInput.StartTime ||
-                            existingShift.EndTime != shiftInput.EndTime)
-                        {
-                            throw new AppException(ErrorCode.AppliedShiftTimeCannotBeChanged);
-                        }
-                        // Khong giam Vacancies xuong thap hon so vi tri CONFIRMED + OFFERED
-                        var reservedCount = existingShift.Applications.Count(a =>a.Status == ApplicationStatus.Confirmed ||a.Status == ApplicationStatus.Completed ||
-                            (a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)));
-                        if (shiftInput.Vacancies < reservedCount)
-                            throw new AppException(ErrorCode.ShiftVacanciesBelowReservedCount);
-                    }
+                    if (removeShift.Applications.Count > 0)
+                        throw new AppException(ErrorCode.AppliedShiftCannotBeDeleted);
 
-                    existingShift.WorkDate = shiftInput.WorkDate;
-                    existingShift.StartTime = shiftInput.StartTime;
-                    existingShift.EndTime = shiftInput.EndTime;
-                    existingShift.Vacancies = shiftInput.Vacancies;
+                    job.JobTimeSlots.Remove(removeShift);
                 }
-                else
+
+                // Cap nhat ca cu hoac them moi ca chua co id
+                foreach (var shiftInput in command.Shifts)
                 {
-                    job.JobTimeSlots.Add(new JobTimeSlot
+                    if (shiftInput.Id.HasValue)
                     {
-                        JobId = job.Id,
-                        WorkDate = shiftInput.WorkDate,
-                        StartTime = shiftInput.StartTime,
-                        EndTime = shiftInput.EndTime,
-                        Vacancies = shiftInput.Vacancies
-                    });
+                        if (!existingShiftsById.TryGetValue(shiftInput.Id.Value, out var existingShift))
+                        {
+                            throw new AppException(ErrorCode.JobShiftNotFound);
+                        }
+                        bool hasApplications = existingShift.Applications.Count > 0;
+                        if (hasApplications)
+                        {
+                            // Neu ca da co ung vien khong doi WorkDate, EndDate, StartDate
+                            if (existingShift.WorkDate != shiftInput.WorkDate ||
+                                existingShift.StartTime != shiftInput.StartTime ||
+                                existingShift.EndTime != shiftInput.EndTime)
+                            {
+                                throw new AppException(ErrorCode.AppliedShiftTimeCannotBeChanged);
+                            }
+                            // Khong giam Vacancies xuong thap hon so vi tri CONFIRMED + OFFERED
+                            var reservedCount = existingShift.Applications.Count(a =>a.Status == ApplicationStatus.Confirmed ||a.Status == ApplicationStatus.Completed ||
+                                (a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)));
+                            if (shiftInput.Vacancies < reservedCount)
+                                throw new AppException(ErrorCode.ShiftVacanciesBelowReservedCount);
+                        }
+
+                        existingShift.WorkDate = shiftInput.WorkDate;
+                        existingShift.StartTime = shiftInput.StartTime;
+                        existingShift.EndTime = shiftInput.EndTime;
+                        existingShift.Vacancies = shiftInput.Vacancies;
+                    }
+                    else
+                    {
+                        job.JobTimeSlots.Add(new JobTimeSlot
+                        {
+                            JobId = job.Id,
+                            WorkDate = shiftInput.WorkDate,
+                            StartTime = shiftInput.StartTime,
+                            EndTime = shiftInput.EndTime,
+                            Vacancies = shiftInput.Vacancies
+                        });
+                    }
+                }
+            }
+            else if (job.JobType == JobType.RecurringParttime)
+            {
+                var existingRecurringById = job.RecurringShifts.ToDictionary(r => r.Id);
+                var incomingRecurringIds = command.RecurringShifts
+                    .Where(r => r.Id.HasValue)
+                    .Select(r => r.Id!.Value)
+                    .ToHashSet();
+
+                var recurringToRemove = job.RecurringShifts
+                    .Where(r => !incomingRecurringIds.Contains(r.Id))
+                    .ToList();
+
+                foreach (var removeRec in recurringToRemove)
+                {
+                    if (removeRec.Applications.Count > 0)
+                        throw new AppException(ErrorCode.AppliedShiftCannotBeDeleted);
+
+                    job.RecurringShifts.Remove(removeRec);
+                }
+
+                foreach (var recInput in command.RecurringShifts)
+                {
+                    if (recInput.Id.HasValue)
+                    {
+                        if (!existingRecurringById.TryGetValue(recInput.Id.Value, out var existingRec))
+                            throw new AppException(ErrorCode.JobShiftNotFound);
+
+                        bool hasApps = existingRec.Applications.Count > 0;
+                        if (hasApps)
+                        {
+                            if (existingRec.StartTime != recInput.StartTime ||
+                                existingRec.EndTime != recInput.EndTime ||
+                                existingRec.StartDate != recInput.StartDate ||
+                                existingRec.EndDate != recInput.EndDate ||
+                                JobPostingValidationRules.NormalizeRecurringDays(existingRec.DaysOfWeek) != JobPostingValidationRules.NormalizeRecurringDays(recInput.DaysOfWeek))
+                            {
+                                throw new AppException(ErrorCode.AppliedShiftTimeCannotBeChanged);
+                            }
+
+                            var reservedCount = existingRec.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed ||
+                                (a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)));
+                            if (recInput.Vacancies < reservedCount)
+                                throw new AppException(ErrorCode.ShiftVacanciesBelowReservedCount);
+                        }
+
+                        existingRec.ShiftName = !string.IsNullOrWhiteSpace(recInput.ShiftName)
+                            ? recInput.ShiftName.Trim()
+                            : JobPostingValidationRules.GenerateDefaultShiftName(recInput.StartTime, recInput.EndTime);
+                        existingRec.DaysOfWeek = JobPostingValidationRules.NormalizeRecurringDays(recInput.DaysOfWeek);
+                        existingRec.StartTime = recInput.StartTime;
+                        existingRec.EndTime = recInput.EndTime;
+                        existingRec.StartDate = recInput.StartDate;
+                        existingRec.EndDate = recInput.EndDate;
+                        existingRec.Vacancies = recInput.Vacancies;
+                    }
+                    else
+                    {
+                        job.RecurringShifts.Add(new JobRecurringShift
+                        {
+                            JobId = job.Id,
+                            ShiftName = !string.IsNullOrWhiteSpace(recInput.ShiftName)
+                                ? recInput.ShiftName.Trim()
+                                : JobPostingValidationRules.GenerateDefaultShiftName(recInput.StartTime, recInput.EndTime),
+                            DaysOfWeek = JobPostingValidationRules.NormalizeRecurringDays(recInput.DaysOfWeek),
+                            StartTime = recInput.StartTime,
+                            EndTime = recInput.EndTime,
+                            StartDate = recInput.StartDate,
+                            EndDate = recInput.EndDate,
+                            Vacancies = recInput.Vacancies
+                        });
+                    }
                 }
             }
 
             // Xu ly tieu chi AI
             var incomingCriteria = command.CandidateCriteria ?? new List<UpdateJobCriterionInput>();
-            bool jobHasApplications = job.Applications.Count > 0;
 
             if (jobHasApplications)
             {
-                // Khi co ung vien khong sua , xoa tieu chi AI
-                var existingCriteriaById = job.JobCandidateCriteria.ToDictionary(c => c.Id);
-                var incomingExistingIds = incomingCriteria
-                    .Where(c => c.Id.HasValue)
-                    .Select(c => c.Id!.Value)
-                    .ToHashSet();
+                // Khi co ung vien khong cho phep sua bo tieu chi AI (BR-23)
+                var incomingTuples = incomingCriteria
+                    .Select(c => (c.Id, c.CriterionName, c.CriterionValue, c.IsRequired))
+                    .ToList();
 
-                if (incomingExistingIds.Count != existingCriteriaById.Count || !existingCriteriaById.Keys.All(id => incomingExistingIds.Contains(id)))
+                if (JobCriteriaRules.HasCriteriaChanged(job.JobCandidateCriteria, incomingTuples))
                 {
                     throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                }
-
-                foreach (var cInput in incomingCriteria)
-                {
-                    if (!cInput.Id.HasValue)
-                        throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                    var existingCriterion = existingCriteriaById[cInput.Id.Value];
-                    if (!string.Equals(existingCriterion.CriterionName, cInput.CriterionName.Trim(), StringComparison.Ordinal) ||
-                        !string.Equals(existingCriterion.CriterionValue, cInput.CriterionValue.Trim(), StringComparison.Ordinal) ||
-                        existingCriterion.IsRequired != cInput.IsRequired)
-                    {
-                        throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
-                    }
                 }
             }
             else
@@ -189,31 +311,16 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
 
             // Cap nhat danh sach Ky nang yeu cau
-            job.JobRequiredSkills.Clear();
-            if (command.RequiredSkills is { Count: > 0 })
-            {
-                foreach (var skillInput in command.RequiredSkills)
-                {
-                    job.JobRequiredSkills.Add(new JobRequiredSkill
-                    {
-                        JobId = job.Id,
-                        SkillId = skillInput.SkillId,
-                        MinimumLevel = skillInput.MinimumLevel
-                    });
-                }
-            }
-
             // Kiem tra xem noi dung van ban co thay doi khong de kich hoat AI Re-moderation
-            var newTitle = command.Title.Trim();
-            var newDescription = command.Description.Trim();
-            var newRequirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim();
-            var newAddress = command.Address.Trim();
-            bool contentChanged =
+            bool textContentChanged =
                 !string.Equals(job.Title, newTitle, StringComparison.Ordinal) ||
                 !string.Equals(job.Description, newDescription, StringComparison.Ordinal) ||
-                !string.Equals(job.Requirements, newRequirements, StringComparison.Ordinal) ||
+                !string.Equals(job.Requirements, newRequirements, StringComparison.Ordinal);
+            bool contentChanged =
+                textContentChanged ||
                 !string.Equals(job.Address, newAddress, StringComparison.Ordinal) ||
                 job.Salary != command.Salary ||
+                job.SalaryType != command.SalaryType ||
                 !previousCriteria.SetEquals(job.JobCandidateCriteria.Select(criterion =>
                     (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)));
 
@@ -224,10 +331,18 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
             else if (!string.Equals(job.Address, newAddress, StringComparison.Ordinal))
             {
-                var geocoded = await _locationService.GeocodeAddressAsync(newAddress, cancellationToken);
-                if (geocoded is null)
-                    throw new AppException(ErrorCode.GeocodingFailed);
-                job.Location = new Point(geocoded.Value.Longitude, geocoded.Value.Latitude) { SRID = 4326 };
+                if (command.IsRemote)
+                {
+                    // Voi tin Online khong bat buoc geocoding toa do moi
+                    job.Location ??= new Point(105.5253, 21.0134) { SRID = 4326 };
+                }
+                else
+                {
+                    var geocoded = await _locationService.GeocodeAddressAsync(newAddress, cancellationToken);
+                    if (geocoded is null)
+                        throw new AppException(ErrorCode.GeocodingFailed);
+                    job.Location = new Point(geocoded.Value.Longitude, geocoded.Value.Latitude) { SRID = 4326 };
+                }
             }
 
             bool publishingFromDraft = job.Status == JobStatus.Draft && command.PublishNow;
@@ -237,15 +352,35 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             job.Requirements = newRequirements;
             job.Address = newAddress;
             job.Salary = command.Salary;
-            job.ExpiredAtUtc = command.ExpiredAtUtc;
+            job.SalaryType = command.SalaryType;
+            if (!isRestrictedChangesRequested)
+            {
+                job.ExpiredAtUtc = command.ExpiredAtUtc;
+                if (job.JobType == JobType.ProjectDeadline)
+                {
+                    job.Vacancies = command.Vacancies;
+                    job.Deadline = command.Deadline;
+                }
+            }
+            job.IsRemote = command.IsRemote;
 
             if ((job.Status == JobStatus.Open || publishingFromDraft)
                 && (contentChanged || publishingFromDraft
-                    || job.AiModerationStatus == JobAiModerationStatus.Pending))
+                    || job.AiModerationStatus == JobAiModerationStatus.Pending
+                    || previousModerationStatus == JobManagerModerationStatus.ChangesRequested
+                    || previousModerationStatus == JobManagerModerationStatus.Pending))
             {
                 var result = await _analyzeJobHandler.HandleAsync(
                     JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-                JobAiModeration.ApplyResult(job, result.Value);
+                await JobAiModeration.ApplyResultAsync(job, result.Value, _moderationPolicies, cancellationToken);
+
+                // Tin dang duoc Manager yeu cau chinh sua hoac cho duyet phai quay lai hang doi Pending de Manager xac nhan
+                if (previousModerationStatus is JobManagerModerationStatus.ChangesRequested or JobManagerModerationStatus.Pending
+                    && job.AiModerationStatus != JobAiModerationStatus.Rejected
+                    && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+                {
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                }
             }
             else if (job.Status == JobStatus.Draft && contentChanged)
             {
@@ -279,6 +414,31 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     }
                     job.Status = JobStatus.Open;
                     job.Urgent = command.Urgent;
+                    job.CreatedAtUtc = nowUtc;
+                    if (JobPublicationRules.IsPublic(job, nowUtc))
+                    {
+                        var recruiterProfile = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
+                        var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
+                        job.FeaturedScore = FeaturedJobScoring.Compute(
+                            new FeaturedJobScoringInput(
+                                job.Urgent,
+                                nowUtc,
+                                ValidApplicationCount: 0,
+                                SaveCount: 0,
+                                ViewCount: 0,
+                                HasAvailableShift: job.JobType switch
+                                {
+                                    JobType.RecurringParttime => job.RecurringShifts.Count > 0,
+                                    JobType.ProjectDeadline => true,
+                                    _ => job.JobTimeSlots.Count > 0
+                                },
+                                RecruiterIsVerified: isVerifiedRecruiter,
+                                ConfirmedReportCount: 0,
+                                PendingReportCount: 0),
+                            nowUtc,
+                            new FeaturedJobScoringWeights());
+                        job.FeaturedScoreUpdatedAtUtc = nowUtc;
+                    }
                     await _recruiterRepository.AddQuotaLedgerAsync(new RecruiterQuotaLedger
                     {
                         RecruiterId = recruiterId,
@@ -296,15 +456,182 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     // Cho phep doi tu tin thuong va gap qua lai neu o trang thai DRAFT
                     job.Urgent = command.Urgent;
                 }
+
+                if (jobHasApplications && textContentChanged && _notificationOutboxRepository is not null)
+                {
+                    await EnqueueApplicantJobUpdatedNotificationsAsync(
+                        _notificationOutboxRepository, job, newTitle, nowUtc, cancellationToken);
+                }
+
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
-                
-                var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
-                return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
             }
             catch
             {
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
                 throw;
+            }
+
+            bool wasUnderModerationReview = previousModerationStatus is JobManagerModerationStatus.ChangesRequested
+                or JobManagerModerationStatus.Pending
+                or JobManagerModerationStatus.Rejected;
+
+            if (_moderationNotifications is not null)
+            {
+                try
+                {
+                    if (wasUnderModerationReview)
+                    {
+                        // Quản lý đang theo dõi/xử lý tin này, cần thông báo ngay kết quả AI sau khi NTD sửa
+                        await _moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
+                            job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousModerationStatus, cancellationToken);
+
+                        if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
+                        {
+                            await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                        }
+                    }
+                    else if (previousModerationStatus != JobManagerModerationStatus.Pending
+                        && job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
+                    {
+                        await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                        await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger?.LogWarning(ex, "Failed to dispatch moderation notifications for Job {JobId}.", job.Id);
+                }
+            }
+
+            var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
+            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
+        }
+
+        private static void EnsureAppliedJobCoreTermsUnchanged(
+            Job job,
+            UpdateJobPostingCommand command,
+            string newAddress)
+        {
+            if (job.CategoryId != command.CategoryId
+                || job.Salary != command.Salary
+                || job.SalaryType != command.SalaryType
+                || job.IsRemote != command.IsRemote
+                || !string.Equals(job.Address, newAddress, StringComparison.Ordinal)
+                || TruncateToMinuteUtc(job.ExpiredAtUtc) != TruncateToMinuteUtc(command.ExpiredAtUtc))
+            {
+                throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+            }
+
+            if (job.JobType == JobType.ProjectDeadline)
+            {
+                if (job.Vacancies != command.Vacancies
+                    || TruncateToMinuteUtc(job.Deadline) != TruncateToMinuteUtc(command.Deadline))
+                {
+                    throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+                }
+            }
+            else if (job.JobType == JobType.SpecificShift)
+            {
+                if (command.Shifts.Count != job.JobTimeSlots.Count || command.Shifts.Any(s => !s.Id.HasValue))
+                    throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+
+                var existingById = job.JobTimeSlots.ToDictionary(s => s.Id);
+                foreach (var shift in command.Shifts)
+                {
+                    if (!existingById.TryGetValue(shift.Id!.Value, out var existing)
+                        || existing.WorkDate != shift.WorkDate
+                        || existing.StartTime != shift.StartTime
+                        || existing.EndTime != shift.EndTime
+                        || existing.Vacancies != shift.Vacancies)
+                    {
+                        throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+                    }
+                }
+            }
+            else if (job.JobType == JobType.RecurringParttime)
+            {
+                if (command.RecurringShifts.Count != job.RecurringShifts.Count || command.RecurringShifts.Any(r => !r.Id.HasValue))
+                    throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+
+                var existingById = job.RecurringShifts.ToDictionary(r => r.Id);
+                foreach (var rec in command.RecurringShifts)
+                {
+                    if (!existingById.TryGetValue(rec.Id!.Value, out var existing)
+                        || existing.StartDate != rec.StartDate
+                        || existing.EndDate != rec.EndDate
+                        || existing.StartTime != rec.StartTime
+                        || existing.EndTime != rec.EndTime
+                        || existing.Vacancies != rec.Vacancies
+                        || JobPostingValidationRules.NormalizeRecurringDays(existing.DaysOfWeek)
+                            != JobPostingValidationRules.NormalizeRecurringDays(rec.DaysOfWeek))
+                    {
+                        throw new AppException(ErrorCode.AppliedJobCoreTermsCannotBeModified);
+                    }
+                }
+            }
+        }
+
+        private static DateTime? TruncateToMinuteUtc(DateTime? value)
+        {
+            if (value is null)
+                return null;
+
+            var utc = value.Value.Kind == DateTimeKind.Unspecified
+                ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc)
+                : value.Value.ToUniversalTime();
+
+            return new DateTime(utc.Year, utc.Month, utc.Day, utc.Hour, utc.Minute, 0, DateTimeKind.Utc);
+        }
+
+        private static async Task EnqueueApplicantJobUpdatedNotificationsAsync(
+            INotificationOutboxRepository outboxRepository,
+            Job job,
+            string newTitle,
+            DateTime nowUtc,
+            CancellationToken cancellationToken)
+        {
+            var activeApplications = job.Applications
+                .Where(a => a.Status is ApplicationStatus.Pending or ApplicationStatus.Offered or ApplicationStatus.Confirmed
+                    && !string.IsNullOrWhiteSpace(a.JobSeekerId))
+                .GroupBy(a => a.JobSeekerId)
+                .Select(g => g.OrderBy(a => a.Id).First())
+                .ToList();
+
+            if (activeApplications.Count == 0)
+                return;
+
+            const string notificationType = "JOB_POSTING_UPDATED";
+            const string title = "Tin tuyển dụng bạn đã ứng tuyển vừa được cập nhật";
+            var content = $"Nhà tuyển dụng vừa cập nhật tiêu đề/mô tả của công việc \"{newTitle}\". Vui lòng kiểm tra lại chi tiết tin tuyển dụng.";
+
+            foreach (var app in activeApplications)
+            {
+                var notification = new Notification
+                {
+                    UserId = app.JobSeekerId,
+                    NotificationType = notificationType,
+                    Title = title,
+                    Content = content,
+                    CreatedAtUtc = nowUtc
+                };
+
+                var outbox = new NotificationOutbox
+                {
+                    EventKey = $"job-updated:{job.Id}:{nowUtc.Ticks}:app:{app.Id}",
+                    EventType = notificationType,
+                    RecipientUserId = app.JobSeekerId,
+                    ApplicationId = app.Id,
+                    CreatedAtUtc = nowUtc,
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        jobId = job.Id,
+                        applicationId = app.Id,
+                        jobTitle = newTitle,
+                        updatedAtUtc = nowUtc
+                    })
+                };
+
+                await outboxRepository.AddAsync(notification, outbox, cancellationToken);
             }
         }
     }

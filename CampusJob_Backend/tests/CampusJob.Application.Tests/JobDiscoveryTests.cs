@@ -27,9 +27,9 @@ public class JobDiscoveryTests
             Description = "Food and Beverage",
             Jobs = new List<Job>
             {
-                new() { Id = 10, Status = JobStatus.Open, IsHidden = false },
-                new() { Id = 11, Status = JobStatus.Open, IsHidden = true }, // hidden -> not active
-                new() { Id = 12, Status = JobStatus.Closed, IsHidden = false } // closed -> not active
+                new() { Id = 10, Status = JobStatus.Open, IsHidden = false, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved },
+                new() { Id = 11, Status = JobStatus.Open, IsHidden = true, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved }, // hidden -> not active
+                new() { Id = 12, Status = JobStatus.Closed, IsHidden = false, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved } // closed -> not active
             }
         };
         var category2 = new Category
@@ -39,10 +39,12 @@ public class JobDiscoveryTests
             Description = "Retail and supermarket",
             Jobs = new List<Job>
             {
-                new() { Id = 20, Status = JobStatus.Open, IsHidden = false },
-                new() { Id = 21, Status = JobStatus.Open, IsHidden = false }
+                new() { Id = 20, Status = JobStatus.Open, IsHidden = false, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved },
+                new() { Id = 21, Status = JobStatus.Open, IsHidden = false, AiModerationStatus = JobAiModerationStatus.Approved, ManagerModerationStatus = JobManagerModerationStatus.Approved }
             }
         };
+        foreach (var job in category1.Jobs.Concat(category2.Jobs))
+            job.JobTimeSlots.Add(new JobTimeSlot { Id=job.Id, JobId=job.Id, WorkDate=DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), StartTime=TimeSpan.FromHours(8), EndTime=TimeSpan.FromHours(12), Vacancies=1 });
         fakeRepo.Categories.AddRange(new[] { category1, category2 });
 
         var handler = new GetCategoriesHandler(fakeRepo);
@@ -117,8 +119,8 @@ public class JobDiscoveryTests
         // Shift had vacancies = 3, occupied = 1 confirmed -> remaining = 2
         Assert.Equal(3, dto.Shifts[0].Vacancies);
         Assert.Equal(2, dto.Shifts[0].RemainingVacancies);
-        Assert.Single(dto.RequiredSkills);
-        Assert.Equal("Pha chế", dto.RequiredSkills[0].SkillName);
+        Assert.Empty(dto.RequiredSkills);
+        Assert.Equal("18-25 years old", dto.Requirements);
     }
 
     [Theory]
@@ -235,13 +237,6 @@ public class JobDiscoveryTests
         shift.Applications.First().MoveToTestStatus(ApplicationStatus.Confirmed);
 
         job.JobTimeSlots.Add(shift);
-        job.JobRequiredSkills.Add(new JobRequiredSkill
-        {
-            JobId = id,
-            SkillId = 1,
-            MinimumLevel = ProficiencyLevel.Beginner,
-            Skill = new Skill { Id = 1, Name = "Pha chế" }
-        });
         job.JobCandidateCriteria.Add(new JobCandidateCriterion
         {
             Id = 1,

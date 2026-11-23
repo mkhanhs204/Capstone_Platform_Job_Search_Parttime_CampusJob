@@ -1,6 +1,7 @@
+import type { ApplicationWork } from "./applicationWork"
 import { apiClient } from "./client"
 
-export interface SavedJobDto {
+export interface SavedJobDto extends ApplicationWork {
   jobId: number
   title: string
   companyName: string
@@ -11,6 +12,9 @@ export interface SavedJobDto {
   urgent: boolean
   jobStatus: string
   isExpired: boolean
+  isCompanyVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
   savedAtUtc: string
 }
 

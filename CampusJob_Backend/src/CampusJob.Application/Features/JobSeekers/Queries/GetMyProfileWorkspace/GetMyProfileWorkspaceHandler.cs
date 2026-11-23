@@ -65,11 +65,16 @@ public class GetMyProfileWorkspaceHandler
             jobSeeker.Address,
             new ProfileLocationDto(jobSeeker.Location.Y, jobSeeker.Location.X),
             jobSeeker.SelfIntroduction,
-            jobSeeker.ProfileVisibility,
-            jobSeeker.PublishedAtUtc,
             skills,
             portfolioMedia,
-            currentCv);
+            currentCv)
+        {
+            WorkExperiences = jobSeeker.WorkExperiences
+                .OrderByDescending(experience => experience.IsCurrent)
+                .ThenByDescending(experience => experience.StartDate)
+                .ThenByDescending(experience => experience.Id)
+                .Select(WorkExperienceDto.From).ToList()
+        };
 
         return Result<ProfileWorkspaceDto>.Success(dto);
     }

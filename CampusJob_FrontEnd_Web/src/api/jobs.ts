@@ -1,9 +1,11 @@
+import type { ApplicationWork } from "./applicationWork"
 import { apiClient } from "./client"
 import type { PaginatedResult } from "./savedJobs"
 
-export interface JobSummaryDto {
+export interface JobSummaryDto extends ApplicationWork {
   id: number
   title: string
+  coverImageUrl?: string | null
   companyName: string
   companyAvatarUrl?: string | null
   categoryId: number
@@ -20,6 +22,9 @@ export interface JobSummaryDto {
   availableShiftsCount: number
   matchScore?: number | null
   isSaved: boolean
+  isCompanyVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
   createdAtUtc: string
 }
 
@@ -28,6 +33,9 @@ export interface RecruiterSummaryDto {
   companyName: string
   companyAddress?: string | null
   avatarUrl?: string | null
+  isVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
 }
 
 export interface JobShiftDetailDto {
@@ -37,12 +45,6 @@ export interface JobShiftDetailDto {
   endTime: string
   vacancies: number
   remainingVacancies: number
-}
-
-export interface JobSkillDto {
-  skillId: number
-  skillName: string
-  minimumLevel?: string | null
 }
 
 export interface JobCriterionDto {
@@ -55,6 +57,7 @@ export interface JobCriterionDto {
 export interface JobDetailDto {
   id: number
   title: string
+  coverImageUrl?: string | null
   description: string
   requirements?: string | null
   urgent: boolean
@@ -68,7 +71,6 @@ export interface JobDetailDto {
   categoryName: string
   recruiter: RecruiterSummaryDto
   shifts: JobShiftDetailDto[]
-  requiredSkills: JobSkillDto[]
   candidateCriteria: JobCriterionDto[]
   isSaved: boolean
   hasApplied: boolean
@@ -86,17 +88,41 @@ export interface ScoreExplanationDto {
 export interface MatchingJobDto {
   jobId: number
   title: string
+  coverImageUrl?: string | null
   companyName: string
   category: string
   salaryPerHour: number
   distanceKm: number
   matchScore: number
   explanation?: ScoreExplanationDto | null
+  urgent?: boolean
+  address?: string | null
+  companyAvatarUrl?: string | null
+  availableShiftsCount?: number
+  nextStartTime?: string | null
+  nextEndTime?: string | null
+  jobType?: number | string
+  isRemote?: boolean
+  deadline?: string | null
+  salaryType?: string | number
+  salary?: number | null
+  salaryDisplay?: string | null
+  isCompanyVerified?: boolean
+  verifiedEmployerType?: string | null
+  verificationBadgeLabel?: string | null
 }
 
 export interface JobSearchQuery {
+  jobType?: number
+  isRemote?: boolean
   keyword?: string
+  provinceCode?: string
+  districtCode?: string
+  provinceName?: string
+  districtName?: string
   categoryId?: number
+  categoryIds?: number[]
+  categories?: string
   minSalary?: number
   maxSalary?: number
   urgent?: boolean
@@ -127,8 +153,12 @@ export const jobsApi = {
    * Lấy danh sách việc làm có lọc và phân trang (AllowAnonymous)
    */
   async getJobs(query?: JobSearchQuery): Promise<PaginatedResult<JobSummaryDto>> {
+    const params: any = { ...query }
+    if (Array.isArray(query?.categoryIds) && query.categoryIds.length > 0 && !params.categories) {
+      params.categories = query.categoryIds.join(",")
+    }
     const res = await apiClient.get<PaginatedResult<JobSummaryDto>>("/jobs", {
-      params: query,
+      params,
     })
     return res.data
   },

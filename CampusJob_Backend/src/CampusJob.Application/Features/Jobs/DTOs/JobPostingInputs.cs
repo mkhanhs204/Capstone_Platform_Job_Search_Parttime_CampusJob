@@ -3,29 +3,52 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
-using CampusJob.Domain.Enums;
-
 namespace CampusJob.Application.Features.Jobs.DTOs;
+
+public interface IJobCriterionInput
+{
+    string CriterionName { get; }
+    string CriterionValue { get; }
+}
+
+public interface IJobShiftInput
+{
+    long? Id { get; }
+    DateOnly WorkDate { get; }
+    TimeSpan StartTime { get; }
+    TimeSpan EndTime { get; }
+    int Vacancies { get; }
+}
+
+public interface IRecurringShiftInput
+{
+    long? Id { get; }
+    string ShiftName { get; }
+    string DaysOfWeek { get; }
+    TimeSpan StartTime { get; }
+    TimeSpan EndTime { get; }
+    DateOnly StartDate { get; }
+    DateOnly EndDate { get; }
+    int Vacancies { get; }
+}
 
 public record CreateJobShiftInput(
     DateOnly WorkDate = default,
     TimeSpan StartTime = default,
     TimeSpan EndTime = default,
     int Vacancies = 0
-);
-
-public record CreateJobSkillInput(
-    long SkillId = 0,
-    ProficiencyLevel? MinimumLevel = null
-);
+) : IJobShiftInput
+{
+    public long? Id => null;
+}
 
 public record CreateJobCriterionInput(
     string CriterionName = "",
     string CriterionValue = "",
     bool IsRequired = false
-);
+) : IJobCriterionInput;
 
-public record UpdateJobShiftInput
+public record UpdateJobShiftInput : IJobShiftInput
 {
     public long? Id { get; init; }
     public DateOnly WorkDate { get; init; }
@@ -34,14 +57,49 @@ public record UpdateJobShiftInput
     public int Vacancies { get; init; }
 }
 
-public record UpdateJobSkillInput(
-    long SkillId = 0,
-    ProficiencyLevel? MinimumLevel = null
-);
-
 public record UpdateJobCriterionInput(
     long? Id = null,
     string CriterionName = "",
     string CriterionValue = "",
     bool IsRequired = false
+) : IJobCriterionInput;
+
+public record CreateRecurringShiftInput(
+    string ShiftName = "",
+    string DaysOfWeek = "[]",
+    TimeSpan StartTime = default,
+    TimeSpan EndTime = default,
+    DateOnly StartDate = default,
+    DateOnly EndDate = default,
+    int Vacancies = 1
+) : IRecurringShiftInput
+{
+    public long? Id => null;
+}
+
+public record UpdateRecurringShiftInput(
+    long? Id = null,
+    string ShiftName = "",
+    string DaysOfWeek = "[]",
+    TimeSpan StartTime = default,
+    TimeSpan EndTime = default,
+    DateOnly StartDate = default,
+    DateOnly EndDate = default,
+    int Vacancies = 1
+) : IRecurringShiftInput;
+
+public record JobRecurringShiftDto(
+    long Id,
+    long JobId,
+    string ShiftName,
+    string DaysOfWeek,
+    TimeSpan StartTime,
+    TimeSpan EndTime,
+    DateOnly StartDate,
+    DateOnly EndDate,
+    int Vacancies,
+    int ConfirmedCount = 0,
+    int ActiveOfferedCount = 0,
+    int AvailableVacancies = 0,
+    int TotalApplications = 0
 );

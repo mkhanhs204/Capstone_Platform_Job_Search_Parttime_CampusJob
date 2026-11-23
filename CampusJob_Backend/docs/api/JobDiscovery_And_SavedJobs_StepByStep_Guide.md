@@ -44,7 +44,7 @@ Hệ thống của bạn đã có sẵn cấu trúc **41 bảng chuẩn** (Datab
 Để phục vụ kiểm thử luồng **Khám phá công việc (Job Discovery)** và **Lưu việc làm (Saved Jobs)**, bạn chỉ cần nạp thêm dữ liệu mẫu cho:
 1. Bảng `roles` (nếu chưa có đủ 4 vai trò).
 2. Tài khoản **Nhà tuyển dụng mẫu (Recruiter)** và **Sinh viên mẫu (JobSeeker)** có kèm tọa độ định vị `location POINT SRID 4326`.
-3. Bài đăng việc làm mẫu (`jobs`), ca làm việc (`job_time_slots`), kỹ năng (`skills`, `job_required_skills`) và tiêu chí tuyển chọn (`job_candidate_criteria`).
+3. Bài đăng việc làm mẫu (`jobs`), ca làm việc (`job_time_slots`), yêu cầu dạng văn bản (`jobs.requirements`) và tiêu chí tuyển chọn (`job_candidate_criteria`).
 
 > [!IMPORTANT]
 > **Quy ước hệ tọa độ WGS84 trong MySQL & NetTopologySuite (`Point`):**
@@ -135,15 +135,8 @@ INSERT IGNORE INTO job_time_slots (id, job_id, work_date, start_time, end_time, 
 (502, 101, DATE_ADD(CURDATE(), INTERVAL 2 DAY), '12:30:00', '17:00:00', 2),
 (503, 101, DATE_ADD(CURDATE(), INTERVAL 3 DAY), '17:30:00', '22:00:00', 4);
 
--- 6. Tạo kỹ năng mẫu (skills) và gán kỹ năng yêu cầu (job_required_skills)
-INSERT INTO skills (id, name, description) VALUES 
-(1, 'Giao tiếp khách hàng', 'Khả năng ứng xử, chào đón và tư vấn món cho khách hàng'),
-(2, 'Pha chế cơ bản', 'Thao tác sử dụng máy pha cà phê, máy xay sinh tố cơ bản')
-ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description);
-
-INSERT IGNORE INTO job_required_skills (job_id, skill_id, minimum_level) VALUES
-(101, 1, 'BEGINNER'),
-(101, 2, 'BEGINNER');
+-- 6. Bổ sung yêu cầu công việc dạng văn bản cho tin mẫu
+UPDATE jobs SET requirements = 'Giao tiếp tốt với khách hàng. Ưu tiên từng làm phục vụ.' WHERE id = 101;
 
 -- 7. Tạo tiêu chí ứng viên mẫu (job_candidate_criteria - phục vụ AI screening)
 INSERT IGNORE INTO job_candidate_criteria (id, job_id, criterion_name, criterion_value, is_required) VALUES
@@ -408,7 +401,6 @@ public interface IJobRepository
     Task AddAsync(Job job, CancellationToken cancellationToken = default);
     Task UpdateAsync(Job job, CancellationToken cancellationToken = default);
     Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-    Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
     Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default) => Task.FromResult<(IReadOnlyList<Job> Items, int TotalCount)>((Array.Empty<Job>(), 0));
     Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default) => GetByIdAsync(id, cancellationToken);
     Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());

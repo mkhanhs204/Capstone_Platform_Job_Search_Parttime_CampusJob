@@ -1,7 +1,7 @@
 -- ============================================================================  
 -- CAMPUSJOB (CJS) - FULL REVISED DATABASE SCHEMA (MySQL 8.0+)  
 -- Date: 2026-10-11 | Status: PROPOSED, aligned with six user decisions  
--- Source: supplied 38-table Flat Media DDL; now 42 tables including ai_screening_tasks, application_status_history, notification_outbox and daily_analytics_snapshots.
+-- Current schema: 46 application tables, including Portfolio creation idempotency.
 -- IMPORTANT: CREATE schema for a NEW/EMPTY deployment; NOT a migration for live data.  
 -- Decision 1: report.target_id required (polymorphic reference).  
 -- Decision 2: application PER SHIFT; job_time_slots.vacancies authoritative.  
@@ -65,8 +65,6 @@ CREATE TABLE users (
        NOT NULL DEFAULT 'PENDING_VERIFICATION' COMMENT 'Trạng thái tài khoản',
 
    email_verified_at DATETIME NULL,
-
-   phone_verified_at DATETIME NULL,
 
    role_id BIGINT NOT NULL,
 
@@ -150,8 +148,6 @@ CREATE TABLE recruiter (
 
    cccd_expiry_date DATE NULL,
 
-   face_match_score DECIMAL(5,2) NULL,
-
    verified_at DATETIME NULL,
 
    privacy_consent_at DATETIME NULL,
@@ -212,7 +208,65 @@ CREATE TABLE jobseeker_portfolio_media (
 
 ) ENGINE=InnoDB;
 
+CREATE TABLE jobseeker_portfolio_idempotency (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    jobseeker_id VARCHAR(50) NOT NULL,
+    operation_type ENUM('LINK','FILE') NOT NULL,
+    idempotency_key VARCHAR(128) NOT NULL,
+    request_fingerprint CHAR(64) NOT NULL,
+    media_id BIGINT NOT NULL,
+    response_media_type ENUM('IMAGE','VIDEO','LINK') NOT NULL,
+    response_media_url VARCHAR(500) NOT NULL,
+    response_caption VARCHAR(500) NULL,
+    response_display_order INT NOT NULL,
+    created_at DATETIME(6) NOT NULL,
+    CONSTRAINT fk_portfolio_idempotency_js FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_portfolio_idempotency_owner_op_key (jobseeker_id, operation_type, idempotency_key)
+) ENGINE=InnoDB;
+
 -- 4. RECOMMENDATION PREFERENCES
+
+CREATE TABLE jobseeker_work_experiences (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    jobseeker_id VARCHAR(50) NOT NULL,
+    role VARCHAR(150) NOT NULL,
+    organization VARCHAR(200) NOT NULL,
+    employment_type ENUM('FULL_TIME','PART_TIME','INTERNSHIP','VOLUNTEER','OTHER') NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NULL,
+    is_current BOOLEAN NOT NULL,
+    recurring_shift VARCHAR(500) NULL,
+    description VARCHAR(2000) NULL,
+    created_at_utc DATETIME(6) NOT NULL,
+    updated_at_utc DATETIME(6) NOT NULL,
+    version CHAR(36) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL,
+    CONSTRAINT ck_work_experience_period CHECK (
+        (is_current = 1 AND end_date IS NULL) OR (is_current = 0 AND end_date IS NOT NULL AND end_date >= start_date)
+    ),
+    CONSTRAINT fk_work_experience_jobseeker FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE,
+    INDEX ix_work_experience_owner_order (jobseeker_id, is_current, start_date, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE jobseeker_work_experience_evidence (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    work_experience_id BIGINT NOT NULL,
+    storage_reference VARCHAR(500) NOT NULL,
+    original_file_name VARCHAR(255) NOT NULL,
+    content_type VARCHAR(50) NOT NULL,
+    uploaded_at_utc DATETIME(6) NOT NULL,
+    CONSTRAINT fk_experience_evidence_experience FOREIGN KEY (work_experience_id) REFERENCES jobseeker_work_experiences(id) ON DELETE CASCADE,
+    INDEX IX_jobseeker_work_experience_evidence_work_experience_id (work_experience_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE work_experience_evidence_cleanup (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    owner_id VARCHAR(50) NOT NULL,
+    work_experience_id BIGINT NOT NULL,
+    storage_reference VARCHAR(500) NOT NULL,
+    attempts INT NOT NULL,
+    next_attempt_at_utc DATETIME(6) NOT NULL,
+    INDEX ix_experience_cleanup_due (next_attempt_at_utc)
+) ENGINE=InnoDB;
 
 CREATE TABLE jobseeker_preferences (
 
@@ -227,6 +281,8 @@ CREATE TABLE jobseeker_preferences (
    weight_salary DECIMAL(4,2) NOT NULL DEFAULT 1.00,
 
    weight_category DECIMAL(4,2) NOT NULL DEFAULT 1.00,
+
+   weight_schedule DECIMAL(4,2) NOT NULL DEFAULT 1.00,
 
    CONSTRAINT fk_pref_jobseeker FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE
 
@@ -321,7 +377,12 @@ CREATE TABLE jobs (
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
     location POINT SRID 4326 NOT NULL,  
-    salary DECIMAL(12,2) NULL,  
+    job_type VARCHAR(30) NOT NULL DEFAULT 'SPECIFIC_SHIFT',
+    vacancies INT NOT NULL DEFAULT 1,
+    deadline DATETIME NULL,
+    is_remote BOOLEAN NOT NULL DEFAULT FALSE,
+    salary DECIMAL(12,2) NOT NULL,
+    salary_type VARCHAR(20) NOT NULL DEFAULT 'HOURLY',  -- HOURLY | SHIFT | DAILY | MONTHLY | PROJECT
     job_status ENUM('DRAFT','OPEN','CLOSED','EXPIRED') NOT NULL DEFAULT 'DRAFT',  
     is_hidden BOOLEAN NOT NULL DEFAULT FALSE,  
     ai_moderation_status ENUM('PENDING','APPROVED','FLAGGED','REJECTED') NOT NULL DEFAULT 'PENDING',  
@@ -329,12 +390,17 @@ CREATE TABLE jobs (
     ai_moderation_result_json JSON NULL,
     manager_moderation_status ENUM('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED') NOT NULL DEFAULT 'NOT_REQUIRED',  
     version CHAR(36) NOT NULL,
+    view_count INT NOT NULL DEFAULT 0,
+    featured_score DOUBLE NOT NULL DEFAULT 0,
+    featured_score_updated_at DATETIME NULL,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     expired_at DATETIME NULL,  
     CONSTRAINT fk_jobs_recruiter FOREIGN KEY (recruiter_id) REFERENCES recruiter(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_jobs_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,  
     SPATIAL INDEX idx_jobs_location (location),
-    INDEX idx_jobs_created_at (created_at)
+    INDEX idx_jobs_created_at (created_at),
+    INDEX idx_jobs_featured_score (featured_score),
+    INDEX idx_jobs_status_expired (job_status, expired_at)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_time_slots (  
@@ -348,24 +414,26 @@ CREATE TABLE job_time_slots (
     -- Compound referenced key ensures applications.job_id matches the selected shift's job.  
     UNIQUE KEY uq_shift_id_job (id, job_id),  
     INDEX idx_shift_job_date (job_id, work_date, start_time),  
-    CONSTRAINT chk_shift_time CHECK (start_time < end_time),  
+    CONSTRAINT chk_shift_time CHECK (start_time <> end_time),
     CONSTRAINT chk_shift_vacancies CHECK (vacancies > 0)  
 ) ENGINE=InnoDB;
 
-CREATE TABLE job_required_skills (
-
-   job_id BIGINT NOT NULL,
-
-   skill_id BIGINT NOT NULL,
-
-   minimum_level ENUM('BEGINNER','INTERMEDIATE','ADVANCED') NULL,
-
-   PRIMARY KEY (job_id, skill_id),
-
-   CONSTRAINT fk_job_skill_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
-
-   CONSTRAINT fk_job_skill_skill FOREIGN KEY (skill_id) REFERENCES skills(id) ON DELETE RESTRICT
-
+CREATE TABLE job_recurring_shifts (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    job_id BIGINT NOT NULL,
+    shift_name VARCHAR(100) NOT NULL,
+    days_of_week VARCHAR(50) NOT NULL,
+    start_time TIME NOT NULL,
+    end_time TIME NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    vacancies INT NOT NULL DEFAULT 1,
+    created_at_utc DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_recurring_shifts_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    INDEX idx_recurring_shifts_job_id (job_id),
+    CONSTRAINT chk_recurring_shift_time CHECK (start_time <> end_time),
+    CONSTRAINT chk_recurring_shift_dates CHECK (start_date <= end_date),
+    CONSTRAINT chk_recurring_shift_vacancies CHECK (vacancies > 0)
 ) ENGINE=InnoDB;
 
 CREATE TABLE job_candidate_criteria (
@@ -390,7 +458,8 @@ CREATE TABLE applications (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
     jobseeker_id VARCHAR(50) NOT NULL,  
     job_id BIGINT NOT NULL,  
-    job_time_slot_id BIGINT NOT NULL COMMENT 'One application targets exactly one shift',  
+    job_time_slot_id BIGINT NULL COMMENT 'Targets a shift, a recurring shift group, or whole job',  
+    job_recurring_shift_id BIGINT NULL COMMENT 'Targets a specific recurring shift group',  
     status ENUM(  
         'PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED',  
         'CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW'  
@@ -409,6 +478,8 @@ CREATE TABLE applications (
     CONSTRAINT fk_app_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_app_shift_job FOREIGN KEY (job_time_slot_id, job_id)  
         REFERENCES job_time_slots(id, job_id) ON DELETE RESTRICT,  
+    CONSTRAINT fk_app_recurring_shift FOREIGN KEY (job_recurring_shift_id) REFERENCES job_recurring_shifts(id) ON DELETE SET NULL,  
+    INDEX idx_app_recurring_shift (job_recurring_shift_id),  
     UNIQUE KEY uq_app_jobseeker_shift (jobseeker_id, job_time_slot_id),  
     INDEX idx_app_shift_status_expires (job_time_slot_id,status,offer_expires_at),  
     INDEX idx_app_job_status (job_id,status),  
@@ -533,6 +604,8 @@ CREATE TABLE package (
    normal_post_limit INT NULL,
 
    urgent_post_limit INT NULL,
+
+   description VARCHAR(500) NULL,
 
 
 
@@ -708,6 +781,12 @@ CREATE TABLE notification (
 
    user_id VARCHAR(50) NOT NULL,
 
+     source_event_key VARCHAR(160) COLLATE utf8mb4_bin NULL,
+
+     source_event_type VARCHAR(80) NULL,
+
+     source_application_id BIGINT NULL,
+
    notification_type VARCHAR(50) NOT NULL,
 
    title VARCHAR(255) NOT NULL,
@@ -718,7 +797,9 @@ CREATE TABLE notification (
 
    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
-   CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+     UNIQUE KEY uq_notification_source_event (source_event_key),
+
+     CONSTRAINT fk_notification_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 
 ) ENGINE=InnoDB;
 
@@ -726,20 +807,31 @@ CREATE TABLE notification (
 -- Existing notification table stores in-app notifications for each target user.  
 CREATE TABLE notification_outbox (  
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
-    event_key VARCHAR(160) NOT NULL UNIQUE COMMENT 'Stable deduplication key',  
+    event_key VARCHAR(160) COLLATE utf8mb4_bin NOT NULL UNIQUE COMMENT 'Stable deduplication key',
     event_type VARCHAR(80) NOT NULL,  
     recipient_user_id VARCHAR(50) NOT NULL,  
     application_id BIGINT NULL,  
+    notification_id BIGINT NULL,
+    payload_version INT NOT NULL DEFAULT 0 COMMENT '0 = legacy review required; 1 = linked display snapshot',
+    notification_type VARCHAR(50) NULL,
+    title VARCHAR(255) NULL,
+    content TEXT NULL,
     payload JSON NOT NULL COMMENT 'Use minimal metadata, no raw CV or sensitive details',  
     delivery_status ENUM('PENDING','PROCESSING','SENT','FAILED') NOT NULL DEFAULT 'PENDING',  
     attempt_count INT NOT NULL DEFAULT 0,  
     next_attempt_at DATETIME NULL,  
     delivered_at DATETIME NULL,  
     last_error VARCHAR(1000) NULL,  
+    claim_token VARCHAR(64) NULL,
+    claimed_until DATETIME NULL,
+    realtime_delivered_at DATETIME NULL,
+    email_delivered_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     CONSTRAINT fk_outbox_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_outbox_application FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE SET NULL,  
+    CONSTRAINT fk_outbox_notification FOREIGN KEY (notification_id) REFERENCES notification(id) ON DELETE SET NULL,
     INDEX idx_outbox_dispatch (delivery_status,next_attempt_at),  
+    INDEX idx_outbox_lease (delivery_status,claimed_until),
     CONSTRAINT chk_outbox_attempt CHECK (attempt_count >= 0)  
 ) ENGINE=InnoDB;
 

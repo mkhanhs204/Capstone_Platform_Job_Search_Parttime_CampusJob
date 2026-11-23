@@ -20,7 +20,6 @@ using CampusJob.Application.Features.JobSeekers.Commands.UpdateSelfIntroduction;
 using CampusJob.Application.Features.JobSeekers.Commands.DeleteCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UploadCv;
 using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileSkills;
-using CampusJob.Application.Features.JobSeekers.Commands.UpdateProfileVisibility;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyProfileWorkspace;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
@@ -53,6 +52,13 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
     private WebApplication _app = null!;
     private HttpClient _client = null!;
 
+    private readonly ProfileTestClock _profileClock = new();
+
+    private sealed class ProfileTestClock : IClock
+    {
+        public DateTime UtcNow => new(2026, 10, 24, 10, 0, 0, DateTimeKind.Utc);
+    }
+
     public async Task InitializeAsync()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
@@ -77,7 +83,7 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddSingleton<IJobSeekerPortfolioMediaRepository>(_store);
         builder.Services.AddSingleton<IJobSeekerSkillRepository>(_store);
         builder.Services.AddSingleton<IUnitOfWork>(_store);
-        builder.Services.AddSingleton<IClock>(_visibilityClock);
+        builder.Services.AddSingleton<IClock>(_profileClock);
         builder.Services.AddSingleton<IFileStorage>(_storage);
         builder.Services.AddSingleton<IProtectedDocumentStorage>(_cvStorage);
         builder.Services.AddScoped<GetMyProfileWorkspaceHandler>();
@@ -88,8 +94,6 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
         builder.Services.AddScoped<GetCurrentCvAccessHandler>();
         builder.Services.AddScoped<GetMyPublicProfilePreviewHandler>();
         builder.Services.AddScoped<GetProfileSkillOptionsHandler>();
-        builder.Services.AddScoped<UpdateProfileVisibilityHandler>();
-        builder.Services.AddScoped<UpdateProfileVisibilityValidator>();
         builder.Services.AddScoped<UpdateProfileSkillsHandler>();
         builder.Services.AddScoped<UpdateProfileSkillsValidator>();
         builder.Services.AddScoped<UpdateSelfIntroductionHandler>();
@@ -738,11 +742,26 @@ public partial class JobSeekerCommandBindingTests : IAsyncLifetime
             return Task.FromResult<JobSeeker?>(jobSeekerId == Profile.Id ? Profile : null);
         }
 
+        public Task<JobSeekerPortfolioIdempotencyRecord?> FindIdempotencyRecordAsync(
+            string jobSeekerId,
+            PortfolioCreationOperationType operationType,
+            string idempotencyKey,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult<JobSeekerPortfolioIdempotencyRecord?>(null);
+
+        public void AddIdempotencyRecord(JobSeekerPortfolioIdempotencyRecord record) { }
+
         public void Remove(JobSeekerPortfolioMedia portfolioMedia) => Profile.JobSeekerPortfolioMedia.Remove(portfolioMedia);
         public void Remove(JobSeekerCv cv) => Profile.JobSeekerCv = null;
 
         public Task<bool> ExistsAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             Task.FromResult(jobSeekerId == Profile.Id);
+
+        Task<bool> IJobSeekerPortfolioMediaRepository.ExistsAsync(string jobSeekerId, CancellationToken cancellationToken)
+        {
+            ReadCalls++;
+            return ExistsAsync(jobSeekerId, cancellationToken);
+        }
 
         public Task<JobSeekerPreference?> GetPreferencesAsync(string jobSeekerId, CancellationToken cancellationToken = default) =>
             Task.FromResult<JobSeekerPreference?>(null);

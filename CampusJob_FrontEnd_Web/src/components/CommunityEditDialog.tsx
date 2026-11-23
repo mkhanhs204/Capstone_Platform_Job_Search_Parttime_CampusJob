@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react"
+import { useRef, useState } from "react"
 import CommunityTopicMenu from "./CommunityTopicMenu"
 import RichTextEditor from "./RichTextEditor"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 function PencilIcon({ className = "size-5" }: { className?: string }) {
   return (
@@ -36,16 +37,11 @@ export default function CommunityEditDialog({ post, busy, onCancel, onSave }: Co
   const [error, setError] = useState("")
   const root = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    const overflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    return () => {
-      document.body.style.overflow = overflow
-    }
-  }, [])
+  useBodyScrollLock(true)
 
-  const handleSave = async () => {
-    const trimmed = content.trim()
+  const handleSave = async (finalContent?: string) => {
+    const raw = typeof finalContent === "string" ? finalContent : content
+    const trimmed = raw.trim()
     if (!trimmed) {
       setError("Vui lòng nhập nội dung bài viết.")
       return
@@ -65,7 +61,7 @@ export default function CommunityEditDialog({ post, busy, onCancel, onSave }: Co
   return (
     <div
       ref={root}
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#101c41]/40 p-4 backdrop-blur-[6px]"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-[#101c41]/45 p-4 backdrop-blur-[6px]"
       onClick={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel()
       }}
@@ -81,12 +77,12 @@ export default function CommunityEditDialog({ post, busy, onCancel, onSave }: Co
         aria-modal="true"
         aria-busy={busy}
         aria-labelledby="edit-post-title"
-        className="relative my-auto w-full max-w-3xl overflow-hidden rounded-[28px] border border-white/90 bg-white shadow-[0_28px_90px_-18px_rgba(9,20,53,0.4)]"
+        className="relative my-auto w-full max-w-2xl rounded-[28px] border border-white/90 bg-white shadow-[0_28px_90px_-18px_rgba(9,20,53,0.35)]"
       >
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-sky/60 to-transparent" />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-32 rounded-t-[28px] bg-gradient-to-b from-sky/60 to-transparent" />
         
         {/* Header */}
-        <div className="relative flex items-center justify-between border-b border-rule/40 px-6 py-5 sm:px-7">
+        <div className="relative flex items-center justify-between border-b border-rule/50 px-6 py-5 sm:px-7">
           <div className="flex items-center gap-3">
             <span className="grid size-11 place-items-center rounded-2xl bg-sky text-brand shadow-xs">
               <PencilIcon />
@@ -116,8 +112,11 @@ export default function CommunityEditDialog({ post, busy, onCancel, onSave }: Co
 
         {/* Body */}
         <div className="relative p-6 sm:p-7 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs font-semibold text-ink-soft">Chọn chủ đề bài viết:</span>
+          <div className="flex items-center justify-between gap-3 rounded-2xl bg-slate-50/80 px-4 py-2.5 border border-rule/60">
+            <div className="flex items-center gap-2 text-xs font-semibold text-navy">
+              <span className="size-2 rounded-full bg-brand" />
+              <span>Chủ đề bài viết</span>
+            </div>
             <CommunityTopicMenu value={postType} onChange={setPostType} disabled={busy} />
           </div>
 
@@ -127,7 +126,7 @@ export default function CommunityEditDialog({ post, busy, onCancel, onSave }: Co
             </p>
           )}
 
-          <div className="border-t border-rule/30 pt-3">
+          <div>
             <RichTextEditor
               value={content}
               onChange={setContent}
@@ -135,7 +134,7 @@ export default function CommunityEditDialog({ post, busy, onCancel, onSave }: Co
               disabled={busy}
               busy={busy}
               onCancel={onCancel}
-              onSubmit={() => void handleSave()}
+              onSubmit={handleSave}
               submitLabel="Lưu thay đổi"
             />
           </div>

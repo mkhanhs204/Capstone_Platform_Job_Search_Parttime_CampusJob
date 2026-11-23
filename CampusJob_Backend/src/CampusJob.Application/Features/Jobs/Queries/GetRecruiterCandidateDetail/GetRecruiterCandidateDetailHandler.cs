@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -33,6 +34,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobAndApplicationId(query.JobId, query.ApplicationId);
+
             var job = await _jobRepository.GetByIdAsync(query.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);
@@ -45,11 +48,30 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 throw new AppException(ErrorCode.ApplicationNotFound);
 
             var nowUtc = DateTime.UtcNow;
-            var (confirmedCount, activeOfferedCount, _) = app.JobTimeSlot?.GetCapacityStats(nowUtc) ?? (0, 0, 0);
+            var workWindow = app.JobRecurringShift is { } recurringShift
+                ? VietnamTimeHelper.GetRecurringShiftWindowUtc(recurringShift)
+                : app.JobTimeSlot is { } timeSlot
+                    ? VietnamTimeHelper.GetShiftIntervalUtc(timeSlot.WorkDate, timeSlot.StartTime, timeSlot.EndTime)
+                    : null;
+            var (confirmedCount, activeOfferedCount, _) = app.JobRecurringShift != null
+                ? app.JobRecurringShift.GetCapacityStats(nowUtc)
+                : app.JobTimeSlot != null
+                    ? app.JobTimeSlot.GetCapacityStats(nowUtc)
+                    : ((app.Job ?? job).JobType == JobType.ProjectDeadline
+                        ? (
+                            (app.Job ?? job).Applications?.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed) ?? 0,
+                            (app.Job ?? job).Applications?.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc)) ?? 0,
+                            0
+                        )
+                        : (0, 0, 0));
 
             var reputationMap = await _applicationRepository.GetCandidatesReputationStatsAsync([app.JobSeekerId], cancellationToken);
             reputationMap.TryGetValue(app.JobSeekerId, out var rep);
-            var criteriaById = app.ApplicationCriteriaResults.ToDictionary(r => r.CriterionId);
+            var criteriaById = app.ApplicationCriteriaResults
+                .GroupBy(r => r.CriterionId)
+                .ToDictionary(
+                    g => g.Key,
+                    g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
             var jobCriteria = app.Job?.JobCandidateCriteria.OrderBy(c => c.Id).ToList() ?? new();
 
             var evaluations = jobCriteria.Select(c =>
@@ -85,7 +107,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 .ToList();
 
             var reviewDto = app.Review != null
-                ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc)
+                ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc, app.Review.IsHidden)
                 : null;
 
             var detailDto = new RecruiterCandidateDetailDto
@@ -94,10 +116,27 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 JobId = app.JobId,
                 JobTitle = app.Job?.Title ?? job.Title,
                 JobTimeSlotId = app.JobTimeSlotId,
-                WorkDate = app.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-                StartTime = app.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-                EndTime = app.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
-                ShiftVacancies = app.JobTimeSlot?.Vacancies ?? 0,
+                JobRecurringShiftId = app.JobRecurringShiftId,
+                RecurringShiftName = app.JobRecurringShift?.ShiftName,
+                RecurringDaysOfWeek = app.JobRecurringShift?.DaysOfWeek,
+                RecurringStartDate = app.JobRecurringShift?.StartDate,
+                RecurringEndDate = app.JobRecurringShift?.EndDate,
+                WorkStartsAtUtc = workWindow?.StartUtc,
+                WorkEndsAtUtc = workWindow?.EndUtc,
+                FirstShiftEndsAtUtc = app.JobRecurringShift is { } firstRec
+                    ? VietnamTimeHelper.GetRecurringFirstShiftEndUtc(firstRec)
+                    : null,
+                JobType = (app.Job ?? job).JobType,
+                Deadline = (app.Job ?? job).Deadline,
+                IsRemote = (app.Job ?? job).IsRemote,
+                WorkDate = app.JobRecurringShift?.StartDate
+                    ?? app.JobTimeSlot?.WorkDate
+                    ?? ((app.Job ?? job).JobType == JobType.ProjectDeadline && (app.Job ?? job).Deadline.HasValue ? DateOnly.FromDateTime((app.Job ?? job).Deadline!.Value) : DateOnly.MinValue),
+                StartTime = app.JobRecurringShift?.StartTime ?? app.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+                EndTime = app.JobRecurringShift?.EndTime ?? app.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+                ShiftVacancies = app.JobRecurringShift?.Vacancies
+                    ?? app.JobTimeSlot?.Vacancies
+                    ?? ((app.Job ?? job).JobType == JobType.ProjectDeadline ? (app.Job ?? job).Vacancies : 0),
                 ShiftConfirmedCount = confirmedCount,
                 ShiftActiveOfferedCount = activeOfferedCount,
                 Status = app.Status,
@@ -112,20 +151,23 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 CompletedAtUtc = app.CompletedAtUtc,
                 JobSeekerId = app.JobSeekerId,
                 FullName = app.JobSeeker?.User?.FullName ?? app.JobSeeker?.User?.Username ?? string.Empty,
-                Email = app.JobSeeker?.User?.Email,
-                PhoneNumber = app.JobSeeker?.User?.PhoneNumber,
+                Email = CandidateContactPolicy.CanView(app.Status) ? app.JobSeeker?.User?.Email : null,
+                PhoneNumber = CandidateContactPolicy.CanView(app.Status) ? app.JobSeeker?.User?.PhoneNumber : null,
                 Gender = app.JobSeeker?.User?.Gender,
                 DateOfBirth = app.JobSeeker?.User?.DateOfBirth,
                 AvatarUrl = app.JobSeeker?.User?.AvatarUrl,
                 Address = app.JobSeeker?.Address,
                 SelfIntroduction = app.JobSeeker?.SelfIntroduction,
-                ProfileVisibility = app.JobSeeker?.ProfileVisibility ?? ProfileVisibility.Hidden,
                 AverageRating = rep.AverageRating,
                 TotalReviewsCount = rep.TotalReviews,
                 CompletedShiftsCount = rep.CompletedCount,
                 NoShowCount = rep.NoShowCount,
                 Skills = skills,
                 PortfolioMedia = portfolio,
+                WorkExperiences = app.JobSeeker?.WorkExperiences.OrderByDescending(e => e.IsCurrent)
+                    .ThenByDescending(e => e.StartDate).ThenByDescending(e => e.Id)
+                    .Select(CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto.From).ToList()
+                    ?? new List<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>(),
                 AiScreeningStatus = aiScreeningStatus,
                 CriteriaEvaluations = evaluations,
                 StatusHistory = history,

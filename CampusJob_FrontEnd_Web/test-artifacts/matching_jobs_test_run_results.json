@@ -1,0 +1,126 @@
+{
+  "scenarios": [
+    {
+      "name": "TC1: Hợp đồng API Matching Engine & Tính điểm tự động (GET /api/job-seekers/me/matching-jobs)",
+      "status": "passed",
+      "details": {
+        "httpStatus": 200,
+        "totalMatchedJobs": 3,
+        "isSortedByScoreDescending": true,
+        "topJob": {
+          "id": 102,
+          "title": "Thiết kế Đồ họa Social Media & Banner",
+          "company": "7 Eleven Hola",
+          "category": "Thiết kế và công nghệ",
+          "salary": 55000,
+          "distanceKm": 2.52,
+          "matchScore": 96,
+          "highlightsCount": 4
+        }
+      },
+      "time": "2026-11-04T03:17:11.125Z"
+    },
+    {
+      "name": "TC2: Hiển thị Section Ca làm khớp lịch AI Matching trên trang Schedule",
+      "status": "passed",
+      "details": {
+        "heading": "Ca làm khớp lịch của bạn",
+        "subtitle": "Gợi ý bởi AI Matching Engine dựa trên khung giờ rảnh và tiêu chí tìm việc của bạn.",
+        "recommendedJobsRendered": 3,
+        "viewAllHref": "#/jobs",
+        "screenshot": "01_matching_section_overview.png"
+      },
+      "time": "2026-11-04T03:17:18.924Z"
+    },
+    {
+      "name": "TC3: Hiển thị đầy đủ Huy hiệu % phù hợp, Khoảng cách, Mức lương & Điểm nổi bật (Highlights)",
+      "status": "passed",
+      "details": {
+        "totalCards": 3,
+        "topMatchedJob": {
+          "href": "#/job/102",
+          "badgeText": "🔥 96% phù hợp",
+          "distanceText": "· Cách 2.5 km",
+          "title": "Thiết kế Đồ họa Social Media & Banner",
+          "companyAndCat": "7 Eleven Hola · Thiết kế và công nghệ",
+          "salaryPill": "55.000đ/h",
+          "highlights": [
+            "Gần bạn (2.5 km)",
+            "Lương cao hơn mong muốn +5,000đ/h",
+            "Đúng ngành nghề yêu thích"
+          ]
+        },
+        "allCardTitles": [
+          "Thiết kế Đồ họa Social Media & Banner",
+          "Cộng tác viên Nhập liệu & Biên tập Content Online",
+          "Nhân viên Bán hàng & Thu ngân Part-time"
+        ],
+        "screenshot": "02_matching_job_cards_detail.png"
+      },
+      "time": "2026-11-04T03:17:19.215Z"
+    },
+    {
+      "name": "TC4: Điều hướng từ Thẻ Matching sang Trang Chi tiết Việc làm (Job Detail)",
+      "status": "passed",
+      "details": {
+        "targetUrl": "#/job/102",
+        "jobTitle": "Thiết kế Đồ họa Social Media & Banner",
+        "companyNameVerified": true,
+        "hasApplyButton": true,
+        "hasBookmarkButton": true,
+        "screenshot": "03_matched_job_detail_page.png"
+      },
+      "time": "2026-11-04T03:17:20.639Z"
+    },
+    {
+      "name": "TC5: Hiển thị Widget ước tính số việc làm phù hợp & Nhãn ưu tiên trọng số (Preferences)",
+      "status": "passed",
+      "details": {
+        "matchingJobsEstimatedCount": "0",
+        "topPriorityCriteria": "📍 Gần vị trí di chuyển",
+        "ctaButtonText": "Xem danh sách việc này →",
+        "screenshot": "04_preferences_matching_widget.png"
+      },
+      "time": "2026-11-04T03:17:22.019Z"
+    },
+    {
+      "name": "TC6: Điều chỉnh Trọng số & Mức lương tối thiểu đồng bộ thành công với Backend API",
+      "status": "passed",
+      "details": {
+        "adjustedMinSalary": "45.000đ/giờ",
+        "saveToastNotification": "Đã lưu cài đặt tiêu chí thành công!",
+        "screenshot": "05_preference_weights_updated.png"
+      },
+      "time": "2026-11-04T03:17:23.346Z"
+    },
+    {
+      "name": "TC7: Thuật toán AI Matching duy trì tính toán chính xác sau các cập nhật hồ sơ",
+      "status": "passed",
+      "details": {
+        "cardsRendered": 3,
+        "topJobTitle": "Thiết kế Đồ họa Social Media & Banner",
+        "topJobScore": "🔥 96% phù hợp",
+        "screenshot": "06_matching_jobs_recalculated.png"
+      },
+      "time": "2026-11-04T03:17:25.910Z"
+    },
+    {
+      "name": "TC8: Điều hướng nút CTA \"Xem tất cả việc làm →\" thành công sang Danh mục Việc làm (/#/jobs)",
+      "status": "passed",
+      "details": {
+        "destinationUrl": "#/jobs",
+        "pageTitle": "Việc làm part-time sinh viên",
+        "searchInputPresent": true,
+        "screenshot": "07_navigate_to_all_jobs.png"
+      },
+      "time": "2026-11-04T03:17:27.156Z"
+    }
+  ],
+  "summary": {
+    "total": 8,
+    "passed": 8,
+    "failed": 0
+  },
+  "startTime": "2026-11-04T03:17:10.885Z",
+  "endTime": "2026-11-04T03:17:27.156Z"
+}

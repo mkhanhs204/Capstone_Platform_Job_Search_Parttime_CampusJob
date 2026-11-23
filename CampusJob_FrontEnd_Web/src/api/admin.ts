@@ -17,6 +17,17 @@ export interface CursorPage<T> {
   hasMore: boolean
   nextAfterId: number | null
 }
+export interface SystemLogPageDto {
+  items: SystemLog[]
+  totalCount: number
+  pageNumber: number
+  pageSize: number
+  totalPages: number
+  hasNextPage: boolean
+  hasPreviousPage: boolean
+  hasMore: boolean
+  nextAfterId: number | null
+}
 export interface AdminUser {
   id: string
   username: string
@@ -116,6 +127,108 @@ export interface AdminReportData {
   successfulLogins: number
   accountStatusChanges: number
   systemErrors: number
+}
+export interface AnalyticsActivityPoint {
+  date: string
+  newUsers: number
+  jobsPosted: number
+  applications: number
+  completedApplications: number
+  reportsCreated: number
+  transactions: number
+  revenue: number
+}
+export interface OperationalStatisticsData {
+  period: { fromDate: string; toDate: string }
+  generatedAtUtc: string
+  historicalDataAsOfUtc?: string | null
+  role?: string | null
+  activeUsers: number
+  previousActiveUsers?: number
+  newUsers: number
+  jobsPosted: number
+  applications: number
+  completedApplications: number
+  completionRate: number
+  reportsCreated: number
+  transactions: number
+  paidTransactions: number
+  revenue: number
+  activity?: AnalyticsActivityPoint[] | null
+  weeklyActivity?: AnalyticsActivityPoint[] | null
+  reportDistribution?: { targetType: string | null; count: number }[] | null
+}
+export interface ManagerDashboardData {
+  period: { fromDate: string; toDate: string }
+  generatedAtUtc: string
+  attention: {
+    pendingModerationJobs: number
+    unresolvedReports: number
+    usersPendingVerification: number
+    unverifiedRecruiters: number
+    pendingJobs?: {
+      id: number
+      title: string | null
+      recruiterId: string | null
+      createdAtUtc: string
+    }[] | null
+    recentReports?: {
+      id: number
+      targetType: string | null
+      targetId: string | null
+      reason: string | null
+      status: string | null
+      createdAtUtc: string
+    }[] | null
+  }
+  statistics: OperationalStatisticsData
+}
+export interface JobPostingPerformanceItem {
+  jobId: number
+  title: string | null
+  recruiterId: string | null
+  companyName: string | null
+  categoryId: number
+  categoryName: string | null
+  status: string | number
+  isHidden: boolean
+  createdAtUtc: string
+  expiredAtUtc: string | null
+  vacancies: number
+  applications: number
+  selectedApplications: number
+  hiredApplications: number
+  completedApplications: number
+  views?: number | null
+  viewToApplicationRate?: number | null
+  hiringRate: number
+}
+export interface JobPostingPerformanceData {
+  period: { fromDate: string; toDate: string }
+  generatedAtUtc: string
+  viewTrackingAvailable: boolean
+  views?: number | null
+  viewToApplicationRate?: number | null
+  totalJobs: number
+  expiredJobs: number
+  applications: number
+  selectedApplications: number
+  hiredApplications: number
+  completedApplications: number
+  hiringRate: number
+  activity?: {
+    date: string
+    applications: number
+    hiredApplications: number
+    views?: number | null
+  }[] | null
+  weeklyActivity?: {
+    date: string
+    applications: number
+    hiredApplications: number
+    views?: number | null
+  }[] | null
+  jobs: Page<JobPostingPerformanceItem>
 }
 export interface SystemLogDetail extends SystemLog {
   source: string | null
@@ -219,6 +332,32 @@ export const adminApi = {
     get<AdminReportData>("/admin/reports", params, signal),
   dashboard: (params: Params, signal?: AbortSignal) =>
     get<DashboardData>("/dashboards/system-admin", params, signal),
+  managerDashboard: (params: Params, signal?: AbortSignal) =>
+    get<ManagerDashboardData>("/dashboards/manager", params, signal),
+  operationalStatistics: (params: Params, signal?: AbortSignal) =>
+    get<OperationalStatisticsData>("/analytics/operational-statistics", params, signal),
+  operationalStatisticsExport: async (params: Params, signal?: AbortSignal) =>
+    (
+      await apiClient.get("/analytics/operational-statistics/export", {
+        params: Object.fromEntries(
+          Object.entries(params).filter(([, value]) => value !== undefined && value !== ""),
+        ),
+        responseType: "blob",
+        signal,
+      })
+    ).data as Blob,
+  jobPostingPerformance: (params: Params, signal?: AbortSignal) =>
+    get<JobPostingPerformanceData>("/analytics/job-posting-performance", params, signal),
+  jobPostingPerformanceExport: async (params: Params, signal?: AbortSignal) =>
+    (
+      await apiClient.get("/analytics/job-posting-performance/export", {
+        params: Object.fromEntries(
+          Object.entries(params).filter(([, value]) => value !== undefined && value !== ""),
+        ),
+        responseType: "blob",
+        signal,
+      })
+    ).data as Blob,
   users: (params: Params, signal?: AbortSignal) =>
     get<Page<AdminUser>>("/users", params, signal),
   user: (id: string, signal?: AbortSignal) =>
@@ -230,7 +369,7 @@ export const adminApi = {
   setUserStatus: (id: string, status: AccountStatus, reason: string) =>
     apiClient.patch(userPath(id) + "/status", { userId: id, status, reason }),
   logs: (params: Params, signal?: AbortSignal) =>
-    get<CursorPage<SystemLog>>("/admin/system-logs", params, signal),
+    get<SystemLogPageDto>("/admin/system-logs", params, signal),
   log: (id: number, signal?: AbortSignal) =>
     get<SystemLogDetail>("/admin/system-logs/" + id, undefined, signal),
   logReport: (params: Params, signal?: AbortSignal) =>

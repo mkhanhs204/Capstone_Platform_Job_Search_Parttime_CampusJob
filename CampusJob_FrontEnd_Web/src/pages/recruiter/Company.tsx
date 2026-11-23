@@ -1,46 +1,114 @@
-import { useEffect, useRef, useState } from "react"
-import { getErrorMessage, recruitersApi } from "../../api"
+import { useCallback, useEffect, useState } from "react"
+import {
+  getErrorMessage,
+  getValidationErrors,
+  recruitersApi,
+  type RecruiterEmployerType,
+} from "../../api"
 import { RecruiterShell } from "../../components/recruiter"
+import {
+  EMPLOYER_TYPE_OPTIONS,
+  RecruiterVerificationSection,
+  VERIFICATION_STATUS_META,
+} from "../../components/RecruiterVerificationSection"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { ractions, useStore } from "../../store"
 
+type ActiveTab = "profile" | "verification"
+
+const TYPE_CONFIG: Record<
+  RecruiterEmployerType,
+  {
+    nameLabel: string
+    namePlaceholder: string
+    nameError: string
+    websiteLabel: string
+    websitePlaceholder: string
+    addressLabel: string
+    addressPlaceholder: string
+    addressError: string
+    descLabel: string
+    descPlaceholder: string
+  }
+> = {
+  INDIVIDUAL: {
+    nameLabel: "Tên người đại diện / Hộ gia đình *",
+    namePlaceholder: "Ví dụ: Gia đình chị Thanh Mai, Anh Tuấn...",
+    nameError: "Vui lòng nhập tên người đại diện hoặc hộ gia đình.",
+    websiteLabel: "Trang cá nhân / Mạng xã hội (không bắt buộc)",
+    websitePlaceholder: "https://facebook.com/... hoặc link LinkedIn cá nhân",
+    addressLabel: "Địa chỉ làm việc / Nơi làm việc *",
+    addressPlaceholder: "Số nhà, ngõ/đường, phường/xã, quận/huyện (nơi ứng viên đến làm)",
+    addressError: "Vui lòng nhập địa chỉ nơi làm việc.",
+    descLabel: "Giới thiệu gia đình & nhu cầu công việc",
+    descPlaceholder: "Mô tả ngắn gọn nhu cầu công việc, khung giờ cần người, chế độ hỗ trợ cho ứng viên...",
+  },
+  HOUSEHOLD_STORE: {
+    nameLabel: "Tên cửa hàng / Biển hiệu *",
+    namePlaceholder: "Ví dụ: Tiệm Cà Phê Mộc - Cầu Giấy, Tiệm Bánh Mì Cô Ba...",
+    nameError: "Vui lòng nhập tên cửa hàng hoặc thương hiệu.",
+    websiteLabel: "Fanpage / Website / Google Maps cửa hàng (không bắt buộc)",
+    websitePlaceholder: "https://facebook.com/... hoặc link Google Maps / Website quán",
+    addressLabel: "Địa chỉ cửa hàng / Cơ sở làm việc *",
+    addressPlaceholder: "Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
+    addressError: "Vui lòng nhập địa chỉ cửa hàng.",
+    descLabel: "Giới thiệu cửa hàng & môi trường làm việc",
+    descPlaceholder: "Mô tả quy mô quán, tính chất ca làm việc, phụ cấp hoặc thưởng chuyên cần cho ứng viên...",
+  },
+  ENTERPRISE: {
+    nameLabel: "Tên công ty / Thương hiệu hiển thị *",
+    namePlaceholder: "Ví dụ: Công ty Cổ phần Công nghệ ABC, Trung tâm Anh ngữ Edu...",
+    nameError: "Vui lòng nhập tên công ty hoặc doanh nghiệp.",
+    websiteLabel: "Website / LinkedIn doanh nghiệp (không bắt buộc)",
+    websitePlaceholder: "https://example.vn",
+    addressLabel: "Địa chỉ văn phòng / Nơi làm việc *",
+    addressPlaceholder: "Số nhà, tòa nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
+    addressError: "Vui lòng nhập địa chỉ làm việc.",
+    descLabel: "Giới thiệu doanh nghiệp",
+    descPlaceholder: "Mô tả môi trường làm việc, văn hóa công ty và chế độ đãi ngộ dành cho ứng viên...",
+  },
+}
+
+function normalizeStoredEmployerType(raw?: string | null): RecruiterEmployerType {
+  if (raw === "INDIVIDUAL" || raw === "HOUSEHOLD_STORE" || raw === "ENTERPRISE") {
+    return raw
+  }
+  if (raw === "STORE") {
+    return "HOUSEHOLD_STORE"
+  }
+  return "HOUSEHOLD_STORE"
+}
+
+function isValidHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return url.protocol === "http:" || url.protocol === "https:"
+  } catch {
+    return false
+  }
+}
+
 export default function Company() {
-  const { recruiter: r, user } = useStore()
+  const { recruiter: r } = useStore()
+  const [activeTab, setActiveTab] = useState<ActiveTab>("profile")
   const [loadingProfile, setLoadingProfile] = useState(true)
+
   const [f, setF] = useState({
     name: "",
     address: "",
     website: "",
     desc: "",
   })
+  const [employerType, setEmployerType] = useState<RecruiterEmployerType>(() => {
+    const saved = localStorage.getItem("cjs_recruiter_type")
+    const normalized = normalizeStoredEmployerType(saved)
+    localStorage.setItem("cjs_recruiter_type", normalized)
+    return normalized
+  })
   const [e, setE] = useState<Record<string, string>>({})
   const [ok, setOk] = useState(false)
   const [savingCompany, setSavingCompany] = useState(false)
-
-  // eKYC states
-  const [showEkycForm, setShowEkycForm] = useState(false)
-  const [cardFile, setCardFile] = useState<File | null>(null)
-  const [cardPreview, setCardPreview] = useState<string | null>(null)
-  const [selfieFile, setSelfieFile] = useState<File | null>(null)
-  const [selfiePreview, setSelfiePreview] = useState<string | null>(null)
-
-  // Declared/confirm fields (optional cross-check with OCR)
-  const [declaredIdNumber, setDeclaredIdNumber] = useState("")
-  const [declaredFullName, setDeclaredFullName] = useState(user?.name ?? "")
-  const [declaredDob, setDeclaredDob] = useState("")
-  const [agreePrivacy, setAgreePrivacy] = useState(false)
-
-  // Webcam & Liveness states (Live stream only - no file upload)
-  const [cameraActive, setCameraActive] = useState(false)
-  const [livenessStep, setLivenessStep] = useState<"idle" | "align" | "ready" | "passed">("idle")
-  const [cameraError, setCameraError] = useState<string | null>(null)
-  const videoRef = useRef<HTMLVideoElement | null>(null)
-  const streamRef = useRef<MediaStream | null>(null)
-
-  const [ekycLoading, setEkycLoading] = useState(false)
-  const [ekycError, setEkycError] = useState<string | null>(null)
-  const [ekycSuccessMsg, setEkycSuccessMsg] = useState<string | null>(null)
 
   useEffect(() => {
     let mounted = true
@@ -49,7 +117,6 @@ export default function Company() {
     })
     return () => {
       mounted = false
-      stopCamera()
     }
   }, [])
 
@@ -60,560 +127,369 @@ export default function Company() {
       website: r.company.website || "",
       desc: r.company.desc || "",
     })
-    if (!r.company.verified || !r.company.citizenIdMasked) {
-      setShowEkycForm(true)
-    } else {
-      setShowEkycForm(false)
+    const backendType = r.company.verifiedEmployerType || r.company.employerType
+    if (backendType) {
+      const normalized = normalizeStoredEmployerType(backendType)
+      setEmployerType(normalized)
+      localStorage.setItem("cjs_recruiter_type", normalized)
     }
   }, [r.company])
 
-  useEffect(() => {
-    if (user?.name && !declaredFullName) {
-      setDeclaredFullName(user.name)
-    }
-  }, [user?.name])
+  const isVerifiedBadge = Boolean(r.company.verified)
+  const verificationStatus = r.company.verificationStatus ?? (isVerifiedBadge ? "VERIFIED" : "UNVERIFIED")
+  const isPendingReview = verificationStatus === "PENDING_REVIEW"
+  const activeCfg = TYPE_CONFIG[employerType]
+  const activeTypeOption = EMPLOYER_TYPE_OPTIONS.find((x) => x.type === employerType) ?? EMPLOYER_TYPE_OPTIONS[1]
+  const statusMeta = VERIFICATION_STATUS_META[verificationStatus] ?? VERIFICATION_STATUS_META.UNVERIFIED
 
-  const stopCamera = () => {
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop())
-      streamRef.current = null
-    }
-    setCameraActive(false)
-  }
+  const syncTypeFromBackend = useCallback((type: RecruiterEmployerType) => {
+    setEmployerType(type)
+    localStorage.setItem("cjs_recruiter_type", type)
+  }, [])
 
-  const startCamera = async () => {
-    setCameraError(null)
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
-        audio: false,
-      })
-      streamRef.current = stream
-      setCameraActive(true)
-      setLivenessStep("align")
-      setTimeout(() => {
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream
-          videoRef.current.play().catch(() => {})
-        }
-      }, 100)
-      setTimeout(() => {
-        setLivenessStep((prev) => (prev === "align" ? "ready" : prev))
-      }, 1500)
-    } catch {
-      setCameraError(
-        "Không thể mở máy ảnh. Vui lòng cấp quyền Camera cho trang web trong cài đặt trình duyệt (nhấp biểu tượng 🔒 trên thanh địa chỉ) hoặc dùng thiết bị có webcam."
-      )
-    }
-  }
+  const handleTypeChange = useCallback(
+    (type: RecruiterEmployerType) => {
+      if (isPendingReview) return
+      setEmployerType(type)
+      localStorage.setItem("cjs_recruiter_type", type)
+      setE({})
+    },
+    [isPendingReview],
+  )
 
-  const captureSelfieFromWebcam = () => {
-    const video = videoRef.current
-    if (!video) return
-    const canvas = document.createElement("canvas")
-    canvas.width = video.videoWidth || 640
-    canvas.height = video.videoHeight || 480
-    const ctx = canvas.getContext("2d")
-    if (!ctx) return
-    // Lật ngang canvas để ảnh trùng khớp với hình hiển thị gương trên webcam
-    ctx.translate(canvas.width, 0)
-    ctx.scale(-1, 1)
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height)
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return
-        const file = new File([blob], `selfie_live_${Date.now()}.jpg`, { type: "image/jpeg" })
-        setSelfieFile(file)
-        setSelfiePreview(URL.createObjectURL(blob))
-        setLivenessStep("passed")
-        setEkycError(null)
-        stopCamera()
-      },
-      "image/jpeg",
-      0.92,
-    )
-  }
-
-  const onSelectCardFile = (ev: React.ChangeEvent<HTMLInputElement>) => {
-    const file = ev.target.files?.[0]
-    if (!file) return
-    setCardFile(file)
-    setCardPreview(URL.createObjectURL(file))
-    setEkycError(null)
-  }
-
-  const save = async (ev: React.FormEvent) => {
-    ev.preventDefault()
+  const persistProfile = async (): Promise<boolean> => {
     const n: Record<string, string> = {}
-    if (!f.name.trim()) n.name = "Vui lòng nhập tên cửa hàng / doanh nghiệp."
-    if (!f.address.trim()) n.address = "Vui lòng nhập địa chỉ làm việc."
+    const trimmedName = f.name.trim()
+    const trimmedAddress = f.address.trim()
+    const trimmedWebsite = f.website.trim()
+    const trimmedDesc = f.desc.trim()
+
+    if (!trimmedName) n.name = activeCfg.nameError
+    else if (trimmedName.length > 255) n.name = "Tên đơn vị không được vượt quá 255 ký tự."
+
+    if (!trimmedAddress) n.address = activeCfg.addressError
+    else if (trimmedAddress.length > 255) n.address = "Địa chỉ không được vượt quá 255 ký tự."
+
+    if (trimmedWebsite) {
+      if (trimmedWebsite.length > 500) n.website = "Liên kết không được vượt quá 500 ký tự."
+      else if (!isValidHttpUrl(trimmedWebsite)) {
+        n.website = "Liên kết phải bắt đầu bằng http:// hoặc https:// (VD: https://example.vn)."
+      }
+    }
+
+    if (trimmedDesc.length > 5000) n.desc = "Phần giới thiệu không được vượt quá 5000 ký tự."
+
     setE(n)
     setOk(false)
-    if (Object.keys(n).length) return
+    if (Object.keys(n).length) return false
 
     setSavingCompany(true)
     try {
       const token = localStorage.getItem("cjs_access_token")
       if (token) {
         const updated = await recruitersApi.updateMyProfile({
-          companyName: f.name.trim(),
-          companyAddress: f.address.trim(),
-          description: f.desc?.trim() || null,
-          websiteUrl: f.website?.trim() || null,
+          companyName: trimmedName,
+          companyAddress: trimmedAddress,
+          description: trimmedDesc || null,
+          websiteUrl: trimmedWebsite || null,
+          employerType,
         })
         ractions.company({
           ...r.company,
           name: updated.companyName,
-          address: updated.companyAddress ?? f.address,
-          desc: updated.description ?? f.desc,
-          website: updated.websiteUrl ?? f.website,
+          address: updated.companyAddress ?? trimmedAddress,
+          desc: updated.description ?? trimmedDesc,
+          website: updated.websiteUrl ?? trimmedWebsite,
+          employerType: updated.employerType ?? employerType,
           verified: updated.isVerified,
+          verificationStatus: updated.verificationStatus ?? r.company.verificationStatus,
+          verifiedEmployerType: updated.verifiedEmployerType ?? r.company.verifiedEmployerType,
+          verifiedBadgeLabel: updated.verifiedBadgeLabel ?? r.company.verifiedBadgeLabel,
+          verifiedTaxCode: updated.verifiedTaxCode ?? r.company.verifiedTaxCode,
           citizenIdMasked: updated.citizenIdMasked,
           verifiedFullName: updated.verifiedFullName,
           cccdExpiryDate: updated.cccdExpiryDate,
-          faceMatchScore: updated.faceMatchScore,
           verifiedAtUtc: updated.verifiedAtUtc,
           privacyConsentAtUtc: updated.privacyConsentAtUtc,
         })
       } else {
-        ractions.company(f)
+        ractions.company({
+          ...f,
+          employerType,
+        })
       }
       setOk(true)
       setTimeout(() => setOk(false), 3500)
+      return true
     } catch (err) {
-      setE({ server: getErrorMessage(err) })
+      const fieldErrors = getValidationErrors(err)
+      const nextErrs: Record<string, string> = {}
+      if (fieldErrors.companyname) nextErrs.name = fieldErrors.companyname
+      if (fieldErrors.companyaddress) nextErrs.address = fieldErrors.companyaddress
+      if (fieldErrors.websiteurl) nextErrs.website = fieldErrors.websiteurl
+      if (fieldErrors.description) nextErrs.desc = fieldErrors.description
+      if (!Object.keys(nextErrs).length) nextErrs.server = getErrorMessage(err)
+      setE(nextErrs)
+      return false
     } finally {
       setSavingCompany(false)
     }
   }
 
-  const submitEkyc = async (ev: React.FormEvent) => {
+  const ensureProfileSavedIfNeeded = useCallback(async (): Promise<boolean> => {
+    const dirty =
+      f.name.trim() !== (r.company.name || "").trim() ||
+      f.address.trim() !== (r.company.address || "").trim() ||
+      f.website.trim() !== (r.company.website || "").trim() ||
+      f.desc.trim() !== (r.company.desc || "").trim() ||
+      employerType !== r.company.employerType
+
+    if (!dirty && f.name.trim() && f.address.trim()) {
+      return true
+    }
+    return persistProfile()
+  }, [employerType, f, r.company])
+
+  const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
-    setEkycError(null)
-    setEkycSuccessMsg(null)
-
-    if (!cardFile) {
-      setEkycError("Vui lòng tải lên ảnh mặt trước thẻ CCCD gắn chip.")
-      return
-    }
-    if (!selfieFile) {
-      setEkycError("Vui lòng chụp ảnh khuôn mặt trực tiếp qua Webcam để đối chiếu sinh trắc học.")
-      return
-    }
-    if (declaredIdNumber.trim() && !/^\d{12}$/.test(declaredIdNumber.trim())) {
-      setEkycError("Số CCCD nếu nhập phải bao gồm đúng 12 chữ số.")
-      return
-    }
-    if (!agreePrivacy) {
-      setEkycError("Bạn cần đánh dấu đồng ý điều khoản xử lý dữ liệu cá nhân theo Nghị định 13/2023/NĐ-CP.")
-      return
-    }
-
-    setEkycLoading(true)
-    try {
-      const res = await recruitersApi.verifyEkyc({
-        cardImage: cardFile,
-        selfieImage: selfieFile,
-        agreePrivacyPolicy: agreePrivacy,
-        declaredIdNumber: declaredIdNumber.trim() || undefined,
-        declaredFullName: declaredFullName.trim() || undefined,
-        declaredDateOfBirth: declaredDob.trim() || undefined,
-      })
-
-      ractions.company({
-        verified: res.isVerified,
-        citizenIdMasked: res.citizenIdMasked,
-        verifiedFullName: res.verifiedFullName,
-        cccdExpiryDate: res.cccdExpiryDate,
-        faceMatchScore: res.faceMatchScore,
-        verifiedAtUtc: res.verifiedAtUtc,
-        privacyConsentAtUtc: res.privacyConsentAtUtc,
-      })
-
-      setEkycSuccessMsg(res.message || "Xác minh danh tính Nhà tuyển dụng (eKYC) thành công!")
-      setShowEkycForm(false)
-      setCardFile(null)
-      setSelfieFile(null)
-    } catch (err) {
-      setEkycError(getErrorMessage(err))
-    } finally {
-      setEkycLoading(false)
-    }
+    await persistProfile()
   }
 
-  const isEkycVerified = Boolean(r.company.verified && r.company.citizenIdMasked)
+  const saveAndGoVerification = async () => {
+    const saved = await persistProfile()
+    if (saved) {
+      setActiveTab("verification")
+    }
+  }
 
   return (
     <RecruiterShell
       active="company"
-      title="Hồ sơ công ty & Định danh eKYC"
-      intro="Thông tin cửa hàng hiển thị trên tin tuyển dụng và trạng thái xác thực danh tính bằng CCCD gắn chip."
+      title="Hồ sơ nhà tuyển dụng"
+      intro="Thiết lập thông tin hiển thị công khai và gửi hồ sơ xác minh uy tín để Quản lý thẩm định trên cùng một luồng thống nhất."
     >
       <div className="space-y-6">
-        {/* Card 1: Thông tin cửa hàng / doanh nghiệp */}
-        <Card
-          title="Thông tin cửa hàng / doanh nghiệp"
-          aside={
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold ${
-                isEkycVerified ? "bg-mint text-[#12793a]" : "bg-butter text-[#8a6a00]"
-              }`}
-            >
-              {isEkycVerified ? "✓ Đã xác minh eKYC" : "Chờ xác minh eKYC"}
-            </span>
-          }
-        >
-          {loadingProfile ? (
-            <div className="space-y-4 py-4 animate-pulse">
-              <div className="h-10 bg-mist/60 rounded-xl w-3/4"></div>
-              <div className="h-10 bg-mist/60 rounded-xl w-full"></div>
-              <div className="h-24 bg-mist/60 rounded-xl w-full"></div>
-            </div>
-          ) : (
-            <form onSubmit={save} noValidate className="grid gap-4 sm:grid-cols-2">
-              <Field
-                label="Tên cửa hàng / doanh nghiệp *"
-                placeholder="Ví dụ: Chuỗi Highlands Coffee - Cầu Giấy"
-                value={f.name}
-                onChange={(x) => setF({ ...f, name: x.target.value })}
-                error={e.name}
-              />
-
-              <Field
-                label="Website doanh nghiệp"
-                placeholder="https://example.vn"
-                value={f.website}
-                onChange={(x) => setF({ ...f, website: x.target.value })}
-              />
-
-              <div className="sm:col-span-2">
-                <Field
-                  label="Địa chỉ làm việc / Trụ sở *"
-                  placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố"
-                  value={f.address}
-                  onChange={(x) => setF({ ...f, address: x.target.value })}
-                  error={e.address}
-                />
+        {/* Top Unified Overview + Single Employer Type Selector */}
+        <section className="rounded-[28px] border border-rule bg-white p-6 shadow-sm space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-line pb-4">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xl">{activeTypeOption.icon}</span>
+                <h2 className="font-display text-lg font-bold text-navy">
+                  {f.name.trim() || "Chưa cập nhật tên đơn vị"}
+                </h2>
+                <span className="rounded-full bg-paper px-2.5 py-0.5 text-xs font-semibold text-ink-soft border border-line">
+                  {activeTypeOption.title}
+                </span>
               </div>
+              <p className="text-xs text-ink-soft">
+                {f.address.trim() || "Chưa cập nhật địa chỉ làm việc"}
+              </p>
+            </div>
 
-              <label className="block sm:col-span-2">
-                <span className="mb-1.5 block text-sm font-semibold">Giới thiệu doanh nghiệp</span>
-                <textarea
-                  rows={4}
-                  placeholder="Mô tả ngắn gọn về môi trường làm việc, văn hóa ca làm và chế độ hỗ trợ dành cho sinh viên..."
-                  value={f.desc}
-                  onChange={(x) => setF({ ...f, desc: x.target.value })}
-                  className={areaCls}
-                />
-              </label>
-
-              {e.server && (
-                <p role="alert" className="sm:col-span-2 text-sm text-danger font-medium">
-                  {e.server}
-                </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {r.company.citizenIdMasked && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-mint/80 px-3 py-1 text-xs font-semibold text-[#12793a]">
+                  🪪 CCCD: {r.company.citizenIdMasked}
+                </span>
               )}
-
-              <div className="flex items-center gap-4 sm:col-span-2">
-                <Button type="submit" disabled={savingCompany}>
-                  {savingCompany ? "Đang lưu..." : "Lưu thay đổi"}
-                </Button>
-                {ok && (
-                  <span role="status" className="text-sm font-semibold text-[#12793a]">
-                    ✓ Đã cập nhật hồ sơ công ty thành công.
-                  </span>
-                )}
-              </div>
-            </form>
-          )}
-        </Card>
-
-        {/* Card 2: Xác minh danh tính eKYC */}
-        <Card
-          title="Xác minh danh tính Nhà tuyển dụng (eKYC CCCD)"
-          aside={
-            isEkycVerified && !showEkycForm ? (
-              <Button variant="ghost" onClick={() => setShowEkycForm(true)}>
-                Xác minh lại CCCD
-              </Button>
-            ) : undefined
-          }
-        >
-          {/* Thông điệp cam kết bảo mật tinh gọn theo Nghị định 13 */}
-          <div className="mb-5 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs leading-relaxed text-emerald-950">
-            <div className="flex items-center gap-2 font-bold text-emerald-900">
-              <span className="text-base">🛡️</span>
-              <span>Bảo vệ Dữ liệu Cá nhân theo Nghị định 13/2023/NĐ-CP & Luật Căn cước 2023</span>
+              <span className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-xs font-bold ${statusMeta.cls}`}>
+                {isVerifiedBadge
+                  ? `✓ ${r.company.verifiedBadgeLabel || "Đã xác minh"}`
+                  : statusMeta.label}
+              </span>
             </div>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-emerald-900/90">
-              <li>
-                <strong>Zero-Retention (Không lưu file ảnh):</strong> Ảnh CCCD và ảnh Selfie chỉ được đọc tức thời trên RAM để AI đối chiếu và lập tức hủy vĩnh viễn sau khi có kết quả.
-              </li>
-              <li>
-                <strong>Bảo vệ 3 lớp số CCCD:</strong> Băm một chiều HMAC-SHA256, che bảo mật (001*****2345) và mã hóa AES-256-GCM.
-              </li>
-              <li>
-                <strong>Chỉ chấp nhận Live Webcam:</strong> Bắt buộc chụp trực tiếp từ Camera để đảm bảo chính chủ, không chấp nhận ảnh tải từ máy tính.
-              </li>
-            </ul>
           </div>
 
-          {ekycSuccessMsg && (
-            <div
-              role="status"
-              className="mb-5 rounded-2xl bg-mint px-4 py-3 text-sm font-semibold text-[#12793a]"
-            >
-              {ekycSuccessMsg}
+          {/* Single Employer Type Switcher for the entire page */}
+          <div>
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-sm font-bold text-navy">
+                Loại hình nhà tuyển dụng *
+              </span>
+              <span className="text-xs text-ink-soft">
+                {isPendingReview
+                  ? "Đang có hồ sơ chờ Quản lý duyệt — tạm khóa đổi loại hình cho đến khi có kết quả."
+                  : "Chọn 1 lần, tự động áp dụng cho cả Hồ sơ công khai và Hồ sơ xác minh."}
+              </span>
             </div>
-          )}
 
-          {isEkycVerified && !showEkycForm ? (
-            <div className="rounded-2xl border border-line bg-paper p-5">
-              <div className="flex flex-wrap items-center justify-between gap-4 border-b border-line pb-4">
-                <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-mint px-3 py-1 text-xs font-bold text-[#12793a]">
-                    ✓ ĐÃ XÁC THỰC SINH TRẮC HỌC & CCCD
-                  </span>
-                  <h4 className="mt-2 font-display text-lg font-bold">
-                    {r.company.verifiedFullName || user?.name || "Nhà tuyển dụng đã xác minh"}
-                  </h4>
-                </div>
-                {r.company.faceMatchScore != null && (
-                  <div className="rounded-xl bg-white px-4 py-2 text-right shadow-2xs">
-                    <span className="block text-xs text-ink-soft">Độ khớp sinh trắc học</span>
-                    <span className="font-display text-lg font-extrabold text-[#12793a]">
-                      {r.company.faceMatchScore}%
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="mt-4 grid gap-4 text-sm sm:grid-cols-3">
-                <div>
-                  <span className="block text-xs text-ink-soft">Số CCCD (Đã che bảo mật)</span>
-                  <span className="mt-0.5 block font-mono text-base font-bold tracking-wider">
-                    {r.company.citizenIdMasked || "001*****8899"}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-ink-soft">Thời điểm xác thực eKYC</span>
-                  <span className="mt-0.5 block font-semibold">
-                    {r.company.verifiedAtUtc
-                      ? new Date(r.company.verifiedAtUtc).toLocaleString("vi-VN")
-                      : "Đã xác thực trên hệ thống"}
-                  </span>
-                </div>
-                <div>
-                  <span className="block text-xs text-ink-soft">Đồng ý bảo vệ DLCN (NĐ 13/2023)</span>
-                  <span className="mt-0.5 block font-semibold text-[#12793a]">
-                    Đã ghi nhận lưu vết pháp lý
-                  </span>
-                </div>
-              </div>
-            </div>
-          ) : (
-            <form onSubmit={submitEkyc} noValidate className="space-y-6">
-              {ekycError && (
-                <div
-                  role="alert"
-                  className="rounded-2xl bg-[#fde7e3] px-4 py-3 text-sm font-semibold text-[#b02a17]"
-                >
-                  {ekycError}
-                </div>
-              )}
-
-              <div className="grid gap-6 lg:grid-cols-2">
-                {/* Bước 1: Ảnh mặt trước CCCD */}
-                <div className="rounded-2xl border border-line bg-paper/60 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="font-display text-sm font-bold">
-                      1. Ảnh mặt trước thẻ CCCD gắn chip *
-                    </span>
-                    <span className="rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-ink-soft">
-                      JPG / PNG &le; 10MB
-                    </span>
-                  </div>
-                  <p className="mb-3 text-xs text-ink-soft">
-                    Đặt thẻ CCCD trên mặt phẳng đủ sáng, không bị lóa đèn hoặc mất góc.
-                  </p>
-
-                  {cardPreview ? (
-                    <div className="mb-3 overflow-hidden rounded-xl border border-line bg-white">
-                      <img
-                        src={cardPreview}
-                        alt="Xem trước mặt trước CCCD"
-                        className="h-44 w-full object-contain"
-                      />
-                    </div>
-                  ) : (
-                    <div className="mb-3 flex h-44 flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-white p-4 text-center text-xs text-ink-soft">
-                      <span className="text-2xl">🪪</span>
-                      <span className="mt-1 font-semibold text-ink">Chưa chọn ảnh mặt trước CCCD</span>
-                      <span>Hình ảnh chỉ được đọc trên RAM, không lưu trữ lâu dài</span>
-                    </div>
-                  )}
-
-                  <label className="inline-flex cursor-pointer items-center justify-center rounded-full border border-line bg-white px-4 py-2 text-xs font-bold text-ink hover:bg-paper">
-                    <span>{cardFile ? "Đổi ảnh CCCD khác" : "Chọn ảnh mặt trước CCCD"}</span>
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      onChange={onSelectCardFile}
-                      className="hidden"
-                    />
-                  </label>
-                </div>
-
-                {/* Bước 2: Chụp Live Selfie qua Webcam (Loại bỏ upload ảnh có sẵn) */}
-                <div className="rounded-2xl border border-line bg-paper/60 p-4">
-                  <div className="mb-3 flex items-center justify-between">
-                    <span className="font-display text-sm font-bold">
-                      2. Xác thực khuôn mặt trực tiếp (Live Webcam Selfie) *
-                    </span>
-                    {livenessStep === "passed" && (
-                      <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-bold text-[#12793a]">
-                        ✓ Đã chụp từ Webcam
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {EMPLOYER_TYPE_OPTIONS.map((item) => {
+                const active = employerType === item.type
+                return (
+                  <button
+                    key={item.type}
+                    type="button"
+                    disabled={isPendingReview && !active}
+                    onClick={() => handleTypeChange(item.type)}
+                    className={`group relative flex flex-col items-start rounded-2xl border-2 p-3.5 text-left transition-all duration-150 ${
+                      active
+                        ? "border-brand bg-brand/5 shadow-sm ring-2 ring-brand/15"
+                        : isPendingReview
+                          ? "border-rule/60 bg-mist/30 opacity-60 cursor-not-allowed"
+                          : "border-rule/80 bg-paper/60 hover:border-brand/40 hover:bg-mist/40 cursor-pointer"
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between mb-1.5">
+                      <span className="text-2xl">{item.icon}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          active ? "bg-brand text-white" : "bg-ice text-brand"
+                        }`}
+                      >
+                        {active ? "✓ Đang chọn" : item.badgePreview}
                       </span>
-                    )}
-                  </div>
-                  <p className="mb-3 text-xs text-ink-soft">
-                    Bắt buộc chụp khuôn mặt trực tiếp qua Webcam để chống giả mạo danh tính (không dùng ảnh tải từ máy).
-                  </p>
-
-                  {cameraActive ? (
-                    <div className="mb-3 space-y-2">
-                      <div className="relative mx-auto aspect-[4/3] max-w-sm overflow-hidden rounded-2xl border-2 border-forest bg-black">
-                        <video
-                          ref={videoRef}
-                          autoPlay
-                          playsInline
-                          muted
-                          className="h-full w-full -scale-x-100 object-cover"
-                        />
-                        <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
-                          <div className="h-44 w-32 rounded-full border-2 border-dashed border-emerald-400 shadow-[0_0_0_9999px_rgba(0,0,0,0.45)]" />
-                        </div>
-                        <div className="absolute right-2 bottom-2 left-2 rounded-lg bg-black/80 px-3 py-1.5 text-center text-xs font-semibold text-white">
-                          {livenessStep === "align"
-                            ? "1. Đưa khuôn mặt vào giữa khung oval..."
-                            : "2. Nhìn thẳng vào camera, giữ yên và bấm Chụp"}
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        <Button type="button" onClick={captureSelfieFromWebcam} className="!px-5 !py-2.5">
-                          📸 Chụp xác thực ngay
-                        </Button>
-                        <Button type="button" variant="ghost" onClick={stopCamera}>
-                          Đóng Camera
-                        </Button>
-                      </div>
                     </div>
-                  ) : selfiePreview ? (
-                    <div className="space-y-3">
-                      <div className="overflow-hidden rounded-xl border border-line bg-white">
-                        <img
-                          src={selfiePreview}
-                          alt="Xem trước ảnh Selfie"
-                          className="h-44 w-full object-contain"
-                        />
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-[#12793a]">
-                          ✓ Đã ghi nhận ảnh chân dung từ Webcam
-                        </span>
-                        <Button type="button" variant="ghost" onClick={startCamera} className="!text-xs">
-                          📸 Chụp lại qua Webcam
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      <div className="flex h-44 flex-col items-center justify-center rounded-xl border-2 border-dashed border-line bg-white p-4 text-center text-xs text-ink-soft">
-                        <span className="text-3xl">🤳</span>
-                        <span className="mt-1 font-semibold text-ink">Chưa có ảnh khuôn mặt Live Selfie</span>
-                        <span className="mt-1 text-ink-soft">
-                          Nhấn nút bên dưới để bật Webcam và chụp trực tiếp
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2">
-                        <Button type="button" onClick={startCamera} className="w-full !py-2.5">
-                          🎥 Mở Webcam Chụp Khuôn Mặt
-                        </Button>
-                        <p className="text-center text-[11px] text-ink-soft">
-                          🔒 Hệ thống chỉ chấp nhận ảnh chụp thời gian thực để ngăn chặn mạo danh.
-                        </p>
-                      </div>
-                    </div>
-                  )}
+                    <span className="text-sm font-bold text-navy">{item.title}</span>
+                    <span className="mt-1 text-xs text-ink-soft leading-relaxed line-clamp-2">
+                      {item.subtitle}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
 
-                  {cameraError && (
-                    <div className="mt-3 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 leading-relaxed">
-                      {cameraError}
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Bước 3: Thông tin đối chiếu chuẩn 12 số CCCD (Hỗ trợ kiểm tra chéo) */}
-              <div className="rounded-2xl border border-line bg-paper/40 p-4">
-                <p className="mb-1 font-display text-sm font-bold">
-                  3. Thông tin đối chiếu (Tùy chọn - Hỗ trợ kiểm tra chéo với AI OCR)
-                </p>
-                <p className="mb-3 text-xs text-ink-soft">
-                  Hệ thống tự động trích xuất thông tin trên thẻ CCCD bằng AI OCR. Bạn có thể nhập thêm các thông tin dưới đây để kiểm tra chéo độ chính xác trong trường hợp ảnh chụp bị mờ.
-                </p>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <Field
-                    label="Số CCCD (12 chữ số)"
-                    placeholder="VD: 001202012345"
-                    maxLength={12}
-                    value={declaredIdNumber}
-                    onChange={(ev) => setDeclaredIdNumber(ev.target.value.replace(/\D/g, ""))}
-                    hint="Chỉ dùng để băm chống trùng & đối chiếu"
-                  />
-                  <Field
-                    label="Họ và tên trên CCCD"
-                    placeholder="VD: NGUYỄN VĂN A"
-                    value={declaredFullName}
-                    onChange={(ev) => setDeclaredFullName(ev.target.value)}
-                    hint="Gợi ý từ tên tài khoản. Bạn có thể sửa lại nếu tên trên CCCD khác biệt."
-                  />
-                  <Field
-                    label="Ngày sinh (dd/mm/yyyy)"
-                    placeholder="VD: 15/08/2000"
-                    value={declaredDob}
-                    onChange={(ev) => setDeclaredDob(ev.target.value)}
-                    hint="Người đại diện cần đủ 18 tuổi trở lên"
-                  />
-                </div>
-              </div>
-
-              {/* Bước 4: Sự đồng ý rõ ràng (Điều 11 Nghị định 13/2023/NĐ-CP) */}
-              <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-line bg-white p-4 text-xs leading-relaxed">
-                <input
-                  type="checkbox"
-                  checked={agreePrivacy}
-                  onChange={(ev) => setAgreePrivacy(ev.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-line accent-forest"
-                />
-                <span>
-                  <strong>Tôi đồng ý cho phép CampusJob xử lý dữ liệu CCCD và sinh trắc học khuôn mặt</strong> để xác thực danh tính Nhà tuyển dụng theo quy định tại{" "}
-                  <strong>Nghị định 13/2023/NĐ-CP</strong> và <strong>Luật Căn cước 2023</strong>. Tôi hiểu rằng ảnh gốc chỉ được xử lý tức thời trong bộ nhớ RAM (Zero-Retention) và số CCCD được bảo vệ bằng mã băm một chiều.
+          {/* Clean 2-tab switcher */}
+          <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+            <button
+              type="button"
+              onClick={() => setActiveTab("profile")}
+              className={`rounded-xl px-4 py-2 text-sm font-bold transition cursor-pointer ${
+                activeTab === "profile"
+                  ? "bg-brand text-white shadow-sm"
+                  : "bg-paper text-ink hover:bg-mist/70 border border-line"
+              }`}
+            >
+              1. Hồ sơ hiển thị công khai
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("verification")}
+              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-bold transition cursor-pointer ${
+                activeTab === "verification"
+                  ? "bg-brand text-white shadow-sm"
+                  : "bg-paper text-ink hover:bg-mist/70 border border-line"
+              }`}
+            >
+              <span>2. Xác minh uy tín (Quản lý duyệt)</span>
+              {verificationStatus === "CHANGES_REQUESTED" && (
+                <span className="rounded-full bg-[#fff1e6] px-2 py-0.5 text-[10px] font-extrabold text-[#b4531a]">
+                  Cần bổ sung
                 </span>
-              </label>
+              )}
+              {isPendingReview && (
+                <span className="rounded-full bg-butter px-2 py-0.5 text-[10px] font-extrabold text-[#8a6a00]">
+                  Chờ duyệt
+                </span>
+              )}
+            </button>
+          </div>
+        </section>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={ekycLoading}>
-                  {ekycLoading ? "Đang xác thực AI eKYC..." : "Xác minh danh tính ngay"}
-                </Button>
-                {isEkycVerified && (
-                  <Button type="button" variant="ghost" onClick={() => setShowEkycForm(false)}>
-                    Hủy
-                  </Button>
-                )}
+        {/* Tab 1: Public Recruiter Profile */}
+        <div className={activeTab === "profile" ? "block" : "hidden"}>
+          <Card
+            title={`Hồ sơ hiển thị công khai (${activeTypeOption.title})`}
+            aside={
+              <span className="text-xs text-ink-soft">
+                Ứng viên sẽ nhìn thấy thông tin này trên tin tuyển dụng
+              </span>
+            }
+          >
+            {loadingProfile ? (
+              <div className="space-y-4 py-4 animate-pulse">
+                <div className="h-10 bg-mist/60 rounded-xl w-3/4" />
+                <div className="h-10 bg-mist/60 rounded-xl w-full" />
+                <div className="h-24 bg-mist/60 rounded-xl w-full" />
               </div>
-            </form>
-          )}
-        </Card>
+            ) : (
+              <form onSubmit={save} noValidate className="grid gap-4 sm:grid-cols-2">
+                <Field
+                  label={activeCfg.nameLabel}
+                  placeholder={activeCfg.namePlaceholder}
+                  value={f.name}
+                  onChange={(x) => setF({ ...f, name: x.target.value })}
+                  error={e.name}
+                />
+
+                <Field
+                  label={activeCfg.websiteLabel}
+                  placeholder={activeCfg.websitePlaceholder}
+                  value={f.website}
+                  onChange={(x) => setF({ ...f, website: x.target.value })}
+                  error={e.website}
+                />
+
+                <div className="sm:col-span-2">
+                  <Field
+                    label={activeCfg.addressLabel}
+                    placeholder={activeCfg.addressPlaceholder}
+                    value={f.address}
+                    onChange={(x) => setF({ ...f, address: x.target.value })}
+                    error={e.address}
+                  />
+                </div>
+
+                <label className="block sm:col-span-2">
+                  <span className="mb-1.5 block text-sm font-semibold">{activeCfg.descLabel}</span>
+                  <textarea
+                    rows={4}
+                    placeholder={activeCfg.descPlaceholder}
+                    value={f.desc}
+                    onChange={(x) => setF({ ...f, desc: x.target.value })}
+                    className={areaCls}
+                  />
+                  {e.desc && (
+                    <span className="mt-1 block text-xs text-danger">{e.desc}</span>
+                  )}
+                </label>
+
+                {e.server && (
+                  <p role="alert" className="sm:col-span-2 text-sm text-danger font-medium">
+                    {e.server}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+                  <Button type="submit" disabled={savingCompany}>
+                    {savingCompany ? "Đang lưu..." : "Lưu hồ sơ công khai"}
+                  </Button>
+                  {!isVerifiedBadge && !isPendingReview && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      disabled={savingCompany}
+                      onClick={() => void saveAndGoVerification()}
+                    >
+                      Lưu &amp; Sang bước Xác minh uy tín →
+                    </Button>
+                  )}
+                  {ok && (
+                    <span role="status" className="text-sm font-semibold text-[#12793a]">
+                      ✓ Đã cập nhật hồ sơ nhà tuyển dụng.
+                    </span>
+                  )}
+                </div>
+              </form>
+            )}
+          </Card>
+        </div>
+
+        {/* Tab 2: Verification Section */}
+        <div className={activeTab === "verification" ? "block" : "hidden"}>
+          <RecruiterVerificationSection
+            employerType={employerType}
+            companyName={f.name}
+            companyAddress={f.address}
+            companyWebsite={f.website}
+            companyDesc={f.desc}
+            onRequestEditProfile={() => setActiveTab("profile")}
+            onEnsureProfileSaved={ensureProfileSavedIfNeeded}
+            onSyncEmployerType={syncTypeFromBackend}
+          />
+        </div>
       </div>
     </RecruiterShell>
   )

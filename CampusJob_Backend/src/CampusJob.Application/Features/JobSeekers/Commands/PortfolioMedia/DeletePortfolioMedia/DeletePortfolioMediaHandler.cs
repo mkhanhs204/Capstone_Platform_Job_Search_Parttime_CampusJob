@@ -4,6 +4,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Entities;
 using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.JobSeekers.Commands.PortfolioMedia.DeletePortfolioMedia;
@@ -40,19 +41,27 @@ public class DeletePortfolioMediaHandler
         var userId = GetAuthenticatedUserId();
         _validator.Validate(command);
 
-        var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken);
-        if (jobSeeker == null)
-            throw new AppException(ErrorCode.JobSeekerNotFound);
+        JobSeekerPortfolioMedia removedMedia;
+        await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
+        try
+        {
+            var jobSeeker = await _portfolioMediaRepository.GetForUpdateAsync(userId, cancellationToken)
+                ?? throw new AppException(ErrorCode.JobSeekerNotFound);
+            removedMedia = jobSeeker.RemovePortfolioMedia(command.MediaId)
+                ?? throw new AppException(ErrorCode.PortfolioMediaNotFound);
+            _portfolioMediaRepository.Remove(removedMedia);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            using var recovery = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            try { await _unitOfWork.RollbackTransactionAsync(recovery.Token); }
+            catch (Exception error) { _logger.LogWarning(error, "Portfolio deletion rollback could not be confirmed."); }
+            throw;
+        }
 
-        var media = jobSeeker.JobSeekerPortfolioMedia.SingleOrDefault(item => item.Id == command.MediaId);
-        if (media == null)
-            throw new AppException(ErrorCode.PortfolioMediaNotFound);
-
-        var removedMedia = jobSeeker.RemovePortfolioMedia(command.MediaId)
-            ?? throw new AppException(ErrorCode.PortfolioMediaNotFound);
-        _portfolioMediaRepository.Remove(removedMedia);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
+        // Remote cleanup happens only after the removal is committed and the owner lock is released.
         if (removedMedia.MediaType is PortfolioMediaType.Image or PortfolioMediaType.Video)
             await TryDeleteStoredFileAsync(removedMedia.MediaUrl);
 

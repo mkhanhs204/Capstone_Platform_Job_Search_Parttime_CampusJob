@@ -1,0 +1,194 @@
+using CampusJob.Application.Features.Analytics.DTOs;
+using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
+using Microsoft.EntityFrameworkCore;
+
+namespace CampusJob.Infrastructure.Persistence.Repositories;
+
+public sealed partial class AnalyticsRepository
+{
+    public async Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(
+        string recruiterId,
+        string? range = null,
+        CancellationToken cancellationToken = default)
+    {
+        var jobsQuery = context.Jobs.AsNoTracking().Where(j => j.RecruiterId == recruiterId);
+        var appsQuery = context.Applications.AsNoTracking().Where(a => a.Job.RecruiterId == recruiterId);
+
+        var normalizedRange = (range ?? "7d").Trim().ToLowerInvariant();
+        var vnNow = DateTime.UtcNow.AddHours(7);
+        var todayVn = vnNow.Date;
+        var rangeStartUtc = normalizedRange switch
+        {
+            "today" => todayVn.AddHours(-7),
+            "30d" => todayVn.AddDays(-29).AddHours(-7),
+            _ => todayVn.AddDays(-6).AddHours(-7),
+        };
+        var rangeEndUtc = todayVn.AddDays(1).AddHours(-7);
+        var rangeAppsQuery = appsQuery.Where(a => a.AppliedAtUtc >= rangeStartUtc && a.AppliedAtUtc < rangeEndUtc);
+
+        var nowUtc = DateTime.UtcNow;
+        var activeOpenJobsQuery = jobsQuery
+            .Where(j => j.Status == JobStatus.Open
+                && !j.IsHidden
+                && (j.ExpiredAtUtc == null || j.ExpiredAtUtc > nowUtc))
+            .Where(JobPublicationRules.ModerationApproved);
+
+        var openJobsCount = await activeOpenJobsQuery.CountAsync(cancellationToken);
+        var totalJobsCount = await jobsQuery.CountAsync(cancellationToken);
+
+        // Hồ sơ chờ xử lý (backlog hiện hành) luôn đếm toàn bộ đơn đang Pending, không phụ thuộc khoảng thời gian xem biểu đồ.
+        var pendingCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
+        var rangePendingCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
+        var offeredCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Offered, cancellationToken);
+        var confirmedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Confirmed, cancellationToken);
+        var completedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Completed, cancellationToken);
+        var rejectedCount = await rangeAppsQuery.CountAsync(
+            a => a.Status == ApplicationStatus.Rejected
+                || a.Status == ApplicationStatus.Declined
+                || a.Status == ApplicationStatus.CancelledConflict
+                || a.Status == ApplicationStatus.Withdrawn
+                || a.Status == ApplicationStatus.OfferExpired
+                || a.Status == ApplicationStatus.NoShow,
+            cancellationToken);
+        var totalApplicationsCount = await rangeAppsQuery.CountAsync(cancellationToken);
+
+        var quota = await context.RecruiterQuotas.AsNoTracking()
+            .FirstOrDefaultAsync(q => q.RecruiterId == recruiterId, cancellationToken);
+        var quotaDto = new RecruiterDashboardQuotaDto(
+            quota?.NormalPostsRemaining ?? 0,
+            quota?.UrgentPostsRemaining ?? 0
+        );
+
+        var recentPendingCandidates = await appsQuery
+            .Where(a => a.Status == ApplicationStatus.Pending)
+            .OrderByDescending(a => a.AppliedAtUtc)
+            .Take(5)
+            .Select(a => new RecruiterDashboardPendingCandidateDto(
+                a.Id,
+                a.JobId,
+                a.Job.Title,
+                a.JobSeekerId,
+                a.JobSeeker.User.FullName ?? a.JobSeeker.User.Username,
+                a.JobSeeker.User.AvatarUrl,
+                a.AppliedAtUtc,
+                a.AiScreeningTask != null ? a.AiScreeningTask.Status.ToString() : null,
+                a.ApplicationCriteriaResults.Count(r => r.MatchStatus == CriteriaMatchStatus.Match),
+                a.Job.JobCandidateCriteria.Count
+            ))
+            .ToListAsync(cancellationToken);
+
+        var recentJobs = await activeOpenJobsQuery
+            .OrderByDescending(j => j.CreatedAtUtc)
+            .Take(5)
+            .Select(j => new RecruiterDashboardRecentJobDto(
+                j.Id,
+                j.Title,
+                (int)j.Status,
+                j.Status.ToString(),
+                j.CreatedAtUtc,
+                j.Applications.Count,
+                j.JobType == JobType.RecurringParttime ? j.RecurringShifts.Count : j.JobTimeSlots.Count
+            ))
+            .ToListAsync(cancellationToken);
+
+        List<RecruiterDashboardTrendDto> weeklyTrends;
+
+        if (normalizedRange == "today")
+        {
+            var startUtc = todayVn.AddHours(-7);
+            var endUtc = startUtc.AddDays(1);
+            var appTimes = await appsQuery
+                .Where(a => a.AppliedAtUtc >= startUtc && a.AppliedAtUtc < endUtc)
+                .Select(a => a.AppliedAtUtc)
+                .ToListAsync(cancellationToken);
+
+            var bucketCounts = appTimes
+                .GroupBy(t => t.AddHours(7).Hour / 4)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            weeklyTrends = Enumerable.Range(0, 6)
+                .Select(bucket =>
+                {
+                    var hour = bucket * 4;
+                    var count = bucketCounts.TryGetValue(bucket, out var c) ? c : 0;
+                    return new RecruiterDashboardTrendDto(todayVn.ToString("yyyy-MM-dd"), $"{hour:D2}h", count);
+                })
+                .ToList();
+        }
+        else if (normalizedRange == "30d")
+        {
+            var startVn = todayVn.AddDays(-29);
+            var startUtc = startVn.AddHours(-7);
+            var endUtc = todayVn.AddDays(1).AddHours(-7);
+
+            var appDates = await appsQuery
+                .Where(a => a.AppliedAtUtc >= startUtc && a.AppliedAtUtc < endUtc)
+                .Select(a => a.AppliedAtUtc)
+                .ToListAsync(cancellationToken);
+
+            var trendGroups = appDates
+                .GroupBy(d => d.AddHours(7).Date)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            weeklyTrends = Enumerable.Range(0, 30)
+                .Select(offset =>
+                {
+                    var date = startVn.AddDays(offset);
+                    var count = trendGroups.TryGetValue(date, out var c) ? c : 0;
+                    return new RecruiterDashboardTrendDto(date.ToString("yyyy-MM-dd"), date.ToString("dd/MM"), count);
+                })
+                .ToList();
+        }
+        else
+        {
+            var startVn = todayVn.AddDays(-6);
+            var startUtc = startVn.AddHours(-7);
+            var endUtc = todayVn.AddDays(1).AddHours(-7);
+
+            var appDates = await appsQuery
+                .Where(a => a.AppliedAtUtc >= startUtc && a.AppliedAtUtc < endUtc)
+                .Select(a => a.AppliedAtUtc)
+                .ToListAsync(cancellationToken);
+
+            var trendGroups = appDates
+                .GroupBy(d => d.AddHours(7).Date)
+                .ToDictionary(g => g.Key, g => g.Count());
+
+            weeklyTrends = Enumerable.Range(0, 7)
+                .Select(offset =>
+                {
+                    var date = startVn.AddDays(offset);
+                    var count = trendGroups.TryGetValue(date, out var c) ? c : 0;
+                    var dayLabel = date.DayOfWeek switch
+                    {
+                        DayOfWeek.Monday => "T2",
+                        DayOfWeek.Tuesday => "T3",
+                        DayOfWeek.Wednesday => "T4",
+                        DayOfWeek.Thursday => "T5",
+                        DayOfWeek.Friday => "T6",
+                        DayOfWeek.Saturday => "T7",
+                        _ => "CN"
+                    };
+                    return new RecruiterDashboardTrendDto(date.ToString("yyyy-MM-dd"), dayLabel, count);
+                })
+                .ToList();
+        }
+
+        return new RecruiterDashboardDto(
+            openJobsCount,
+            totalJobsCount,
+            pendingCount,
+            offeredCount,
+            confirmedCount,
+            completedCount,
+            rejectedCount,
+            totalApplicationsCount,
+            quotaDto,
+            recentPendingCandidates,
+            recentJobs,
+            weeklyTrends,
+            rangePendingCount
+        );
+    }
+}

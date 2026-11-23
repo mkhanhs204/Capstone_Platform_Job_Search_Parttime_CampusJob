@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Jobs.Commands.RecalculateFeaturedScores;
 using CampusJob.Application.Abstractions.Caching;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
@@ -13,6 +14,7 @@ using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Gemini;
 using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
+using CampusJob.Infrastructure.Integrations.Smtp;
 using CampusJob.Infrastructure.Integrations.SpeedSms;
 using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
@@ -51,15 +53,24 @@ public static class DependencyInjection
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
+        services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
+        services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();
         services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         services.AddScoped<IJobSeekerPortfolioMediaRepository, JobSeekerPortfolioMediaRepository>();
         services.AddScoped<IJobSeekerSkillRepository, JobSeekerSkillRepository>();
         services.AddScoped<IPackageRepository, PackageRepository>();
         services.AddScoped<IPackagePurchaseRepository, PackagePurchaseRepository>();
         services.AddScoped<IRecruiterRepository, RecruiterRepository>();
+        services.AddScoped<IRecruiterVerificationRepository, RecruiterVerificationRepository>();
+        services.AddHttpClient<CloudinaryRecruiterVerificationDocumentStorage>();
+        services.AddScoped<IRecruiterVerificationDocumentStorage>(provider => provider.GetRequiredService<CloudinaryRecruiterVerificationDocumentStorage>());
         services.AddScoped<IUserAccountRepository, UserAccountRepository>();
         services.AddScoped<IReviewRepository, ReviewRepository>();
         services.AddScoped<IAnalyticsRepository, AnalyticsRepository>();
+        services.AddScoped<INotificationRepository, NotificationRepository>();
+        services.AddScoped<INotificationBroadcastRepository, NotificationRepository>();
+        services.AddScoped<INotificationOutboxRepository, NotificationOutboxRepository>();
+        services.AddScoped<IModerationNotificationService, ModerationNotificationService>();
         services.AddSingleton<IClock, SystemClock>();
 
         // Caching (Redis)
@@ -83,7 +94,7 @@ public static class DependencyInjection
 
         services.AddSingleton<ICacheService, RedisCacheService>();
 
-        // Integrations - Resend Email
+        // Integrations - Resend / Gmail SMTP Email
         services.AddOptions();
         services.Configure<ResendSettings>(options =>
         {
@@ -97,7 +108,16 @@ public static class DependencyInjection
             options.ApiToken = configuration["Resend:ApiKey"] ?? string.Empty;
         });
         services.AddTransient<ResendSdk.IResend, ResendSdk.ResendClient>();
-        services.AddScoped<IEmailSender, ResendEmailSender>();
+        services.Configure<SmtpSettings>(configuration.GetSection(SmtpSettings.SectionName));
+        var smtpEnabled = bool.TryParse(configuration["Smtp:Enabled"], out var isSmtpEnabled) && isSmtpEnabled;
+        if (smtpEnabled)
+        {
+            services.AddScoped<IEmailSender, SmtpEmailSender>();
+        }
+        else
+        {
+            services.AddScoped<IEmailSender, ResendEmailSender>();
+        }
 
         // Integrations - SpeedSMS OTP
         services.Configure<SpeedSmsSettings>(configuration.GetSection(SpeedSmsSettings.SectionName));
@@ -150,9 +170,27 @@ public static class DependencyInjection
                 client.Timeout = TimeSpan.FromSeconds(
                     settings.TimeoutSeconds);
             });
+
+        services.AddHttpClient<ICandidateEvaluationClient, GeminiCandidateEvaluationClient>(
+           (serviceProvider, client) =>
+           {
+               var settings = serviceProvider
+                   .GetRequiredService<IOptions<GeminiOptions>>()
+                   .Value;
+
+               client.BaseAddress = new Uri(
+                   "https://generativelanguage.googleapis.com/v1beta/");
+
+               client.Timeout = TimeSpan.FromSeconds(
+                   settings.TimeoutSeconds);
+           });
+
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
+        services.AddHttpClient<CloudinaryWorkExperienceEvidenceStorage>();
+        services.AddScoped<IWorkExperienceEvidenceStorage>(provider => provider.GetRequiredService<CloudinaryWorkExperienceEvidenceStorage>());
+        services.AddHostedService<WorkExperienceEvidenceCleanupWorker>();
         services.AddHttpClient("ProtectedCv", client => client.Timeout = TimeSpan.FromSeconds(60));
         services.AddScoped<IProtectedDocumentStorage>(provider => new CloudinaryProtectedDocumentStorage(
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
@@ -176,9 +214,8 @@ public static class DependencyInjection
             client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
         });
 
-        // eKYC AI Microservice Integration & CCCD Cryptographic Security
-        services.Configure<CampusJob.Infrastructure.Integrations.Ekyc.EkycSettings>(configuration.GetSection("Ekyc"));
-        services.AddHttpClient<IEkycService, CampusJob.Infrastructure.Integrations.Ekyc.EkycService>();
+        // CCCD Cryptographic Security (HMAC-SHA256 Hash + AES-256-GCM Encryption)
+        services.Configure<CccdSecurityOptions>(configuration.GetSection(CccdSecurityOptions.SectionName));
         services.AddSingleton<ICccdSecurityService, CccdSecurityService>();
 
         // Security
@@ -186,6 +223,7 @@ public static class DependencyInjection
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddSingleton<IPasswordHasher, PasswordHasher>();
         services.AddSingleton<IAuthSessionService, RedisAuthSessionService>();
+        services.AddSingleton<IAnomalySpamTracker, RedisAnomalySpamTracker>();
         services.AddScoped<IAIModerationPolicyRepository, AIModerationPolicyRepository>();
         services.AddScoped<IContentModerationPolicyRepository, ContentModerationPolicyRepository>();
 
@@ -217,6 +255,17 @@ public static class DependencyInjection
 
         services.AddOptions<BackupOption>()
             .Bind(configuration.GetSection("Backup"))
+            .PostConfigure(x =>
+            {
+                if (!string.IsNullOrWhiteSpace(x.MySqlDumpPath) && TryFindExecutable(x.MySqlDumpPath, out var resolvedDump))
+                    x.MySqlDumpPath = resolvedDump;
+
+                if (!string.IsNullOrWhiteSpace(x.CredentialsFile))
+                    x.CredentialsFile = ResolvePath(x.CredentialsFile);
+
+                if (!string.IsNullOrWhiteSpace(x.StorageDirectory))
+                    x.StorageDirectory = ResolvePath(x.StorageDirectory);
+            })
             .Validate(x => !x.Enabled ||
                 (Path.IsPathFullyQualified(x.MySqlDumpPath) && File.Exists(x.MySqlDumpPath)),
                 "Backup:MySqlDumpPath must point to mysqldump.")
@@ -238,6 +287,17 @@ public static class DependencyInjection
 
         services.AddOptions<RestoreOption>()
             .Bind(configuration.GetSection("Restore"))
+            .PostConfigure(x =>
+            {
+                if (!string.IsNullOrWhiteSpace(x.MySqlClientPath) && TryFindExecutable(x.MySqlClientPath, out var resolvedClient))
+                    x.MySqlClientPath = resolvedClient;
+
+                if (!string.IsNullOrWhiteSpace(x.CredentialsFile))
+                    x.CredentialsFile = ResolvePath(x.CredentialsFile);
+
+                if (!string.IsNullOrWhiteSpace(x.BackupDirectory))
+                    x.BackupDirectory = ResolvePath(x.BackupDirectory);
+            })
             .Validate(x => !x.Enabled ||
                 (Path.IsPathFullyQualified(x.MySqlClientPath) && File.Exists(x.MySqlClientPath)),
                 "Restore:MySqlClientPath must point to mysql.")
@@ -252,16 +312,41 @@ public static class DependencyInjection
             .ValidateOnStart();
         services.AddScoped<IDatabaseRestoreEngine, MySqlDatabaseRestoreEngine>();
 
+        services.AddOptions<UnverifiedAccountPrunerOptions>()
+            .Bind(configuration.GetSection(UnverifiedAccountPrunerOptions.SectionName));
+
+        services.AddOptions<ExpiredTokenSweeperOptions>()
+            .Bind(configuration.GetSection(ExpiredTokenSweeperOptions.SectionName));
+
+        services.AddOptions<AnomalySpamDetectionOptions>()
+            .Bind(configuration.GetSection(AnomalySpamDetectionOptions.SectionName));
+
+        services.AddOptions<NotificationOutboxOptions>()
+            .Bind(configuration.GetSection(NotificationOutboxOptions.SectionName))
+            .Validate(options => options.BatchSize is >= 1 and <= 500,
+                "NotificationOutbox:BatchSize must be between 1 and 500.")
+            .ValidateOnStart();
+
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
+        services.Configure<FeaturedJobScoringOptions>(configuration.GetSection(FeaturedJobScoringOptions.SectionName));
+        services.AddSingleton(sp => sp.GetRequiredService<IOptions<FeaturedJobScoringOptions>>().Value);
         services.AddHostedService<JobExpirationWorker>();
+        services.AddHostedService<FeaturedJobScoringWorker>();
         services.AddHostedService<PaymentExpirationWorker>();
         services.AddHostedService<NotificationOutboxWorker>();
+        services.AddOptions<NotificationOutboxOptions>()
+            .Bind(configuration.GetSection(NotificationOutboxOptions.SectionName))
+            .Validate(options => options.IsValid(), "NotificationOutbox timing/batch configuration is invalid.")
+            .ValidateOnStart();
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
         services.AddHostedService<HighMatchAlertScannerWorker>();
+        services.AddHostedService<UnverifiedAccountPrunerWorker>();
+        services.AddHostedService<ExpiredTokenSweeperWorker>();
+        services.AddHostedService<AnomalySpamDetectionWorker>();
 
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
@@ -271,5 +356,109 @@ public static class DependencyInjection
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();
         services.AddScoped<IGoogleLoginChallengeService,RedisGoogleLoginChallengeService>();
         return services;
+    }
+
+    private static string ResolvePath(string path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return path;
+        if (Path.IsPathFullyQualified(path)) return path;
+
+        // 1. Check relative to current working directory
+        var fromCurrent = Path.GetFullPath(path);
+        if (File.Exists(fromCurrent) || Directory.Exists(fromCurrent))
+            return fromCurrent;
+
+        // 2. Check relative to AppContext.BaseDirectory
+        var fromBase = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, path));
+        if (File.Exists(fromBase) || Directory.Exists(fromBase))
+            return fromBase;
+
+        // 3. Search up parent directories to solution/backend root
+        try
+        {
+            var dir = new DirectoryInfo(AppContext.BaseDirectory);
+            while (dir != null)
+            {
+                var candidate = Path.Combine(dir.FullName, path);
+                if (File.Exists(candidate) || Directory.Exists(candidate))
+                    return Path.GetFullPath(candidate);
+                dir = dir.Parent;
+            }
+        }
+        catch { }
+
+        return fromCurrent;
+    }
+
+    private static bool TryFindExecutable(string nameOrPath, out string resolvedPath)
+    {
+        resolvedPath = nameOrPath;
+        if (string.IsNullOrWhiteSpace(nameOrPath)) return false;
+
+        if (File.Exists(nameOrPath))
+        {
+            resolvedPath = Path.GetFullPath(nameOrPath);
+            return true;
+        }
+
+        var resolvedFromRelative = ResolvePath(nameOrPath);
+        if (File.Exists(resolvedFromRelative))
+        {
+            resolvedPath = resolvedFromRelative;
+            return true;
+        }
+
+        var ext = OperatingSystem.IsWindows() ? ".exe" : string.Empty;
+        var nameWithExt = nameOrPath.EndsWith(ext, StringComparison.OrdinalIgnoreCase) ? nameOrPath : nameOrPath + ext;
+
+        var pathEnv = Environment.GetEnvironmentVariable("PATH");
+        if (!string.IsNullOrWhiteSpace(pathEnv))
+        {
+            foreach (var dir in pathEnv.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            {
+                try
+                {
+                    var candidate = Path.Combine(dir, nameWithExt);
+                    if (File.Exists(candidate))
+                    {
+                        resolvedPath = candidate;
+                        return true;
+                    }
+                }
+                catch { }
+            }
+        }
+
+        if (OperatingSystem.IsWindows())
+        {
+            var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+            var mysqlDir = Path.Combine(programFiles, "MySQL");
+            if (Directory.Exists(mysqlDir))
+            {
+                try
+                {
+                    var match = Directory.GetFiles(mysqlDir, nameWithExt, SearchOption.AllDirectories).FirstOrDefault();
+                    if (match != null)
+                    {
+                        resolvedPath = match;
+                        return true;
+                    }
+                }
+                catch { }
+            }
+        }
+        else
+        {
+            foreach (var candidate in new[] { $"/usr/bin/{nameOrPath}", $"/usr/local/bin/{nameOrPath}", $"/bin/{nameOrPath}" })
+            {
+                if (File.Exists(candidate))
+                {
+                    resolvedPath = candidate;
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 }

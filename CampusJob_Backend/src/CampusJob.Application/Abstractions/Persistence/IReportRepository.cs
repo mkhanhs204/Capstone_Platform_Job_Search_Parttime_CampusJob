@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Features.Report.DTOs;
+using CampusJob.Application.Features.Report.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
@@ -11,11 +11,16 @@ namespace CampusJob.Application.Abstractions.Persistence
 {
     public interface IReportRepository
     {
+        IReadOnlyList<Notification> GetNotificationsForRealtime() => Array.Empty<Notification>();
         Task CreateReportAsync(Report report,CancellationToken cancellationToken = default);
         Task<Report?> GetByIdAsync(long reportId,CancellationToken cancellationToken = default);
         Task<bool> TargetExistsAsync(ReportTargetType targetType, string targetId, CancellationToken cancellationToken = default);
+        Task<bool> IsTargetOwnedByUserAsync(ReportTargetType targetType, string targetId, string userId, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<ReportDto>> GetReportsAsync(long? afterId, int take,
             ReportFilters filters, string? reporterId, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<string>> NotifyManagersNewReportAsync(Report report, CancellationToken cancellationToken = default);
+        Task<IReadOnlyList<string>> NotifyReportResolvedAsync(Report report, ReportStatus newStatus, string? managerId, string? managerNote = null, string? actionNote = null, CancellationToken cancellationToken = default);
+        Task EnrichTargetTitlesAsync(IReadOnlyList<ReportDto> items, CancellationToken cancellationToken = default);
 
     }
 }

@@ -96,6 +96,8 @@ export interface CompleteGoogleSignInRequest {
   agreeTerms?: boolean
 
   password?: string
+
+  clientType?: "WEB" | "MOBILE"
 }
 
 export interface VerifyEmailOtpRequest {
@@ -124,10 +126,17 @@ export interface ResetPasswordRequest {
 
 export interface ChangePasswordRequest {
   currentPassword: string
-
   newPassword: string
-
   confirmNewPassword: string
+  staySignedIn?: boolean
+}
+
+export interface ChangePasswordResponse {
+  message: string
+  stayedSignedIn: boolean
+  accessToken?: string
+  refreshToken?: string
+  expiresInSeconds?: number
 }
 
 export interface UserProfileDto {
@@ -182,10 +191,14 @@ export const authApi = {
     ).data
   },
 
-  async googleLogin(idToken: string): Promise<GoogleSignInResult> {
+  async googleLogin(
+    idToken: string,
+    clientType: "WEB" | "MOBILE" = "WEB",
+  ): Promise<GoogleSignInResult> {
     return (
       await apiClient.post<GoogleSignInResult>("/auth/google/login", {
         idToken,
+        clientType,
       })
     ).data
   },
@@ -291,10 +304,8 @@ export const authApi = {
    * Đổi mật khẩu tài khoản khi đang đăng nhập
    */
 
-  async changePassword(payload: ChangePasswordRequest): Promise<{
-    message: string
-  }> {
-    const res = await apiClient.post<{ message: string }>(
+  async changePassword(payload: ChangePasswordRequest): Promise<ChangePasswordResponse> {
+    const res = await apiClient.post<ChangePasswordResponse>(
       "/Auth/change-password",
       payload,
     )
@@ -321,9 +332,15 @@ export const authApi = {
    * Đăng xuất khỏi hệ thống (UC-04)
    */
 
-  async logout(): Promise<{ message: string }> {
+  async logout(accessToken?: string): Promise<{ message: string }> {
     try {
-      const res = await apiClient.post<{ message: string }>("/Auth/logout")
+      const config = {
+        ...(accessToken
+          ? { headers: { Authorization: `Bearer ${accessToken}` } }
+          : {}),
+        _retry: true,
+      } as any
+      const res = await apiClient.post<{ message: string }>("/Auth/logout", undefined, config)
 
       return res.data
     } catch {
@@ -339,6 +356,12 @@ export const authApi = {
     const res = await apiClient.get<UserProfileDto>("/Account/profile", {
       signal,
     })
+    if (res.data && res.data.gender !== undefined && res.data.gender !== null) {
+      const g = res.data.gender as any
+      if (g === 1 || g === "1" || g === "FEMALE" || g === "Female") res.data.gender = "Female" as any
+      else if (g === 2 || g === "2" || g === "OTHER" || g === "Other") res.data.gender = "Other" as any
+      else res.data.gender = "Male" as any
+    }
 
     return res.data
   },
@@ -354,9 +377,22 @@ export const authApi = {
 
     dateOfBirth?: string
 
-    gender?: string
+    gender?: any
   }): Promise<UserProfileDto> {
-    const res = await apiClient.put<UserProfileDto>("/Account/profile", payload)
+    const body: Record<string, any> = { ...payload }
+    if (body.gender !== undefined && body.gender !== null) {
+      const g = body.gender
+      if (g === "Female" || g === "FEMALE" || g === 1 || g === "1") body.gender = 1
+      else if (g === "Other" || g === "OTHER" || g === 2 || g === "2") body.gender = 2
+      else body.gender = 0
+    }
+    const res = await apiClient.put<UserProfileDto>("/Account/profile", body)
+    if (res.data && res.data.gender !== undefined && res.data.gender !== null) {
+      const g = res.data.gender as any
+      if (g === 1 || g === "1" || g === "FEMALE" || g === "Female") res.data.gender = "Female" as any
+      else if (g === 2 || g === "2" || g === "OTHER" || g === "Other") res.data.gender = "Other" as any
+      else res.data.gender = "Male" as any
+    }
 
     return res.data
   },

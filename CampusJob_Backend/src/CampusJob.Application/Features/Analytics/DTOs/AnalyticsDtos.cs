@@ -43,6 +43,7 @@ public sealed class OperationalStatisticsDto
     public DateTime? HistoricalDataAsOfUtc { get; init; }
     public string? Role { get; init; }
     public int ActiveUsers { get; init; }
+    public int PreviousActiveUsers { get; init; }
     public int NewUsers { get; init; }
     public int JobsPosted { get; init; }
     public int Applications { get; init; }

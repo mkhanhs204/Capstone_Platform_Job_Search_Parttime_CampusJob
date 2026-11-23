@@ -1,3 +1,4 @@
+using CampusJob.Domain.Enums;
 using CampusJob.Domain.ValueObjects;
 
 namespace CampusJob.Domain.Services;
@@ -13,6 +14,7 @@ public record ScoreExplanation(
 
 public class MatchingScoreCalculator
 {
+    private static readonly System.Globalization.CultureInfo ViCulture = System.Globalization.CultureInfo.GetCultureInfo("vi-VN");
     private const double DefaultWeightDistance = 0.40;
     private const double DefaultWeightSalary = 0.35;
     private const double DefaultWeightCategory = 0.25;
@@ -51,27 +53,80 @@ public class MatchingScoreCalculator
         double weightSalary = 1.0,
         double weightCategory = 1.0,
         double weightSchedule = 1.0,
-        double maxDistanceKm = 10.0)
+        double maxDistanceKm = 10.0,
+        SalaryType salaryType = SalaryType.Hourly,
+        decimal? originalSalary = null,
+        bool isRemote = false,
+        bool isFlexibleSchedule = false)
     {
         var highlights = new List<string>();
 
         // 1. Tính điểm Khoảng cách
-        var distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
-        var distanceScore = NormalizeDistance(distanceKm, maxDistanceKm);
-        if (distanceKm <= 3.0)
-            highlights.Add($"Gần bạn ({distanceKm:F1} km)");
-        else if (distanceKm <= maxDistanceKm)
-            highlights.Add($"Trong bán kính di chuyển ({distanceKm:F1} km)");
-
-        // 2. Tính điểm Mức lương
-        var salaryScore = NormalizeSalary(actualSalaryPerHour, expectedSalaryMin);
-        if (expectedSalaryMin.HasValue && actualSalaryPerHour >= expectedSalaryMin.Value)
+        double distanceKm;
+        double distanceScore;
+        if (isRemote)
         {
-            var diff = actualSalaryPerHour - expectedSalaryMin.Value;
-            if (diff > 0)
-                highlights.Add($"Lương cao hơn mong muốn +{diff:N0}đ/h");
+            distanceKm = 0.0;
+            distanceScore = 1.0;
+            highlights.Add("Làm việc trực tuyến (Online)");
+        }
+        else
+        {
+            distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
+            distanceScore = NormalizeDistance(distanceKm, maxDistanceKm);
+            if (distanceKm <= 3.0)
+                highlights.Add($"Gần bạn ({distanceKm:F1} km)");
+            else if (distanceKm <= maxDistanceKm)
+                highlights.Add($"Trong bán kính di chuyển ({distanceKm:F1} km)");
+        }
+
+        // 2. Tính điểm Mức lương (hỗ trợ quy đổi và giải thích theo đơn vị thực tế)
+        double salaryScore;
+        if (salaryType == SalaryType.Project)
+        {
+            var projSalary = originalSalary ?? actualSalaryPerHour;
+            if (projSalary > 0)
+            {
+                // Thù lao trọn gói theo dự án không quy đổi trực tiếp ra đ/giờ để so với kỳ vọng,
+                // nên gán mức điểm khá (0.85) thay vì mặc định 1.0 tuyệt đối.
+                salaryScore = 0.85;
+                highlights.Add($"Thù lao dự án trọn gói {projSalary.ToString("N0", ViCulture)}đ");
+            }
             else
-                highlights.Add("Đạt mức lương kỳ vọng");
+            {
+                // Dự án "Thỏa thuận" không có mức lương cụ thể -> điểm trung tính 0.7
+                salaryScore = 0.7;
+            }
+        }
+        else
+        {
+            salaryScore = NormalizeSalary(actualSalaryPerHour, expectedSalaryMin);
+            if (expectedSalaryMin.HasValue && actualSalaryPerHour >= expectedSalaryMin.Value)
+            {
+                var diff = actualSalaryPerHour - expectedSalaryMin.Value;
+                if (salaryType == SalaryType.Hourly)
+                {
+                    if (diff > 0)
+                        highlights.Add($"Lương cao hơn mong muốn +{diff.ToString("N0", ViCulture)}đ/h");
+                    else
+                        highlights.Add("Đạt mức lương kỳ vọng");
+                }
+                else
+                {
+                    var origSalary = originalSalary ?? actualSalaryPerHour;
+                    var unitText = salaryType switch
+                    {
+                        SalaryType.Shift => "ca",
+                        SalaryType.Daily => "ngày",
+                        SalaryType.Monthly => "tháng",
+                        _ => "giờ"
+                    };
+                    if (diff > 0)
+                        highlights.Add($"Lương quy đổi ~{actualSalaryPerHour.ToString("N0", ViCulture)}đ/h (+{diff.ToString("N0", ViCulture)}đ/h so với kỳ vọng, {origSalary.ToString("N0", ViCulture)}đ/{unitText})");
+                    else
+                        highlights.Add($"Lương quy đổi ~{actualSalaryPerHour.ToString("N0", ViCulture)}đ/h đạt kỳ vọng ({origSalary.ToString("N0", ViCulture)}đ/{unitText})");
+                }
+            }
         }
 
         // 3. Tính điểm Ngành nghề
@@ -83,19 +138,37 @@ public class MatchingScoreCalculator
 
         // 4. Điểm Lịch rảnh
         var scheduleScore = Math.Clamp(availabilityRatio, 0.0, 1.0);
-        if (scheduleScore >= 0.99)
+        if (isFlexibleSchedule)
+            highlights.Add("Thời gian linh hoạt theo deadline");
+        else if (scheduleScore >= 0.99)
             highlights.Add("Khớp 100% lịch rảnh của bạn");
         else if (scheduleScore >= 0.70)
             highlights.Add("Khớp phần lớn thời gian rảnh");
 
-        // 5. Tính điểm trung bình có trọng số (Weighted Score)
-        var totalWeight = weightDistance + weightSalary + weightCategory + weightSchedule;
-        if (totalWeight <= 0) totalWeight = 1.0;
+        // 5. Tính điểm trung bình có trọng số theo Dynamic Weight Re-normalization:
+        // Loại bỏ hoàn toàn tiêu chí không áp dụng (Remote -> bỏ khoảng cách; ProjectDeadline -> bỏ lịch cố định)
+        // khỏi cả tử số và mẫu số để tránh bơm điểm ảo (score inflation).
+        var effectiveWeightDistance = isRemote ? 0.0 : Math.Max(0.0, weightDistance);
+        var effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : Math.Max(0.0, weightSchedule);
+        var effectiveWeightSalary = Math.Max(0.0, weightSalary);
+        var effectiveWeightCategory = Math.Max(0.0, weightCategory);
 
-        var weightedSum = (distanceScore * weightDistance) +
-                          (salaryScore * weightSalary) +
-                          (categoryScore * weightCategory) +
-                          (scheduleScore * weightSchedule);
+        var totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
+        if (totalWeight <= 0)
+        {
+            // Edge case: người dùng chỉ đặt trọng số > 0 cho tiêu chí không áp dụng ở job này
+            // -> fallback sang trọng số đều 1.0 cho các tiêu chí còn lại có nghĩa (tối thiểu lương & ngành nghề)
+            effectiveWeightDistance = isRemote ? 0.0 : 1.0;
+            effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : 1.0;
+            effectiveWeightSalary = 1.0;
+            effectiveWeightCategory = 1.0;
+            totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
+        }
+
+        var weightedSum = (distanceScore * effectiveWeightDistance) +
+                          (salaryScore * effectiveWeightSalary) +
+                          (categoryScore * effectiveWeightCategory) +
+                          (scheduleScore * effectiveWeightSchedule);
 
         var finalScore = Math.Round(weightedSum / totalWeight, 4);
 

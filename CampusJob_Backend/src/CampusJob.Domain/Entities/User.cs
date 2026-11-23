@@ -17,7 +17,6 @@ public class User : BaseEntity<string>
     public string? AvatarUrl { get; set; }
     public AccountStatus AccountStatus { get; set; } = AccountStatus.PendingVerification;
     public DateTime? EmailVerifiedAtUtc { get; set; }
-    public DateTime? PhoneVerifiedAtUtc { get; set; }
     public long RoleId { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAtUtc { get; set; } = DateTime.UtcNow;

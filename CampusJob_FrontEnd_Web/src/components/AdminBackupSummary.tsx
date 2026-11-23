@@ -1,5 +1,5 @@
 import type { BackupSummary } from "../api/admin"
-import { backupDate } from "../pages/admin/backupPresentation"
+import { backupDate } from "../utils/backupPresentation"
 import { dateTime, number, statusNames } from "./adminData"
 
 function parseUtc(value?: string | null): Date | null {
@@ -36,19 +36,26 @@ export default function AdminBackupSummary({ data }: { data: BackupSummary | nul
   const hoursSinceBackup = latestDate ? (Date.now() - latestDate.getTime()) / 3600000 : Infinity
   const latestStatus = latest?.status.toUpperCase() ?? ""
 
+  const latestCardBg =
+    latestStatus === "FAILED"
+      ? "border-rose-400/80 bg-pink/55"
+      : latestStatus === "COMPLETED" && hoursSinceBackup <= 24
+        ? "border-emerald-500/70 bg-mint/60"
+        : "border-amber-500/75 bg-butter"
+
   const latestIconTone =
     latestStatus === "FAILED"
-      ? "bg-[#FEE2E2] text-[#DC2626]"
+      ? "bg-white/75 text-[#b4235a]"
       : latestStatus === "COMPLETED" && hoursSinceBackup <= 24
-        ? "bg-[#DCFCE7] text-[#16A34A]"
-        : "bg-[#FEF3C7] text-[#B45309]"
+        ? "bg-white/75 text-[#12793a]"
+        : "bg-white/75 text-[#8a6a00]"
 
   const latestBadgeTone =
     latestStatus === "FAILED"
-      ? "bg-[#FEE2E2] text-[#B91C1C]"
+      ? "bg-white/80 text-[#b4235a]"
       : latestStatus === "COMPLETED"
-        ? "bg-[#DCFCE7] text-[#166534]"
-        : "bg-[#FEF3C7] text-[#92400E]"
+        ? "bg-white/80 text-[#12793a]"
+        : "bg-white/80 text-[#8a6a00]"
 
   const restoreTimeRef = restore?.startedAtUtc ?? restore?.requestedAtUtc
   const restoreStatus = restore?.status.toUpperCase() ?? ""
@@ -65,18 +72,20 @@ export default function AdminBackupSummary({ data }: { data: BackupSummary | nul
           ? "Chưa có bản sao lưu trong hệ thống"
           : "Đang tải thống kê…",
       icon: "clock",
+      cardBg: latestCardBg,
       iconTone: latestIconTone,
     },
     {
       title: "Chính sách lưu giữ & Kho lưu trữ",
       value: data ? `${number(data.completedBackups)} / 30 bản` : "—",
       badge: data && data.pendingBackups > 0 ? `${data.pendingBackups} đang chạy` : "Tự động dọn dẹp",
-      badgeTone: data && data.pendingBackups > 0 ? "bg-[#DBEAFE] text-[#1D4ED8]" : "bg-[#EFF6FF] text-[#1D4ED8]",
+      badgeTone: "bg-white/80 text-brand",
       hint: data
         ? `Tổng ${number(data.totalBackups)} bản đã tạo · Chu kỳ lưu giữ 30 bản gần nhất (30 ngày)`
         : "Đang tải thống kê…",
       icon: "database",
-      iconTone: "bg-[#EFF6FF] text-[#2563EB]",
+      cardBg: "border-blue-400/80 bg-sky",
+      iconTone: "bg-white/75 text-brand",
     },
     {
       title: "Lần khôi phục gần nhất",
@@ -84,17 +93,18 @@ export default function AdminBackupSummary({ data }: { data: BackupSummary | nul
       badge: restore ? (statusNames[restoreStatus] ?? restore.status) : undefined,
       badgeTone:
         restoreStatus === "COMPLETED"
-          ? "bg-[#DCFCE7] text-[#166534]"
+          ? "bg-mint text-[#12793a]"
           : restoreStatus === "FAILED"
-            ? "bg-[#FEE2E2] text-[#B91C1C]"
-            : "bg-[#DBEAFE] text-[#1D4ED8]",
+            ? "bg-pink text-[#b4235a]"
+            : "bg-white/80 text-[#5b34c9]",
       hint: restore
         ? `${restore.startedAtUtc ? "Bắt đầu" : "Yêu cầu"} ${backupDate(restoreTimeRef)} lúc ${backupDate(restoreTimeRef, "time")} (GMT+7)`
         : data
           ? "Chưa phát sinh thao tác khôi phục nào"
           : "Đang tải thống kê…",
       icon: "restore",
-      iconTone: "bg-[#EFF6FF] text-[#2563EB]",
+      cardBg: "border-violet-400/80 bg-lilac",
+      iconTone: "bg-white/75 text-[#5b34c9]",
     },
   ]
 
@@ -107,25 +117,27 @@ export default function AdminBackupSummary({ data }: { data: BackupSummary | nul
       {cards.map((card) => (
         <section
           key={card.title}
-          className="flex min-w-0 flex-col rounded-xl border border-[#E2E8F0] bg-white p-5"
+          className={`flex min-h-40 min-w-0 flex-col justify-between rounded-[28px] border-2 ${card.cardBg} p-5 transition-all hover:shadow-[0_18px_40px_-28px_rgba(29,78,216,.45)]`}
         >
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xs font-semibold uppercase tracking-wide text-[#64748B]">{card.title}</h2>
-            <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${card.iconTone}`}>
-              <BackupIcon name={card.icon} />
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap items-baseline gap-2">
-            <p className="break-words font-display text-2xl font-bold tracking-tight text-[#111827]">
-              {card.value}
-            </p>
-            {card.badge && (
-              <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${card.badgeTone}`}>
-                {card.badge}
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-navy">{card.title}</h2>
+              <span className={`grid size-9 shrink-0 place-items-center rounded-2xl ${card.iconTone}`}>
+                <BackupIcon name={card.icon} />
               </span>
-            )}
+            </div>
+            <div className="mt-3 flex flex-wrap items-baseline gap-2">
+              <p className="break-words font-display text-2xl sm:text-[26px] font-extrabold leading-snug text-navy">
+                {card.value}
+              </p>
+              {card.badge && (
+                <span className={`rounded-full px-3 py-1 text-xs font-bold ${card.badgeTone}`}>
+                  {card.badge}
+                </span>
+              )}
+            </div>
           </div>
-          <p className="mt-2 text-xs leading-5 text-[#64748B]">{card.hint}</p>
+          <p className="mt-3 text-xs leading-5 text-ink-soft">{card.hint}</p>
         </section>
       ))}
     </div>

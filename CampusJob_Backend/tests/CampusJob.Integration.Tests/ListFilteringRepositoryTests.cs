@@ -106,14 +106,14 @@ public class ListFilteringRepositoryTests
     [InlineData(true)]
     public async Task PublicJobsTranslateAiAndManagerApprovalToMySql(bool search)
     {
-        var capture = new CaptureCommand();
+        var capture = new CaptureCommand { StopAfterCapture = true };
         await using var context = CreateContext(capture);
         var repository = new JobRepository(context);
 
         if (search)
-            await repository.SearchActiveJobsAsync(new(null, null, null, null, null, null, null, null));
+            await Assert.ThrowsAsync<CapturedSqlException>(() => repository.SearchActiveJobsAsync(new(null, null, null, null, null, null, null, null)));
         else
-            await repository.GetFeaturedJobsAsync();
+            await Assert.ThrowsAsync<CapturedSqlException>(() => repository.GetFeaturedJobsAsync());
 
         Assert.Equal(1, capture.Executions);
         var where = capture.Sql[capture.Sql.IndexOf("WHERE", StringComparison.Ordinal)..];
@@ -183,11 +183,14 @@ public class ListFilteringRepositoryTests
             ValueTask.FromResult(InterceptionResult.Suppress());
     }
 
+    private sealed class CapturedSqlException : Exception { }
+
     internal sealed class CaptureCommand : DbCommandInterceptor
     {
         public string Sql { get; private set; } = string.Empty;
         public List<object?> Parameters { get; private set; } = [];
         public int Executions { get; private set; }
+        public bool StopAfterCapture { get; init; }
 
         public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(DbCommand command,
             CommandEventData eventData, InterceptionResult<DbDataReader> result,
@@ -196,6 +199,9 @@ public class ListFilteringRepositoryTests
             Executions++;
             Sql = command.CommandText;
             Parameters = command.Parameters.Cast<DbParameter>().Select(parameter => parameter.Value).ToList();
+            // Split queries buffer schema even for an empty result. SQL-only tests stop after translation;
+            // actual graph materialization is covered by the MySQL recruitment tests.
+            if (StopAfterCapture) throw new CapturedSqlException();
             return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(
                 new DataTable().CreateDataReader()));
         }

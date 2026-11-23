@@ -1,4 +1,4 @@
-﻿using CampusJob.Domain.Enums;
+using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -11,10 +11,18 @@ namespace CampusJob.Application.Features.Jobs.DTOs
     {
         public long ApplicationId { get; init; }
         public long JobId { get; init; }
-        public long JobTimeSlotId { get; init; }
+        public long? JobTimeSlotId { get; init; }
+        public long? JobRecurringShiftId { get; init; }
+        public string? RecurringShiftName { get; init; }
+        public string? RecurringDaysOfWeek { get; init; }
+        public JobType JobType { get; init; } = JobType.SpecificShift;
         public DateOnly WorkDate { get; init; }
         public TimeSpan StartTime { get; init; }
         public TimeSpan EndTime { get; init; }
+        public DateTime? Deadline { get; init; }
+        public DateTime? WorkStartsAtUtc { get; init; }
+        public DateTime? WorkEndsAtUtc { get; init; }
+        public DateTime? FirstShiftEndsAtUtc { get; init; }
 
         // Thong ke suc chua ca lam
         public int ShiftVacancies { get; init; }
@@ -49,6 +57,16 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
         public int MatchedCriteriaCount { get; init; }
         public int TotalCriteriaCount { get; init; }
+        public IReadOnlyList<CandidateCriterionBadgeDto> CriteriaResults { get; init; } = Array.Empty<CandidateCriterionBadgeDto>();
+
         public bool HasReview { get; init; }
+    }
+
+    public record CandidateCriterionBadgeDto
+    {
+        public long CriterionId { get; init; }
+        public string CriterionName { get; init; } = string.Empty;
+        public bool IsRequired { get; init; }
+        public string MatchStatus { get; init; } = "UNPROCESSED";
     }
 }

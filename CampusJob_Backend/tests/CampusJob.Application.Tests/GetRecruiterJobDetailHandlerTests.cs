@@ -16,6 +16,45 @@ public class GetRecruiterJobDetailHandlerTests
     private readonly FakeCurrentUser _currentUser = new();
     private readonly FakeJobRepository _jobRepo = new();
 
+    [Fact]
+    public async Task HandleAsync_ReturnsOrderedRecurringGroupsWithCapacity()
+    {
+        var start = new DateOnly(2026, 12, 1);
+        var confirmed = CreateApplication(1, ApplicationStatus.Confirmed);
+        var offered = CreateApplication(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(1));
+        var pending = CreateApplication(3, ApplicationStatus.Pending);
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 100, RecruiterId = "recruiter_test_1", JobType = JobType.RecurringParttime,
+            Applications = [confirmed, offered, pending],
+            RecurringShifts =
+            [
+                new() { Id = 2, StartDate = start, StartTime = TimeSpan.FromHours(14) },
+                new()
+                {
+                    Id = 1, JobId = 100, ShiftName = "Ca sáng", DaysOfWeek = "[1,3]",
+                    StartDate = start, EndDate = start.AddDays(20),
+                    StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12),
+                    Vacancies = 3, Applications = [confirmed, offered, pending]
+                }
+            ]
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 100 });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.TotalConfirmed);
+        Assert.Collection(result.Value.RecurringShifts,
+            morning =>
+            {
+                Assert.Equal("Ca sáng", morning.ShiftName);
+                Assert.Equal((start, start.AddDays(20), 1, 1, 1, 3),
+                    (morning.StartDate, morning.EndDate, morning.ConfirmedCount, morning.ActiveOfferedCount,
+                        morning.AvailableVacancies, morning.TotalApplications));
+            },
+            afternoon => Assert.Equal(2L, afternoon.Id));
+    }
+
     private GetRecruiterJobDetailHandler CreateHandler()
     {
         return new GetRecruiterJobDetailHandler(_currentUser, _jobRepo);
@@ -119,7 +158,6 @@ public class GetRecruiterJobDetailHandlerTests
             Id = 100,
             RecruiterId = "RECRUITER_TEST_1", // Khác chữ hoa thường
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
         var handler = CreateHandler();
@@ -168,7 +206,6 @@ public class GetRecruiterJobDetailHandlerTests
             CreatedAtUtc = createdAt,
             ExpiredAtUtc = expiredAt,
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
 
@@ -219,7 +256,6 @@ public class GetRecruiterJobDetailHandlerTests
             Address = "Quận 9",
             Status = JobStatus.Draft,
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
 
@@ -289,7 +325,6 @@ public class GetRecruiterJobDetailHandlerTests
             Id = 200,
             RecruiterId = "recruiter_1",
             JobTimeSlots = new List<JobTimeSlot> { shiftWithApplications, emptyShift },
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
 
@@ -335,7 +370,6 @@ public class GetRecruiterJobDetailHandlerTests
                 new() { Id = 2, WorkDate = new DateOnly(2026, 11, 3), StartTime = new TimeSpan(14, 0, 0), EndTime = new TimeSpan(18, 0, 0) },
                 new() { Id = 3, WorkDate = new DateOnly(2026, 11, 3), StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0) }
             },
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
 
@@ -353,7 +387,7 @@ public class GetRecruiterJobDetailHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_ShouldSortSkillsBySkillId_AndCriteriaById()
+    public async Task HandleAsync_ShouldSortCriteriaById()
     {
         // Arrange
         _currentUser.UserId = "recruiter_1";
@@ -362,12 +396,6 @@ public class GetRecruiterJobDetailHandlerTests
             Id = 400,
             RecruiterId = "recruiter_1",
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>
-            {
-                new() { SkillId = 30, Skill = new Skill { Id = 30, Name = "Pha chế" }, MinimumLevel = ProficiencyLevel.Intermediate },
-                new() { SkillId = 10, Skill = new Skill { Id = 10, Name = "Tiếng Anh" }, MinimumLevel = ProficiencyLevel.Advanced },
-                new() { SkillId = 20, Skill = null!, MinimumLevel = ProficiencyLevel.Beginner }
-            },
             JobCandidateCriteria = new List<JobCandidateCriterion>
             {
                 new() { Id = 9, CriterionName = "Ngoại hình", CriterionValue = "Ưa nhìn", IsRequired = false },
@@ -385,12 +413,6 @@ public class GetRecruiterJobDetailHandlerTests
         // Assert
         Assert.True(result.IsSuccess);
 
-        // Kiểm tra sắp xếp SkillId (10, 20, 30)
-        var skillIds = result.Value.RequiredSkills.Select(s => s.SkillId).ToList();
-        Assert.Equal(new List<long> { 10, 20, 30 }, skillIds);
-        Assert.Equal("Tiếng Anh", result.Value.RequiredSkills[0].SkillName);
-        Assert.Equal(string.Empty, result.Value.RequiredSkills[1].SkillName); // Skill null -> string.Empty
-
         // Kiểm tra sắp xếp Criterion Id (3, 7, 9)
         var criterionIds = result.Value.CandidateCriteria.Select(c => c.Id).ToList();
         Assert.Equal(new List<long> { 3, 7, 9 }, criterionIds);
@@ -406,7 +428,6 @@ public class GetRecruiterJobDetailHandlerTests
             Id = 100,
             RecruiterId = "recruiter_1",
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
 
@@ -421,6 +442,56 @@ public class GetRecruiterJobDetailHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(cts.Token, _jobRepo.CapturedCancellationToken);
         Assert.Equal(100, _jobRepo.CapturedJobId);
+    }
+
+    [Theory]
+    [InlineData(JobManagerModerationStatus.ChangesRequested, JobAiModerationStatus.Approved)]
+    [InlineData(JobManagerModerationStatus.Rejected, JobAiModerationStatus.Approved)]
+    [InlineData(JobManagerModerationStatus.NotRequired, JobAiModerationStatus.Flagged)]
+    [InlineData(JobManagerModerationStatus.NotRequired, JobAiModerationStatus.Rejected)]
+    public async Task HandleAsync_ShouldPopulateModerationReason_WhenJobIsFlaggedChangesRequestedOrRejected(
+        JobManagerModerationStatus managerStatus,
+        JobAiModerationStatus aiStatus)
+    {
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.ModerationReasonToReturn = "Vui lòng bổ sung mô tả công việc rõ ràng hơn";
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 601,
+            RecruiterId = "recruiter_1",
+            ManagerModerationStatus = managerStatus,
+            AiModerationStatus = aiStatus,
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 601 });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Vui lòng bổ sung mô tả công việc rõ ràng hơn", result.Value.ModerationReason);
+        Assert.Equal(1, _jobRepo.ModerationReasonCallCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldLeaveModerationReasonNull_WhenJobIsApproved()
+    {
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.ModerationReasonToReturn = "Old reason should not be fetched";
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 602,
+            RecruiterId = "recruiter_1",
+            ManagerModerationStatus = JobManagerModerationStatus.Approved,
+            AiModerationStatus = JobAiModerationStatus.Approved,
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 602 });
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(result.Value.ModerationReason);
+        Assert.Equal(0, _jobRepo.ModerationReasonCallCount);
     }
 
     // =========================================================================
@@ -438,6 +509,8 @@ public class GetRecruiterJobDetailHandlerTests
     private sealed class FakeJobRepository : IJobRepository
     {
         public Job? JobToReturn { get; set; }
+        public string? ModerationReasonToReturn { get; set; }
+        public int ModerationReasonCallCount { get; private set; }
         public long CapturedJobId { get; private set; }
         public CancellationToken CapturedCancellationToken { get; private set; }
 
@@ -448,13 +521,18 @@ public class GetRecruiterJobDetailHandlerTests
             return Task.FromResult(JobToReturn);
         }
 
+        public Task<string?> GetLatestModerationReasonAsync(long jobId, CancellationToken cancellationToken = default)
+        {
+            ModerationReasonCallCount++;
+            return Task.FromResult(ModerationReasonToReturn);
+        }
+
         public Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(JobToReturn);
         public Task<IReadOnlyList<Job>> GetActiveJobsAsync(CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
         public Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(

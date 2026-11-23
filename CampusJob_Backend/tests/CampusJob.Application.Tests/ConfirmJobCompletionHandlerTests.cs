@@ -23,8 +23,133 @@ public class ConfirmJobCompletionHandlerTests
     private readonly FakeApplicationRepository _appRepo = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
 
+    [Theory]
+    [InlineData(-2, 5, true)]
+    [InlineData(2, 10, false)]
+    public async Task HandleAsync_RequiresRecurringFirstOccurrenceToEndBeforeCompletion(int startDayOffset, int endDayOffset, bool shouldSucceed)
+    {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(startDayOffset));
+        var end = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(endDayOffset));
+        var group = new JobRecurringShift
+        {
+            Id = 21, ShiftName = "Ca đêm", StartDate = start, EndDate = end, DaysOfWeek = "[1,2,3,4,5,6,7]",
+            StartTime = TimeSpan.FromHours(22), EndTime = TimeSpan.FromHours(2), Vacancies = 2
+        };
+        var job = CreateSampleJob();
+        job.JobType = JobType.RecurringParttime;
+        _jobRepo.JobToReturn = job;
+        var application = CreateApplication();
+        application.JobTimeSlotId = null;
+        application.JobRecurringShiftId = group.Id;
+        application.JobRecurringShift = group;
+        group.Applications.Add(application);
+        _appRepo.ApplicationWithShiftToReturn = application;
+        var command = new ConfirmJobCompletionCommand(job.Id, application.Id);
+
+        if (!shouldSucceed)
+        {
+            var error = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+            Assert.Equal(ErrorCode.ShiftNotEndedCannotComplete, error.ErrorCode);
+            Assert.Equal(ApplicationStatus.Confirmed, application.Status);
+            Assert.False(_unitOfWork.BeginTransactionCalled);
+            return;
+        }
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Completed, result.Value.CurrentStatus);
+        Assert.Equal(group.Id, result.Value.JobRecurringShiftId);
+        Assert.Equal(group.ShiftName, result.Value.RecurringShiftName);
+        Assert.Equal(1, result.Value.ShiftAvailableVacancies);
+        Assert.Equal("COMPLETED", _appRepo.AddedStatusHistory!.NewStatus);
+        Assert.NotNull(_appRepo.AddedOutbox);
+    }
+
+    [Fact]
+    public async Task HandleAsync_CompletesProjectWithoutRequiringAShift()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        job.Deadline = DateTime.UtcNow.AddDays(10);
+        job.Vacancies = 6;
+        _jobRepo.JobToReturn = job;
+        var application = CreateApplication();
+        application.JobTimeSlotId = null;
+        var activeOffer = CreateApplication(id: 4, status: ApplicationStatus.Offered);
+        activeOffer.OfferedAtUtc = DateTime.UtcNow.AddHours(-2);
+        activeOffer.OfferExpiresAtUtc = DateTime.UtcNow.AddHours(1);
+        var expiredOffer = CreateApplication(id: 5, status: ApplicationStatus.Offered);
+        expiredOffer.OfferedAtUtc = DateTime.UtcNow.AddHours(-2);
+        expiredOffer.OfferExpiresAtUtc = DateTime.UtcNow.AddHours(-1);
+        job.Applications =
+        [
+            application,
+            CreateApplication(id: 2, status: ApplicationStatus.Completed),
+            CreateApplication(id: 3, status: ApplicationStatus.Offered),
+            activeOffer,
+            expiredOffer
+        ];
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var result = await CreateHandler().HandleAsync(new ConfirmJobCompletionCommand(job.Id, application.Id));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Completed, result.Value.CurrentStatus);
+        Assert.Null(result.Value.JobTimeSlotId);
+        Assert.Equal((6, 2, 2, 2),
+            (result.Value.ShiftVacancies, result.Value.ShiftConfirmedCount, result.Value.ShiftActiveOfferedCount, result.Value.ShiftAvailableVacancies));
+        Assert.Equal("COMPLETED", _appRepo.AddedStatusHistory!.NewStatus);
+        Assert.NotNull(_appRepo.AddedNotification);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOutcomeGracePeriodExpired_WhenSpecificShiftEndedOver72HoursAgo()
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+        var shiftEndVn = VietnamTimeHelper.ToVietnamTime(DateTime.UtcNow.AddHours(-74));
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = job.Id,
+            WorkDate = DateOnly.FromDateTime(shiftEndVn.AddHours(-2)),
+            StartTime = new TimeSpan(shiftEndVn.AddHours(-2).Hour, shiftEndVn.AddHours(-2).Minute, 0),
+            EndTime = new TimeSpan(shiftEndVn.Hour, shiftEndVn.Minute, 0),
+            Vacancies = 3
+        };
+        var application = CreateApplication();
+        application.JobTimeSlot = shift;
+        application.JobTimeSlotId = shift.Id;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ConfirmJobCompletionCommand(job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.OutcomeGracePeriodExpired, ex.ErrorCode);
+        Assert.Equal(ApplicationStatus.Confirmed, application.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOutcomeGracePeriodExpired_WhenProjectDeadlinePassedOver72HoursAgo()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        job.Deadline = DateTime.UtcNow.AddHours(-73);
+        _jobRepo.JobToReturn = job;
+        var application = CreateApplication();
+        application.JobTimeSlotId = null;
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ConfirmJobCompletionCommand(job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.OutcomeGracePeriodExpired, ex.ErrorCode);
+    }
+
     private ConfirmJobCompletionHandler CreateHandler()
     {
+        _appRepo.SnapshotJob = _jobRepo.JobToReturn;
         return new ConfirmJobCompletionHandler(_currentUser, _jobRepo, _appRepo, _unitOfWork);
     }
 
@@ -36,7 +161,6 @@ public class ConfirmJobCompletionHandlerTests
             RecruiterId = recruiterId,
             Title = title,
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
     }
@@ -55,7 +179,7 @@ public class ConfirmJobCompletionHandlerTests
         {
             Id = shiftId,
             JobId = jobId,
-            WorkDate = DateOnly.FromDateTime(endVn),
+            WorkDate = DateOnly.FromDateTime(startVn),
             StartTime = new TimeSpan(startVn.Hour, startVn.Minute, 0),
             EndTime = new TimeSpan(endVn.Hour, endVn.Minute, 0),
             Vacancies = vacancies,
@@ -77,7 +201,7 @@ public class ConfirmJobCompletionHandlerTests
         {
             Id = shiftId,
             JobId = jobId,
-            WorkDate = DateOnly.FromDateTime(endVn),
+            WorkDate = DateOnly.FromDateTime(startVn),
             StartTime = new TimeSpan(startVn.Hour, startVn.Minute, 0),
             EndTime = new TimeSpan(endVn.Hour, endVn.Minute, 0),
             Vacancies = vacancies,
@@ -289,6 +413,59 @@ public class ConfirmJobCompletionHandlerTests
         _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
         // Shift ended 1 hour ago
         var shift = CreateEndedShift(10, 100, vacancies: 2, hoursEndedAgo: 1);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Completed, result.Value.CurrentStatus);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ThrowsShiftNotEndedCannotComplete_WhenOvernightShiftEndsTomorrowMorning()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        var todayVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
+        // Overnight shift starting today 22:00 and ending tomorrow 06:00 (+1 day)
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = 100,
+            WorkDate = todayVn,
+            StartTime = new TimeSpan(22, 0, 0),
+            EndTime = new TimeSpan(6, 0, 0),
+            Vacancies = 2,
+            Applications = new List<ApplicationEntity>()
+        };
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var handler = CreateHandler();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ConfirmJobCompletionCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.ShiftNotEndedCannotComplete.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenOvernightShiftEndedOnPreviousMorning()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100);
+        var twoDaysAgoVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(-2);
+        // Overnight shift starting 2 days ago at 22:00 and ending yesterday at 06:00 (+1 day)
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = 100,
+            WorkDate = twoDaysAgoVn,
+            StartTime = new TimeSpan(22, 0, 0),
+            EndTime = new TimeSpan(6, 0, 0),
+            Vacancies = 2,
+            Applications = new List<ApplicationEntity>()
+        };
         var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Confirmed, shift);
         _appRepo.ApplicationWithShiftToReturn = app;
 
@@ -555,7 +732,6 @@ public class ConfirmJobCompletionHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
@@ -574,6 +750,19 @@ public class ConfirmJobCompletionHandlerTests
 
     private sealed class FakeApplicationRepository : IApplicationRepository
     {
+        public Job? SnapshotJob { get; set; }
+        public Task<CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner,long selectedId,CancellationToken token=default)
+        {
+            var a=ApplicationWithShiftToReturn;
+            if (a is not null && SnapshotJob is not null) a.Job = SnapshotJob;
+            if (a?.JobRecurringShift is { } group && SnapshotJob is not null) { group.JobId = SnapshotJob.Id; group.Job = SnapshotJob; }
+            var rows = (SnapshotJob?.Applications ?? []).Concat(a?.JobRecurringShift?.Applications ?? [])
+                .Concat(a?.JobTimeSlot?.Applications ?? []).ToArray();
+            if (SnapshotJob?.JobType == JobType.ProjectDeadline)
+                foreach (var row in rows) { row.Job = SnapshotJob; row.JobTimeSlotId = null; row.JobTimeSlot = null; }
+            return Task.FromResult(new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot(a is null?[]:[a],a?.JobTimeSlot is null?[]:[a.JobTimeSlot],rows));
+        }
+
         public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
         public ApplicationEntity? UpdatedApplication { get; private set; }
         public ApplicationStatusHistory? AddedStatusHistory { get; private set; }
@@ -632,6 +821,9 @@ public class ConfirmJobCompletionHandlerTests
             long? jobTimeSlotId,
             ApplicationStatus? status,
             string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)

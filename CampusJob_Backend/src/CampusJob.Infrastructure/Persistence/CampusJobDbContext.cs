@@ -17,9 +17,15 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<Skill> Skills => Set<Skill>();
     public DbSet<JobSeeker> JobSeekers => Set<JobSeeker>();
     public DbSet<Recruiter> Recruiters => Set<Recruiter>();
+    public DbSet<RecruiterVerificationRequest> RecruiterVerificationRequests => Set<RecruiterVerificationRequest>();
+    public DbSet<RecruiterVerificationDocument> RecruiterVerificationDocuments => Set<RecruiterVerificationDocument>();
     public DbSet<JobSeekerSkill> JobSeekerSkills => Set<JobSeekerSkill>();
     public DbSet<JobSeekerCv> JobSeekerCvs => Set<JobSeekerCv>();
+    public DbSet<JobSeekerWorkExperience> JobSeekerWorkExperiences => Set<JobSeekerWorkExperience>();
+    public DbSet<JobSeekerWorkExperienceEvidence> WorkExperienceEvidence => Set<JobSeekerWorkExperienceEvidence>();
+    public DbSet<WorkExperienceEvidenceCleanup> WorkExperienceEvidenceCleanups => Set<WorkExperienceEvidenceCleanup>();
     public DbSet<JobSeekerPortfolioMedia> JobSeekerPortfolioMedia => Set<JobSeekerPortfolioMedia>();
+    public DbSet<JobSeekerPortfolioIdempotencyRecord> JobSeekerPortfolioIdempotencyRecords => Set<JobSeekerPortfolioIdempotencyRecord>();
     public DbSet<JobSeekerPreference> JobSeekerPreferences => Set<JobSeekerPreference>();
     public DbSet<JobSeekerPreferredCategory> JobSeekerPreferredCategories => Set<JobSeekerPreferredCategory>();
     public DbSet<TimeSlot> TimeSlots => Set<TimeSlot>();
@@ -28,7 +34,7 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<JobSeekerSpecificBusyDate> JobSeekerSpecificBusyDates => Set<JobSeekerSpecificBusyDate>();
     public DbSet<Job> Jobs => Set<Job>();
     public DbSet<JobTimeSlot> JobTimeSlots => Set<JobTimeSlot>();
-    public DbSet<JobRequiredSkill> JobRequiredSkills => Set<JobRequiredSkill>();
+    public DbSet<JobRecurringShift> JobRecurringShifts => Set<JobRecurringShift>();
     public DbSet<JobCandidateCriterion> JobCandidateCriteria => Set<JobCandidateCriterion>();
     public DbSet<ApplicationEntity> Applications => Set<ApplicationEntity>();
     public DbSet<ApplicationStatusHistory> ApplicationStatusHistories => Set<ApplicationStatusHistory>();
@@ -59,5 +65,10 @@ public partial class CampusJobDbContext : DbContext
         base.OnModelCreating(modelBuilder);
         SchemaModelConfiguration.Configure(modelBuilder);
         modelBuilder.ApplyConfiguration(new DailyAnalyticsSnapshotConfiguration());
+        modelBuilder.ApplyConfiguration(new JobSeekerWorkExperienceConfiguration());
+        modelBuilder.ApplyConfiguration<JobSeekerWorkExperienceEvidence>(new WorkExperienceEvidenceConfiguration());
+        modelBuilder.ApplyConfiguration<WorkExperienceEvidenceCleanup>(new WorkExperienceEvidenceConfiguration());
+        modelBuilder.ApplyConfiguration<RecruiterVerificationRequest>(new RecruiterVerificationConfiguration());
+        modelBuilder.ApplyConfiguration<RecruiterVerificationDocument>(new RecruiterVerificationConfiguration());
     }
 }

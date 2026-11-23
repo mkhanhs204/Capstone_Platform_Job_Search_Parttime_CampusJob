@@ -15,19 +15,22 @@ public class UpdateUserAccountStatusHandler
     private readonly ICurrentUser _currentUser;
     private readonly UpdateUserAccountStatusValidator _validator;
     private readonly IAuthSessionService _sessions;
+    private readonly IModerationNotificationService? _notificationService;
 
     public UpdateUserAccountStatusHandler(
         IUserAccountRepository repository,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
         UpdateUserAccountStatusValidator validator,
-        IAuthSessionService sessions)
+        IAuthSessionService sessions,
+        IModerationNotificationService? notificationService = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _validator = validator;
         _sessions = sessions;
+        _notificationService = notificationService;
     }
 
     public async Task<Result> HandleAsync(
@@ -133,6 +136,19 @@ public class UpdateUserAccountStatusHandler
 
         // 10. Lưu trạng thái và lịch sử cùng một lần
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        // 11. Gửi thông báo (trong app + email) kèm lý do cho người dùng bị đổi trạng thái
+        if (_notificationService is not null)
+        {
+            await _notificationService.NotifyUserAccountStatusChangedAsync(
+                user.Id,
+                user.Email,
+                string.IsNullOrWhiteSpace(user.FullName) ? user.Username : user.FullName,
+                newStatus,
+                moderationAction.Reason,
+                cancellationToken);
+        }
+
         await _sessions.RevokeAllUserSessionsAsync(user.Id, cancellationToken);
 
         return Result.Success();

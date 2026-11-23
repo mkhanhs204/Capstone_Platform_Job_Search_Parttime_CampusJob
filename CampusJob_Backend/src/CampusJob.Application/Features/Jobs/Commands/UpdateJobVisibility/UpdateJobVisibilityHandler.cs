@@ -33,18 +33,30 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobId(command.JobId);
+
             var job = await _jobRepository.GetByIdAsync(command.JobId, cancellationToken);
             if (job is null)
                 throw new AppException(ErrorCode.JobNotFound);
 
-            if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.Ordinal))
+            if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
 
             // Chan viec tu mo an (IsHidden = false) neu tin bi tu choi boi AI hoac MANAGER
-            if(!command.IsHidden && (job.AiModerationStatus == JobAiModerationStatus.Rejected ||
+            if (!command.IsHidden && (job.AiModerationStatus == JobAiModerationStatus.Rejected ||
              job.ManagerModerationStatus == JobManagerModerationStatus.Rejected))
             {
                 throw new AppException(ErrorCode.CannotUnhideRejectedJob);
+            }
+
+            // Chi cho phep an/hien tin dang OPEN, chua het han va khong dang cho duyet/can sua
+            if (job.Status != JobStatus.Open
+                || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow)
+                || job.ManagerModerationStatus is JobManagerModerationStatus.Pending
+                    or JobManagerModerationStatus.ChangesRequested
+                || job.AiModerationStatus == JobAiModerationStatus.Pending)
+            {
+                throw new AppException(ErrorCode.JobStatusNotEditable);
             }
 
             if (job.IsHidden != command.IsHidden)

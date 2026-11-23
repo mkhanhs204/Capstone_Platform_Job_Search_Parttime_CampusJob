@@ -30,7 +30,7 @@ public sealed class ModerationOpenApiContractTests
             Assert.Equal(new[] { "content", "type" }, document.Components.Schemas[schemaName].Properties.Keys.Order());
 
         var logs = document.Paths["/api/admin/system-logs"].Operations[OperationType.Get];
-        Assert.Equal(new[] { "afterid", "category", "eventtype", "fromutc", "level", "limit", "search", "toutc" },
+        Assert.Equal(new[] { "afterid", "category", "eventtype", "fromutc", "level", "limit", "pagenumber", "pagesize", "search", "sortdir", "toutc" },
             logs.Parameters.Select(parameter => parameter.Name.ToLowerInvariant()).Order());
         Assert.All(logs.Parameters, parameter => Assert.Equal(ParameterLocation.Query, parameter.In));
         var report = document.Paths["/api/admin/system-reports/system-logs"].Operations[OperationType.Get];

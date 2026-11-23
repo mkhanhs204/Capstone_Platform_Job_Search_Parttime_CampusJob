@@ -51,6 +51,8 @@ public class AutoCompleteOverdueApplicationsHandlerTests
         Assert.Equal("seeker", notification.UserId);
         Assert.Equal("SHIFT_COMPLETED", notification.NotificationType);
         Assert.False(notification.IsRead);
+        Assert.Equal("Ca làm đã được tự động hoàn thành", notification.Title);
+        Assert.Equal("Ca làm của công việc 'Test job' ngày 01/11/2026 đã được hệ thống tự động đánh dấu hoàn thành sau 72 giờ kể từ khi kết thúc ca.", notification.Content);
         var outbox = Assert.Single(store.Outbox);
         Assert.Equal("APP_STATUS:42:COMPLETED", outbox.EventKey);
         Assert.Equal("APPLICATION_COMPLETED", outbox.EventType);
@@ -208,6 +210,80 @@ public class AutoCompleteOverdueApplicationsHandlerTests
         Assert.Empty(store.Calls);
     }
 
+    [Fact]
+    public async Task RecurringShiftBefore72HoursAfterLastOccurrenceIsNotCompleted()
+    {
+        // Last occurrence: Wednesday 2026-11-04 22:00..02:00+07 -> ends 2026-11-05 02:00+07 (2026-11-04 19:00 UTC)
+        // 72h later: 2026-11-07 19:00 UTC
+        var store = new Store
+        {
+            Item = Store.CreateRecurringItem(),
+            Now = new DateTime(2026, 11, 7, 18, 59, 59, DateTimeKind.Utc)
+        };
+
+        var completed = await store.Handler().HandleAsync(new(42, "seeker"));
+
+        Assert.True(completed.IsSuccess);
+        Assert.False(completed.Value);
+        Assert.Equal(ApplicationStatus.Confirmed, store.Item.Status);
+        AssertNoWrites(store);
+    }
+
+    [Fact]
+    public async Task RecurringShiftAt72HoursAfterLastOccurrenceCompletesWithRecurringPayload()
+    {
+        // EndDate is Friday 2026-11-06, but DaysOfWeek only includes Mon(1) and Wed(3).
+        // Last occurrence is Wed 2026-11-04 22:00 -> Thu 2026-11-05 02:00+07 = 2026-11-04 19:00 UTC.
+        // 72h later: 2026-11-07 19:00 UTC.
+        var store = new Store
+        {
+            Item = Store.CreateRecurringItem(),
+            Now = new DateTime(2026, 11, 7, 19, 0, 0, DateTimeKind.Utc)
+        };
+
+        var completed = await store.Handler().HandleAsync(new(42, "seeker"));
+
+        Assert.True(completed.IsSuccess);
+        Assert.True(completed.Value);
+        Assert.Equal(ApplicationStatus.Completed, store.Item.Status);
+        Assert.Equal(1, store.Commits);
+        Assert.Single(store.Notifications);
+        Assert.Contains("Test job", store.Notifications[0].Content);
+        Assert.Contains("Lịch làm việc định kỳ", store.Notifications[0].Content);
+        Assert.DoesNotContain("''", store.Notifications[0].Content);
+        Assert.Single(store.Outbox);
+        using var payload = JsonDocument.Parse(store.Outbox[0].Payload);
+        Assert.Equal(9, payload.RootElement.GetProperty("jobRecurringShiftId").GetInt64());
+        Assert.True(payload.RootElement.GetProperty("jobTimeSlotId").ValueKind == JsonValueKind.Null);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public async Task ProjectDeadlineAutoCompletesAtExactSeventyTwoHourBoundary(int deltaTicks, bool expected)
+    {
+        var deadlineUtc = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+        var item = Store.CreateItem();
+        item.JobTimeSlot = null;
+        item.JobTimeSlotId = null;
+        item.JobRecurringShift = null;
+        item.JobRecurringShiftId = null;
+        item.Job = new Job
+        {
+            Id = 5,
+            Title = "Dự án thiết kế",
+            JobType = JobType.ProjectDeadline,
+            Deadline = deadlineUtc
+        };
+        var store = new Store { Item = item, Now = deadlineUtc.AddHours(72).AddTicks(deltaTicks) };
+
+        var result = await store.Handler().HandleAsync(new(42, "seeker"));
+
+        Assert.Equal(expected, result.Value);
+        Assert.Equal(expected ? ApplicationStatus.Completed : ApplicationStatus.Confirmed, item.Status);
+    }
+
     private static void AssertNoWrites(Store store)
     {
         Assert.Empty(store.Histories);
@@ -280,6 +356,27 @@ public class AutoCompleteOverdueApplicationsHandlerTests
                 Id = 42, JobSeekerId = "seeker", JobId = 10, JobTimeSlotId = 1, CvSnapshotUrl = "submitted-cv",
                 Job = new Job { Id = 10, RecruiterId = "recruiter", Title = "Test job" },
                 JobTimeSlot = new JobTimeSlot { Id = 1, WorkDate = new(2026, 11, 1), StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(15) }
+            };
+            item.MoveToTestStatus(state);
+            item.ClearDomainEvents();
+            return item;
+        }
+        public static JobApplication CreateRecurringItem(ApplicationStatus state = ApplicationStatus.Confirmed)
+        {
+            var item = new JobApplication
+            {
+                Id = 42, JobSeekerId = "seeker", JobId = 10, JobRecurringShiftId = 9, CvSnapshotUrl = "submitted-cv",
+                Job = new Job { Id = 10, RecruiterId = "recruiter", Title = "Test job" },
+                JobRecurringShift = new JobRecurringShift
+                {
+                    Id = 9,
+                    JobId = 10,
+                    DaysOfWeek = "[1,3]",
+                    StartDate = new DateOnly(2026, 11, 2),
+                    EndDate = new DateOnly(2026, 11, 6),
+                    StartTime = TimeSpan.FromHours(22),
+                    EndTime = TimeSpan.FromHours(2)
+                }
             };
             item.MoveToTestStatus(state);
             item.ClearDomainEvents();

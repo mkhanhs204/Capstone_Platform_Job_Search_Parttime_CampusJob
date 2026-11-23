@@ -22,6 +22,45 @@ public class RejectCandidateHandlerTests
     private readonly FakeApplicationRepository _appRepo = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
 
+    [Fact]
+    public async Task HandleAsync_RejectsStaleDecision_WhenApplicationWasWithdrawnBeforeLock()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var shift = CreateSampleShift();
+        _appRepo.ApplicationWithShiftToReturn = CreateApplication(shift: shift, status: ApplicationStatus.Pending);
+        _appRepo.LockedApplication = CreateApplication(shift: shift, status: ApplicationStatus.Withdrawn);
+
+        var error = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new RejectCandidateCommand("Chưa phù hợp", 100, 1)));
+
+        Assert.Equal(ErrorCode.ApplicationInvalidStateTransition, error.ErrorCode);
+        Assert.Equal(ApplicationStatus.Withdrawn, _appRepo.LockedApplication.Status);
+        Assert.True(_unitOfWork.RollbackTransactionCalled);
+        Assert.False(_unitOfWork.CommitTransactionCalled);
+        Assert.Null(_appRepo.UpdatedApplication);
+        Assert.Null(_appRepo.AddedStatusHistory);
+        Assert.Null(_appRepo.AddedNotification);
+        Assert.Null(_appRepo.AddedOutbox);
+    }
+
+    [Fact]
+    public async Task HandleAsync_RejectsMissingTimeSlotFromLockedSnapshotBeforeWriting()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob();
+        _appRepo.ApplicationWithShiftToReturn = CreateApplication(shift: CreateSampleShift(), status: ApplicationStatus.Pending);
+        _appRepo.LockedApplication = CreateApplication(shift: null, status: ApplicationStatus.Pending);
+
+        var error = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new RejectCandidateCommand("Chưa phù hợp", 100, 1)));
+
+        Assert.Equal(ErrorCode.JobShiftNotFound, error.ErrorCode);
+        Assert.Equal(ApplicationStatus.Pending, _appRepo.LockedApplication.Status);
+        Assert.True(_unitOfWork.RollbackTransactionCalled);
+        Assert.False(_unitOfWork.CommitTransactionCalled);
+        Assert.Null(_appRepo.UpdatedApplication);
+        Assert.Null(_appRepo.AddedOutbox);
+    }
+
     private RejectCandidateHandler CreateHandler()
     {
         _appRepo.CurrentJob = () => _jobRepo.JobToReturn;
@@ -36,7 +75,6 @@ public class RejectCandidateHandlerTests
             RecruiterId = recruiterId,
             Title = title,
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
     }
@@ -541,7 +579,6 @@ public class RejectCandidateHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
@@ -561,13 +598,15 @@ public class RejectCandidateHandlerTests
     private sealed class FakeApplicationRepository : IApplicationRepository
     {
         public ApplicationEntity? ApplicationWithShiftToReturn { get; set; }
+        public ApplicationEntity? LockedApplication { get; set; }
         public Func<Job?> CurrentJob { get; set; } = () => null;
         public Task<CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot> GetOfferMutationSnapshotAsync(string owner, long selectedId, CancellationToken cancellationToken = default)
         {
-            var item = ApplicationWithShiftToReturn!;
+            var item = LockedApplication ?? ApplicationWithShiftToReturn!;
             item.Job = CurrentJob()!;
+            var shift = item.JobTimeSlot;
             return Task.FromResult(new CampusJob.Application.Features.Offers.Models.OfferMutationSnapshot(
-                new[] { item }, new[] { item.JobTimeSlot }, item.JobTimeSlot.Applications.ToArray()));
+                [item], shift is null ? [] : [shift], shift?.Applications.ToArray() ?? []));
         }
         public ApplicationEntity? UpdatedApplication { get; private set; }
         public ApplicationStatusHistory? AddedStatusHistory { get; private set; }
@@ -626,6 +665,9 @@ public class RejectCandidateHandlerTests
             long? jobTimeSlotId,
             ApplicationStatus? status,
             string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)

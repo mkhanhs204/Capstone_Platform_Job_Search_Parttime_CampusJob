@@ -53,8 +53,12 @@ public class UsersController : ControllerBase
 
         return StatusCode(StatusCodes.Status201Created, new
         {
-            Id = result.Value,
-            Message = "User account created successfully."
+            Id = result.Value!.Id,
+            AccountStatus = "PENDING_VERIFICATION",
+            VerificationEmailSent = result.Value.VerificationEmailSent,
+            Message = result.Value.VerificationEmailSent
+                ? "User account created successfully. Verification OTP has been sent to the user's email."
+                : "User account created in pending verification status, but the verification email could not be sent."
         });
     }
 

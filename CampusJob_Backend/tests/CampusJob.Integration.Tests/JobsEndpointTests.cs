@@ -23,7 +23,7 @@ public class JobsEndpointTests
         var fakeRepo = new FakeJobRepo();
         fakeRepo.Jobs.Add(CreateJob(1, "Barista Part-time", 32000m, true));
         var handler = new GetJobsListHandler(fakeRepo, new FakeUser());
-        var controller = new JobsController(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, handler);
+        var controller = new JobsController(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, handler, null!, null!, null!);
 
         var query = new GetJobsListQuery(Keyword: "Barista");
 
@@ -45,7 +45,7 @@ public class JobsEndpointTests
         fakeRepo.Jobs.Add(CreateJob(1, "Pha che quan 3", 30000m, false));
         fakeRepo.Jobs.Add(CreateJob(2, "Phuc vu ca sang", 35000m, true));
         var handler = new GetJobsListHandler(fakeRepo, new FakeUser());
-        var controller = new JobsController(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, handler);
+        var controller = new JobsController(null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, null!, handler, null!, null!, null!);
 
         // Act
         var actionResult = await controller.GetJobs(new GetJobsListQuery());

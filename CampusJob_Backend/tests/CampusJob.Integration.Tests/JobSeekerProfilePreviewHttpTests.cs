@@ -32,10 +32,15 @@ public partial class JobSeekerCommandBindingTests
             new ProfileSkillDto(2, "Teamwork", ProficiencyLevel.Advanced)
         }, preview.Skills);
         Assert.Equal(new long[] { 2, 1 }, preview.PortfolioMedia.Select(media => media.Id));
+        Assert.Equal("Barista", Assert.Single(preview.WorkExperiences).Role);
 
         using var document = JsonDocument.Parse(json);
-        Assert.Equal(new[] { "avatarUrl", "displayName", "portfolioMedia", "selfIntroduction", "skills" },
+        Assert.Equal(new[] { "avatarUrl", "displayName", "portfolioMedia", "selfIntroduction", "skills", "workExperiences" },
             document.RootElement.EnumerateObject().Select(property => property.Name).Order());
+        var experienceJson = document.RootElement.GetProperty("workExperiences")[0];
+        Assert.False(experienceJson.TryGetProperty("version", out _));
+        Assert.False(experienceJson.TryGetProperty("createdAtUtc", out _));
+        Assert.False(experienceJson.TryGetProperty("jobSeekerId", out _));
         foreach (var secret in new[] { "private@example.com", "private-password-hash", "private-username", "private-phone",
                      "private-street-address", "105.8123", "21.0123", "private-cv.pdf", "https://private.example/cv.pdf" })
             Assert.DoesNotContain(secret, json);
@@ -68,6 +73,7 @@ public partial class JobSeekerCommandBindingTests
         Assert.Null(preview.SelfIntroduction);
         Assert.Empty(preview.Skills);
         Assert.Empty(preview.PortfolioMedia);
+        Assert.Empty(preview.WorkExperiences);
         Assert.Equal(ProfileVisibility.Hidden, _store.Profile.ProfileVisibility);
         Assert.Null(_store.Profile.PublishedAtUtc);
         Assert.Equal(0, _store.SaveCalls);
@@ -143,7 +149,7 @@ public partial class JobSeekerCommandBindingTests
         Assert.Equal("#/components/schemas/PublicProfilePreviewDto", operation.GetProperty("responses").GetProperty("200")
             .GetProperty("content").GetProperty("application/json").GetProperty("schema").GetProperty("$ref").GetString());
         var properties = root.GetProperty("components").GetProperty("schemas").GetProperty("PublicProfilePreviewDto").GetProperty("properties");
-        Assert.Equal(new[] { "avatarUrl", "displayName", "portfolioMedia", "selfIntroduction", "skills" },
+        Assert.Equal(new[] { "avatarUrl", "displayName", "portfolioMedia", "selfIntroduction", "skills", "workExperiences" },
             properties.EnumerateObject().Select(property => property.Name).Order());
     }
 
@@ -164,6 +170,9 @@ public partial class JobSeekerCommandBindingTests
             Id = 5, JobSeekerId = _store.Profile.Id, FileUrl = "https://private.example/cv.pdf",
             OriginalFileName = "private-cv.pdf"
         };
+        _store.Profile.WorkExperiences.Add(JobSeekerWorkExperience.Create(_store.Profile.Id, "Barista", "Cafe",
+            EmploymentType.PartTime, new DateOnly(2025, 1, 1), null, true, "Weekends", null,
+            new DateTime(2026, 11, 10, 10, 0, 0, DateTimeKind.Utc)));
         _store.Profile.JobSeekerSkills.Add(new JobSeekerSkill
         {
             JobSeekerId = _store.Profile.Id, SkillId = 2, ProficiencyLevel = ProficiencyLevel.Advanced,

@@ -23,6 +23,10 @@ public interface IAnalyticsRepository
     Task<IReadOnlyList<DailyActivityDto>> GetDailyActivityAsync(DateTime fromUtc, DateTime toUtcExclusive,
         DateTime nowUtc, CancellationToken cancellationToken = default);
     Task<int> GetActiveUsersAsync(string? role, CancellationToken cancellationToken = default);
+    Task<int> GetActiveUsersAsync(string? role, DateTime? asOfUtc, CancellationToken cancellationToken = default) =>
+        GetActiveUsersAsync(role, cancellationToken);
     Task<JobPostingPerformanceDto> GetJobPostingPerformanceAsync(GetJobPostingPerformanceQuery query,
         AnalyticsPeriod period, DateTime nowUtc, int? exportLimit = null, CancellationToken cancellationToken = default);
+    Task<RecruiterDashboardDto> GetRecruiterDashboardAsync(string recruiterId, string? range = null, CancellationToken cancellationToken = default) =>
+        throw new NotImplementedException();
 }

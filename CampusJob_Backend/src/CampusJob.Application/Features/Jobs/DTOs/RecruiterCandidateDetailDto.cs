@@ -1,4 +1,4 @@
-﻿using CampusJob.Domain.Enums;
+using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -41,7 +41,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         long ReviewId,
         int Rating,
         string? Comment,
-        DateTime CreatedAtUtc
+        DateTime CreatedAtUtc,
+        bool IsHidden = false
         );
     public record RecruiterCandidateDetailDto
     {
@@ -49,7 +50,18 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public long ApplicationId { get; init; }
         public long JobId { get; init; }
         public string JobTitle { get; init; } = string.Empty;
-        public long JobTimeSlotId { get; init; }
+        public long? JobTimeSlotId { get; init; }
+        public long? JobRecurringShiftId { get; init; }
+        public string? RecurringShiftName { get; init; }
+        public string? RecurringDaysOfWeek { get; init; }
+        public DateOnly? RecurringStartDate { get; init; }
+        public DateOnly? RecurringEndDate { get; init; }
+        public DateTime? WorkStartsAtUtc { get; init; }
+        public DateTime? WorkEndsAtUtc { get; init; }
+        public DateTime? FirstShiftEndsAtUtc { get; init; }
+        public JobType JobType { get; init; } = JobType.SpecificShift;
+        public DateTime? Deadline { get; init; }
+        public bool IsRemote { get; init; }
         public DateOnly WorkDate { get; init; }
         public TimeSpan StartTime { get; init; }
         public TimeSpan EndTime { get; init; }
@@ -76,7 +88,6 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public string? AvatarUrl { get; init; }
         public string? Address { get; init; }
         public string? SelfIntroduction { get; init; }
-        public ProfileVisibility ProfileVisibility { get; init; }
         // Uy tin va thong ke
         public double? AverageRating { get; init; }
         public int TotalReviewsCount { get; init; }
@@ -85,6 +96,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         // Ki nang , Portfolio, Review
         public IReadOnlyList<CandidateSkillItemDto> Skills { get; init; } = Array.Empty<CandidateSkillItemDto>();
         public IReadOnlyList<CandidatePortfolioItemDto> PortfolioMedia { get; init; } = Array.Empty<CandidatePortfolioItemDto>();
+        public IReadOnlyList<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto> WorkExperiences { get; init; }
+            = Array.Empty<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>();
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
         public IReadOnlyList<CandidateCriterionEvaluationDto> CriteriaEvaluations { get; init; } = Array.Empty<CandidateCriterionEvaluationDto>();
         public IReadOnlyList<ApplicationStatusHistoryItemDto> StatusHistory { get; init; } = Array.Empty<ApplicationStatusHistoryItemDto>();

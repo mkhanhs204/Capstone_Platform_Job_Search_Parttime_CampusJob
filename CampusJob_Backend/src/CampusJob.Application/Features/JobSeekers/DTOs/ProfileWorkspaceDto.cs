@@ -9,11 +9,12 @@ public sealed record ProfileWorkspaceDto(
     string? Address,
     ProfileLocationDto Location,
     string? SelfIntroduction,
-    ProfileVisibility ProfileVisibility,
-    DateTime? PublishedAtUtc,
     IReadOnlyList<ProfileSkillDto> Skills,
     IReadOnlyList<PortfolioMediaDto> PortfolioMedia,
-    CurrentCvDto? CurrentCv);
+    CurrentCvDto? CurrentCv)
+{
+    public IReadOnlyList<WorkExperienceDto> WorkExperiences { get; init; } = Array.Empty<WorkExperienceDto>();
+}
 
 public sealed record ProfileLocationDto(
     double Latitude,

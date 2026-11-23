@@ -42,6 +42,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired);
 
+            JobPostingValidationRules.EnsurePositiveJobAndApplicationId(command.JobId, command.ApplicationId);
+
             // Rangting 1 den 5, Cmt < 1000 ki tu
             if (command.Rating is < 1 or > 5)
                 throw new AppException(ErrorCode.ReviewRatingInvalid);
@@ -116,7 +118,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
                 return Result<CandidateApplicationReviewDto>.Success(
-                    new CandidateApplicationReviewDto(review.Id, review.Rating, review.Comment, review.CreatedAtUtc));
+                    new CandidateApplicationReviewDto(review.Id, review.Rating, review.Comment, review.CreatedAtUtc, review.IsHidden));
             }
             catch
             {

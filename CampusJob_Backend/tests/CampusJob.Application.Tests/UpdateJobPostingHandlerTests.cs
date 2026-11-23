@@ -22,8 +22,72 @@ public class UpdateJobPostingHandlerTests
     private readonly FakeRecruiterRepository _recruiterRepo = new();
     private readonly FakeLocationService _locationService = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
+    private readonly FakeNotificationOutboxRepository _outboxRepo = new();
     private readonly UpdateJobPostingValidator _validator = new();
     private readonly JobAiClientStub _aiClient = new();
+
+    [Theory]
+    [InlineData(JobType.SpecificShift)]
+    [InlineData(null)]
+    public async Task HandleAsync_RejectsInvalidProjectUpdatesBeforeMutatingTheJob(JobType? suppliedJobType)
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        job.SalaryType = SalaryType.Project;
+        job.Deadline = DateTime.UtcNow.AddDays(20);
+        job.JobTimeSlots.Clear();
+        _jobRepo.JobToReturn = job;
+        var originalDeadline = job.Deadline;
+        var originalSalary = job.Salary;
+        var command = CreateValidCommand() with
+        {
+            JobType = suppliedJobType, SalaryType = SalaryType.Hourly, Salary = 30000
+        };
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => CreateHandler().HandleAsync(command));
+
+        Assert.Equal(suppliedJobType.HasValue, error.Errors.ContainsKey("JobType"));
+        Assert.Contains("SalaryType", error.Errors.Keys);
+        Assert.Contains("Deadline", error.Errors.Keys);
+        Assert.Equal((JobType.ProjectDeadline, SalaryType.Project, originalSalary, originalDeadline),
+            (job.JobType, job.SalaryType, job.Salary, job.Deadline));
+        Assert.Equal(0, _aiClient.Calls);
+    }
+
+    [Theory]
+    [InlineData(JobType.SpecificShift, false)]
+    [InlineData(JobType.SpecificShift, true)]
+    [InlineData(JobType.RecurringParttime, false)]
+    [InlineData(JobType.RecurringParttime, true)]
+    [InlineData(JobType.ProjectDeadline, false)]
+    [InlineData(JobType.ProjectDeadline, true)]
+    public async Task HandleAsync_ValidatesUpdatesUsingStoredJobType(JobType jobType, bool includeJobType)
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        var command = CreateValidCommand();
+        if (jobType == JobType.RecurringParttime)
+        {
+            (job, command, _) = CreateRecurringUpdate();
+        }
+        else if (jobType == JobType.ProjectDeadline)
+        {
+            job.JobTimeSlots.Clear();
+            command = command with
+            {
+                SalaryType = SalaryType.Project, Salary = 2500000, Deadline = DateTime.UtcNow.AddDays(14),
+                Vacancies = 4, Shifts = []
+            };
+        }
+        job.JobType = jobType;
+        _jobRepo.JobToReturn = job;
+
+        var result = await CreateHandler().HandleAsync(command with { JobType = includeJobType ? jobType : null });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(jobType, job.JobType);
+        Assert.Equal(command.SalaryType, job.SalaryType);
+        Assert.Equal(command.Deadline, job.Deadline);
+    }
 
     private UpdateJobPostingHandler CreateHandler()
     {
@@ -34,14 +98,20 @@ public class UpdateJobPostingHandlerTests
             _locationService,
             _unitOfWork,
             _validator,
-            new AnalyzeJobHandler(_aiClient, new()));
+            new AnalyzeJobHandler(_aiClient, new()),
+            notificationOutboxRepository: _outboxRepo);
     }
 
-    private static ApplicationEntity CreateApplication(long id, ApplicationStatus status, DateTime? offerExpiresAtUtc = null)
+    private static ApplicationEntity CreateApplication(
+        long id,
+        ApplicationStatus status,
+        DateTime? offerExpiresAtUtc = null,
+        string jobSeekerId = "seeker_1")
     {
         var app = new ApplicationEntity
         {
             Id = id,
+            JobSeekerId = jobSeekerId,
             OfferExpiresAtUtc = offerExpiresAtUtc
         };
 
@@ -88,10 +158,6 @@ public class UpdateJobPostingHandlerTests
                     Applications = new List<ApplicationEntity>()
                 }
             },
-            JobRequiredSkills = new List<JobRequiredSkill>
-            {
-                new() { JobId = 100, SkillId = 10, MinimumLevel = ProficiencyLevel.Intermediate }
-            },
             JobCandidateCriteria = new List<JobCandidateCriterion>
             {
                 new() { Id = 50, JobId = 100, CriterionName = "Năm sinh viên", CriterionValue = "Năm 2 trở lên", IsRequired = true }
@@ -115,7 +181,7 @@ public class UpdateJobPostingHandlerTests
             Latitude = 10.8412,
             Longitude = 106.8099,
             Salary = 150000,
-            ExpiredAtUtc = DateTime.UtcNow.AddDays(10),
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(6),
             PublishNow = false,
             Shifts = new List<UpdateJobShiftInput>
             {
@@ -128,15 +194,148 @@ public class UpdateJobPostingHandlerTests
                     Vacancies = 3
                 }
             },
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 10, MinimumLevel = ProficiencyLevel.Intermediate }
-            },
             CandidateCriteria = new List<UpdateJobCriterionInput>
             {
                 new() { Id = 50, CriterionName = "Năm sinh viên", CriterionValue = "Năm 2 trở lên", IsRequired = true }
             }
         };
+    }
+
+    private static (Job Job, UpdateJobPostingCommand Command, UpdateRecurringShiftInput Existing) CreateRecurringUpdate()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var input = new UpdateRecurringShiftInput(11, "Ca sáng", "[1,3]", TimeSpan.FromHours(8),
+            TimeSpan.FromHours(11), start, start.AddDays(30), 3);
+        job.JobType = JobType.RecurringParttime;
+        job.JobTimeSlots.Clear();
+        job.RecurringShifts.Add(new JobRecurringShift
+        {
+            Id = input.Id!.Value, JobId = job.Id, ShiftName = input.ShiftName, DaysOfWeek = input.DaysOfWeek,
+            StartTime = input.StartTime, EndTime = input.EndTime, StartDate = input.StartDate,
+            EndDate = input.EndDate, Vacancies = input.Vacancies
+        });
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime, SalaryType = SalaryType.Monthly, Salary = 3000000,
+            Shifts = [], RecurringShifts = [input]
+        };
+        return (job, command, input);
+    }
+
+    [Fact]
+    public async Task HandleAsync_UpdatesAddsAndRemovesUnreservedRecurringGroups()
+    {
+        var (job, command, existing) = CreateRecurringUpdate();
+        job.RecurringShifts.Add(new JobRecurringShift { Id = 12, JobId = job.Id });
+        _jobRepo.JobToReturn = job;
+        var newGroup = existing with { Id = null, ShiftName = "  Ca chiều  ", StartTime = TimeSpan.FromHours(14), EndTime = TimeSpan.FromHours(17) };
+        command = command with { RecurringShifts = [existing with { ShiftName = "", Vacancies = 5 }, newGroup] };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Collection(job.RecurringShifts,
+            shift =>
+            {
+                Assert.Equal(11L, shift.Id);
+                Assert.Equal(5, shift.Vacancies);
+                Assert.Contains("08:00", shift.ShiftName);
+            },
+            shift =>
+            {
+                Assert.Equal(job.Id, shift.JobId);
+                Assert.Equal("Ca chiều", shift.ShiftName);
+                Assert.Equal((newGroup.StartDate, newGroup.EndDate, newGroup.StartTime, newGroup.EndTime),
+                    (shift.StartDate, shift.EndDate, shift.StartTime, shift.EndTime));
+            });
+    }
+
+    [Theory]
+    [InlineData("remove")]
+    [InlineData("start-time")]
+    [InlineData("end-time")]
+    [InlineData("start-date")]
+    [InlineData("end-date")]
+    [InlineData("days")]
+    [InlineData("capacity")]
+    [InlineData("unknown")]
+    public async Task HandleAsync_RejectsInvalidRecurringGroupChanges(string change)
+    {
+        var (job, command, existing) = CreateRecurringUpdate();
+        var group = Assert.Single(job.RecurringShifts);
+        group.Applications.Add(CreateApplication(1, ApplicationStatus.Confirmed));
+        group.Applications.Add(CreateApplication(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(1)));
+        _jobRepo.JobToReturn = job;
+        var (input, expected) = change switch
+        {
+            "remove" => (existing with { Id = null }, ErrorCode.AppliedShiftCannotBeDeleted),
+            "start-time" => (existing with { StartTime = TimeSpan.FromHours(9) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "end-time" => (existing with { EndTime = TimeSpan.FromHours(12) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "start-date" => (existing with { StartDate = existing.StartDate.AddDays(1) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "end-date" => (existing with { EndDate = existing.EndDate.AddDays(1) }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "days" => (existing with { DaysOfWeek = "[2,4]" }, ErrorCode.AppliedShiftTimeCannotBeChanged),
+            "capacity" => (existing with { Vacancies = 1 }, ErrorCode.ShiftVacanciesBelowReservedCount),
+            _ => (existing with { Id = 99 }, ErrorCode.JobShiftNotFound)
+        };
+        if (change == "unknown")
+            group.Applications.Clear();
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(command with { RecurringShifts = [input] }));
+
+        Assert.Equal(expected, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_AllowsReducingRecurringCapacityToTheNumberOfActiveReservations()
+    {
+        var (job, command, existing) = CreateRecurringUpdate();
+        var group = Assert.Single(job.RecurringShifts);
+        group.Applications =
+        [
+            CreateApplication(1, ApplicationStatus.Confirmed),
+            CreateApplication(2, ApplicationStatus.Offered),
+            CreateApplication(3, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(-1)),
+            CreateApplication(4, ApplicationStatus.Pending)
+        ];
+        job.Applications = group.Applications.ToList();
+        _jobRepo.JobToReturn = job;
+
+        var result = await CreateHandler().HandleAsync(command with
+        {
+            CategoryId = 2,
+            RecurringShifts = [existing with { Vacancies = 2 }]
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, group.Vacancies);
+        Assert.Equal(2, job.CategoryId);
+    }
+
+    [Fact]
+    public async Task HandleAsync_SavesProjectDeadlineVacanciesAndRemoteAddress()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.JobType = JobType.ProjectDeadline;
+        job.JobTimeSlots.Clear();
+        _jobRepo.JobToReturn = job;
+        var previousLocation = job.Location;
+        var deadline = DateTime.UtcNow.AddDays(14);
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline, SalaryType = SalaryType.Project, Salary = 2500000,
+            Deadline = deadline, Vacancies = 4, IsRemote = true, Address = "", Latitude = null, Longitude = null,
+            Shifts = []
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal((4, (DateTime?)deadline, SalaryType.Project), (job.Vacancies, job.Deadline, job.SalaryType));
+        Assert.True(job.IsRemote);
+        Assert.Equal("Làm việc trực tuyến (Online)", job.Address);
+        Assert.Same(previousLocation, job.Location);
     }
 
     // =========================================================================
@@ -254,26 +453,6 @@ public class UpdateJobPostingHandlerTests
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.CategoryNotFound, ex.ErrorCode);
-    }
-
-    [Fact]
-    public async Task HandleAsync_ShouldThrowAppException_WhenRequiredSkillDoesNotExist()
-    {
-        // Arrange
-        _jobRepo.JobToReturn = CreateSampleJob();
-        _jobRepo.ExistingSkillIds.Clear(); // Không có skill nào tồn tại
-        var handler = CreateHandler();
-        var command = CreateValidCommand() with
-        {
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 999, MinimumLevel = ProficiencyLevel.Advanced }
-            }
-        };
-
-        // Act & Assert
-        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.SkillNotFound, ex.ErrorCode);
     }
 
     // =========================================================================
@@ -495,7 +674,7 @@ public class UpdateJobPostingHandlerTests
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.AppliedJobCriteriaCannotBeModified, ex.ErrorCode);
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
     }
 
     [Fact]
@@ -518,7 +697,7 @@ public class UpdateJobPostingHandlerTests
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.AppliedJobCriteriaCannotBeModified, ex.ErrorCode);
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
     }
 
     [Theory]
@@ -544,7 +723,7 @@ public class UpdateJobPostingHandlerTests
 
         // Act & Assert
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
-        Assert.Equal(ErrorCode.AppliedJobCriteriaCannotBeModified, ex.ErrorCode);
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
     }
 
     [Fact]
@@ -606,9 +785,11 @@ public class UpdateJobPostingHandlerTests
 
         // Assert
         Assert.True(result.IsSuccess);
+        Assert.Equal(requirements, job.Requirements);
+        Assert.Equal(requirements, result.Value.Requirements);
         Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
         Assert.Null(job.AiConfidenceScore);
-        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
         Assert.Equal(1, _aiClient.Calls);
         Assert.NotNull(job.AiModerationResultJson);
     }
@@ -952,6 +1133,205 @@ public class UpdateJobPostingHandlerTests
         Assert.False(_unitOfWork.TransactionRolledBack);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppliedJobCannotBeModified_WhenOpenJobHasApplications()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending));
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with { Title = "Tiêu đề mới sau khi có ứng viên" };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowUpdate_WhenOpenJobHasApplicationsAndChangesRequested()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending, jobSeekerId: "seeker_pending"));
+        job.Applications.Add(CreateApplication(2, ApplicationStatus.Confirmed, jobSeekerId: "seeker_confirmed"));
+        job.Applications.Add(CreateApplication(3, ApplicationStatus.Confirmed, jobSeekerId: "seeker_confirmed")); // duplicate seeker -> 1 notification
+        job.Applications.Add(CreateApplication(4, ApplicationStatus.Rejected, jobSeekerId: "seeker_rejected"));
+        job.Applications.Add(CreateApplication(5, ApplicationStatus.Withdrawn, jobSeekerId: "seeker_withdrawn"));
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            Title = "Tiêu đề đã sửa theo yêu cầu kiểm duyệt"
+        };
+        job.ExpiredAtUtc = command.ExpiredAtUtc;
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal("Tiêu đề đã sửa theo yêu cầu kiểm duyệt", job.Title);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.Equal(2, _outboxRepo.Added.Count);
+        Assert.All(_outboxRepo.Added, item =>
+        {
+            Assert.Equal("JOB_POSTING_UPDATED", item.Notification.NotificationType);
+            Assert.Equal("JOB_POSTING_UPDATED", item.Outbox.EventType);
+        });
+        Assert.Contains(_outboxRepo.Added, item => item.Notification.UserId == "seeker_pending");
+        Assert.Contains(_outboxRepo.Added, item => item.Notification.UserId == "seeker_confirmed");
+    }
+
+    [Theory]
+    [InlineData("Salary")]
+    [InlineData("Address")]
+    [InlineData("IsRemote")]
+    [InlineData("CategoryId")]
+    [InlineData("ExpiredAtUtc")]
+    [InlineData("AddShift")]
+    public async Task HandleAsync_ShouldThrowAppliedJobCoreTermsCannotBeModified_WhenChangesRequestedWithApplicationsModifiesCoreTerms(string field)
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending, jobSeekerId: "seeker_1"));
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand() with
+        {
+            Title = "Tiêu đề mới"
+        };
+        job.ExpiredAtUtc = command.ExpiredAtUtc;
+
+        command = field switch
+        {
+            "Salary" => command with { Salary = 90000 },
+            "Address" => command with { Address = "999 Đường Khác, Quận 1" },
+            "IsRemote" => command with { IsRemote = true },
+            "CategoryId" => command with { CategoryId = 2 },
+            "ExpiredAtUtc" => command with { ExpiredAtUtc = job.ExpiredAtUtc!.Value.AddHours(1) },
+            "AddShift" => command with
+            {
+                Shifts =
+                [
+                    .. command.Shifts,
+                    new UpdateJobShiftInput
+                    {
+                        WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                        StartTime = new TimeSpan(13, 0, 0),
+                        EndTime = new TimeSpan(17, 0, 0),
+                        Vacancies = 1
+                    }
+                ]
+            },
+            _ => command
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+        Assert.Equal(ErrorCode.AppliedJobCoreTermsCannotBeModified, ex.ErrorCode);
+        Assert.Empty(_outboxRepo.Added);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldNotEnqueueNotifications_WhenChangesRequestedWithApplicationsDoesNotChangeTextContent()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.Applications.Add(CreateApplication(1, ApplicationStatus.Pending, jobSeekerId: "seeker_1"));
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand();
+        job.ExpiredAtUtc = command.ExpiredAtUtc;
+
+        // Act
+        var result = await CreateHandler().HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Empty(_outboxRepo.Added);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowCoreTermChanges_WhenChangesRequestedAndNoApplications()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand() with
+        {
+            Salary = 220000,
+            Address = "456 Võ Văn Ngân, TP Thủ Đức",
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(8)
+        };
+
+        // Act
+        var result = await CreateHandler().HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(220000, job.Salary);
+        Assert.Equal("456 Võ Văn Ngân, TP Thủ Đức", job.Address);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.Empty(_outboxRepo.Added);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowValidationException_WhenExpiredAtExceedsMaxJobLifetimeDays()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.CreatedAtUtc = DateTime.UtcNow.AddDays(-10);
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            ExpiredAtUtc = job.CreatedAtUtc.AddDays(CampusJob.Application.Features.Jobs.JobPostingValidationRules.MaxJobLifetimeDays + 1)
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.ValidationException>(() => handler.HandleAsync(command));
+        Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowJobTypeChangeAndClearOldShifts_WhenJobIsDraft()
+    {
+        // Arrange
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.JobType = JobType.SpecificShift;
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Vacancies = 5,
+            ExpiredAtUtc = DateTime.UtcNow.AddDays(5),
+            Deadline = DateTime.UtcNow.AddDays(10),
+            Shifts = new List<UpdateJobShiftInput>(),
+            RecurringShifts = new List<UpdateRecurringShiftInput>()
+        };
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(JobType.ProjectDeadline, job.JobType);
+        Assert.Empty(job.JobTimeSlots);
+        Assert.Equal(5, job.Vacancies);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES (ĐẶT Ở CUỐI FILE)
     // =========================================================================
@@ -969,7 +1349,6 @@ public class UpdateJobPostingHandlerTests
         public Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Job? JobToReturn { get; set; }
         public readonly HashSet<int> ExistingCategoryIds = new() { 1, 2, 3 };
-        public readonly HashSet<long> ExistingSkillIds = new() { 1, 10, 20 };
 
         public Task<Job?> GetWithDetailsByIdAsync(long id, CancellationToken cancellationToken = default)
         {
@@ -982,7 +1361,6 @@ public class UpdateJobPostingHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(ExistingCategoryIds.Contains(categoryId));
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(skillIds.All(id => ExistingSkillIds.Contains(id)));
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
@@ -1080,5 +1458,26 @@ public class UpdateJobPostingHandlerTests
             TransactionRolledBack = true;
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FakeNotificationOutboxRepository : INotificationOutboxRepository
+    {
+        public List<(Notification Notification, NotificationOutbox Outbox)> Added { get; } = new();
+
+        public Task<bool> AddAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
+        {
+            CampusJob.Application.Features.Notifications.NotificationOutboxEvent.Bind(notification, outbox);
+            Added.Add((notification, outbox));
+            return Task.FromResult(true);
+        }
+
+        public Task<IReadOnlyList<long>> GetDispatchCandidateIdsAsync(DateTime nowUtc, int batchSize, long afterId = 0, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<long>>(Array.Empty<long>());
+
+        public Task<NotificationOutbox?> GetForUpdateAsync(long id, bool skipLocked, CancellationToken cancellationToken = default) =>
+            Task.FromResult<NotificationOutbox?>(null);
+
+        public Task<Notification?> GetNotificationForDispatchAsync(long id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Notification?>(null);
     }
 }

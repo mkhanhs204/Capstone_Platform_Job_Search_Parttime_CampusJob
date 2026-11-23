@@ -33,6 +33,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
             if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
                 throw new AppException(ErrorCode.AuthenticationRequired); 
 
+            JobPostingValidationRules.EnsurePositiveJobId(query.JobId);
+
             var job = await _jobRepository.GetWithDetailsByIdAsync(query.JobId, cancellationToken);
             if(job is null)
                 throw new AppException(ErrorCode.JobNotFound);
@@ -41,10 +43,19 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
             if(!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
 
-            return Result<RecruiterJobDetailDto>.Success(MapToDetailDto(job));
+            string? moderationReason = null;
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
+                job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
+                job.AiModerationStatus == JobAiModerationStatus.Flagged ||
+                job.AiModerationStatus == JobAiModerationStatus.Rejected)
+            {
+                moderationReason = await _jobRepository.GetLatestModerationReasonAsync(job.Id, cancellationToken);
+            }
+
+            return Result<RecruiterJobDetailDto>.Success(MapToDetailDto(job, moderationReason));
         }
 
-        public static RecruiterJobDetailDto MapToDetailDto(Job job)
+        public static RecruiterJobDetailDto MapToDetailDto(Job job, string? moderationReason = null)
         {
             var nowUtc = DateTime.UtcNow;
 
@@ -53,9 +64,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 .ThenBy(s => s.StartTime)
                 .Select(s =>
                 {
-                var totalApps = s.Applications.Count;
-                    var confirmedCount = s.Applications.Count(a =>a.Status == ApplicationStatus.Confirmed ||a.Status == ApplicationStatus.Completed);
-                    var activeOfferedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Offered &&(!a.OfferExpiresAtUtc.HasValue||a.OfferExpiresAtUtc.Value > nowUtc));
+                    var totalApps = s.Applications.Count;
+                    var confirmedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
+                    var activeOfferedCount = s.Applications.Count(a => a.Status == ApplicationStatus.Offered && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc.Value > nowUtc));
 
                     return new JobTimeSlotDetailDto
                     {
@@ -71,14 +82,31 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                     };
                 }).ToList();
 
-            var skills = job.JobRequiredSkills
-                .OrderBy(jr => jr.SkillId)
-                .Select(jr => new JobRequiredSkillDetailDto
+            var recurringShifts = (job.RecurringShifts ?? Array.Empty<JobRecurringShift>())
+                .OrderBy(r => r.StartDate)
+                .ThenBy(r => r.StartTime)
+                .Select(r =>
                 {
-                    SkillId = jr.SkillId,
-                    SkillName = jr.Skill?.Name ?? String.Empty,
-                    MinimumLevel = jr.MinimumLevel,
+                    var (confirmed, activeOffered, available) = r.GetCapacityStats(nowUtc);
+                    return new JobRecurringShiftDto(
+                        r.Id,
+                        r.JobId,
+                        r.ShiftName,
+                        r.DaysOfWeek,
+                        r.StartTime,
+                        r.EndTime,
+                        r.StartDate,
+                        r.EndDate,
+                        r.Vacancies,
+                        confirmed,
+                        activeOffered,
+                        available,
+                        r.Applications.Count
+                    );
                 }).ToList();
+
+            var totalApplications = job.Applications.Count;
+            var totalConfirmed = job.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed);
 
             var criteria = job.JobCandidateCriteria
                 .OrderBy(c => c.Id)
@@ -104,15 +132,23 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 Latitude = job.Location?.Y ?? 0,
                 Longitude = job.Location?.X ?? 0,
                 Salary = job.Salary,
+                SalaryType = job.SalaryType,
                 Status = job.Status,
                 IsHidden = job.IsHidden,
                 AiModerationStatus = job.AiModerationStatus,
                 AiConfidenceScore = job.AiConfidenceScore,
                 ManagerModerationStatus = job.ManagerModerationStatus,
+                ModerationReason = moderationReason,
                 CreatedAtUtc = job.CreatedAtUtc,
                 ExpiredAtUtc = job.ExpiredAtUtc,
+                JobType = job.JobType,
+                Vacancies = job.Vacancies,
+                Deadline = job.Deadline,
+                IsRemote = job.IsRemote,
+                TotalApplications = totalApplications,
+                TotalConfirmed = totalConfirmed,
+                RecurringShifts = recurringShifts,
                 Shifts = shifts,
-                RequiredSkills = skills,
                 CandidateCriteria = criteria
             };
         }

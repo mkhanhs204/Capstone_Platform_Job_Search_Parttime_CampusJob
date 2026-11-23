@@ -10,9 +10,124 @@ public class UpdateJobPostingValidatorTests
 {
     private readonly UpdateJobPostingValidator _validator = new();
 
+    [Theory]
+    [InlineData("[1,3,5]", true)]
+    [InlineData(" [1, 7] ", true)]
+    [InlineData("", false)]
+    [InlineData("[]", false)]
+    [InlineData("invalid", false)]
+    [InlineData("[0]", false)]
+    [InlineData("[9]", false)]
+    [InlineData("[\"1\"]", false)]
+    [InlineData("[1,2.5]", false)]
+    [InlineData("{}", false)]
+    public void Validate_RequiresRecurringDaysToBeAnArrayOfWeekdayNumbers(string daysOfWeek, bool isValid)
+    {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Monthly,
+            Salary = 3000000,
+            Shifts = [],
+            RecurringShifts = [new UpdateRecurringShiftInput(DaysOfWeek: daysOfWeek,
+                StartTime: TimeSpan.FromHours(8), EndTime: TimeSpan.FromHours(12),
+                StartDate: start, EndDate: start.AddDays(7))]
+        };
+
+        if (isValid)
+        {
+            _validator.Validate(command);
+            return;
+        }
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.Contains("Recurring shift #1: DaysOfWeek", Assert.Single(error.Errors["RecurringShifts"]));
+    }
+
+    [Fact]
+    public void Validate_RejectsInvalidRecurringScheduleAndSalaryType()
+    {
+        var start = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.RecurringParttime,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000,
+            Shifts = [],
+            RecurringShifts = [new UpdateRecurringShiftInput(10, new string('x', 101), "[]",
+                TimeSpan.FromHours(8), TimeSpan.FromHours(8), start, start.AddDays(-1), 0)]
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+
+        Assert.Contains("SalaryType", error.Errors.Keys);
+        Assert.Equal(5, error.Errors["RecurringShifts"].Length);
+    }
+
+    [Theory]
+    [InlineData(null, 0, "Deadline")]
+    [InlineData(1, 501, "Vacancies")]
+    [InlineData(-1, 1, "Deadline")]
+    public void Validate_RejectsInvalidProjectDeadlineOrVacancies(int? daysUntilDeadline, int vacancies, string errorKey)
+    {
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000,
+            Deadline = daysUntilDeadline.HasValue ? DateTime.UtcNow.AddDays(daysUntilDeadline.Value) : null,
+            Vacancies = vacancies,
+            Shifts = [],
+            ExpiredAtUtc = null
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+
+        Assert.Contains(errorKey, error.Errors.Keys);
+    }
+
+    [Fact]
+    public void Validate_RejectsApplicationDeadlineAfterProjectDeliveryDeadline()
+    {
+        var deadline = DateTime.UtcNow.AddDays(8);
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000,
+            Deadline = deadline,
+            ExpiredAtUtc = deadline.AddDays(1),
+            Vacancies = 3,
+            Shifts = []
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+
+        Assert.Equal("Application deadline must be strictly before the project delivery deadline.",
+            Assert.Single(error.Errors["ExpiredAtUtc"]));
+    }
+
+    [Fact]
+    public void Validate_RejectsApplicationDeadlineEqualToProjectDeliveryDeadline()
+    {
+        var deadline = DateTime.UtcNow.AddDays(8);
+        var command = CreateValidCommand() with
+        {
+            JobType = JobType.ProjectDeadline,
+            SalaryType = SalaryType.Project,
+            Salary = 2500000,
+            Deadline = deadline,
+            ExpiredAtUtc = deadline
+        };
+
+        var error = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.Contains("ExpiredAtUtc", error.Errors.Keys);
+    }
+
     private static UpdateJobPostingCommand CreateValidCommand()
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new UpdateJobPostingCommand
         {
             JobId = 1,
@@ -25,7 +140,7 @@ public class UpdateJobPostingValidatorTests
             Latitude = 10.8412,
             Longitude = 106.8099,
             Salary = 30000,
-            ExpiredAtUtc = DateTime.UtcNow.AddDays(7),
+            ExpiredAtUtc = DateTime.UtcNow.AddHours(6),
             PublishNow = false,
             Shifts = new List<UpdateJobShiftInput>
             {
@@ -37,10 +152,6 @@ public class UpdateJobPostingValidatorTests
                     EndTime = new TimeSpan(12, 0, 0),
                     Vacancies = 3
                 }
-            },
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 1, MinimumLevel = ProficiencyLevel.Beginner }
             },
             CandidateCriteria = new List<UpdateJobCriterionInput>
             {
@@ -259,13 +370,14 @@ public class UpdateJobPostingValidatorTests
     }
 
     [Fact]
-    public void Validate_ShouldPass_WhenSalaryIsNull()
+    public void Validate_ShouldThrowValidationException_WhenSalaryIsNull()
     {
         // Arrange
         var command = CreateValidCommand() with { Salary = null };
 
         // Act & Assert
-        _validator.Validate(command);
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("Salary"));
     }
 
     [Fact]
@@ -278,6 +390,17 @@ public class UpdateJobPostingValidatorTests
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
     }
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenExpiredAtUtcIsNull()
+    {
+        // Arrange
+        var command = CreateValidCommand() with { ExpiredAtUtc = null };
+
+        // Act & Assert
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("ExpiredAtUtc"));
+    }
+
 
     // =========================================================================
     // 8. KIỂM THỬ CA LÀM VIỆC (SHIFTS)
@@ -354,7 +477,7 @@ public class UpdateJobPostingValidatorTests
     }
 
     [Fact]
-    public void Validate_ShouldThrowValidationException_WhenStartTimeIsGreaterThanOrEqualToEndTime()
+    public void Validate_ShouldThrowValidationException_WhenStartTimeEqualsEndTime()
     {
         // Arrange
         var command = CreateValidCommand() with
@@ -366,7 +489,7 @@ public class UpdateJobPostingValidatorTests
                     Id = 1,
                     WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
                     StartTime = new TimeSpan(14, 0, 0),
-                    EndTime = new TimeSpan(13, 0, 0), // Start >= End
+                    EndTime = new TimeSpan(14, 0, 0),
                     Vacancies = 2
                 }
             }
@@ -375,7 +498,55 @@ public class UpdateJobPostingValidatorTests
         // Act & Assert
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("Shifts"));
-        Assert.Contains("must be strictly earlier than EndTime", ex.Errors["Shifts"][0]);
+        Assert.Contains("cannot be identical", ex.Errors["Shifts"][0]);
+    }
+
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenOvernightShiftExceedsMaxDuration()
+    {
+        // Arrange: 14:00 -> 13:00 (+1 day) = 23 hours > 12 hours max
+        var command = CreateValidCommand() with
+        {
+            Shifts = new List<UpdateJobShiftInput>
+            {
+                new()
+                {
+                    Id = 1,
+                    WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                    StartTime = new TimeSpan(14, 0, 0),
+                    EndTime = new TimeSpan(13, 0, 0),
+                    Vacancies = 2
+                }
+            }
+        };
+
+        // Act & Assert
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("Shifts"));
+        Assert.Contains("Shift duration cannot exceed 10 hours", ex.Errors["Shifts"][0]);
+    }
+
+    [Fact]
+    public void Validate_ShouldPass_WhenValidOvernightShiftCrossesMidnight()
+    {
+        // Arrange: 22:00 -> 06:00 (+1 day) = 8 hours
+        var command = CreateValidCommand() with
+        {
+            Shifts = new List<UpdateJobShiftInput>
+            {
+                new()
+                {
+                    Id = 1,
+                    WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                    StartTime = new TimeSpan(22, 0, 0),
+                    EndTime = new TimeSpan(6, 0, 0),
+                    Vacancies = 2
+                }
+            }
+        };
+
+        // Act & Assert
+        _validator.Validate(command);
     }
 
     [Theory]
@@ -466,25 +637,6 @@ public class UpdateJobPostingValidatorTests
     // 9. KIỂM THỬ KỸ NĂNG YÊU CẦU (REQUIRED SKILLS)
     // =========================================================================
 
-    [Fact]
-    public void Validate_ShouldThrowValidationException_WhenDuplicateSkillsFound()
-    {
-        // Arrange
-        var command = CreateValidCommand() with
-        {
-            RequiredSkills = new List<UpdateJobSkillInput>
-            {
-                new() { SkillId = 5, MinimumLevel = ProficiencyLevel.Beginner },
-                new() { SkillId = 5, MinimumLevel = ProficiencyLevel.Advanced }
-            }
-        };
-
-        // Act & Assert
-        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
-        Assert.True(ex.Errors.ContainsKey("RequiredSkills"));
-        Assert.Contains("Duplicate SkillId", ex.Errors["RequiredSkills"][0]);
-    }
-
     // =========================================================================
     // 10. KIỂM THỬ TIÊU CHÍ AI (CANDIDATE CRITERIA)
     // =========================================================================
@@ -561,6 +713,38 @@ public class UpdateJobPostingValidatorTests
         // Act & Assert
         var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
         Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
+    }
+
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenCandidateCriteriaExceedsLimit()
+    {
+        var command = CreateValidCommand() with
+        {
+            CandidateCriteria = Enumerable.Range(1, 6)
+                .Select(i => new UpdateJobCriterionInput(null, $"Tiêu chí {i}", $"Giá trị {i}", true))
+                .ToList()
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
+        Assert.Contains("cannot have more than 5", ex.Errors["CandidateCriteria"][0]);
+    }
+
+    [Fact]
+    public void Validate_ShouldThrowValidationException_WhenDuplicateCriterionNamesExistCaseInsensitive()
+    {
+        var command = CreateValidCommand() with
+        {
+            CandidateCriteria = new List<UpdateJobCriterionInput>
+            {
+                new() { CriterionName = "Chuyên ngành", CriterionValue = "CNTT", IsRequired = true },
+                new() { CriterionName = "chuyên ngành ", CriterionValue = "Kinh tế", IsRequired = false }
+            }
+        };
+
+        var ex = Assert.Throws<ValidationException>(() => _validator.Validate(command));
+        Assert.True(ex.Errors.ContainsKey("CandidateCriteria"));
+        Assert.Contains("Duplicate", ex.Errors["CandidateCriteria"][0]);
     }
 
     // =========================================================================

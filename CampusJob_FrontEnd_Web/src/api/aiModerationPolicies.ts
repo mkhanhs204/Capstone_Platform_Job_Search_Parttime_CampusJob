@@ -27,6 +27,7 @@ export interface AIModerationPoliciesPageDto {
 export interface GetAIModerationPoliciesParams {
   search?: string
   scope?: string
+  moderationAction?: PolicyModerationAction | string
   isActive?: boolean
   pageNumber?: number
   pageSize?: number
@@ -67,6 +68,7 @@ export const aiModerationPoliciesApi = {
     }
     if (params.search?.trim()) query.search = params.search.trim().slice(0, 100)
     if (params.scope?.trim()) query.scope = params.scope.trim().toUpperCase()
+    if (params.moderationAction?.trim()) query.moderationAction = params.moderationAction.trim().toUpperCase()
     if (typeof params.isActive === "boolean") query.isActive = params.isActive
 
     const { data } = await apiClient.get<AIModerationPoliciesPageDto>("/admin/ai-moderation-policies", {

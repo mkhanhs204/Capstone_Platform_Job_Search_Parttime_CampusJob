@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -51,9 +52,9 @@ public class GetApplicationDetailHandler
             recruiter?.CompanyName ?? string.Empty,
             recruiter?.LogoUrl,
             recruiter?.WebsiteUrl,
-            application.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
-            application.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
-            application.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+            application.JobTimeSlot?.WorkDate ?? application.JobRecurringShift?.StartDate ?? DateOnly.MinValue,
+            application.JobTimeSlot?.StartTime ?? application.JobRecurringShift?.StartTime ?? TimeSpan.Zero,
+            application.JobTimeSlot?.EndTime ?? application.JobRecurringShift?.EndTime ?? TimeSpan.Zero,
             job?.Salary,
             application.CoverLetter,
             application.Status,
@@ -68,7 +69,7 @@ public class GetApplicationDetailHandler
             application.AiScreeningTask?.Status,
             history,
             criteria
-        );
+        ).WithWorkDetails(application);
 
         return Result<ApplicationDetailDto>.Success(dto);
     }

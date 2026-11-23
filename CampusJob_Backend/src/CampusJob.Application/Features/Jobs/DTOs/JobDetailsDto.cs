@@ -4,7 +4,10 @@ public record RecruiterSummaryDto(
     string Id,
     string CompanyName,
     string? CompanyAddress,
-    string? AvatarUrl
+    string? AvatarUrl,
+    bool IsVerified = false,
+    string? VerifiedEmployerType = null,
+    string? VerificationBadgeLabel = null
 );
 
 public record JobShiftDetailDto(
@@ -49,4 +52,9 @@ public record JobDetailDto(
     IReadOnlyList<JobCriterionDto> CandidateCriteria,
     bool IsSaved,
     bool HasApplied
-);
+) : CampusJob.Application.Features.Applications.DTOs.ApplicationWorkDetailsDto
+{
+    public IReadOnlyList<JobRecurringShiftDto> RecurringShifts { get; init; } = [];
+    public int Vacancies { get; init; }
+    public int RemainingVacancies { get; init; }
+}

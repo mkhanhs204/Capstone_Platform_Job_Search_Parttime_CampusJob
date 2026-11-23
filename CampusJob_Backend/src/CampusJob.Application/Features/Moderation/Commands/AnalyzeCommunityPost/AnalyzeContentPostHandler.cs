@@ -12,12 +12,14 @@ using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost
 {
-    public class AnalyzeContentPostHandler(IAIClient aiClient, IContentModerationPolicyRepository policies)
+    public class AnalyzeContentPostHandler(IAIClient aiClient, IContentModerationPolicyRepository? policies = null)
     {
         public async Task<PostModerationDecision> HandleAsync(PostType type, string content, CancellationToken cancellationToken = default)
         {
-            var rules = (await policies.GetActiveAsync(ModerationRuleRuleScope.Post, cancellationToken))
-                .Where(rule => rule.IsActive && rule.RuleScope is ModerationRuleRuleScope.Post or ModerationRuleRuleScope.All).ToArray();
+            var rules = policies is null
+                ? Array.Empty<CampusJob.Domain.Entities.ModerationRule>()
+                : (await policies.GetActiveAsync(ModerationRuleRuleScope.Post, cancellationToken))
+                    .Where(rule => rule.IsActive && rule.RuleScope is ModerationRuleRuleScope.Post or ModerationRuleRuleScope.All).ToArray();
             if (rules.Length == 0)
                 return new(PostModerationStatus.NotAnalyzed, null, null, Array.Empty<long>());
             var input = JsonSerializer.Serialize(new

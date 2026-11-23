@@ -74,6 +74,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode UserAccountAlreadyHasStatus =
         new(1025, "The account already has this status.", ErrorType.Validation);
 
+    public static readonly ErrorCode MobileRoleNotAllowed =
+        new(1026, "This account role is only supported on the Web Portal. Please sign in on the Web Portal.", ErrorType.Forbidden);
+
     // --- Google Authentication (1030 - 1034) ---
     public static readonly ErrorCode GoogleTokenInvalid =
         new(1030, "Google authentication is invalid or has expired. Please try again.", ErrorType.Unauthenticated);
@@ -218,12 +221,6 @@ public sealed class ErrorCode
     public static readonly ErrorCode ProfileSkillNotInCatalogue =
         new(2028, "Every selected skill must exist in the skill catalogue.", ErrorType.Validation);
 
-    public static readonly ErrorCode ProfileVisibilityRequired =
-        new(2029, "Profile visibility is required.", ErrorType.Validation);
-
-    public static readonly ErrorCode ProfileVisibilityInvalid =
-        new(2030, "Profile visibility must be Public or Hidden.", ErrorType.Validation);
-
     public static readonly ErrorCode CvNotFound =
         new(2031, "Current CV was not found.", ErrorType.NotFound);
 
@@ -241,6 +238,43 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode CvFileFormatInvalid =
         new(2036, "The CV must be a PDF with matching file extension, content type, and file content.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioFileTooLarge =
+        new(2037, "Uploaded portfolio file exceeds the maximum allowed size (10 MB for images, 50 MB for videos).", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioIdempotencyKeyInvalid =
+        new(2038, "Idempotency-Key must contain 1 to 128 printable characters without control characters.", ErrorType.Validation);
+
+    public static readonly ErrorCode PortfolioIdempotencyConflict =
+        new(2039, "Idempotency-Key was already used with a different portfolio payload.", ErrorType.Conflict);
+
+    // Work experience (04.05)
+    public static readonly ErrorCode WorkExperienceNotFound =
+        new(2040, "Work experience was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode WorkExperienceIdInvalid =
+        new(2041, "Work experience ID must be greater than zero.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceRoleInvalid =
+        new(2042, "Role must contain between 1 and 150 characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceOrganizationInvalid =
+        new(2043, "Organization must contain between 1 and 200 characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEmploymentTypeInvalid =
+        new(2044, "Employment type must be FullTime, PartTime, Internship, Volunteer, or Other.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperiencePeriodInvalid =
+        new(2045, "Start date is required. Current work must have no end date; other work requires an end date on or after its start date.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceTextTooLong =
+        new(2046, "Recurring shift cannot exceed 500 characters and description cannot exceed 2000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceVersionRequired =
+        new(2047, "The current work experience version is required. Reload the record and try again.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperiencePaginationInvalid =
+        new(2048, "PageNumber must be positive, PageSize must be between 1 and 100, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
+
+    public static readonly ErrorCode WorkExperienceEvidenceNotFound = new(2050, "Work experience evidence was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode WorkExperienceEvidenceLimit = new(2051, "A work experience can have at most three evidence images.", ErrorType.Conflict);
+    public static readonly ErrorCode WorkExperienceEvidenceFileRequired = new(2052, "A non-empty readable evidence image is required.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceTooLarge = new(2053, "An evidence image must not exceed 10 MB.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceFormatInvalid = new(2054, "Evidence must be JPEG, PNG, or WEBP with matching extension, content type, and file content.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceNameInvalid = new(2055, "Evidence file name must contain 1 to 255 characters without control characters.", ErrorType.Validation);
+    public static readonly ErrorCode WorkExperienceEvidenceReferenceInvalid = new(2056, "The evidence storage reference is invalid.", ErrorType.Conflict);
 
     // 03 — Candidate Evaluation, Applications, Offers & Reviews (3000 - 3099)
     public static readonly ErrorCode ApplicationNotFound =
@@ -282,6 +316,15 @@ public sealed class ErrorCode
     public static readonly ErrorCode CandidateFilterPaginationInvalid =
         new(3013, "PageNumber must be at least 1 and PageSize must be between 1 and 50.", ErrorType.Validation);
 
+    public static readonly ErrorCode JobCriterionNotFound =
+        new(3014, "One or more specified screening criteria do not belong to this job posting.", ErrorType.NotFound);
+
+    public static readonly ErrorCode InvalidAiMatchFilterMode =
+        new(3015, "MatchMode must be either 'AND' or 'OR'.", ErrorType.Validation);
+
+    public static readonly ErrorCode DuplicateJobCriterionName =
+        new(3016, "Duplicate criterion names are not allowed within the same job posting.", ErrorType.Validation);
+
     public static readonly ErrorCode ApplicationHistoryPaginationInvalid =
         new(3017, "PageNumber must be at least 1, PageSize must be between 1 and 50, and the page offset must not exceed Int32.MaxValue.", ErrorType.Validation);
 
@@ -293,6 +336,10 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode ApplicationAlreadyExists =
         new(3020, "You have already applied to this shift.", ErrorType.Conflict);
+    public static readonly ErrorCode ApplicationTargetInvalid =
+        new(3033, "The application target identifiers are invalid or do not belong to the selected job.", ErrorType.Validation);
+    public static readonly ErrorCode ApplicationTargetNotSupported =
+        new(3034, "Application submission for this job type is not enabled yet.", ErrorType.Conflict);
     public static readonly ErrorCode ApplicationShiftUnavailable =
         new(3021, "The selected shift has already started or has an invalid time range.", ErrorType.Conflict);
     public static readonly ErrorCode ApplicationConfirmedShiftConflict =
@@ -315,6 +362,17 @@ public sealed class ErrorCode
         new(3030, "The confirmation impact has changed. Review the latest impact before confirming.", ErrorType.Conflict);
     public static readonly ErrorCode OfferImpactVersionRequired =
         new(3031, "A valid impact version from the offer detail is required.", ErrorType.Validation);
+    public static readonly ErrorCode NoShowNotSupportedForProject =
+        new(3032, "No-show reporting is not supported for deadline-based projects.", ErrorType.Conflict);
+
+    public static readonly ErrorCode JobNoLongerAcceptingOffers =
+        new(3035, "Cannot confirm this offer because the job posting is no longer open.", ErrorType.Conflict);
+
+    public static readonly ErrorCode OutcomeGracePeriodExpired =
+        new(3036, "The 72-hour window after shift completion has expired. You can no longer manually confirm completion or report no-show.", ErrorType.Conflict);
+
+    public static readonly ErrorCode NoShowReasonTooShort =
+        new(3037, "The no-show reason must be at least 5 characters long.", ErrorType.Validation);
 
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
@@ -352,6 +410,30 @@ public sealed class ErrorCode
 
     public static readonly ErrorCode SavedJobNotFound =
         new(4012, "The specified saved job was not found in your saved list.", ErrorType.NotFound);
+
+    public static readonly ErrorCode OnlyOpenJobCanBeClosed =
+        new(4016, "Only open job postings can be closed.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotCloseModeratedJob =
+        new(4017, "Cannot close a job posting that is currently under moderation review or requires changes.", ErrorType.Validation);
+
+    public static readonly ErrorCode CannotCloseJobWithActiveOffers =
+        new(4018, "Cannot close this job posting while there are active offers awaiting candidate response.", ErrorType.Conflict);
+
+    public static readonly ErrorCode JobDeadlineCannotPrecedeActiveOffers =
+        new(4019, "Cannot shorten the job expiration or project deadline earlier than an active offer's response deadline.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedJobCannotBeModified =
+        new(4020, "Cannot edit this job posting because candidates have already applied. You can close the job or create a new posting instead.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ProjectDeliveryDeadlineConflictsWithOffer =
+        new(4021, "The delivery deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ProjectRecruitmentDeadlineConflictsWithOffer =
+        new(4022, "The recruitment deadline cannot be earlier than an active offer response deadline.", ErrorType.Conflict);
+
+    public static readonly ErrorCode AppliedJobCoreTermsCannotBeModified =
+        new(4023, "Cannot modify core job terms (category, salary, location, deadlines, vacancies, or shifts) after candidates have applied. Only title, description, and requirements can be updated.", ErrorType.Conflict);
 
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
@@ -434,6 +516,8 @@ public sealed class ErrorCode
         new(7011, "The requested status is invalid for this moderation action.", ErrorType.Validation);
     public static readonly ErrorCode ReportFilterInvalid =
         new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
+    public static readonly ErrorCode CannotReportOwnContent =
+        new(7013, "Bạn không thể báo cáo nội dung hoặc tài khoản của chính mình.", ErrorType.Conflict);
     public static readonly ErrorCode ModerationForbidden =
        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
 
@@ -524,6 +608,13 @@ public sealed class ErrorCode
     public static readonly ErrorCode ProtectedDocumentCleanupFailed =
         new(8104, "The uncommitted protected document could not be removed.", ErrorType.Unexpected);
 
+    public static readonly ErrorCode MediaStorageNotConfigured =
+        new(8201, "Media storage is not configured.", ErrorType.Unavailable);
+    public static readonly ErrorCode MediaUploadFailed =
+        new(8202, "The media file could not be uploaded. Please try again later.", ErrorType.Unavailable);
+    public static readonly ErrorCode MediaCleanupFailed =
+        new(8203, "The media file could not be removed from storage.", ErrorType.Unavailable);
+
     // --- 8000–8999: Locations, Geocoding & External Services ---
     public static readonly ErrorCode AddressRequired =
         new(8001, "Address is required and cannot be blank.", ErrorType.Validation);
@@ -541,4 +632,45 @@ new(
             7504,
             "The selected backup is not ready for restoration.",
             ErrorType.Conflict);
+
+    // --- 9000-9099: Notifications ---
+    public static readonly ErrorCode NotificationNotFound =
+        new(9001, "The requested notification was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode NotificationTargetRoleInvalid =
+        new(9002, "Target role must be ALL, JOBSEEKER, RECRUITER, or MANAGER.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationTitleInvalid =
+        new(9003, "Notification title must contain between 3 and 255 characters.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationContentInvalid =
+        new(9004, "Notification content must contain between 5 and 5000 characters.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationTypeInvalid =
+        new(9005, "Notification type must not exceed 50 characters.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationRecipientsNotFound =
+        new(9006, "No eligible notification recipients were found.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationGroupForbidden =
+        new(9007, "You can only manage your own notification group.", ErrorType.Forbidden);
+    public static readonly ErrorCode NotificationEventInvalid =
+        new(9008, "Notification event data is invalid.", ErrorType.Validation);
+    public static readonly ErrorCode NotificationEventConflict =
+        new(9009, "This notification event already exists. Reload the committed state before retrying.", ErrorType.Conflict);
+    public static readonly ErrorCode NotificationOutboxNotDispatchable =
+        new(9010, "This outbox record requires review before it can be dispatched.", ErrorType.Conflict);
+
+    // --- 9100-9199: Recruiter Verification ---
+    public static readonly ErrorCode RecruiterVerificationRequestNotFound =
+        new(9101, "Recruiter verification request was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode RecruiterVerificationAlreadyPending =
+        new(9102, "You already have a verification request pending manager review.", ErrorType.Conflict);
+    public static readonly ErrorCode RecruiterVerificationDocumentNotFound =
+        new(9103, "Verification document was not found.", ErrorType.NotFound);
+    public static readonly ErrorCode RecruiterVerificationDocumentFormatInvalid =
+        new(9104, "Verification documents only support JPG, PNG, WEBP, or PDF up to 5 MB.", ErrorType.Validation);
+    public static readonly ErrorCode RecruiterVerificationDocumentForbidden =
+        new(9105, "You do not have permission to access this verification document.", ErrorType.Forbidden);
+    public static readonly ErrorCode RecruiterVerificationInvalidDecision =
+        new(9106, "Verification review decision must be APPROVED, CHANGES_REQUESTED, REJECTED, or REVOKED.", ErrorType.Validation);
+    public static readonly ErrorCode RecruiterVerificationReasonRequired =
+        new(9107, "A reason or feedback note is required when requesting changes, rejecting, or revoking verification.", ErrorType.Validation);
+    public static readonly ErrorCode RecruiterVerificationInvalidTransition =
+        new(9108, "This verification request cannot transition from its current status.", ErrorType.Conflict);
 }

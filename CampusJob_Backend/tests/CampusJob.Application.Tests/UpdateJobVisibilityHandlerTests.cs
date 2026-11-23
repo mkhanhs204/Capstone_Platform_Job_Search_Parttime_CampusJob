@@ -300,16 +300,14 @@ public class UpdateJobVisibilityHandlerTests
     }
 
     // =========================================================================
-    // 7. KIỂM THỬ BẢO TOÀN TRẠNG THÁI JOB STATUS (DRAFT, OPEN)
+    // 7. KIỂM THỬ BẢO TOÀN TRẠNG THÁI JOB STATUS & CHẶN TRẠNG THÁI KHÔNG HỢP LỆ
     // =========================================================================
 
-    [Theory]
-    [InlineData(JobStatus.Draft)]
-    [InlineData(JobStatus.Open)]
-    public async Task HandleAsync_ShouldPreserveOriginalJobStatus_WhenTogglingVisibility(JobStatus expectedStatus)
+    [Fact]
+    public async Task HandleAsync_ShouldPreserveOriginalJobStatus_WhenTogglingVisibilityOnOpenJob()
     {
         // Arrange
-        var job = CreateSampleJob(jobId: 100, isHidden: false, status: expectedStatus);
+        var job = CreateSampleJob(jobId: 100, isHidden: false, status: JobStatus.Open);
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
@@ -320,8 +318,26 @@ public class UpdateJobVisibilityHandlerTests
 
         // Assert
         Assert.True(result.IsSuccess);
-        Assert.Equal(expectedStatus, result.Value.Status);
-        Assert.Equal(expectedStatus, job.Status);
+        Assert.Equal(JobStatus.Open, result.Value.Status);
+        Assert.Equal(JobStatus.Open, job.Status);
+    }
+
+    [Theory]
+    [InlineData(JobStatus.Draft)]
+    [InlineData(JobStatus.Closed)]
+    [InlineData(JobStatus.Expired)]
+    public async Task HandleAsync_ShouldThrowJobStatusNotEditable_WhenJobIsNotOpen(JobStatus nonOpenStatus)
+    {
+        // Arrange
+        var job = CreateSampleJob(jobId: 100, isHidden: false, status: nonOpenStatus);
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = new UpdateJobVisibilityCommand(IsHidden: true, JobId: 100);
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
     }
 
     // =========================================================================
@@ -362,7 +378,6 @@ public class UpdateJobVisibilityHandlerTests
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(string recruiterId, string? keyword, JobStatus? status, bool? isHidden, JobAiModerationStatus? aiModerationStatus, int pageNumber, int pageSize, CancellationToken cancellationToken = default) => Task.FromResult<(IReadOnlyList<Job>, int)>((new List<Job>(), 0));
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
     }
 

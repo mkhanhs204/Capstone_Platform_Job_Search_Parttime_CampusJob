@@ -8,11 +8,28 @@
     "build": "vite build",
     "test:admin": "node --test tests/admin-api.test.mjs",
     "test:jobseekers": "node --test tests/job-seeker-api.test.mjs",
+    "test:work-experience-ui": "node --test tests/work-experience-ui.test.mjs",
+    "test:notifications": "node --test tests/realtime-notification.test.mjs tests/notification-inbox.test.mjs",
+    "test:notifications-ui": "node --test tests/notification-ui.test.mjs",
+    "test:media": "node --test tests/candidate-cv-access.test.mjs tests/candidate-cv-ui.test.mjs",
+    "test:preferences-e2e": "node scripts/test-preferences-e2e.mjs",
+    "test:schedule-e2e": "node scripts/test-schedule-e2e.mjs",
+    "test:matching-e2e": "node scripts/test-matching-jobs-e2e.mjs",
+    "test:jobs-e2e": "node scripts/test-jobs-discovery-e2e.mjs",
+    "test:account-profile-e2e": "node scripts/test-account-profile-e2e.mjs",
+    "test:frontend-browser": "node scripts/test-frontend-features-browser.mjs",
     "preview": "vite preview",
-    "format": "oxfmt"
+    "format": "oxfmt",
+    "test:saved-jobs": "node --test tests/saved-jobs-state.test.mjs tests/saved-jobs-ui.test.mjs",
+    "test:application-context": "node --test tests/application-context-api.test.mjs tests/application-context-ui.test.mjs"
   },
   "dependencies": {
+    "@microsoft/signalr": "^10.0.11",
+    "@types/leaflet": "^1.9.22",
     "axios": "^1.20.0",
+    "jsqr": "^1.4.0",
+    "leaflet": "^1.9.4",
+    "maplibre-gl": "^6.17.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
@@ -23,6 +40,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^6.0.0",
     "oxfmt": "^0.2.0",
+    "puppeteer-core": "^25.16.0",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
     "vite": "^8.0.5"

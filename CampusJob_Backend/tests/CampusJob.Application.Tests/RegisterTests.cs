@@ -116,7 +116,21 @@ public class RegisterTests
     public void ValidateRegister_ShouldThrowValidationException_WhenUsernameExceedsMaxLength()
     {
         var command = CreateValidJobSeekerCommand();
-        command.Username = new string('u', AuthValidationRules.MaxUsernameLength + 1); // 51 ký tự
+        command.Username = new string('u', AuthValidationRules.MaxUsernameLength + 1); // 31 ký tự
+
+        var ex = Assert.Throws<ValidationException>(() => AuthValidationRules.ValidateRegister(command));
+
+        Assert.True(ex.Errors.ContainsKey(nameof(RegisterCommand.Username)));
+    }
+
+    [Theory]
+    [InlineData("a")]
+    [InlineData("ab")]
+    [InlineData("abc")]
+    public void ValidateRegister_ShouldThrowValidationException_WhenUsernameIsShorterThanMinLength(string shortUsername)
+    {
+        var command = CreateValidJobSeekerCommand();
+        command.Username = shortUsername;
 
         var ex = Assert.Throws<ValidationException>(() => AuthValidationRules.ValidateRegister(command));
 
@@ -302,8 +316,8 @@ public class RegisterTests
 
         Assert.NotNull(fakeRepo.AddedQuota);
         Assert.Equal(fakeRepo.AddedUser.Id, fakeRepo.AddedQuota!.RecruiterId);
-        Assert.Equal(0, fakeRepo.AddedQuota.NormalPostsRemaining);
-        Assert.Equal(0, fakeRepo.AddedQuota.UrgentPostsRemaining);
+        Assert.Equal(5, fakeRepo.AddedQuota.NormalPostsRemaining);
+        Assert.Equal(3, fakeRepo.AddedQuota.UrgentPostsRemaining);
         Assert.Equal(1, fakeUow.SaveChangesCount);
     }
 
@@ -345,6 +359,44 @@ public class RegisterTests
         Assert.Equal(ErrorCode.UsernameAlreadyExists, ex.ErrorCode);
         Assert.Equal(0, fakeUow.SaveChangesCount);
         Assert.Null(fakeEmail.LastRecipient);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowUpdatingEmailAndResendingOtp_WhenUsernameExistsInPendingVerification()
+    {
+        // Arrange: User previously registered with typo email 'wrong@gmail.com' and username 'nguyenvana'
+        var pendingUser = new User
+        {
+            Id = "user-123",
+            Username = "nguyenvana",
+            Email = "wrong@gmail.com",
+            AccountStatus = AccountStatus.PendingVerification,
+            RoleId = 1
+        };
+
+        var fakeRepo = new FakeUserRepository
+        {
+            ExistingUserByUsername = pendingUser,
+            UsernameExists = true
+        };
+        var fakeUow = new FakeUnitOfWork();
+        var fakeHasher = new FakePasswordHasher();
+        var fakeSession = new FakeAuthSessionService();
+        var fakeEmail = new FakeEmailSender();
+
+        var handler = new RegisterHandler(fakeRepo, fakeUow, fakeHasher, fakeSession, fakeEmail);
+        var command = CreateValidJobSeekerCommand();
+        command.Email = "correct@gmail.com"; // User corrected their email!
+
+        // Act
+        var result = await handler.HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal("correct@gmail.com", result.Value.Email);
+        Assert.Equal("correct@gmail.com", pendingUser.Email);
+        Assert.Equal(1, fakeUow.SaveChangesCount);
+        Assert.Equal("correct@gmail.com", fakeEmail.LastRecipient);
     }
 
     [Fact]
@@ -445,8 +497,10 @@ public class RegisterTests
         public Task<User?> GetByEmailWithRoleAsync(string email, CancellationToken cancellationToken = default) =>
             Task.FromResult<User?>(null);
 
+        public User? ExistingUserByUsername { get; set; }
+
         public Task<User?> GetByUsernameWithRoleAsync(string username, CancellationToken cancellationToken = default) =>
-            Task.FromResult<User?>(null);
+            Task.FromResult(ExistingUserByUsername);
 
         public Task<User?> GetByUsernameOrEmailWithRoleAsync(string identifier, CancellationToken cancellationToken = default) =>
             Task.FromResult<User?>(null);

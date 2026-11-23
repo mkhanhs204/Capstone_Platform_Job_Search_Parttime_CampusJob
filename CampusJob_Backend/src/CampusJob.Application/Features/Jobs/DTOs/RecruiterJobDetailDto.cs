@@ -21,12 +21,6 @@ public record JobTimeSlotDetailDto
     public bool HasApplications { get; init; }
 }
 
-public record JobRequiredSkillDetailDto(
-    long SkillId = 0,
-    string SkillName = "",
-    ProficiencyLevel? MinimumLevel = null
-);
-
 public record JobCandidateCriterionDetailDto(
     long Id = 0,
     string CriterionName = "",
@@ -48,14 +42,22 @@ public record RecruiterJobDetailDto
     public double Latitude { get; init; }
     public double Longitude { get; init; }
     public decimal? Salary { get; init; }
+    public SalaryType SalaryType { get; init; }
     public JobStatus Status { get; init; }
     public bool IsHidden { get; init; }
     public JobAiModerationStatus AiModerationStatus { get; init; }
     public decimal? AiConfidenceScore { get; init; }
     public JobManagerModerationStatus ManagerModerationStatus { get; init; }
+    public string? ModerationReason { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
+    public JobType JobType { get; init; } = JobType.SpecificShift;
+    public int Vacancies { get; init; } = 1;
+    public DateTime? Deadline { get; init; }
+    public bool IsRemote { get; init; } = false;
+    public int TotalApplications { get; init; }
+    public int TotalConfirmed { get; init; }
+    public IReadOnlyList<JobRecurringShiftDto> RecurringShifts { get; init; } = Array.Empty<JobRecurringShiftDto>();
     public IReadOnlyList<JobTimeSlotDetailDto> Shifts { get; init; } = Array.Empty<JobTimeSlotDetailDto>();
-    public IReadOnlyList<JobRequiredSkillDetailDto> RequiredSkills { get; init; } = Array.Empty<JobRequiredSkillDetailDto>();
     public IReadOnlyList<JobCandidateCriterionDetailDto> CandidateCriteria { get; init; } = Array.Empty<JobCandidateCriterionDetailDto>();
 }

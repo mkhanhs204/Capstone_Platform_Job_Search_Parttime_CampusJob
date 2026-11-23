@@ -23,6 +23,8 @@ public class SendJobOfferHandlerTests
     private readonly FakeApplicationRepository _appRepo = new();
     private readonly FakeUnitOfWork _unitOfWork = new();
 
+    private static DateTime StoredTime(DateTime value) => value.AddTicks(-(value.Ticks % TimeSpan.TicksPerSecond));
+
     private SendJobOfferHandler CreateHandler()
     {
         _appRepo.CurrentJob = () => _jobRepo.JobToReturn;
@@ -38,7 +40,6 @@ public class SendJobOfferHandlerTests
             Title = title,
             Status = JobStatus.Open, AiModerationStatus = JobAiModerationStatus.Approved,
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
     }
@@ -58,7 +59,7 @@ public class SendJobOfferHandlerTests
             JobId = jobId,
             WorkDate = DateOnly.FromDateTime(targetVn),
             StartTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0),
-            EndTime = new TimeSpan(Math.Min(targetVn.Hour + 4, 23), 59, 0),
+            EndTime = new TimeSpan((targetVn.Hour + 4) % 24, targetVn.Minute, 0),
             Vacancies = vacancies,
             Applications = new List<ApplicationEntity>()
         };
@@ -79,7 +80,7 @@ public class SendJobOfferHandlerTests
             JobId = jobId,
             WorkDate = DateOnly.FromDateTime(targetVn),
             StartTime = new TimeSpan(targetVn.Hour, targetVn.Minute, 0),
-            EndTime = new TimeSpan(Math.Min(targetVn.Hour + 4, 23), 59, 0),
+            EndTime = new TimeSpan((targetVn.Hour + 4) % 24, targetVn.Minute, 0),
             Vacancies = vacancies,
             Applications = new List<ApplicationEntity>()
         };
@@ -365,16 +366,18 @@ public class SendJobOfferHandlerTests
         var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending, shift);
         _appRepo.ApplicationWithShiftToReturn = app;
 
-        var beforeCallUtc = DateTime.UtcNow;
+        var beforeCallUtc = StoredTime(DateTime.UtcNow);
         var handler = CreateHandler();
         var result = await handler.HandleAsync(new SendJobOfferCommand(100, 1));
-        var afterCallUtc = DateTime.UtcNow;
+        var afterCallUtc = StoredTime(DateTime.UtcNow);
 
         Assert.True(result.IsSuccess);
         Assert.NotNull(result.Value.OfferExpiresAtUtc);
 
         var expectedMin = beforeCallUtc.AddHours(12);
         var expectedMax = afterCallUtc.AddHours(12);
+        Assert.Equal(result.Value.OfferedAtUtc!.Value.AddHours(12), result.Value.OfferExpiresAtUtc.Value);
+        Assert.Equal(0, result.Value.OfferedAtUtc.Value.Ticks % TimeSpan.TicksPerSecond);
         Assert.InRange(result.Value.OfferExpiresAtUtc.Value, expectedMin, expectedMax);
     }
 
@@ -410,10 +413,10 @@ public class SendJobOfferHandlerTests
         var app = CreateApplication(42, 100, 10, "seeker_99", ApplicationStatus.Pending, shift);
         _appRepo.ApplicationWithShiftToReturn = app;
 
-        var beforeUtc = DateTime.UtcNow;
+        var beforeUtc = StoredTime(DateTime.UtcNow);
         var handler = CreateHandler();
         var result = await handler.HandleAsync(new SendJobOfferCommand(100, 42));
-        var afterUtc = DateTime.UtcNow;
+        var afterUtc = StoredTime(DateTime.UtcNow);
 
         Assert.True(result.IsSuccess);
         var dto = result.Value;
@@ -477,7 +480,15 @@ public class SendJobOfferHandlerTests
     public async Task HandleAsync_CreatesNotificationAndOutbox_WithCorrectPayloadAndEventKey()
     {
         _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Nhân viên Kho");
-        var shift = CreateFutureShift(10, 100, vacancies: 2, hoursFromNow: 20);
+        var shift = new JobTimeSlot
+        {
+            Id = 10,
+            JobId = 100,
+            WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+            StartTime = TimeSpan.FromHours(8),
+            EndTime = TimeSpan.FromHours(12),
+            Vacancies = 2
+        };
         var app = CreateApplication(77, 100, 10, "seeker_xyz", ApplicationStatus.Pending, shift);
         _appRepo.ApplicationWithShiftToReturn = app;
 
@@ -491,7 +502,7 @@ public class SendJobOfferHandlerTests
         Assert.NotNull(notif);
         Assert.Equal("seeker_xyz", notif.UserId);
         Assert.Equal("JOB_OFFER_RECEIVED", notif.NotificationType);
-        Assert.Equal("New job offer", notif.Title);
+        Assert.Equal("Bạn có lời mời nhận việc mới", notif.Title);
         Assert.Contains("Nhân viên Kho", notif.Content);
         Assert.False(notif.IsRead);
 
@@ -656,7 +667,6 @@ public class SendJobOfferHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
@@ -741,6 +751,9 @@ public class SendJobOfferHandlerTests
             long? jobTimeSlotId,
             ApplicationStatus? status,
             string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)

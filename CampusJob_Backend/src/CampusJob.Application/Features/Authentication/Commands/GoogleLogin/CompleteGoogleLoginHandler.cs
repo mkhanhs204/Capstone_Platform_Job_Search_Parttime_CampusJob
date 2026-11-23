@@ -29,6 +29,7 @@ public sealed class CompleteGoogleLoginHandler(
         if (ticket.ExpiresAtUtc <= DateTime.UtcNow)
             throw new AppException(ErrorCode.GoogleTicketInvalid);
 
+        var clientType = AuthSignIn.NormalizeClientType(command.ClientType);
         if (ticket.Purpose == "LINK_REQUIRED")
         {
             var user = await users.GetByIdWithRoleAsync(ticket.UserId!, cancellationToken)
@@ -44,11 +45,12 @@ public sealed class CompleteGoogleLoginHandler(
                 throw new AppException(ErrorCode.InvalidCredentials);
             }
             AuthSignIn.EnsureActive(user);
+            AuthSignIn.EnsureAllowedForClient(user, clientType);
             await ConsumeAsync(command.Ticket, browserToken, cancellationToken);
             if (!await googleAccounts.TryLinkAsync(user.Id, ticket.Identity.Subject, cancellationToken))
                 throw new AppException(ErrorCode.GoogleAccountAlreadyLinked);
             await sessions.ClearFailedLoginAsync(user.Email, cancellationToken);
-            return new("AUTHENTICATED", Auth: await AuthSignIn.CreateAsync(user, "WEB", tokens, sessions, cancellationToken));
+            return new("AUTHENTICATED", Auth: await AuthSignIn.CreateAsync(user, clientType, tokens, sessions, cancellationToken));
         }
 
         if (ticket.Purpose != "REGISTER_REQUIRED")
@@ -76,7 +78,7 @@ public sealed class CompleteGoogleLoginHandler(
         var account = new User
         {
             Id = userId,
-            Username = $"google_{Guid.NewGuid():N}",
+            Username = $"g_{Guid.NewGuid():N}"[..24],
             Email = ticket.Identity.Email,
             GoogleSubject = ticket.Identity.Subject,
             PasswordHash = null,
@@ -106,7 +108,7 @@ public sealed class CompleteGoogleLoginHandler(
             await emailSender.SendOtpEmailAsync(account.Email, account.FullName, otp, OtpPurpose.EmailVerification, cancellationToken);
             return new("VERIFY_EMAIL", Email: account.Email);
         }
-        return new("AUTHENTICATED", Auth: await AuthSignIn.CreateAsync(account, "WEB", tokens, sessions, cancellationToken));
+        return new("AUTHENTICATED", Auth: await AuthSignIn.CreateAsync(account, clientType, tokens, sessions, cancellationToken));
     }
 
     private async Task ConsumeAsync(string ticket, string? browserToken, CancellationToken cancellationToken)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import { AdminShell } from "../../components/admin"
+import { AdminShell, showAdminToast } from "../../components/admin"
 import { Card } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
@@ -7,6 +7,7 @@ import {
   getErrorMessage,
   type BroadcastNotificationItem,
 } from "../../api"
+import { useBodyScrollLock } from "../../utils/useBodyScrollLock"
 
 const NOTIF_TYPES = [
   { key: "SYSTEM", label: "Hệ thống", badgeClass: "bg-[#EFF6FF] text-[#1D4ED8] border-[#BFDBFE]" },
@@ -38,7 +39,8 @@ export default function AdminNotifications() {
   const [countLoading, setCountLoading] = useState(false)
   const [sending, setSending] = useState(false)
   const [sendError, setSendError] = useState("")
-  const [sendSuccess, setSendSuccess] = useState("")
+
+  useBodyScrollLock(showModal)
 
   const loadData = async () => {
     setLoading(true)
@@ -85,7 +87,6 @@ export default function AdminNotifications() {
     setTargetRole("ALL")
     setStep("compose")
     setSendError("")
-    setSendSuccess("")
     setShowModal(true)
   }
 
@@ -114,8 +115,7 @@ export default function AdminNotifications() {
         targetRole,
       })
       setShowModal(false)
-      setSendSuccess(`Đã gửi thông báo thành công đến ${res.totalSent} người dùng!`)
-      setTimeout(() => setSendSuccess(""), 6000)
+      showAdminToast(`Đã gửi thông báo thành công đến ${res.totalSent} người dùng!`)
       await loadData()
     } catch (err) {
       setSendError(getErrorMessage(err))
@@ -129,7 +129,6 @@ export default function AdminNotifications() {
 
   const totalBroadcasts = items.length
   const totalDeliveries = items.reduce((acc, curr) => acc + curr.recipientCount, 0)
-  const totalReadCount = items.reduce((acc, curr) => acc + curr.readCount, 0)
 
   return (
     <AdminShell
@@ -157,38 +156,18 @@ export default function AdminNotifications() {
         </button>
       </div>
 
-      {sendSuccess && (
-        <div role="status" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-[#BBF7D0] bg-[#F0FDF4] px-4 py-3 text-sm text-[#166534]">
-          <div className="flex items-center gap-2.5">
-            <svg viewBox="0 0 20 20" className="size-5 shrink-0 text-[#16A34A]" fill="currentColor">
-              <path fillRule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clipRule="evenodd" />
-            </svg>
-            <span className="font-medium">{sendSuccess}</span>
-          </div>
-          <button type="button" onClick={() => setSendSuccess("")} className="text-[#166534] hover:opacity-80">
-            ✕
-          </button>
-        </div>
-      )}
 
       {/* KPI Stats */}
-      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-rule bg-white p-5 shadow-xs">
+      <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <div className="rounded-2xl border-2 border-slate-400/80 bg-white p-5 shadow-xs">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Chiến dịch thông báo</p>
           <p className="mt-2 text-2xl font-bold text-navy">{totalBroadcasts}</p>
           <p className="mt-1 text-xs text-ink-soft">Tổng số đợt thông báo đã gửi</p>
         </div>
-        <div className="rounded-2xl border border-rule bg-white p-5 shadow-xs">
+        <div className="rounded-2xl border-2 border-slate-400/80 bg-white p-5 shadow-xs">
           <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Tổng lượt người nhận</p>
           <p className="mt-2 text-2xl font-bold text-navy">{totalDeliveries}</p>
           <p className="mt-1 text-xs text-ink-soft">Số tài khoản đã được phát thông báo</p>
-        </div>
-        <div className="rounded-2xl border border-rule bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-ink-soft">Lượt đọc thông báo</p>
-          <p className="mt-2 text-2xl font-bold text-[#16A34A]">{totalReadCount}</p>
-          <p className="mt-1 text-xs text-ink-soft">
-            {totalDeliveries > 0 ? `Tỷ lệ đọc ~${Math.round((totalReadCount / totalDeliveries) * 100)}%` : "Chưa có lượt đọc"}
-          </p>
         </div>
       </div>
 
@@ -228,7 +207,6 @@ export default function AdminNotifications() {
                   <th className="py-3.5 pl-5 pr-4">Tiêu đề & Nội dung</th>
                   <th className="py-3.5 pr-4">Loại thông báo</th>
                   <th className="py-3.5 pr-4">Người nhận</th>
-                  <th className="py-3.5 pr-4">Lượt đọc</th>
                   <th className="px-5 py-3.5 text-right">Thời gian gửi</th>
                 </tr>
               </thead>
@@ -257,10 +235,6 @@ export default function AdminNotifications() {
                       <td className="py-3.5 pr-4 whitespace-nowrap text-xs font-medium text-navy">
                         {item.recipientCount} tài khoản
                       </td>
-                      <td className="py-3.5 pr-4 whitespace-nowrap text-xs">
-                        <span className="font-semibold text-[#16A34A]">{item.readCount}</span>
-                        <span className="text-[#64748B]"> / {item.recipientCount}</span>
-                      </td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-right font-mono text-xs text-[#64748B]">
                         {createdDate}
                       </td>
@@ -275,8 +249,13 @@ export default function AdminNotifications() {
 
       {/* Modal Tạo & Xem lại thông báo */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-2xl transition-all">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-black/50 p-4 backdrop-blur-xs"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !sending) setShowModal(false)
+          }}
+        >
+          <div className="custom-scrollbar overscroll-contain max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl transition-all">
             {/* Modal Header */}
             <div className="flex items-center justify-between border-b border-[#E2E8F0] pb-4">
               <div className="flex items-center gap-2.5">

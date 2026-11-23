@@ -16,6 +16,54 @@ public class GetRecruiterCandidateDetailHandlerTests
     private readonly FakeJobRepository _jobRepo = new();
     private readonly FakeApplicationRepository _appRepo = new();
 
+    [Theory]
+    [InlineData(JobType.RecurringParttime)]
+    [InlineData(JobType.ProjectDeadline)]
+    public async Task HandleAsync_MapsCandidateDetailForNonSpecificJobs(JobType jobType)
+    {
+        var deadline = new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc);
+        var job = CreateSampleJob();
+        job.JobType = jobType;
+        job.Vacancies = 4;
+        job.Deadline = jobType == JobType.ProjectDeadline ? deadline : null;
+        job.IsRemote = true;
+        _jobRepo.JobToReturn = job;
+        var application = CreateSampleApplication(status: ApplicationStatus.Confirmed);
+        application.Job = job;
+        application.JobTimeSlotId = null;
+        application.JobTimeSlot = null;
+        job.Applications = [application, CreateAppWithStatus(2, ApplicationStatus.Offered, DateTime.UtcNow.AddHours(1))];
+        if (jobType == JobType.RecurringParttime)
+        {
+            application.JobRecurringShift = new JobRecurringShift
+            {
+                Id = 22, ShiftName = "Ca tối", DaysOfWeek = "[2,4]", StartDate = new DateOnly(2026, 11, 30),
+                EndDate = new DateOnly(2026, 12, 20), StartTime = TimeSpan.FromHours(22),
+                EndTime = TimeSpan.FromHours(2), Vacancies = 3, Applications = job.Applications
+            };
+            application.JobRecurringShiftId = application.JobRecurringShift.Id;
+        }
+        _appRepo.CandidateDetailToReturn = application;
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(job.Id, application.Id));
+
+        Assert.True(result.IsSuccess);
+        var detail = result.Value;
+        Assert.Equal(jobType, detail.JobType);
+        Assert.Equal(job.Deadline, detail.Deadline);
+        Assert.True(detail.IsRemote);
+        Assert.Null(detail.JobTimeSlotId);
+        Assert.Equal(application.JobRecurringShiftId, detail.JobRecurringShiftId);
+        Assert.Equal(application.JobRecurringShift?.EndDate, detail.RecurringEndDate);
+        Assert.Equal(jobType == JobType.ProjectDeadline ? DateOnly.FromDateTime(deadline) : new DateOnly(2026, 11, 30), detail.WorkDate);
+        Assert.Equal(jobType == JobType.RecurringParttime ? new DateTime(2026, 12, 1, 15, 0, 0, DateTimeKind.Utc) : (DateTime?)null,
+            detail.WorkStartsAtUtc);
+        Assert.Equal(jobType == JobType.RecurringParttime ? new DateTime(2026, 12, 17, 19, 0, 0, DateTimeKind.Utc) : (DateTime?)null,
+            detail.WorkEndsAtUtc);
+        Assert.Equal((jobType == JobType.ProjectDeadline ? 4 : 3, 1, 1),
+            (detail.ShiftVacancies, detail.ShiftConfirmedCount, detail.ShiftActiveOfferedCount));
+    }
+
     private GetRecruiterCandidateDetailHandler CreateHandler()
     {
         return new GetRecruiterCandidateDetailHandler(_currentUser, _jobRepo, _appRepo);
@@ -29,7 +77,6 @@ public class GetRecruiterCandidateDetailHandlerTests
             RecruiterId = recruiterId,
             Title = "Nhân viên Barista",
             JobTimeSlots = new List<JobTimeSlot>(),
-            JobRequiredSkills = new List<JobRequiredSkill>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
     }
@@ -317,14 +364,13 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Equal("Tôi có kinh nghiệm làm việc 1 năm", dto.CoverLetter);
         Assert.Equal("https://storage.test/cv1.pdf", dto.CvSnapshotUrl);
         Assert.Equal("Nguyễn Văn A", dto.FullName);
-        Assert.Equal("vana@test.com", dto.Email);
-        Assert.Equal("0901234567", dto.PhoneNumber);
+        Assert.Null(dto.Email);
+        Assert.Null(dto.PhoneNumber);
         Assert.Equal(Gender.Male, dto.Gender);
         Assert.Equal(new DateOnly(2003, 5, 20), dto.DateOfBirth);
         Assert.Equal("https://storage.test/avatar.png", dto.AvatarUrl);
         Assert.Equal("123 Lê Văn Việt, TP Thủ Đức", dto.Address);
         Assert.Equal("Tôi là người chăm chỉ và có trách nhiệm", dto.SelfIntroduction);
-        Assert.Equal(ProfileVisibility.Public, dto.ProfileVisibility);
 
         // Uy tín
         Assert.Equal(4.85, dto.AverageRating);
@@ -482,7 +528,6 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Equal(0, result.Value.ShiftVacancies);
         Assert.Equal(0, result.Value.ShiftConfirmedCount);
         Assert.Equal(0, result.Value.ShiftActiveOfferedCount);
-        Assert.Equal(ProfileVisibility.Hidden, result.Value.ProfileVisibility); // Fallback to Hidden khi app.JobSeeker == null
         Assert.Equal("NOT_REQUIRED", result.Value.AiScreeningStatus); // Fallback khi jobCriteria rỗng
         Assert.Null(result.Value.Review);
         Assert.Empty(result.Value.Skills);
@@ -640,6 +685,54 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Null(dto.AvatarUrl);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldMapReviewIsHiddenTrue_WhenReviewIsHiddenByAdmin()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Completed);
+        app.Review = new Review
+        {
+            Id = 777,
+            Rating = 2,
+            Comment = "Bình luận vi phạm đã bị ẩn",
+            IsHidden = true,
+            CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
+        };
+        _appRepo.CandidateDetailToReturn = app;
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value.Review);
+        Assert.True(result.Value.Review.IsHidden);
+        Assert.Equal(777, result.Value.Review.ReviewId);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldDeduplicateCriteriaResultsByLatestEvaluatedAtUtc_WhenDuplicateCriterionIdsExist()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        var olderTime = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+        var newerTime = new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
+        app.ApplicationCriteriaResults = new List<ApplicationCriteriaResult>
+        {
+            new() { Id = 1, CriterionId = 1, MatchStatus = CriteriaMatchStatus.NoMatch, AiReason = "Kết quả cũ", EvaluatedAtUtc = olderTime },
+            new() { Id = 2, CriterionId = 1, MatchStatus = CriteriaMatchStatus.Match, AiReason = "Kết quả mới nhất", EvaluatedAtUtc = newerTime }
+        };
+        _appRepo.CandidateDetailToReturn = app;
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        var eval1 = result.Value.CriteriaEvaluations.Single(e => e.CriterionId == 1);
+        Assert.Equal(CriteriaMatchStatus.Match, eval1.MatchStatus);
+        Assert.Equal("Kết quả mới nhất", eval1.AiReason);
+        Assert.Equal(newerTime, eval1.EvaluatedAtUtc);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES
     // =========================================================================
@@ -671,7 +764,6 @@ public class GetRecruiterCandidateDetailHandlerTests
         public Task AddAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task UpdateAsync(Job job, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<bool> CategoryExistsAsync(int categoryId, CancellationToken cancellationToken = default) => Task.FromResult(true);
-        public Task<bool> AllSkillsExistAsync(IReadOnlyCollection<long> skillIds, CancellationToken cancellationToken = default) => Task.FromResult(true);
         public Task<IReadOnlyList<Job>> GetOverdueOpenJobsAsync(DateTime nowUtc, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<Job>>(new List<Job>());
 
         public Task<(IReadOnlyList<Job> Items, int TotalCount)> GetRecruiterJobsPagedAsync(
@@ -725,6 +817,9 @@ public class GetRecruiterCandidateDetailHandlerTests
             long? jobTimeSlotId,
             ApplicationStatus? status,
             string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds,
+            bool matchAllCriteria,
+            AiScreeningTaskStatus? aiScreeningStatus,
             int pageNumber,
             int pageSize,
             CancellationToken cancellationToken = default)

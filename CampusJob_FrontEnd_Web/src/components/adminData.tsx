@@ -8,7 +8,8 @@ import {
 } from "react"
 import { getErrorMessage } from "../api/client"
 import { Button, Field } from "./ui"
-import { validateDateRange } from "../pages/admin/formValidation"
+import { validateDateRange } from "../utils/formValidation"
+import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 export const adminInput =
   "rounded-xl border-2 border-rule bg-white px-3 py-2 text-sm text-navy focus:border-brand focus:outline-none"
@@ -155,7 +156,7 @@ export function Metric({
   tone?: string
 }) {
   return (
-    <div className={"rounded-[28px] p-5 " + tone}>
+    <div className={"rounded-[28px] border-2 border-slate-400/75 p-5 " + tone}>
       <p className="text-sm font-semibold text-navy">{label}</p>
       <p className="mt-2 break-words font-display text-3xl font-extrabold text-navy">
         {value}
@@ -268,21 +269,19 @@ export function AdminDialog({
 }) {
   const close = useRef(onClose)
   close.current = onClose
+  useBodyScrollLock(true)
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) close.current()
     }
     document.addEventListener("keydown", keydown)
-    const previous = document.body.style.overflow
-    document.body.style.overflow = "hidden"
     return () => {
       document.removeEventListener("keydown", keydown)
-      document.body.style.overflow = previous
     }
   }, [busy])
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-navy/50 p-4 backdrop-blur-sm"
+      className="fixed inset-0 z-50 grid place-items-center overflow-y-auto overscroll-contain bg-navy/50 p-4 backdrop-blur-sm"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy) onClose()
       }}
@@ -291,14 +290,14 @@ export function AdminDialog({
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className={`my-auto max-h-[90vh] w-full overflow-y-auto rounded-[28px] bg-white p-6 shadow-2xl ${size === "compact" ? "max-w-[520px]" : "max-w-2xl"}`}
+        className={`custom-scrollbar overscroll-contain my-auto max-h-[90vh] w-full overflow-y-auto rounded-[28px] bg-white shadow-2xl ${size === "compact" ? "max-w-[560px] p-5" : "max-w-2xl p-6"}`}
       >
-        <div className={`mb-5 flex items-center justify-between gap-3 ${subtitle ? "border-b border-rule pb-4" : ""}`}>
+        <div className={`flex items-center justify-between gap-3 ${size === "compact" ? "mb-3.5" : "mb-5"} ${subtitle ? (size === "compact" ? "border-b border-rule pb-3" : "border-b border-rule pb-4") : ""}`}>
           <div className="flex min-w-0 items-center gap-3">
-            {icon && <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-sky text-brand">{icon}</span>}
+            {icon && <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-xl bg-sky text-brand ${size === "compact" ? "size-9" : "size-10"}`}>{icon}</span>}
             <div className="min-w-0">
-              <h2 className="font-display text-xl font-bold text-navy">{titleContent ?? title}</h2>
-              {subtitle && <p className="mt-1 text-xs text-ink-soft">{subtitle}</p>}
+              <h2 className="font-display text-xl font-bold leading-tight text-navy">{titleContent ?? title}</h2>
+              {subtitle && <p className="mt-0.5 text-xs text-ink-soft">{subtitle}</p>}
             </div>
           </div>
           <button
@@ -306,7 +305,7 @@ export function AdminDialog({
             disabled={busy}
             onClick={onClose}
             aria-label="Đóng"
-            className="inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-2 hover:bg-mist"
+            className="inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-2 text-ink-soft transition-colors hover:bg-mist hover:text-navy cursor-pointer"
           >
             ✕
             {subtitle && showCloseLabel && <span className="text-xs">Đóng</span>}

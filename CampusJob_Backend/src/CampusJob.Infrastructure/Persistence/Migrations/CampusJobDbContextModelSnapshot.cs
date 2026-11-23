@@ -140,13 +140,17 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("job_id");
 
+                    b.Property<long?>("JobRecurringShiftId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("job_recurring_shift_id");
+
                     b.Property<string>("JobSeekerId")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)")
                         .HasColumnName("jobseeker_id");
 
-                    b.Property<long>("JobTimeSlotId")
+                    b.Property<long?>("JobTimeSlotId")
                         .HasColumnType("bigint")
                         .HasColumnName("job_time_slot_id");
 
@@ -184,6 +188,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     MySqlPropertyBuilderExtensions.UseMySqlComputedColumn(b.Property<DateTime>("UpdatedAtUtc"));
 
                     b.HasKey("Id");
+
+                    b.HasIndex("JobRecurringShiftId")
+                        .HasDatabaseName("idx_app_recurring_shift_id");
 
                     b.HasIndex("JobId", "Status")
                         .HasDatabaseName("idx_app_job_status");
@@ -490,6 +497,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+                    b.Property<DateTime?>("Deadline")
+                        .HasColumnType("datetime")
+                        .HasColumnName("deadline");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text")
@@ -499,11 +510,34 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("expired_at");
 
+                    b.Property<double>("FeaturedScore")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("double")
+                        .HasDefaultValue(0.0)
+                        .HasColumnName("featured_score");
+
+                    b.Property<DateTime?>("FeaturedScoreUpdatedAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("featured_score_updated_at");
+
                     b.Property<bool>("IsHidden")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("tinyint(1)")
                         .HasDefaultValue(false)
                         .HasColumnName("is_hidden");
+
+                    b.Property<bool>("IsRemote")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_remote");
+
+                    b.Property<string>("JobType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("varchar(30)")
+                        .HasDefaultValue("SPECIFIC_SHIFT")
+                        .HasColumnName("job_type");
 
                     b.Property<Point>("Location")
                         .IsRequired()
@@ -529,8 +563,16 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("requirements");
 
                     b.Property<decimal?>("Salary")
+                        .IsRequired()
                         .HasColumnType("decimal(12,2)")
                         .HasColumnName("salary");
+
+                    b.Property<string>("SalaryType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("HOURLY")
+                        .HasColumnName("salary_type");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -551,10 +593,22 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("urgent");
 
+                    b.Property<int>("Vacancies")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasColumnName("vacancies");
+
                     b.Property<Guid>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("char(36)")
                         .HasColumnName("version");
+
+                    b.Property<int>("ViewCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("view_count");
 
                     b.HasKey("Id");
 
@@ -563,11 +617,17 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasIndex("CreatedAtUtc")
                         .HasDatabaseName("idx_jobs_created_at");
 
+                    b.HasIndex("FeaturedScore")
+                        .HasDatabaseName("idx_jobs_featured_score");
+
                     b.HasIndex("Location")
                         .HasDatabaseName("idx_jobs_location")
                         .HasAnnotation("MySql:SpatialIndex", true);
 
                     b.HasIndex("RecruiterId");
+
+                    b.HasIndex("Status", "ExpiredAtUtc")
+                        .HasDatabaseName("idx_jobs_status_expired");
 
                     b.ToTable("jobs", (string)null);
                 });
@@ -610,25 +670,72 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("job_candidate_criteria", (string)null);
                 });
 
-            modelBuilder.Entity("CampusJob.Domain.Entities.JobRequiredSkill", b =>
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobRecurringShift", b =>
                 {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at_utc")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DaysOfWeek")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("days_of_week");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<TimeSpan>("EndTime")
+                        .HasColumnType("time")
+                        .HasColumnName("end_time");
+
                     b.Property<long>("JobId")
                         .HasColumnType("bigint")
                         .HasColumnName("job_id");
 
-                    b.Property<long>("SkillId")
-                        .HasColumnType("bigint")
-                        .HasColumnName("skill_id");
+                    b.Property<string>("ShiftName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("shift_name");
 
-                    b.Property<string>("MinimumLevel")
-                        .HasColumnType("enum('BEGINNER','INTERMEDIATE','ADVANCED')")
-                        .HasColumnName("minimum_level");
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
 
-                    b.HasKey("JobId", "SkillId");
+                    b.Property<TimeSpan>("StartTime")
+                        .HasColumnType("time")
+                        .HasColumnName("start_time");
 
-                    b.HasIndex("SkillId");
+                    b.Property<int>("Vacancies")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1)
+                        .HasColumnName("vacancies");
 
-                    b.ToTable("job_required_skills", (string)null);
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId")
+                        .HasDatabaseName("idx_recurring_shifts_job_id");
+
+                    b.ToTable("job_recurring_shifts", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_recurring_shift_dates", "start_date <= end_date");
+
+                            t.HasCheckConstraint("chk_recurring_shift_time", "start_time <> end_time");
+
+                            t.HasCheckConstraint("chk_recurring_shift_vacancies", "vacancies > 0");
+                        });
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeeker", b =>
@@ -730,6 +837,75 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("jobseeker_cv", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerPortfolioIdempotencyRecord", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("IdempotencyKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("idempotency_key");
+
+                    b.Property<string>("JobSeekerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("jobseeker_id");
+
+                    b.Property<long>("MediaId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("media_id");
+
+                    b.Property<string>("OperationType")
+                        .IsRequired()
+                        .HasColumnType("enum('LINK','FILE')")
+                        .HasColumnName("operation_type");
+
+                    b.Property<string>("RequestFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("char(64)")
+                        .HasColumnName("request_fingerprint");
+
+                    b.Property<string>("ResponseCaption")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("response_caption");
+
+                    b.Property<int>("ResponseDisplayOrder")
+                        .HasColumnType("int")
+                        .HasColumnName("response_display_order");
+
+                    b.Property<string>("ResponseMediaType")
+                        .IsRequired()
+                        .HasColumnType("enum('IMAGE','VIDEO','LINK')")
+                        .HasColumnName("response_media_type");
+
+                    b.Property<string>("ResponseMediaUrl")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("response_media_url");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobSeekerId", "OperationType", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_portfolio_idempotency_owner_op_key");
+
+                    b.ToTable("jobseeker_portfolio_idempotency", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerPortfolioMedia", b =>
                 {
                     b.Property<long>("Id")
@@ -808,6 +984,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(4,2)")
                         .HasDefaultValue(1.00m)
                         .HasColumnName("weight_salary");
+
+                    b.Property<decimal>("WeightSchedule")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("decimal(4,2)")
+                        .HasDefaultValue(1.00m)
+                        .HasColumnName("weight_schedule");
 
                     b.HasKey("JobSeekerId");
 
@@ -920,6 +1102,126 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("jobseeker_specific_busy_dates", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperience", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("created_at_utc");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("varchar(2000)")
+                        .HasColumnName("description");
+
+                    b.Property<string>("EmploymentType")
+                        .IsRequired()
+                        .HasColumnType("enum('FULL_TIME','PART_TIME','INTERNSHIP','VOLUNTEER','OTHER')")
+                        .HasColumnName("employment_type");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date")
+                        .HasColumnName("end_date");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("is_current");
+
+                    b.Property<string>("JobSeekerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("jobseeker_id");
+
+                    b.Property<string>("Organization")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("organization");
+
+                    b.Property<string>("RecurringShift")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("recurring_shift");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("role");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date")
+                        .HasColumnName("start_date");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("updated_at_utc");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobSeekerId", "IsCurrent", "StartDate", "Id")
+                        .HasDatabaseName("ix_work_experience_owner_order");
+
+                    b.ToTable("jobseeker_work_experiences", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_work_experience_period", "(`is_current` = 1 AND `end_date` IS NULL) OR (`is_current` = 0 AND `end_date` IS NOT NULL AND `end_date` >= `start_date`)");
+                        });
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperienceEvidence", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("original_file_name");
+
+                    b.Property<string>("StorageReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("storage_reference");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("uploaded_at_utc");
+
+                    b.Property<long>("WorkExperienceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("work_experience_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("WorkExperienceId");
+
+                    b.ToTable("jobseeker_work_experience_evidence", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
                 {
                     b.Property<long>("Id")
@@ -959,7 +1261,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.ToTable("job_time_slots", null, t =>
                         {
-                            t.HasCheckConstraint("chk_shift_time", "start_time < end_time");
+                            t.HasCheckConstraint("chk_shift_time", "start_time <> end_time");
 
                             t.HasCheckConstraint("chk_shift_vacancies", "vacancies > 0");
                         });
@@ -1131,6 +1433,21 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(50)")
                         .HasColumnName("notification_type");
 
+                    b.Property<long?>("SourceApplicationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("source_application_id");
+
+                    b.Property<string>("SourceEventKey")
+                        .HasMaxLength(160)
+                        .HasColumnType("varchar(160)")
+                        .HasColumnName("source_event_key")
+                        .UseCollation("utf8mb4_bin");
+
+                    b.Property<string>("SourceEventType")
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)")
+                        .HasColumnName("source_event_type");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -1144,6 +1461,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("user_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("SourceEventKey")
+                        .IsUnique()
+                        .HasDatabaseName("uq_notification_source_event");
 
                     b.HasIndex("UserId");
 
@@ -1169,6 +1490,20 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("attempt_count");
 
+                    b.Property<string>("ClaimToken")
+                        .IsConcurrencyToken()
+                        .HasMaxLength(64)
+                        .HasColumnType("varchar(64)")
+                        .HasColumnName("claim_token");
+
+                    b.Property<DateTime?>("ClaimedUntilUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("claimed_until");
+
+                    b.Property<string>("Content")
+                        .HasColumnType("text")
+                        .HasColumnName("content");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime")
@@ -1186,11 +1521,16 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("PENDING")
                         .HasColumnName("delivery_status");
 
+                    b.Property<DateTime?>("EmailDeliveredAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("email_delivered_at");
+
                     b.Property<string>("EventKey")
                         .IsRequired()
                         .HasMaxLength(160)
                         .HasColumnType("varchar(160)")
-                        .HasColumnName("event_key");
+                        .HasColumnName("event_key")
+                        .UseCollation("utf8mb4_bin");
 
                     b.Property<string>("EventType")
                         .IsRequired()
@@ -1207,16 +1547,40 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("next_attempt_at");
 
+                    b.Property<long?>("NotificationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("notification_id");
+
+                    b.Property<string>("NotificationType")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("notification_type");
+
                     b.Property<string>("Payload")
                         .IsRequired()
                         .HasColumnType("json")
                         .HasColumnName("payload");
+
+                    b.Property<int>("PayloadVersion")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("payload_version");
+
+                    b.Property<DateTime?>("RealtimeDeliveredAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("realtime_delivered_at");
 
                     b.Property<string>("RecipientUserId")
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("varchar(50)")
                         .HasColumnName("recipient_user_id");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("title");
 
                     b.HasKey("Id");
 
@@ -1225,7 +1589,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasIndex("EventKey")
                         .IsUnique();
 
+                    b.HasIndex("NotificationId");
+
                     b.HasIndex("RecipientUserId");
+
+                    b.HasIndex("DeliveryStatus", "ClaimedUntilUtc")
+                        .HasDatabaseName("idx_outbox_lease");
 
                     b.HasIndex("DeliveryStatus", "NextAttemptAtUtc")
                         .HasDatabaseName("idx_outbox_dispatch");
@@ -1244,6 +1613,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("id");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("description");
 
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
@@ -1489,9 +1863,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
-                    b.Property<decimal?>("FaceMatchScore")
-                        .HasColumnType("decimal(5,2)")
-                        .HasColumnName("face_match_score");
+                    b.Property<string>("EmployerType")
+                        .HasColumnType("enum('INDIVIDUAL','HOUSEHOLD_STORE','ENTERPRISE')")
+                        .HasColumnName("employer_type");
 
                     b.Property<bool>("IsVerified")
                         .ValueGeneratedOnAdd()
@@ -1514,14 +1888,30 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("privacy_consent_at");
 
+                    b.Property<string>("VerificationStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("enum('UNVERIFIED','PENDING_REVIEW','VERIFIED','CHANGES_REQUESTED','REJECTED','REVOKED')")
+                        .HasDefaultValue("UNVERIFIED")
+                        .HasColumnName("verification_status");
+
                     b.Property<DateTime?>("VerifiedAtUtc")
                         .HasColumnType("datetime")
                         .HasColumnName("verified_at");
+
+                    b.Property<string>("VerifiedEmployerType")
+                        .HasColumnType("enum('INDIVIDUAL','HOUSEHOLD_STORE','ENTERPRISE')")
+                        .HasColumnName("verified_employer_type");
 
                     b.Property<string>("VerifiedFullName")
                         .HasMaxLength(100)
                         .HasColumnType("varchar(100)")
                         .HasColumnName("verified_full_name");
+
+                    b.Property<string>("VerifiedTaxCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("verified_tax_code");
 
                     b.Property<string>("WebsiteUrl")
                         .HasMaxLength(500)
@@ -1669,6 +2059,234 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("recruiter_quota_ledger", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.RecruiterVerificationDocument", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("DocumentType")
+                        .IsRequired()
+                        .HasColumnType("enum('BUSINESS_LICENSE','STOREFRONT_PHOTO','AUTHORIZATION_LETTER','REPRESENTATIVE_ID_CARD','OTHER_PROOF')")
+                        .HasColumnName("document_type");
+
+                    b.Property<long>("FileSizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("file_size_bytes");
+
+                    b.Property<string>("OriginalFileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("original_file_name");
+
+                    b.Property<string>("StorageReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("storage_reference");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("uploaded_at_utc");
+
+                    b.Property<long>("VerificationRequestId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("verification_request_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VerificationRequestId");
+
+                    b.ToTable("recruiter_verification_documents", (string)null);
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.RecruiterVerificationRequest", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("BackupContactPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("backup_contact_phone");
+
+                    b.Property<string>("BranchAddress")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("branch_address");
+
+                    b.Property<string>("BrandName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("brand_name");
+
+                    b.Property<string>("CitizenIdMaskedSnapshot")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("citizen_id_masked_snapshot");
+
+                    b.Property<string>("CompanyWebsiteUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("company_website_url");
+
+                    b.Property<string>("ContactEmail")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("contact_email");
+
+                    b.Property<string>("ContactPersonName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("contact_person_name");
+
+                    b.Property<string>("ContactPersonRole")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)")
+                        .HasColumnName("contact_person_role");
+
+                    b.Property<string>("ContactPhone")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("contact_phone");
+
+                    b.Property<string>("EmployerType")
+                        .IsRequired()
+                        .HasColumnType("enum('INDIVIDUAL','HOUSEHOLD_STORE','ENTERPRISE')")
+                        .HasColumnName("employer_type");
+
+                    b.Property<string>("EnterpriseTaxCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("enterprise_tax_code");
+
+                    b.Property<string>("HouseholdTaxCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("household_tax_code");
+
+                    b.Property<string>("LegalCompanyName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("legal_company_name");
+
+                    b.Property<string>("LegalRepresentativeName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("legal_representative_name");
+
+                    b.Property<string>("OwnerOrManagerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("owner_or_manager_name");
+
+                    b.Property<DateTime>("PrivacyConsentAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("privacy_consent_at_utc");
+
+                    b.Property<string>("RecruiterId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("recruiter_id");
+
+                    b.Property<string>("RecruitmentPurpose")
+                        .HasColumnType("text")
+                        .HasColumnName("recruitment_purpose");
+
+                    b.Property<string>("RegisteredHeadquartersAddress")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("registered_hq_address");
+
+                    b.Property<string>("RejectionReason")
+                        .HasColumnType("text")
+                        .HasColumnName("rejection_reason");
+
+                    b.Property<string>("RelationToJob")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("relation_to_job");
+
+                    b.Property<string>("ReviewNotes")
+                        .HasColumnType("text")
+                        .HasColumnName("review_notes");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("reviewed_at_utc");
+
+                    b.Property<string>("ReviewedByManagerId")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("reviewed_by_manager_id");
+
+                    b.Property<string>("SocialProfileUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("social_profile_url");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("enum('UNVERIFIED','PENDING_REVIEW','VERIFIED','CHANGES_REQUESTED','REJECTED','REVOKED')")
+                        .HasColumnName("status");
+
+                    b.Property<string>("StoreName")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("store_name");
+
+                    b.Property<string>("StorefrontPublicUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("storefront_public_url");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("submitted_at_utc");
+
+                    b.Property<Guid>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("char(36)")
+                        .HasColumnName("version");
+
+                    b.Property<string>("WorkplaceAddress")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("workplace_address");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReviewedByManagerId");
+
+                    b.HasIndex("RecruiterId", "SubmittedAtUtc")
+                        .HasDatabaseName("idx_rec_verif_recruiter_time");
+
+                    b.HasIndex("Status", "SubmittedAtUtc")
+                        .HasDatabaseName("idx_rec_verif_status_time");
+
+                    b.ToTable("recruiter_verification_requests", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Report", b =>
                 {
                     b.Property<long>("Id")
@@ -1725,6 +2343,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("TargetType", "TargetId")
                         .HasDatabaseName("idx_report_target");
+
+                    b.HasIndex("TargetType", "TargetId", "Status")
+                        .HasDatabaseName("idx_report_target_status");
 
                     b.ToTable("report", (string)null);
                 });
@@ -2128,10 +2749,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(20)")
                         .HasColumnName("phone_number");
 
-                    b.Property<DateTime?>("PhoneVerifiedAtUtc")
-                        .HasColumnType("datetime")
-                        .HasColumnName("phone_verified_at");
-
                     b.Property<long>("RoleId")
                         .HasColumnType("bigint")
                         .HasColumnName("role_id");
@@ -2166,6 +2783,47 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.WorkExperienceEvidenceCleanup", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int")
+                        .HasColumnName("attempts");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("next_attempt_at_utc");
+
+                    b.Property<string>("OwnerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("owner_id");
+
+                    b.Property<string>("StorageReference")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)")
+                        .HasColumnName("storage_reference");
+
+                    b.Property<long>("WorkExperienceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("work_experience_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAtUtc")
+                        .HasDatabaseName("ix_experience_cleanup_due");
+
+                    b.ToTable("work_experience_evidence_cleanup", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.AiScreeningTask", b =>
                 {
                     b.HasOne("CampusJob.Domain.Entities.Application", "Application")
@@ -2187,6 +2845,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_app_job");
 
+                    b.HasOne("CampusJob.Domain.Entities.JobRecurringShift", "JobRecurringShift")
+                        .WithMany("Applications")
+                        .HasForeignKey("JobRecurringShiftId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_app_recurring_shift");
+
                     b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
                         .WithMany("Applications")
                         .HasForeignKey("JobSeekerId")
@@ -2199,10 +2863,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasForeignKey("JobTimeSlotId", "JobId")
                         .HasPrincipalKey("Id", "JobId")
                         .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
                         .HasConstraintName("fk_app_shift_job");
 
                     b.Navigation("Job");
+
+                    b.Navigation("JobRecurringShift");
 
                     b.Navigation("JobSeeker");
 
@@ -2283,25 +2948,16 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("Job");
                 });
 
-            modelBuilder.Entity("CampusJob.Domain.Entities.JobRequiredSkill", b =>
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobRecurringShift", b =>
                 {
                     b.HasOne("CampusJob.Domain.Entities.Job", "Job")
-                        .WithMany("JobRequiredSkills")
+                        .WithMany("RecurringShifts")
                         .HasForeignKey("JobId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_job_skill_job");
-
-                    b.HasOne("CampusJob.Domain.Entities.Skill", "Skill")
-                        .WithMany("JobRequiredSkills")
-                        .HasForeignKey("SkillId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_job_skill_skill");
+                        .HasConstraintName("fk_recurring_shifts_job");
 
                     b.Navigation("Job");
-
-                    b.Navigation("Skill");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeeker", b =>
@@ -2345,6 +3001,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_cv_jobseeker");
+
+                    b.Navigation("JobSeeker");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerPortfolioIdempotencyRecord", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
+                        .WithMany()
+                        .HasForeignKey("JobSeekerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_portfolio_idempotency_js");
 
                     b.Navigation("JobSeeker");
                 });
@@ -2448,6 +3116,30 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("TimeSlot");
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperience", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
+                        .WithMany("WorkExperiences")
+                        .HasForeignKey("JobSeekerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_work_experience_jobseeker");
+
+                    b.Navigation("JobSeeker");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperienceEvidence", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.JobSeekerWorkExperience", "WorkExperience")
+                        .WithMany("Evidence")
+                        .HasForeignKey("WorkExperienceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_experience_evidence_experience");
+
+                    b.Navigation("WorkExperience");
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
                 {
                     b.HasOne("CampusJob.Domain.Entities.Job", "Job")
@@ -2492,6 +3184,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.SetNull)
                         .HasConstraintName("fk_outbox_application");
 
+                    b.HasOne("CampusJob.Domain.Entities.Notification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_outbox_notification");
+
                     b.HasOne("CampusJob.Domain.Entities.User", "RecipientUser")
                         .WithMany("NotificationOutboxes")
                         .HasForeignKey("RecipientUserId")
@@ -2500,6 +3198,8 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_outbox_user");
 
                     b.Navigation("Application");
+
+                    b.Navigation("Notification");
 
                     b.Navigation("RecipientUser");
                 });
@@ -2635,6 +3335,38 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("Recruiter");
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.RecruiterVerificationDocument", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.RecruiterVerificationRequest", "VerificationRequest")
+                        .WithMany("Documents")
+                        .HasForeignKey("VerificationRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_verif_doc_request");
+
+                    b.Navigation("VerificationRequest");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.RecruiterVerificationRequest", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.Recruiter", "Recruiter")
+                        .WithMany("VerificationRequests")
+                        .HasForeignKey("RecruiterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_rec_verif_recruiter");
+
+                    b.HasOne("CampusJob.Domain.Entities.User", "ReviewedByManager")
+                        .WithMany()
+                        .HasForeignKey("ReviewedByManagerId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_rec_verif_manager");
+
+                    b.Navigation("Recruiter");
+
+                    b.Navigation("ReviewedByManager");
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Report", b =>
                 {
                     b.HasOne("CampusJob.Domain.Entities.User", "Reporter")
@@ -2735,9 +3467,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.Navigation("JobCandidateCriteria");
 
-                    b.Navigation("JobRequiredSkills");
-
                     b.Navigation("JobTimeSlots");
+
+                    b.Navigation("RecurringShifts");
 
                     b.Navigation("SavedJobs");
                 });
@@ -2745,6 +3477,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CampusJob.Domain.Entities.JobCandidateCriterion", b =>
                 {
                     b.Navigation("ApplicationCriteriaResults");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobRecurringShift", b =>
+                {
+                    b.Navigation("Applications");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeeker", b =>
@@ -2766,11 +3503,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("JobSeekerSpecificBusyDates");
 
                     b.Navigation("SavedJobs");
+
+                    b.Navigation("WorkExperiences");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerSchedule", b =>
                 {
                     b.Navigation("JobSeekerBusySlots");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.JobSeekerWorkExperience", b =>
+                {
+                    b.Navigation("Evidence");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
@@ -2799,6 +3543,8 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("RecruiterQuota");
 
                     b.Navigation("RecruiterQuotaLedgers");
+
+                    b.Navigation("VerificationRequests");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.RecruiterPackagePurchase", b =>
@@ -2808,6 +3554,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("RecruiterQuotaLedgers");
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.RecruiterVerificationRequest", b =>
+                {
+                    b.Navigation("Documents");
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Role", b =>
                 {
                     b.Navigation("Users");
@@ -2815,8 +3566,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("CampusJob.Domain.Entities.Skill", b =>
                 {
-                    b.Navigation("JobRequiredSkills");
-
                     b.Navigation("JobSeekerSkills");
                 });
 

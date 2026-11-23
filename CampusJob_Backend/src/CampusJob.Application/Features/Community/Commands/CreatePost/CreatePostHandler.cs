@@ -1,4 +1,4 @@
-﻿using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Security;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
@@ -18,17 +18,22 @@ namespace CampusJob.Application.Features.Community.Commands.CreatePost
         private readonly CreatePostCommandValidator _validator;
         private readonly AnalyzeContentPostHandler _analyzeContentPostHandler;
         private readonly ISystemAudit? _audit;
+        private readonly IModerationNotificationService? _moderationNotificationService;
+
         public CreatePostHandler(
             IPostRepository postRepository,
             IUnitOfWork unitOfWork,
             CreatePostCommandValidator validator,
-            AnalyzeContentPostHandler analyzeContentPostHandler, ISystemAudit? audit = null)
+            AnalyzeContentPostHandler analyzeContentPostHandler,
+            ISystemAudit? audit = null,
+            IModerationNotificationService? moderationNotificationService = null)
         {
             _postRepository = postRepository;
             _unitOfWork = unitOfWork;
             _validator = validator;
             _analyzeContentPostHandler = analyzeContentPostHandler;
             _audit = audit;
+            _moderationNotificationService = moderationNotificationService;
         }
         public async Task<Result<CreatePostResultDto>> HandleAsync(CreatePostCommand command,string currentUserId, CancellationToken cancellationToken = default)
         {
@@ -45,8 +50,18 @@ namespace CampusJob.Application.Features.Community.Commands.CreatePost
             decision.ApplyTo(post);
             await _postRepository.AddAsync(post, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (_moderationNotificationService is not null &&
+                (post.ModerationStatus == PostModerationStatus.PendingReview ||
+                 post.ModerationStatus == PostModerationStatus.Flagged ||
+                 post.IsHidden))
+            {
+                await _moderationNotificationService.NotifyManagersPendingPostAsync(post.Id, post.Content, cancellationToken);
+                await _moderationNotificationService.NotifyAuthorPostPendingReviewAsync(post.UserId, post.Id, post.Content, cancellationToken);
+            }
+
             if (_audit is not null && decision.RuleIds.Count > 0)
-                await _audit.WriteAsync(AuditLog.Create("COMMUNITY_POST_FLAGGED", "Bài viết khớp quy tắc kiểm duyệt tự động.",
+                await _audit.WriteAsync(AuditLog.Create("COMMUNITY_POST_FLAGGED", "Bài viết bị gắn cờ.",
                     new { postId = post.Id, status = PostModerationDecision.StatusCode(post.ModerationStatus), decision.Confidence, decision.RuleIds },
                     level: SystemLogLevel.Warning, metadata: (AuditLog.Current ?? new AuditMetadata()) with { ActorId = currentUserId }), cancellationToken);
             return Result<CreatePostResultDto>.Success(new(post.Id, PostModerationDecision.StatusCode(post.ModerationStatus), PostModerationDecision.Message(post.ModerationStatus)));

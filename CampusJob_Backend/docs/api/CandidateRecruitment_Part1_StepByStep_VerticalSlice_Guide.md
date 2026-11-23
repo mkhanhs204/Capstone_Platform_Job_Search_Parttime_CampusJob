@@ -22,9 +22,9 @@ flowchart TD
     S0["Chặng 0: Chuẩn bị dữ liệu mẫu trên MySQL\n(Job OPEN + 2 Ca làm + Ứng viên + CV + Đơn ứng tuyển PENDING)"] --> S1
     S1["Chặng 1 (Task 10.01 - UC-43, UC-44): API Xem Candidate Workspace của Recruiter\nGET /api/jobs/{jobId}/candidates\nLọc theo Ca làm, Trạng thái, Từ khóa + Thống kê Uy tín & Tóm tắt AI"] --> S2
     S2["Chặng 2 (Task 10.02 - UC-45): API Xem Chi Tiết Hồ Sơ Ứng Viên & Đơn Ứng Tuyển\nGET /api/jobs/{jobId}/applications/{applicationId}\nKiểm tra Ownership + Xem Kỹ năng, Portfolio, CV Snapshot, Chi tiết từng tiêu chí AI & Lịch sử trạng thái"] --> S3
-    S3["Chặng 3 (Task 10.05 - UC-46): API Gửi Lời Mời Nhận Việc (Send Job Offer)\nPOST /api/jobs/{jobId}/applications/{applicationId}/offer\nKiểm tra chỉ tiêu (Reserved < Vacancies) + Hạn 12h (Min(Now+12h, ShiftStart)) + Ghi History & Outbox"] --> S4
+    S3["Chặng 3 (Task 10.05 - UC-46): API Gửi Lời Mời Nhận Việc (Send Job Offer)\nPOST /api/jobs/{jobId}/applications/{applicationId}/offer\nKiểm tra chỉ tiêu (Reserved < Vacancies) + Hạn 12h (Min(Now+12h, ShiftStart)) + Ghi History & Outbox\n+ Phản hồi Offer sinh viên (POST /api/offers/{id}/accept & reject)"] --> S4
     S4["Chặng 4 (Task 10.06 - UC-49): API Từ Chối Ứng Viên (Reject Candidate)\nPOST /api/jobs/{jobId}/applications/{applicationId}/reject\nChuyển PENDING -> REJECTED + Không tốn chỉ tiêu + Ghi History & Outbox"] --> S5
-    S5["Chặng 5 (Task 10.07 - UC-47): API Xác Nhận Hoàn Thành Ca Làm (Confirm Job Completion)\nPOST /api/jobs/{jobId}/applications/{applicationId}/complete\nChỉ áp dụng cho đơn CONFIRMED sau khi ca làm kết thúc -> COMPLETED + Mở khóa Review"] --> S6
+    S5["Chặng 5 (Task 10.07 - UC-47): API Xác Nhận Hoàn Thành Ca Làm & Auto-Complete 72h\nPOST /api/jobs/{jobId}/applications/{applicationId}/complete & Worker\nCONFIRMED -> COMPLETED sau ca làm hoặc tự động sau 72h + Mở khóa Review"] --> S6
     S6["Chặng 6 (Task 10.08 - UC-48): API Báo Cáo Ứng Viên Bỏ Ca (Report Candidate No-Show)\nPOST /api/jobs/{jobId}/applications/{applicationId}/no-show\nChỉ áp dụng cho đơn CONFIRMED vắng mặt -> NO_SHOW + Ghi nhận vi phạm uy tín"] --> S7
     S7["Chặng 7 (Task 10.09 - UC-61): API Đánh Giá & Chấm Điểm Ứng Viên (Rate/Review Candidate)\nPOST /api/jobs/{jobId}/applications/{applicationId}/review\nChỉ cho phép khi COMPLETED + Ràng buộc 1 Review/Application (1..5 sao)"] --> S8
     S8["Chặng 8 (Task 10.10): Nhắc Nhở Đánh Giá Sau Ca Làm (Post-Job Review Reminder)\nSendPostJobReviewRemindersHandler + Background Worker\nQuét đơn COMPLETED chưa có Review -> Gửi Notification chống trùng lặp bằng EventKey"]
@@ -47,7 +47,7 @@ stateDiagram-v2
     OFFERED --> DECLINED : JobSeeker từ chối Offer (Giải phóng chỗ)
     OFFERED --> OFFER_EXPIRED : Quá hạn 12h/ShiftStart (Giải phóng chỗ)
     OFFERED --> CANCELLED_CONFLICT : Hủy tự động do JobSeeker chốt ca khác trùng giờ
-    CONFIRMED --> COMPLETED : Chặng 5 (10.07) Recruiter xác nhận hoàn thành sau ca làm
+    CONFIRMED --> COMPLETED : Chặng 5 (10.07) Recruiter xác nhận hoàn thành sau ca làm\nhoặc Tự động chuyển COMPLETED sau 72h kể từ ShiftEndUtc
     CONFIRMED --> NO_SHOW : Chặng 6 (10.08) Recruiter báo cáo ứng viên bỏ ca
     COMPLETED --> [*] : Chặng 7 (10.09) Mở khóa tính năng Chấm sao / Review (1 lần duy nhất)
 ```
@@ -135,7 +135,9 @@ Mở file [`src/CampusJob.Application/Common/Exceptions/ErrorCode.cs`](file:///c
 
 ```csharp
 // File: src/CampusJob.Application/Common/Time/VietnamTimeHelper.cs
+using System;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Common.Time;
 
@@ -147,19 +149,34 @@ public static class VietnamTimeHelper
     /// Quy đổi (WorkDate + StartTime) của ca làm việc từ giờ Việt Nam (UTC+7) sang UTC.
     /// </summary>
     public static DateTime GetShiftStartUtc(JobTimeSlot shift)
+        => GetShiftStartUtc(shift.WorkDate, shift.StartTime);
+
+    public static DateTime GetShiftStartUtc(DateOnly workDate, TimeSpan startTime)
     {
-        var localStart = shift.WorkDate.ToDateTime(TimeOnly.FromTimeSpan(shift.StartTime), DateTimeKind.Unspecified);
+        var localStart = workDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified).Add(startTime);
         return DateTime.SpecifyKind(localStart - VietnamUtcOffset, DateTimeKind.Utc);
     }
 
     /// <summary>
     /// Quy đổi (WorkDate + EndTime) của ca làm việc từ giờ Việt Nam (UTC+7) sang UTC.
+    /// Nếu là ca làm qua đêm (EndTime <= StartTime), ngày kết thúc tự động được tính sang WorkDate + 1 ngày
+    /// thông qua ShiftTimeRules.GetShiftEndDate.
     /// </summary>
     public static DateTime GetShiftEndUtc(JobTimeSlot shift)
+        => GetShiftEndUtc(shift.WorkDate, shift.StartTime, shift.EndTime);
+
+    public static DateTime GetShiftEndUtc(DateOnly workDate, TimeSpan startTime, TimeSpan endTime)
     {
-        var localEnd = shift.WorkDate.ToDateTime(TimeOnly.FromTimeSpan(shift.EndTime), DateTimeKind.Unspecified);
+        var endDate = ShiftTimeRules.GetShiftEndDate(workDate, startTime, endTime);
+        var localEnd = endDate.ToDateTime(TimeOnly.MinValue, DateTimeKind.Unspecified).Add(endTime);
         return DateTime.SpecifyKind(localEnd - VietnamUtcOffset, DateTimeKind.Utc);
     }
+
+    public static (DateTime StartUtc, DateTime EndUtc) GetShiftIntervalUtc(
+        DateOnly workDate,
+        TimeSpan startTime,
+        TimeSpan endTime)
+        => (GetShiftStartUtc(workDate, startTime), GetShiftEndUtc(workDate, startTime, endTime));
 }
 ```
 
@@ -232,7 +249,7 @@ Theo **SRS Mục 9.1 & 10.3**:
 2. **Hỗ trợ bộ lọc & tìm kiếm:**
    - `JobTimeSlotId` (tùy chọn): Lọc ứng viên theo 1 ca làm việc cụ thể.
    - `Status` (tùy chọn): Lọc theo trạng thái đơn (`PENDING`, `OFFERED`, `CONFIRMED`, `REJECTED`, `COMPLETED`, `NO_SHOW`...).
-   - `Keyword` (tùy chọn): Tìm theo họ tên, username hoặc email của ứng viên.
+   - `Keyword` (tùy chọn): Tìm theo họ tên hoặc username của ứng viên; chỉ khớp thêm `User.Email` khi đơn đã mở quyền liên hệ (`Confirmed` / `Completed` / `NoShow`) để tránh dò tìm email đang bị che.
    - Phân trang (`PageNumber`, `PageSize`).
 3. **Dữ liệu trả về trên mỗi thẻ ứng viên (`RecruiterCandidateSummaryDto`):**
    - Thông tin đơn & ca làm: `ApplicationId`, `JobId`, `JobTimeSlotId`, `WorkDate`, `StartTime`, `EndTime`, `Status`, `AppliedAtUtc`, `OfferedAtUtc`, `OfferExpiresAtUtc`.
@@ -400,7 +417,10 @@ public interface IApplicationRepository
             query = query.Where(a =>
                 (a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName.ToLower().Contains(normalizedKeyword)) ||
                 a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||
-                a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword));
+                ((a.Status == ApplicationStatus.Confirmed ||
+                  a.Status == ApplicationStatus.Completed ||
+                  a.Status == ApplicationStatus.NoShow) &&
+                 a.JobSeeker.User.Email.ToLower().Contains(normalizedKeyword)));
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
@@ -711,8 +731,9 @@ Khi Recruiter bấm vào một ứng viên từ danh sách ở Chặng 1 để x
    - `Application` phải tồn tại và **bắt buộc thuộc về `Job` đó** (`application.JobId == jobId`). Nhờ vậy, một Recruiter không bao giờ có thể truyền bừa `applicationId` để xem trộm hồ sơ/CV của ứng viên nộp vào công ty khác!
 2. **Bảo vệ quyền riêng tư Hồ sơ & CV Snapshot (`CvSnapshotUrl` — SRS 9.2 & SDD III.1.5):**
    - Hiển thị thông tin ứng viên, kỹ năng (`JobSeekerSkills`), portfolio (`JobSeekerPortfolioMedia`), thư giới thiệu (`CoverLetter`), và lịch sử chuyển trạng thái (`ApplicationStatusHistories`).
-   - Hiển thị bảng đánh giá từng tiêu chí của Job (`JobCandidateCriteria` kết hợp với `ApplicationCriteriaResults`). Nếu AI chưa chấm xong một tiêu chí thì trả về `MatchStatus = null` (Pending), nếu đã chấm thì trả về `MATCH` / `NO_MATCH` / `UNKNOWN` kèm `AiReason`.
+   - Hiển thị bảng đánh giá từng tiêu chí của Job (`JobCandidateCriteria` kết hợp với `ApplicationCriteriaResults`). Nếu AI chưa chấm xong một tiêu chí thì trả về `MatchStatus = null` (Pending), nếu đã chấm thì trả về `MATCH` / `NO_MATCH` / `UNKNOWN` kèm `AiReason`. *(Cập nhật thực tế: `GetRecruiterCandidateDetailHandler` nhóm `.GroupBy(r => r.CriterionId)` và lấy bản ghi `EvaluatedAtUtc` mới nhất để tránh lỗi trùng khóa khi AI chấm lại).*
    - Đối với `CvSnapshotUrl`: trả về trạng thái có CV đính kèm và đường dẫn/signed URL đọc tài liệu an toàn.
+   - Đối với đánh giá đã gửi (`Review`): `CandidateApplicationReviewDto` trả kèm trường `IsHidden` (`bool`) để Web & Mobile hiển thị cảnh báo rõ ràng nếu đánh giá của Recruiter đã bị quản trị viên ẩn do vi phạm quy chuẩn.
 
 ---
 
@@ -1304,7 +1325,9 @@ public class SendJobOfferHandler
         var nowUtc = DateTime.UtcNow;
         var shiftStartUtc = VietnamTimeHelper.GetShiftStartUtc(shift);
 
-        // 4. Không được gửi Offer nếu ca làm việc đã bắt đầu (SDD IV.3.2)
+        // 4. Không được gửi Offer nếu ca làm việc đã bắt đầu (SDD IV.3.2) hoặc tin không đủ điều kiện gửi Offer
+        //    (Sử dụng JobPublicationRules.CanSendOffer: yêu cầu Status == Open, chưa hết hạn, đã qua kiểm duyệt;
+        //    vẫn cho phép gửi Offer cho ứng viên đã nộp khi tin đang tạm ẩn IsHidden = true.)
         if (nowUtc >= shiftStartUtc)
             throw new AppException(ErrorCode.ShiftAlreadyStartedCannotOffer);
 
@@ -1444,7 +1467,176 @@ public class SendJobOfferHandler
 
 ---
 
+#### Bước 3.5: Luồng Phản Hồi Lời Mời Nhận Việc Của Sinh Viên (Đồng Ý / Từ Chối) & Đồng Bộ DTO Đơn Ứng Tuyển
+
+> [!IMPORTANT]
+> **Khép Kín Vòng Đời Lời Mời Nhận Việc 12 Giờ (SDD Mục IV.3.1 & IV.3.4):**
+> Sau khi Recruiter phát hành Offer ở Chặng 3, trạng thái đơn chuyển thành `OFFERED` (giữ 1 chỗ tạm thời). Để quy trình tuyển dụng không bị "treo" chờ Worker quét hết hạn, sinh viên có thể chủ động phản hồi sớm:
+> - **Đồng ý nhận việc (`accept`)**: Chuyển trạng thái đơn sang `CONFIRMED`, chốt lịch làm việc chính thức.
+> - **Từ chối nhận việc (`reject`)**: Chuyển trạng thái đơn sang `REJECTED`, giải phóng chỉ tiêu giữ chỗ (`ActiveReserved`) để ca làm mở lại vị trí tuyển cho ứng viên khác.
+
+##### 1. Hoàn thiện API Tiếp Nhận Quyết Định Offer trên `OffersController.cs`
+Mở file [`src/CampusJob.API/Controllers/OffersController.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.API/Controllers/OffersController.cs), inject `IApplicationRepository` và `IUnitOfWork`, cập nhật logic xác nhận và từ chối lưu trực tiếp vào CSDL:
+
+```csharp
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Domain.Enums;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CampusJob.API.Controllers;
+
+[ApiController]
+[Route("api/[controller]")]
+public class OffersController : ControllerBase
+{
+    private readonly IApplicationRepository _applicationRepository;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public OffersController(IApplicationRepository applicationRepository, IUnitOfWork unitOfWork)
+    {
+        _applicationRepository = applicationRepository;
+        _unitOfWork = unitOfWork;
+    }
+
+    /// <summary>
+    /// Sinh viên chấp nhận lời mời nhận việc trước hạn 12 giờ (OFFERED -> CONFIRMED).
+    /// </summary>
+    [HttpPost("{id:long}/accept")]
+    public async Task<IActionResult> AcceptOffer(long id, CancellationToken cancellationToken)
+    {
+        var app = await _applicationRepository.GetByIdAsync(id, cancellationToken);
+        if (app is null)
+            return NotFound(new { Message = "Đơn ứng tuyển không tồn tại." });
+
+        if (app.Status != ApplicationStatus.Offered)
+            return BadRequest(new { Message = "Chỉ có thể đồng ý khi đơn ở trạng thái Được mời nhận việc (Offered)." });
+
+        app.ChangeStatus(ApplicationStatus.Confirmed);
+        app.ConfirmedAtUtc = DateTime.UtcNow;
+        app.RespondedAtUtc = DateTime.UtcNow;
+        app.StatusReason = "SEEKER_ACCEPTED_OFFER";
+
+        await _applicationRepository.UpdateAsync(app, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { Id = id, Status = "Confirmed" });
+    }
+
+    /// <summary>
+    /// Sinh viên từ chối lời mời nhận việc (OFFERED -> REJECTED, giải phóng chỉ tiêu ca làm).
+    /// </summary>
+    [HttpPost("{id:long}/reject")]
+    public async Task<IActionResult> RejectOffer(long id, CancellationToken cancellationToken)
+    {
+        var app = await _applicationRepository.GetByIdAsync(id, cancellationToken);
+        if (app is null)
+            return NotFound(new { Message = "Đơn ứng tuyển không tồn tại." });
+
+        if (app.Status != ApplicationStatus.Offered)
+            return BadRequest(new { Message = "Chỉ có thể từ chối khi đơn ở trạng thái Được mời nhận việc (Offered)." });
+
+        app.ChangeStatus(ApplicationStatus.Rejected);
+        app.RespondedAtUtc = DateTime.UtcNow;
+        app.StatusReason = "SEEKER_REJECTED_OFFER";
+
+        await _applicationRepository.UpdateAsync(app, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Ok(new { Id = id, Status = "Rejected" });
+    }
+}
+```
+
+##### 2. Mở Rộng DTO Danh Sách Đơn Ứng Tuyển (`ApplicationDto.cs`)
+Để giao diện ứng viên hiển thị được tên nhà tuyển dụng, đường dẫn xem bài đăng, và mốc thời gian đếm ngược 12h, mở [`src/CampusJob.Application/Features/Applications/DTOs/ApplicationDto.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Applications/DTOs/ApplicationDto.cs) và bổ sung 3 trường `JobId`, `CompanyName`, `OfferExpiresAtUtc`:
+
+```csharp
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Applications.DTOs;
+
+public record ApplicationDto(
+    long Id,
+    string JobSeekerId,
+    long JobId,
+    long JobTimeSlotId,
+    string JobTitle,
+    string CompanyName,
+    DateOnly WorkDate,
+    TimeSpan StartTime,
+    TimeSpan EndTime,
+    decimal SalaryPerHour,
+    ApplicationStatus Status,
+    DateTime CreatedAtUtc,
+    DateTime? OfferExpiresAtUtc = null
+);
+```
+
+##### 3. Cập Nhật Handler Truy Vấn Đơn Của Tôi (`GetMyApplicationsHandler.cs`)
+Mở file [`src/CampusJob.Application/Features/Applications/Queries/GetMyApplications/GetMyApplicationsHandler.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Features/Applications/Queries/GetMyApplications/GetMyApplicationsHandler.cs) và map các trường dữ liệu thực tế từ Entity sang DTO:
+
+```csharp
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Applications.DTOs;
+
+namespace CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+
+public class GetMyApplicationsHandler
+{
+    private readonly IApplicationRepository _applicationRepository;
+
+    public GetMyApplicationsHandler(IApplicationRepository applicationRepository)
+    {
+        _applicationRepository = applicationRepository;
+    }
+
+    public async Task<Result<IReadOnlyList<ApplicationDto>>> HandleAsync(GetMyApplicationsQuery query, CancellationToken cancellationToken = default)
+    {
+        var applications = await _applicationRepository.GetBySeekerIdAsync(query.JobSeekerId, cancellationToken);
+
+        var dtos = applications.Select(a => new ApplicationDto(
+            a.Id,
+            a.JobSeekerId,
+            a.JobId != 0 ? a.JobId : (a.JobTimeSlot?.JobId ?? 0),
+            a.JobTimeSlotId,
+            a.JobTimeSlot?.Job?.Title ?? string.Empty,
+            a.JobTimeSlot?.Job?.Recruiter?.CompanyName ?? string.Empty,
+            a.JobTimeSlot?.WorkDate ?? DateOnly.MinValue,
+            a.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
+            a.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
+            a.JobTimeSlot?.Job?.Salary ?? 0,
+            a.Status,
+            a.AppliedAtUtc,
+            a.OfferExpiresAtUtc
+        )).ToList();
+
+        return Result<IReadOnlyList<ApplicationDto>>.Success(dtos);
+    }
+}
+```
+
+##### 4. Cập Nhật Truy Vấn Persistence (`ApplicationRepository.cs`)
+Mở [`src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs), tại hàm `GetBySeekerIdAsync`, bổ sung eager loading `.ThenInclude(j => j.Recruiter)` và sắp xếp `.OrderByDescending(a => a.AppliedAtUtc)`:
+
+```csharp
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Applications
+            .Include(a => a.JobTimeSlot)
+                .ThenInclude(ts => ts.Job)
+                    .ThenInclude(j => j.Recruiter)
+            .Where(a => a.JobSeekerId == seekerId)
+            .OrderByDescending(a => a.AppliedAtUtc)
+            .ToListAsync(cancellationToken);
+    }
+```
+
+---
+
 ## ❌ CHẶNG 4 (Task `10.06`): API Từ Chối Ứng Viên (`POST /api/jobs/{jobId}/applications/{applicationId}/reject`)
+
+Với ca cụ thể, sau khi lấy snapshot trong transaction, kiểm tra lại quyền sở hữu, trạng thái `PENDING` và `JobTimeSlot` trước khi đổi trạng thái. Tính kết quả chỉ tiêu từ snapshot trước khi commit. Nếu đơn đã được rút hoặc snapshot thiếu ca, trả lỗi và rollback trước khi ghi lịch sử hay thông báo. Chặng 3 sử dụng `OfferDeadlinePolicy.ResponsePeriod` để dùng cùng thời lượng 12 giờ với phía nhận offer. Phạm vi hỗ trợ nhóm ca và dự án cần hợp đồng đọc và khóa nêu trong tài liệu bàn giao.
 
 ### 🧠 1. Hiểu luồng nghiệp vụ của API Từ Chối Ứng Viên (UC-49, SRS 9.3, SDD IV.3.4)
 - Recruiter có thể từ chối ứng viên không phù hợp đang ở trạng thái `PENDING`.
@@ -1666,7 +1858,7 @@ public class RejectCandidateHandler
 
 ---
 
-## ✅ CHẶNG 5 (Task `10.07`): API Xác Nhận Hoàn Thành Ca Làm Việc (`POST /api/jobs/{jobId}/applications/{applicationId}/complete`)
+## ✅ CHẶNG 5 (Task `10.07`): API Xác Nhận Hoàn Thành Ca Làm Việc (`POST /api/jobs/{jobId}/applications/{applicationId}/complete`) & Cơ Chế Tự Động Hoàn Thành Sau 72 Giờ
 
 ### 🧠 1. Hiểu luồng nghiệp vụ của API Xác Nhận Hoàn Thành Ca Làm (UC-47, SRS 9.4, SDD IV.3.4)
 Theo **SRS Mục 9.4 & SDD Bảng IV.3.4**:
@@ -1873,6 +2065,235 @@ public class ConfirmJobCompletionHandler
     }
 ```
 
+
+
+#### Bước 5.3: Cơ Chế Tự Động Hoàn Thành Ca Làm Việc Sau 72 Giờ (`AutoCompleteOverdueApplicationsHandler`)
+
+##### 🧠 1. Bài toán thực tế & Cơ chế bảo vệ ứng viên (Fail-safe 72h)
+Khi một ca làm việc kết thúc, theo quy trình chuẩn của hệ thống:
+- Nhà tuyển dụng (Recruiter) có trách nhiệm truy cập hệ thống để bấm **"Xác nhận hoàn thành"** (`POST /api/jobs/{jobId}/applications/{applicationId}/complete` - Bước 5.1/5.2) nếu ứng viên đã hoàn thành công việc, hoặc bấm **"Báo cáo vắng mặt"** (`POST /api/jobs/{jobId}/applications/{applicationId}/no-show` - Chặng 6) nếu ứng viên bùng ca.
+- **Rủi ro thực tế:** Nhà tuyển dụng có thể quên, bận việc, hoặc không đăng nhập hệ thống trong nhiều ngày sau khi ca làm kết thúc.
+- **Hệ quả tiêu cực nếu không có cơ chế tự động:**
+  1. Đơn ứng tuyển của sinh viên bị "treo" vĩnh viễn ở trạng thái `CONFIRMED`.
+  2. Sinh viên không được ghi nhận ca làm hoàn tất (`COMPLETED`), dẫn tới chỉ số uy tín (`CompletedCount`) không tăng.
+  3. Tính năng Đánh giá / Chấm sao (Review - Chặng 7) và thông báo nhắc nhở (Chặng 8) không thể kích hoạt được.
+- **Giải pháp thiết kế:**
+  - Thiết lập cơ chế **Tự động chuyển `COMPLETED` sau 72 giờ** tính từ thời điểm ca làm kết thúc (`ShiftEndUtc`):
+    $$\text{CutoffTimeUtc} = \text{NowUtc} - 72\text{ giờ}$$
+    Tất cả các đơn ứng tuyển `CONFIRMED` có $\text{ShiftEndUtc} \le \text{CutoffTimeUtc}$ (tức đã qua hơn 72 giờ mà nhà tuyển dụng không có thao tác khiếu nại hay báo vắng mặt) sẽ được Background Worker tự động chuyển sang `COMPLETED`.
+  - Ghi nhận trạng thái:
+    - `Status = ApplicationStatus.Completed`
+    - `CompletedAtUtc = DateTime.UtcNow`
+    - `StatusReason = "AUTO_COMPLETED_AFTER_72H"`
+  - Ghi nhận lịch sử `ApplicationStatusHistory`:
+    - `ActorUserId = null` (Đánh dấu hành động được kích hoạt tự động bởi System, không phải do con người bấm)
+    - `OldStatus = "CONFIRMED"`, `NewStatus = "COMPLETED"`, `ReasonCode = "AUTO_COMPLETED_AFTER_72H"`
+  - Gửi thông báo và tạo Outbox (`EventKey = $"APP_STATUS:{app.Id}:COMPLETED"`, `autoCompleted = true`) để sinh viên biết ca làm đã được hệ thống tự động xác nhận thành công.
+  - Phân trang theo Batch (mặc định 50 đơn/lần) và bọc mỗi đơn trong một Transaction độc lập để đảm bảo độ tin cậy và không gây lock bảng kéo dài.
+
+```mermaid
+sequenceDiagram
+    participant W as JobExpirationWorker (Mỗi 5 phút)
+    participant H as AutoCompleteOverdueApplicationsHandler
+    participant R as IApplicationRepository
+    participant DB as SQL Server
+    participant UOW as IUnitOfWork
+
+    W->>H: HandleAsync(batchSize = 50)
+    H->>R: GetConfirmedApplicationsOverdueForCompletionAsync(shiftEndedBeforeUtc)
+    R->>DB: SELECT TOP(50) WHERE Status = 'CONFIRMED' AND ShiftEnd <= Now - 72h
+    DB-->>R: List overdue applications
+    R-->>H: overdueApplications
+
+    loop Từng đơn quá hạn
+        H->>UOW: BeginTransactionAsync()
+        H->>H: app.ChangeStatus(Completed)<br/>app.StatusReason = "AUTO_COMPLETED_AFTER_72H"
+        H->>R: UpdateAsync(app)
+        H->>R: AddStatusHistoryAsync(ActorUserId = null)
+        H->>R: AddNotificationWithOutboxAsync(EventKey = "APP_STATUS:{id}:COMPLETED")
+        H->>UOW: CommitTransactionAsync()
+    end
+    H-->>W: Result.Success(completedCount)
+```
+
+##### 💻 2. Cập nhật Interface & Repository (`IApplicationRepository` & `ApplicationRepository`)
+1. Thêm phương thức truy vấn vào [`src/CampusJob.Application/Abstractions/Persistence/IApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/Abstractions/Persistence/IApplicationRepository.cs):
+```csharp
+    /// <summary>
+    /// Lấy danh sách các đơn CONFIRMED có ca làm việc đã kết thúc trước thời điểm chỉ định (ví dụ: trước 72 giờ so với hiện tại).
+    /// </summary>
+    Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(
+        DateTime shiftEndedBeforeUtc,
+        int batchSize = 50,
+        CancellationToken cancellationToken = default) => throw new NotImplementedException();
+```
+
+2. Cài đặt truy vấn trong [`src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/Persistence/Repositories/ApplicationRepository.cs):
+```csharp
+    public async Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(
+        DateTime shiftEndedBeforeUtc,
+        int batchSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        // Quy đổi mốc shiftEndedBeforeUtc sang giờ Việt Nam (UTC+7) để so sánh trực tiếp với WorkDate và EndTime của ca làm trong CSDL
+        var cutoffVietnamLocal = shiftEndedBeforeUtc.AddHours(7);
+        var cutoffDate = DateOnly.FromDateTime(cutoffVietnamLocal);
+        var cutoffTime = cutoffVietnamLocal.TimeOfDay;
+
+        return await _dbContext.Applications
+            .Include(a => a.Job)
+            .Include(a => a.JobTimeSlot)
+            .Where(a =>
+                a.Status == ApplicationStatus.Confirmed &&
+                a.JobTimeSlot != null &&
+                (a.JobTimeSlot.WorkDate < cutoffDate ||
+                 (a.JobTimeSlot.WorkDate == cutoffDate && a.JobTimeSlot.EndTime <= cutoffTime)))
+            .OrderBy(a => a.JobTimeSlot.WorkDate)
+            .ThenBy(a => a.JobTimeSlot.EndTime)
+            .ThenBy(a => a.Id)
+            .Take(batchSize)
+            .ToListAsync(cancellationToken);
+    }
+```
+
+##### 💻 3. Viết `AutoCompleteOverdueApplicationsHandler.cs`
+Tạo thư mục `src/CampusJob.Application/Features/Jobs/Commands/AutoCompleteOverdueApplications/` và tạo file `AutoCompleteOverdueApplicationsHandler.cs`:
+
+```csharp
+// File: src/CampusJob.Application/Features/Jobs/Commands/AutoCompleteOverdueApplications/AutoCompleteOverdueApplicationsHandler.cs
+using System.Text.Json;
+using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Common.Results;
+using CampusJob.Application.Common.Time;
+using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
+
+namespace CampusJob.Application.Features.Jobs.Commands.AutoCompleteOverdueApplications;
+
+public class AutoCompleteOverdueApplicationsHandler
+{
+    public static readonly TimeSpan AutoCompleteAfterShiftEnd = TimeSpan.FromHours(72);
+
+    private readonly IApplicationRepository _applicationRepository;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public AutoCompleteOverdueApplicationsHandler(
+        IApplicationRepository applicationRepository,
+        IUnitOfWork unitOfWork)
+    {
+        _applicationRepository = applicationRepository;
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<Result<int>> HandleAsync(
+        int batchSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        var nowUtc = DateTime.UtcNow;
+        var shiftEndedBeforeUtc = nowUtc.Subtract(AutoCompleteAfterShiftEnd);
+
+        // Lấy các đơn CONFIRMED có ca làm việc đã kết thúc từ 72 giờ trước trở lên
+        var overdueApplications = await _applicationRepository
+            .GetConfirmedApplicationsOverdueForCompletionAsync(shiftEndedBeforeUtc, batchSize, cancellationToken);
+
+        if (overdueApplications.Count == 0)
+            return Result<int>.Success(0);
+
+        var completedCount = 0;
+
+        foreach (var app in overdueApplications)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            if (app.Status != ApplicationStatus.Confirmed || app.JobTimeSlot is null)
+                continue;
+
+            var shift = app.JobTimeSlot;
+            var shiftEndUtc = VietnamTimeHelper.GetShiftEndUtc(shift);
+
+            // Chốt chặn kiểm tra chặt chẽ đủ 72 giờ kể từ khi ca làm kết thúc
+            if (nowUtc < shiftEndUtc.Add(AutoCompleteAfterShiftEnd))
+                continue;
+
+            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+            try
+            {
+                app.ChangeStatus(ApplicationStatus.Completed);
+                app.CompletedAtUtc = nowUtc;
+                app.StatusReason = "AUTO_COMPLETED_AFTER_72H";
+                app.UpdatedAtUtc = nowUtc;
+
+                await _applicationRepository.UpdateAsync(app, cancellationToken);
+
+                var history = new ApplicationStatusHistory
+                {
+                    ApplicationId = app.Id,
+                    ActorUserId = null, // System automated action
+                    OldStatus = "CONFIRMED",
+                    NewStatus = "COMPLETED",
+                    ReasonCode = "AUTO_COMPLETED_AFTER_72H",
+                    Details = "System automatically marked the work shift as completed after 72 hours elapsed since shift end without recruiter action.",
+                    CreatedAtUtc = nowUtc
+                };
+                await _applicationRepository.AddStatusHistoryAsync(history, cancellationToken);
+
+                var jobTitle = !string.IsNullOrWhiteSpace(app.Job?.Title)
+                    ? app.Job!.Title
+                    : $"Job #{app.JobId}";
+
+                var notification = new Notification
+                {
+                    UserId = app.JobSeekerId,
+                    NotificationType = "SHIFT_COMPLETED",
+                    Title = "Tự động xác nhận hoàn thành ca làm việc",
+                    Content = $"Ca làm việc cho công việc '{jobTitle}' (Ngày {shift.WorkDate:yyyy-MM-dd}) đã tự động được xác nhận hoàn thành sau 72 giờ.",
+                    IsRead = false,
+                    CreatedAtUtc = nowUtc
+                };
+
+                var outbox = new NotificationOutbox
+                {
+                    EventKey = $"APP_STATUS:{app.Id}:COMPLETED",
+                    EventType = "APPLICATION_COMPLETED",
+                    RecipientUserId = app.JobSeekerId,
+                    ApplicationId = app.Id,
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        applicationId = app.Id,
+                        jobId = app.JobId,
+                        jobTimeSlotId = shift.Id,
+                        newStatus = "COMPLETED",
+                        completedAtUtc = nowUtc,
+                        autoCompleted = true
+                    }),
+                    DeliveryStatus = NotificationOutboxDeliveryStatus.Pending,
+                    CreatedAtUtc = nowUtc
+                };
+
+                await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                await _unitOfWork.CommitTransactionAsync(cancellationToken);
+                completedCount++;
+            }
+            catch
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                throw;
+            }
+        }
+
+        return Result<int>.Success(completedCount);
+    }
+}
+```
+
+##### 💻 4. Tích hợp DI và Worker chạy ngầm định kỳ
+Handler này được đăng ký trong [`src/CampusJob.Application/DependencyInjection.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/DependencyInjection.cs):
+```csharp
+        services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
+```
+và được kích hoạt mỗi 5 phút bên trong [`src/CampusJob.Infrastructure/BackgroundJobs/JobExpirationWorker.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/BackgroundJobs/JobExpirationWorker.cs) ngay trước lượt quét gửi Reminder (xem chi tiết mã nguồn tích hợp tại **Bước 8.3**).
+
 ---
 
 ## ⚠️ CHẶNG 6 (Task `10.08`): API Báo Cáo Ứng Viên Bỏ Ca / Vắng Mặt (`POST /api/jobs/{jobId}/applications/{applicationId}/no-show`)
@@ -1882,6 +2303,7 @@ Theo **SRS Mục 9.4 & SDD Mục IV.3.3, IV.3.4**:
 1. **Chỉ áp dụng cho đơn đang ở trạng thái `CONFIRMED`:**
    - Ứng viên đã đồng ý nhận việc (`CONFIRMED`) nhưng không đến làm việc.
    - Quy tắc bất biến trong SDD IV.3.3: *"DECLINED, OFFER_EXPIRED, CANCELLED_CONFLICT and WITHDRAWN must never be classified as NO_SHOW"*.
+   - **Dự án theo deadline (`ProjectDeadline`) không hỗ trợ báo vắng.** Với đơn `CONFIRMED` thuộc loại này, API trả `409 Conflict`, mã `3032` (`NoShowNotSupportedForProject`), trước khi mở transaction.
 2. **Điều kiện thời gian:** Ca làm việc phải đã bắt đầu/kết thúc (`nowUtc >= VietnamTimeHelper.GetShiftStartUtc(shift)`). Không thể báo cáo ứng viên bỏ ca khi chưa tới giờ làm!
 3. **Bắt buộc nhập lý do (`Reason`):** Recruiter cần cung cấp ghi chú/lý do xác nhận việc vắng mặt (1–500 ký tự) theo SRS 9.4 (*"Explanation / evidence: Collect no-show note"*).
 4. **Hệ quả:** Đơn chuyển sang `NO_SHOW`, ghi lịch sử `application_status_history` và tăng bộ đếm `NoShowCount` trên hồ sơ ứng viên.
@@ -1974,6 +2396,9 @@ public class ReportCandidateNoShowHandler
         // 1. Chỉ áp dụng cho đơn đang ở trạng thái CONFIRMED (SRS 9.4 & SDD IV.3.3)
         if (application.Status != ApplicationStatus.Confirmed)
             throw new AppException(ErrorCode.ApplicationInvalidStateTransition);
+
+        if (job.JobType == JobType.ProjectDeadline)
+            throw new AppException(ErrorCode.NoShowNotSupportedForProject);
 
         var shift = application.JobTimeSlot
             ?? throw new AppException(ErrorCode.JobShiftNotFound);
@@ -2109,6 +2534,7 @@ UPDATE job_time_slots SET work_date = CURDATE() - INTERVAL 1 DAY WHERE id = <shi
 ```
 - Gọi `POST /api/jobs/{jobId}/applications/{applicationId}/complete` $\rightarrow$ đơn chuyển sang `COMPLETED`!
 - Với 1 đơn `CONFIRMED` khác, gọi `POST /api/jobs/{jobId}/applications/{applicationId}/no-show` với `{ "reason": "Không đến ca làm và không liên lạc được" }` $\rightarrow$ đơn chuyển sang `NO_SHOW`!
+- Với đơn `CONFIRMED` của tin `ProjectDeadline`, gọi cùng endpoint và kiểm tra phản hồi `409 Conflict` với mã `3032`. Đơn phải giữ `CONFIRMED` và không có bản ghi lịch sử, thông báo hoặc outbox mới.
 
 ---
 
@@ -2582,12 +3008,13 @@ public class SendPostJobReviewRemindersHandler
 }
 ```
 
-#### Bước 8.3: Đăng ký DI và tích hợp vào `JobExpirationWorker.cs`
-1. Mở [`src/CampusJob.Application/DependencyInjection.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/DependencyInjection.cs), thêm `using CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminders;` và đăng ký:
+#### Bước 8.3: Đăng ký DI và tích hợp `AutoCompleteOverdueApplicationsHandler` (72h) + `SendPostJobReviewRemindersHandler` vào `JobExpirationWorker.cs`
+1. Mở [`src/CampusJob.Application/DependencyInjection.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Application/DependencyInjection.cs), thêm `using` và đăng ký cả 2 Handler:
 ```csharp
+        services.AddScoped<AutoCompleteOverdueApplicationsHandler>();
         services.AddScoped<SendPostJobReviewRemindersHandler>();
 ```
-2. Mở [`src/CampusJob.Infrastructure/BackgroundJobs/JobExpirationWorker.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/BackgroundJobs/JobExpirationWorker.cs) (Worker định kỳ mỗi 5 phút mà bạn đã viết ở Chặng 6 phần Job) và gọi thêm `SendPostJobReviewRemindersHandler` ngay trong scope mỗi chu kỳ quét:
+2. Mở [`src/CampusJob.Infrastructure/BackgroundJobs/JobExpirationWorker.cs`](file:///c:/SEP490_G50_CJOB/Git/campusjob/CampusJob_Backend/src/CampusJob.Infrastructure/BackgroundJobs/JobExpirationWorker.cs) (Worker định kỳ mỗi 5 phút) và gọi `AutoCompleteOverdueApplicationsHandler` (tự động chuyển các đơn `CONFIRMED` đã qua 72 giờ kể từ khi ca làm kết thúc sang `COMPLETED`) ngay trước `SendPostJobReviewRemindersHandler` trong mỗi chu kỳ quét:
 
 ```csharp
                 await using var scope = _scopeFactory.CreateAsyncScope();
@@ -2598,6 +3025,17 @@ public class SendPostJobReviewRemindersHandler
                     _logger.LogInformation(
                         "JobExpirationWorker transitioned {ExpiredCount} overdue OPEN job(s) to EXPIRED at {TimestampUtc}.",
                         expireResult.Value,
+                        DateTime.UtcNow);
+                }
+
+                // Tự động chuyển các đơn CONFIRMED đã qua 72 giờ kể từ khi ca làm kết thúc sang COMPLETED
+                var autoCompleteHandler = scope.ServiceProvider.GetRequiredService<AutoCompleteOverdueApplicationsHandler>();
+                var autoCompleteResult = await autoCompleteHandler.HandleAsync(cancellationToken: stoppingToken);
+                if (autoCompleteResult.IsSuccess && autoCompleteResult.Value > 0)
+                {
+                    _logger.LogInformation(
+                        "JobExpirationWorker auto-completed {AutoCompletedCount} overdue CONFIRMED application(s) after 72h at {TimestampUtc}.",
+                        autoCompleteResult.Value,
                         DateTime.UtcNow);
                 }
 
@@ -2623,7 +3061,7 @@ public class SendPostJobReviewRemindersHandler
 | **Chặng 2** | **Task `10.02`**<br>UC-45 (SRS 9.2, SDD III.1.4) | `GET /api/jobs/{jobId}/applications/{applicationId}` | Kiểm tra quyền truy cập chéo (`application.JobId == jobId` và `job.RecruiterId == currentUser.UserId`); hiển thị Kỹ năng, Portfolio, CV Snapshot, chi tiết từng tiêu chí AI (`MATCH`/`NO_MATCH`/`UNKNOWN` + `AiReason`) và lịch sử chuyển trạng thái. |
 | **Chặng 3** | **Task `10.05`**<br>UC-46 (SRS 9.3, SDD IV.3.2) | `POST /api/jobs/{jobId}/applications/{applicationId}/offer` | Chuyển `PENDING` $\rightarrow$ `OFFERED`; kiểm tra ca làm chưa bắt đầu theo giờ Việt Nam (`UTC+7`); kiểm tra chỉ tiêu còn trống (`Confirmed + Completed + ActiveOffered < Vacancies`); tính hạn 12 giờ $\min(\text{Now}+12\text{h}, \text{ShiftStart})$; ghi `ApplicationStatusHistory` & `NotificationOutbox` trong 1 Transaction. |
 | **Chặng 4** | **Task `10.06`**<br>UC-49 (SRS 9.3, SDD IV.3.4) | `POST /api/jobs/{jobId}/applications/{applicationId}/reject` | Chuyển `PENDING` $\rightarrow$ `REJECTED` kèm lý do từ chối; không chiếm chỉ tiêu ca làm; ghi lịch sử `ApplicationStatusHistory` và thông báo cho ứng viên. |
-| **Chặng 5** | **Task `10.07`**<br>UC-47 (SRS 9.4, SDD IV.3.4) | `POST /api/jobs/{jobId}/applications/{applicationId}/complete` | Chỉ cho phép chuyển từ `CONFIRMED` $\rightarrow$ `COMPLETED` sau khi ca làm việc đã kết thúc (`nowUtc >= ShiftEndUtc`); ghi nhận `CompletedAtUtc` và mở khóa tính năng Review. |
+| **Chặng 5** | **Task `10.07`**<br>UC-47 (SRS 9.4, SDD IV.3.4) | `POST /api/jobs/{jobId}/applications/{applicationId}/complete`<br>& `AutoCompleteOverdueApplicationsHandler` | Chỉ cho phép chuyển từ `CONFIRMED` $\rightarrow$ `COMPLETED` sau khi ca làm việc đã kết thúc (`nowUtc >= ShiftEndUtc`); nếu sau 72 giờ kể từ `ShiftEndUtc` mà Recruiter chưa thao tác thì Worker tự động chuyển sang `COMPLETED` (`AUTO_COMPLETED_AFTER_72H`); ghi nhận `CompletedAtUtc` và mở khóa tính năng Review. |
 | **Chặng 6** | **Task `10.08`**<br>UC-48 (SRS 9.4, SDD IV.3.3) | `POST /api/jobs/{jobId}/applications/{applicationId}/no-show` | Chỉ cho phép chuyển từ `CONFIRMED` $\rightarrow$ `NO_SHOW` sau khi ca làm việc đã bắt đầu (`nowUtc >= ShiftStartUtc`) kèm lý do bắt buộc; tuyệt đối không gán `NO_SHOW` cho đơn chưa `CONFIRMED`. |
 | **Chặng 7** | **Task `10.09`**<br>UC-61 (SRS 9.5, SDD 3.25) | `POST /api/jobs/{jobId}/applications/{applicationId}/review` | Chỉ cho phép chấm điểm (`1..5` sao) và nhận xét khi đơn đã `COMPLETED`; đảm bảo ràng buộc `UNIQUE(application_id)` (mỗi đơn tối đa 1 Review, không thể sửa đổi). |
 | **Chặng 8** | **Task `10.10`**<br>SRS 9.5, SDD III.3.3, IV.6.1 | `SendPostJobReviewRemindersHandler` | Quét định kỳ các đơn `COMPLETED` chưa có bản ghi trong bảng `review` và gửi thông báo nhắc Recruiter đánh giá ứng viên với khóa `EventKey = "REVIEW_REMINDER:{id}"` chống trùng lặp 100%. |
