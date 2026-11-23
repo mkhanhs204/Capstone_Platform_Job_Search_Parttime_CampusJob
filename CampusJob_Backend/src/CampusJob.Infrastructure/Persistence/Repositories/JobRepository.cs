@@ -416,7 +416,16 @@ public class JobRepository : IJobRepository
 
         if (status.HasValue)
         {
-            query = query.Where(j => j.Status == status.Value);
+            var nowUtc = DateTime.UtcNow;
+            query = status.Value switch
+            {
+                JobStatus.Open => query.Where(j =>
+                    j.Status == JobStatus.Open && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc)),
+                JobStatus.Expired => query.Where(j =>
+                    j.Status == JobStatus.Expired ||
+                    (j.Status == JobStatus.Open && j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc <= nowUtc)),
+                _ => query.Where(j => j.Status == status.Value),
+            };
         }
 
         if (isHidden.HasValue)
@@ -731,5 +740,19 @@ public class JobRepository : IJobRepository
         if (job is null) return 0;
         job.ViewCount += 1;
         return await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<string?> GetLatestModerationReasonAsync(long jobId, CancellationToken cancellationToken = default)
+    {
+        var targetId = jobId.ToString(CultureInfo.InvariantCulture);
+        return await _dbContext.ModerationActions
+            .AsNoTracking()
+            .Where(m => m.ContentType == ModerationActionContentType.Job
+                && m.TargetId == targetId
+                && !string.IsNullOrWhiteSpace(m.Reason))
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .ThenByDescending(m => m.Id)
+            .Select(m => m.Reason)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 }

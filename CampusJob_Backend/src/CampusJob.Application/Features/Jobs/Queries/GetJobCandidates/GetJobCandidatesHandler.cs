@@ -93,20 +93,43 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             (IReadOnlyList<Domain.Entities.Application> applications, int totalCount) pagedResult;
             if (requiredCriterionIds.Count > 0 && selectedCriterionIds.Count > 0 && !matchAllCriteria)
             {
-                // Tach rieng: bat buoc phai dat TAT CA tieu chi (*), VA dat it nhat 1 (OR) trong cac tieu chi chon them
-                pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
-                    query.JobId,
-                    query.JobTimeSlotId,
-                    query.Status,
-                    query.Keyword,
-                    selectedCriterionIds.ToList(),
-                    false,
-                    query.AiScreeningStatus,
-                    pageNumber,
-                    pageSize,
-                    cancellationToken,
-                    query.JobRecurringShiftId,
-                    requiredCriterionIds.ToList());
+                // Tach rieng: loai bo cac tieu chi bat buoc (*) khoi tap OR de tranh luat hap thu Boolean A AND (A OR B) == A.
+                // Bat buoc phai dat TAT CA tieu chi (*), VA neu co chon tieu chi tuy chon thi dat it nhat 1 (OR) trong cac tieu chi tuy chon do.
+                var optionalSelectedIds = selectedCriterionIds
+                    .Where(id => !requiredCriterionIds.Contains(id))
+                    .ToList();
+
+                if (optionalSelectedIds.Count > 0)
+                {
+                    pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                        query.JobId,
+                        query.JobTimeSlotId,
+                        query.Status,
+                        query.Keyword,
+                        optionalSelectedIds,
+                        false,
+                        query.AiScreeningStatus,
+                        pageNumber,
+                        pageSize,
+                        cancellationToken,
+                        query.JobRecurringShiftId,
+                        requiredCriterionIds.ToList());
+                }
+                else
+                {
+                    pagedResult = await _applicationRepository.GetJobCandidatesPagedAsync(
+                        query.JobId,
+                        query.JobTimeSlotId,
+                        query.Status,
+                        query.Keyword,
+                        requiredCriterionIds.ToList(),
+                        true,
+                        query.AiScreeningStatus,
+                        pageNumber,
+                        pageSize,
+                        cancellationToken,
+                        query.JobRecurringShiftId);
+                }
             }
             else
             {

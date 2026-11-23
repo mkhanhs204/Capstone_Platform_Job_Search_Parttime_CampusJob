@@ -685,6 +685,54 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.Null(dto.AvatarUrl);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldMapReviewIsHiddenTrue_WhenReviewIsHiddenByAdmin()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Completed);
+        app.Review = new Review
+        {
+            Id = 777,
+            Rating = 2,
+            Comment = "Bình luận vi phạm đã bị ẩn",
+            IsHidden = true,
+            CreatedAtUtc = DateTime.UtcNow.AddDays(-1)
+        };
+        _appRepo.CandidateDetailToReturn = app;
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value.Review);
+        Assert.True(result.Value.Review.IsHidden);
+        Assert.Equal(777, result.Value.Review.ReviewId);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldDeduplicateCriteriaResultsByLatestEvaluatedAtUtc_WhenDuplicateCriterionIdsExist()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob();
+        var app = CreateSampleApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending);
+        var olderTime = new DateTime(2026, 11, 1, 8, 0, 0, DateTimeKind.Utc);
+        var newerTime = new DateTime(2026, 11, 1, 10, 0, 0, DateTimeKind.Utc);
+        app.ApplicationCriteriaResults = new List<ApplicationCriteriaResult>
+        {
+            new() { Id = 1, CriterionId = 1, MatchStatus = CriteriaMatchStatus.NoMatch, AiReason = "Kết quả cũ", EvaluatedAtUtc = olderTime },
+            new() { Id = 2, CriterionId = 1, MatchStatus = CriteriaMatchStatus.Match, AiReason = "Kết quả mới nhất", EvaluatedAtUtc = newerTime }
+        };
+        _appRepo.CandidateDetailToReturn = app;
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1));
+
+        Assert.True(result.IsSuccess);
+        var eval1 = result.Value.CriteriaEvaluations.Single(e => e.CriterionId == 1);
+        Assert.Equal(CriteriaMatchStatus.Match, eval1.MatchStatus);
+        Assert.Equal("Kết quả mới nhất", eval1.AiReason);
+        Assert.Equal(newerTime, eval1.EvaluatedAtUtc);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES
     // =========================================================================

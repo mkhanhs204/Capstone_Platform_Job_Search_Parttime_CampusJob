@@ -614,6 +614,7 @@ Sang **Chặng 2 của Phần 2 (`Task 10.04` — UC-51)**, chúng ta nâng cấ
      - `"OR"`: Trả về các ứng viên đạt `MatchStatus == CriteriaMatchStatus.Match` trên **ít nhất 1** tiêu chí trong `MatchedCriterionIds`.
    - `AiScreeningStatus` (`AiScreeningTaskStatus?`): Lọc riêng theo trạng thái tiến trình AI (`PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`) — tách biệt hoàn toàn với `MatchStatus` (đúng yêu cầu **SRS UC-51 Bước 5**: *"making UNKNOWN, PROCESSING and FAILED distinct from NO_MATCH"*).
    - `OnlyRequiredCriteriaMatched` (`bool?`): Khi bằng `true`, lọc nhanh các ứng viên đạt `MATCH` trên **mọi tiêu chí bắt buộc (`IsRequired == true`)** của Job.
+     > **Lưu ý chống luật hấp thụ Boolean (`GetJobCandidatesHandler`):** Khi bật đồng thời `OnlyRequiredCriteriaMatched == true` và `MatchMode == "OR"`, Handler sẽ tách riêng `requiredCriterionIds` (bắt buộc đạt **tất cả**) và loại chúng khỏi tập `optionalSelectedIds` trước khi lọc `OR` (tránh biểu thức `A AND (A OR B)` suy biến thành `A` làm mất tác dụng của các tiêu chí tùy chọn). Nếu Recruiter chỉ chọn tiêu chí bắt buộc, truy vấn tự động chuyển về lọc `AND` trên tập bắt buộc.
 2. **Hiển thị chi tiết nhãn kết quả từng tiêu chí ngay trên dòng ứng viên (SRS Mục 9.1):**
    - Trong `RecruiterCandidateSummaryDto`, bổ sung thêm thuộc tính `CriteriaResults` (`IReadOnlyList<CandidateCriterionBadgeDto>`) chứa danh sách từng tiêu chí của Job kèm trạng thái `MATCH` / `NO_MATCH` / `UNKNOWN` / `UNPROCESSED` để Frontend hiển thị các huy hiệu (badges) trực quan trên bảng danh sách mà không cần bấm vào từng người.
 

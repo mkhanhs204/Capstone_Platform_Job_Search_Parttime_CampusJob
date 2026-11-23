@@ -1,5 +1,6 @@
 import 'package:campusjob_mobileapp/core/network/error_localizer.dart';
 import 'package:campusjob_mobileapp/models/recruiter_model.dart';
+import 'package:campusjob_mobileapp/widgets/status_badge.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -276,6 +277,141 @@ void main() {
         ),
         'Ứng viên báo bận lịch thi đột xuất',
       );
+    });
+
+    test('WorkExperienceEvidenceDto & CandidateWorkExperienceDto parse employmentType, recurringShift, and evidence', () {
+      final exp = CandidateWorkExperienceDto.fromJson({
+        'id': 42,
+        'companyName': 'Highlands Coffee',
+        'position': 'Barista',
+        'employmentType': 'PART_TIME',
+        'startDate': '2025-06-01',
+        'isCurrent': true,
+        'recurringShift': 'Ca sáng T2-4-6',
+        'description': 'Pha chế espresso và phục vụ quầy',
+        'evidence': [
+          {
+            'id': 9,
+            'originalFileName': 'bang-khen.jpg',
+            'contentType': 'image/jpeg',
+            'uploadedAtUtc': '2026-10-01T08:00:00Z',
+          },
+          {
+            'id': 10,
+            'originalFileName': 'hop-dong.pdf',
+            'contentType': 'application/pdf',
+          },
+        ],
+      });
+
+      expect(exp.employmentTypeLabelVi, 'Bán thời gian');
+      expect(exp.recurringShift, 'Ca sáng T2-4-6');
+      expect(exp.evidence.length, 2);
+      expect(exp.evidence[0].isImage, isTrue);
+      expect(exp.evidence[1].isImage, isFalse);
+    });
+
+    test('CandidateSkillItemDto formats Beginner/Intermediate/Advanced proficiency to Vietnamese', () {
+      expect(
+        CandidateSkillItemDto.fromJson({'skillName': 'Excel', 'proficiencyLevel': 0}).proficiencyLabelVi,
+        'Cơ bản',
+      );
+      expect(
+        CandidateSkillItemDto.fromJson({'skillName': 'English', 'proficiencyLevel': 'INTERMEDIATE'}).proficiencyLabelVi,
+        'Trung cấp',
+      );
+      expect(
+        CandidateSkillItemDto.fromJson({'skillName': 'Barista', 'proficiencyLevel': 'ADVANCED'}).proficiencyLabelVi,
+        'Nâng cao',
+      );
+    });
+
+    test('CandidateHistoricalReviewsPageDto parses pagination fields and company verification', () {
+      final page = CandidateHistoricalReviewsPageDto.fromJson({
+        'averageRating': 4.8,
+        'totalReviewsCount': 12,
+        'pageNumber': 2,
+        'pageSize': 20,
+        'hasMore': true,
+        'reviews': [
+          {
+            'reviewId': 301,
+            'companyName': 'The Coffee House',
+            'companyLogoUrl': 'https://cdn.test/logo.png',
+            'isCompanyVerified': true,
+            'isCurrentRecruiter': true,
+            'jobTitle': 'Phục vụ sáng',
+            'rating': 5,
+            'comment': 'Rất chuyên nghiệp',
+            'createdAtUtc': '2026-11-10T08:00:00Z',
+          },
+        ],
+      });
+
+      expect(page.averageRating, 4.8);
+      expect(page.totalReviewsCount, 12);
+      expect(page.pageNumber, 2);
+      expect(page.pageSize, 20);
+      expect(page.hasMore, isTrue);
+      expect(page.reviews.length, 1);
+      expect(page.reviews.first.companyLogoUrl, 'https://cdn.test/logo.png');
+      expect(page.reviews.first.isCompanyVerified, isTrue);
+      expect(page.reviews.first.isCurrentRecruiter, isTrue);
+    });
+
+    test('CandidateSubmittedReviewDto parses isHidden and RecruiterJobDetailDto parses moderationReason', () {
+      final review = CandidateSubmittedReviewDto.fromJson({
+        'reviewId': 55,
+        'rating': 3,
+        'comment': 'Bình luận đã bị ẩn',
+        'isHidden': true,
+        'createdAtUtc': '2026-11-15T08:00:00Z',
+      });
+      expect(review.isHidden, isTrue);
+
+      final job = RecruiterJobDetailDto.fromJson({
+        'id': 88,
+        'categoryId': 1,
+        'title': 'Phục vụ sự kiện',
+        'description': 'Mô tả',
+        'urgent': false,
+        'address': 'TP.HCM',
+        'status': 'OPEN',
+        'managerModerationStatus': 'CHANGES_REQUESTED',
+        'moderationReason': 'Cần ghi rõ mức lương theo giờ',
+        'createdAtUtc': '2026-11-10T00:00:00Z',
+      });
+      expect(job.moderationReason, 'Cần ghi rõ mức lương theo giờ');
+    });
+
+    test('RecruiterDashboardDto parses pendingApplicationsCount and rangePendingApplicationsCount', () {
+      final dash = RecruiterDashboardDto.fromJson({
+        'openJobsCount': 4,
+        'totalJobsCount': 9,
+        'pendingApplicationsCount': 12,
+        'rangePendingApplicationsCount': 3,
+        'offeredApplicationsCount': 2,
+        'confirmedApplicationsCount': 5,
+        'completedApplicationsCount': 7,
+        'rejectedApplicationsCount': 1,
+        'totalApplicationsCount': 18,
+      });
+
+      expect(dash.pendingApplicationsCount, 12);
+      expect(dash.rangePendingApplicationsCount, 3);
+    });
+
+    test('formatDaysOfWeekVi and candidateStatusStyle/shortCandidateStatusLabel match Web parity', () {
+      expect(formatDaysOfWeekVi('[1,3,5]'), 'T2, T4, T6');
+      expect(formatDaysOfWeekVi('[0,6]'), 'T7, CN');
+
+      expect(shortCandidateStatusLabel('REJECTED'), 'Đã từ chối');
+      expect(shortCandidateStatusLabel('DECLINED'), 'Từ chối lời mời');
+
+      expect(candidateStatusStyle('CONFIRMED', jobType: 1).label, 'Đã chốt ca');
+      expect(candidateStatusStyle('CONFIRMED', jobType: 3).label, 'Đã nhận việc');
+      expect(candidateStatusStyle('REJECTED').label, 'Đã từ chối');
+      expect(candidateStatusStyle('DECLINED').label, 'Từ chối lời mời');
     });
   });
 }

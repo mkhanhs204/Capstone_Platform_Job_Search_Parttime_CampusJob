@@ -1553,6 +1553,12 @@ export default function JobForm({ id }: { id?: number }) {
             <p className="text-amber-900 leading-relaxed">
               Vui lòng rà soát lại tiêu đề, mô tả, mức lương hoặc yêu cầu công việc theo quy chuẩn rồi bấm <b>Lưu cập nhật tin</b> để gửi duyệt lại.
             </p>
+            {existingJob.moderationReason && (
+              <div className="rounded-xl border border-amber-300/80 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                <span className="font-bold text-amber-900">Ghi chú từ Quản trị viên: </span>
+                <span>{existingJob.moderationReason}</span>
+              </div>
+            )}
           </div>
         )}
 
@@ -1562,6 +1568,12 @@ export default function JobForm({ id }: { id?: number }) {
               <span>⛔</span>
               <span>Tin tuyển dụng đã bị từ chối kiểm duyệt</span>
             </div>
+            {existingJob?.moderationReason && (
+              <div className="rounded-xl border border-danger/25 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                <span className="font-bold text-danger">Lý do từ chối: </span>
+                <span>{existingJob.moderationReason}</span>
+              </div>
+            )}
             <p className="text-ink leading-relaxed">
               Tin tuyển dụng này đã bị từ chối kiểm duyệt nên không thể chỉnh sửa lại. Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
             </p>

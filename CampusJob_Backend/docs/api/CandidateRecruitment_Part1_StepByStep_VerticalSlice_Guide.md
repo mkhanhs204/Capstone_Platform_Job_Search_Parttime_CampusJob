@@ -731,8 +731,9 @@ Khi Recruiter bấm vào một ứng viên từ danh sách ở Chặng 1 để x
    - `Application` phải tồn tại và **bắt buộc thuộc về `Job` đó** (`application.JobId == jobId`). Nhờ vậy, một Recruiter không bao giờ có thể truyền bừa `applicationId` để xem trộm hồ sơ/CV của ứng viên nộp vào công ty khác!
 2. **Bảo vệ quyền riêng tư Hồ sơ & CV Snapshot (`CvSnapshotUrl` — SRS 9.2 & SDD III.1.5):**
    - Hiển thị thông tin ứng viên, kỹ năng (`JobSeekerSkills`), portfolio (`JobSeekerPortfolioMedia`), thư giới thiệu (`CoverLetter`), và lịch sử chuyển trạng thái (`ApplicationStatusHistories`).
-   - Hiển thị bảng đánh giá từng tiêu chí của Job (`JobCandidateCriteria` kết hợp với `ApplicationCriteriaResults`). Nếu AI chưa chấm xong một tiêu chí thì trả về `MatchStatus = null` (Pending), nếu đã chấm thì trả về `MATCH` / `NO_MATCH` / `UNKNOWN` kèm `AiReason`.
+   - Hiển thị bảng đánh giá từng tiêu chí của Job (`JobCandidateCriteria` kết hợp với `ApplicationCriteriaResults`). Nếu AI chưa chấm xong một tiêu chí thì trả về `MatchStatus = null` (Pending), nếu đã chấm thì trả về `MATCH` / `NO_MATCH` / `UNKNOWN` kèm `AiReason`. *(Cập nhật thực tế: `GetRecruiterCandidateDetailHandler` nhóm `.GroupBy(r => r.CriterionId)` và lấy bản ghi `EvaluatedAtUtc` mới nhất để tránh lỗi trùng khóa khi AI chấm lại).*
    - Đối với `CvSnapshotUrl`: trả về trạng thái có CV đính kèm và đường dẫn/signed URL đọc tài liệu an toàn.
+   - Đối với đánh giá đã gửi (`Review`): `CandidateApplicationReviewDto` trả kèm trường `IsHidden` (`bool`) để Web & Mobile hiển thị cảnh báo rõ ràng nếu đánh giá của Recruiter đã bị quản trị viên ẩn do vi phạm quy chuẩn.
 
 ---
 

@@ -61,3 +61,26 @@ Tài liệu ghi nhận các đề xuất cải tiến tùy chọn về UI/UX và
   - Web: sửa lọc kết hợp `Đang tuyển + Đang ẩn`, đếm tổng phân trang `totalCount`, ưu tiên badge `Đã đóng`, sửa `Dashboard.tsx` (`JobStatus.Open = 2`), sửa lấy SĐT/Email từ ca đã mở liên hệ trên nhóm ứng viên nhiều ca, bổ sung `errorMessages.ts` + đồng nhất `"Quản lý"`.
   - Mobile: tách `lib/core/network/api_error_messages.dart` đồng bộ bảng dịch lỗi BE, bật `flutter_localizations` (`vi_VN`) cho DatePicker/TimePicker, thêm lọc `Đang ẩn` & giữ filter sau thao tác, mở khóa `JobType` khi sửa `Draft`, global error handler trong `main.dart` (`88/88` tests passed).
   - System Test: cập nhật `Report-5.3_System Test_FR_v0.1s.xlsx` lên **47/47 Passed** (`DEF-REC-01..13`).
+
+---
+
+## 6. Recruiter — Tổng Kiểm Thử Cross-Stack (BE + Web + Mobile) & Đồng Bộ UI/UX Toàn Diện (22–23/11/2026) *(Đã triển khai)*
+
+- **Backend:**
+  - `RecruiterDashboardDto` & `AnalyticsRepository.RecruiterDashboard`: tách rõ `PendingApplicationsCount` (toàn thời gian) và `RangePendingApplicationsCount` (theo kỳ lọc `1d`/`7d`/`30d`), đồng nhất `activeOpenJobsQuery` cho cả `OpenJobsCount` và `RecentJobs`.
+  - `JobRepository`: bổ sung `GetLatestModerationReasonAsync` và nâng cấp bộ lọc `JobStatus.Open`/`JobStatus.Expired` theo thời gian thực (`nowUtc`).
+  - `GetRecruiterJobDetailHandler`: trả về `ModerationReason` cho tin `ChangesRequested`/`Rejected`/`Flagged`.
+  - `GetJobCandidatesHandler`: khắc phục lỗi hấp thụ Boolean khi lọc đồng thời `OnlyRequiredCriteriaMatched` + `MatchMode = "OR"`.
+  - `GetRecruiterCandidateDetailHandler`: bổ sung `Review.IsHidden` và khử trùng `ApplicationCriteriaResults` theo `CriterionId` (`EvaluatedAtUtc` mới nhất).
+  - `GetCandidateHistoricalReviewsHandler` & `ReviewRepository`: nâng cấp phân trang tương thích ngược (`pageNumber`, `pageSize = 20`, tối đa `50`, `hasMore`).
+- **Web Frontend (`CampusJob_FrontEnd_Web`):**
+  - `Dashboard.tsx`: biểu đồ Donut dùng `rangePendingApplicationsCount`, gỡ mock fallback khi lỗi.
+  - `JobDetail.tsx` & `JobForm.tsx`: hiển thị `moderationReason` cho AI `Flagged`/`Rejected` và Manager `ChangesRequested`/`Rejected`; gỡ link sửa chết trên tin `Rejected`.
+  - `Jobs.tsx` & `Candidates.tsx`: tải nhiều trang vượt trần 50 bản ghi, chuẩn hóa nhãn `OLDEST`, khử trùng `advCount`, thanh AI đa ca, highlight tiêu chí bắt buộc.
+  - `CandidateDetail.tsx`: cảnh báo `review.isHidden`, `handleReEvaluateAi` theo đúng trạng thái, auto-polling AI 5 giây, nút `"Xem thêm đánh giá"` theo `hasMore`.
+- **Flutter Mobile (`CampusJob_MobileApp`):**
+  - Đồng bộ 100% bảng màu & nhãn trạng thái (`status_badge.dart`), `RecruiterDashboardScreen` phân biệt rõ tồn đọng toàn thời gian vs theo kỳ lọc, `RecruiterJobsScreen` & `RecruiterCandidatesScreen` hỗ trợ phân trang `"Tải thêm"` + scoped state khi mở theo `initialJobId` + debounce tìm kiếm 350ms + tự làm mới khi chuyển tab (`MainNavScreen`).
+  - `RecruiterCreateJobScreen`: 3 bước tinh gọn, validation theo trường chạm (`_touchedFields`), bản đồ Google Maps ↔ TrackAsia kèm tìm kiếm địa chỉ ngay trong sheet.
+  - `RecruiterCandidateDetailScreen`: 4 tab đồng bộ Web (`Tổng quan`, `Đánh giá AI`, `Kinh nghiệm & CV`, `Lịch sử`), xem ảnh minh chứng kinh nghiệm toàn màn hình, BottomSheet lịch sử đánh giá phân trang, guard `isShiftFull` (phân biệt ca đủ người vs đang giữ chỗ), auto-polling AI 5 giây.
+- **Bàn giao ngoài phạm vi (Out-of-scope — thuộc `minh-hieu2004`):**
+  - Chặn báo cáo trùng lặp (`ReportRepository.cs` / `CreateReportHandler.cs`) thuộc module Reports không nằm trong phạm vi Recruiter (`Hoang1012`), ghi nhận để chủ module xử lý nếu cần.

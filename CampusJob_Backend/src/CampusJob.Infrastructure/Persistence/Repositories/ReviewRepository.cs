@@ -61,16 +61,35 @@ public sealed class ReviewRepository(CampusJobDbContext context) : IReviewReposi
             }).ToListAsync(cancellationToken);
     }
 
-    public async Task<IReadOnlyList<CandidateHistoricalReviewDto>> GetCandidateHistoricalReviewsAsync(
+    public Task<IReadOnlyList<CandidateHistoricalReviewDto>> GetCandidateHistoricalReviewsAsync(
         string jobSeekerId,
         string currentRecruiterId,
         int? take = null,
         CancellationToken cancellationToken = default)
+        => QueryCandidateHistoricalReviewsAsync(jobSeekerId, currentRecruiterId, skip: null, take: take, cancellationToken: cancellationToken);
+
+    public Task<IReadOnlyList<CandidateHistoricalReviewDto>> GetCandidateHistoricalReviewsAsync(
+        string jobSeekerId,
+        string currentRecruiterId,
+        int skip,
+        int take,
+        CancellationToken cancellationToken = default)
+        => QueryCandidateHistoricalReviewsAsync(jobSeekerId, currentRecruiterId, skip: skip, take: take, cancellationToken: cancellationToken);
+
+    private async Task<IReadOnlyList<CandidateHistoricalReviewDto>> QueryCandidateHistoricalReviewsAsync(
+        string jobSeekerId,
+        string currentRecruiterId,
+        int? skip,
+        int? take,
+        CancellationToken cancellationToken = default)
     {
-        var query = context.Reviews
+        IQueryable<Domain.Entities.Review> query = context.Reviews
             .AsNoTracking()
             .Where(r => r.JobSeekerId == jobSeekerId && !r.IsHidden)
             .OrderByDescending(r => r.Id);
+
+        if (skip.HasValue && skip.Value > 0)
+            query = query.Skip(skip.Value);
 
         var page = take.HasValue && take.Value > 0 ? query.Take(take.Value) : query;
 

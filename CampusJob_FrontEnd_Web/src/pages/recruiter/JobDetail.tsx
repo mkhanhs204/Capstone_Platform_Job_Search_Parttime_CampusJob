@@ -219,7 +219,7 @@ export default function RJobDetail({ id }: { id: number }) {
       const updated = await recruitersApi.updateJobCriteria(job.id, draftCriteria)
       setCriteriaMgmt(updated)
       try {
-        const refreshedJob = await recruitersApi.getJobDetail(job.id)
+        const refreshedJob = await recruitersApi.getJobManageDetail(job.id)
         setJob(refreshedJob)
       } catch {
         setJob((prev) =>
@@ -1089,15 +1089,13 @@ export default function RJobDetail({ id }: { id: number }) {
                     <span>Quản trị viên đã từ chối tin tuyển dụng</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Tin tuyển dụng đã bị Quản trị viên từ chối phê duyệt do vi phạm tiêu chuẩn hoặc chính sách cộng đồng. Vui lòng kiểm tra và chỉnh sửa lại nội dung tin.
+                    Tin tuyển dụng đã bị Quản trị viên từ chối phê duyệt do vi phạm tiêu chuẩn hoặc chính sách cộng đồng.
                   </p>
-                  {isEditable && (
-                    <a
-                      href={`#/r/edit/${job.id}`}
-                      className="inline-block font-bold text-danger underline hover:text-danger/80"
-                    >
-                      Chỉnh sửa lại nội dung →
-                    </a>
+                  {job.moderationReason && (
+                    <div className="rounded-xl border border-danger/25 bg-white/80 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-danger">Lý do từ Quản trị viên: </span>
+                      <span>{job.moderationReason}</span>
+                    </div>
                   )}
                 </div>
               )
@@ -1111,8 +1109,14 @@ export default function RJobDetail({ id }: { id: number }) {
                     <span>Quản trị viên yêu cầu chỉnh sửa lại tin tuyển dụng</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản trị viên yêu cầu điều chỉnh lại nội dung. 
+                    Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản trị viên yêu cầu điều chỉnh lại nội dung.
                   </p>
+                  {job.moderationReason && (
+                    <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-amber-900">Ghi chú kiểm duyệt: </span>
+                      <span>{job.moderationReason}</span>
+                    </div>
+                  )}
                   {isEditable && (
                     <a
                       href={`#/r/edit/${job.id}`}
@@ -1135,6 +1139,12 @@ export default function RJobDetail({ id }: { id: number }) {
                   <p className="text-ink leading-relaxed">
                     Hệ thống AI đã gắn cờ cảnh báo nội dung nghi vấn. Quản trị viên đang xem xét tin tuyển dụng này trước khi cho phép hiển thị công khai.
                   </p>
+                  {job.moderationReason && (
+                    <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-[#8a6a00]">Ghi chú kiểm duyệt AI: </span>
+                      <span>{job.moderationReason}</span>
+                    </div>
+                  )}
                   {isEditable && (
                     <a
                       href={`#/r/edit/${job.id}`}
@@ -1155,15 +1165,13 @@ export default function RJobDetail({ id }: { id: number }) {
                     <span>Tin tuyển dụng bị hệ thống AI từ chối</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Nội dung tin vi phạm chính sách đăng tin tự động của hệ thống. Vui lòng kiểm tra và chỉnh sửa lại nội dung tin.
+                    Nội dung tin vi phạm chính sách đăng tin tự động của hệ thống. Tin đã bị từ chối không thể chỉnh sửa — vui lòng tạo tin mới tuân thủ quy định.
                   </p>
-                  {isEditable && (
-                    <a
-                      href={`#/r/edit/${job.id}`}
-                      className="inline-block font-bold text-danger underline hover:text-danger/80"
-                    >
-                      Chỉnh sửa tin ngay →
-                    </a>
+                  {job.moderationReason && (
+                    <div className="rounded-xl border border-danger/25 bg-white/80 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-danger">Lý do từ chối: </span>
+                      <span>{job.moderationReason}</span>
+                    </div>
                   )}
                 </div>
               )

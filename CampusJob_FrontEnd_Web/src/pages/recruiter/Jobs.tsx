@@ -69,17 +69,43 @@ export default function RJobs() {
     setLoading(true)
     setLoadError("")
 
-    recruitersApi.getMyJobs({
-      pageNumber: needsClientFilteringOrSort ? 1 : page,
-      pageSize: needsClientFilteringOrSort ? 100 : 8,
+    const baseQuery = {
       keyword: searchKeyword || undefined,
       status: filter !== "ALL" ? filter : undefined,
       isHidden: visibilityFilter === "ALL" ? undefined : visibilityFilter === "HIDDEN",
       moderationFilter: modFilter === "ALL" ? undefined : modFilter,
-    }, controller.signal).then((result) => {
+    }
+
+    recruitersApi.getMyJobs({
+      ...baseQuery,
+      pageNumber: needsClientFilteringOrSort ? 1 : page,
+      pageSize: needsClientFilteringOrSort ? 50 : 8,
+    }, controller.signal).then(async (result) => {
       if (controller.signal.aborted) return
-      setJobs(result.items)
-      setTotalCount(result.totalCount ?? result.items.length)
+      let allItems = result.items || []
+      if (needsClientFilteringOrSort && (result.totalPages || 1) > 1) {
+        const maxPages = Math.min(result.totalPages || 1, 10)
+        const extraPages = await Promise.all(
+          Array.from({ length: maxPages - 1 }, (_, idx) =>
+            recruitersApi
+              .getMyJobs({ ...baseQuery, pageNumber: idx + 2, pageSize: 50 }, controller.signal)
+              .then((r) => r.items || [])
+              .catch(() => [] as RecruiterJobSummaryDto[]),
+          ),
+        )
+        if (controller.signal.aborted) return
+        const seen = new Set(allItems.map((j) => j.id))
+        for (const pageItems of extraPages) {
+          for (const item of pageItems) {
+            if (!seen.has(item.id)) {
+              seen.add(item.id)
+              allItems.push(item)
+            }
+          }
+        }
+      }
+      setJobs(allItems)
+      setTotalCount(result.totalCount ?? allItems.length)
       if (!needsClientFilteringOrSort) {
         setTotalPages(result.totalPages || 1)
         if (page > result.totalPages) setPage(Math.max(1, result.totalPages))

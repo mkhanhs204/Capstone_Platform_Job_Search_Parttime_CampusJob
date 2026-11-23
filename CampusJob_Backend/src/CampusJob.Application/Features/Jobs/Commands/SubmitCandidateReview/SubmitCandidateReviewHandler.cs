@@ -118,7 +118,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview
                 await _applicationRepository.AddNotificationWithOutboxAsync(notification, outbox, cancellationToken);
                 await _unitOfWork.CommitTransactionAsync(cancellationToken);
                 return Result<CandidateApplicationReviewDto>.Success(
-                    new CandidateApplicationReviewDto(review.Id, review.Rating, review.Comment, review.CreatedAtUtc));
+                    new CandidateApplicationReviewDto(review.Id, review.Rating, review.Comment, review.CreatedAtUtc, review.IsHidden));
             }
             catch
             {

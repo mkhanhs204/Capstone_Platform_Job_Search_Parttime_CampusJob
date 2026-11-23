@@ -311,9 +311,11 @@ public class JobsController : ControllerBase
     public async Task<ActionResult<CandidateHistoricalReviewsResponseDto>> GetCandidateHistoricalReviews(
         [FromRoute] long jobId,
         [FromRoute] long applicationId,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        var query = new GetCandidateHistoricalReviewsQuery(jobId, applicationId);
+        var query = new GetCandidateHistoricalReviewsQuery(jobId, applicationId, pageNumber, pageSize);
         var result = await _getCandidateHistoricalReviewsHandler.HandleAsync(query, cancellationToken);
         return Ok(result.Value);
     }

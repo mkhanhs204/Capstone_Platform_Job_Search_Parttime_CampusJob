@@ -12,7 +12,8 @@ public sealed record RecruiterDashboardDto(
     RecruiterDashboardQuotaDto Quota,
     IReadOnlyList<RecruiterDashboardPendingCandidateDto> RecentPendingCandidates,
     IReadOnlyList<RecruiterDashboardRecentJobDto> RecentJobs,
-    IReadOnlyList<RecruiterDashboardTrendDto> WeeklyTrends
+    IReadOnlyList<RecruiterDashboardTrendDto> WeeklyTrends,
+    int RangePendingApplicationsCount = 0
 );
 
 public sealed record RecruiterDashboardQuotaDto(
