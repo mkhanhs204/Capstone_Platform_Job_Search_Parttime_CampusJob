@@ -291,6 +291,7 @@ export interface RecruiterJobSummaryDto {
   categoryId: number
   categoryName: string
   title: string
+  coverImageUrl?: string | null
   urgent: boolean
   address: string
   salary?: number | null
@@ -353,6 +354,7 @@ export interface RecruiterJobDetailDto {
   categoryId: number
   categoryName: string
   title: string
+  coverImageUrl?: string | null
   description: string
   requirements?: string | null
   urgent: boolean
@@ -366,6 +368,7 @@ export interface RecruiterJobDetailDto {
   aiModerationStatus: number | string
   aiConfidenceScore?: number | null
   managerModerationStatus: number | string
+  moderationReason?: string | null
   createdAtUtc: string
   expiredAtUtc?: string | null
   jobType?: number | string
@@ -480,6 +483,10 @@ export interface JobCandidateItemDto {
   workDate?: string | null
   startTime?: string | null
   endTime?: string | null
+  deadline?: string | null
+  workStartsAtUtc?: string | null
+  workEndsAtUtc?: string | null
+  firstShiftEndsAtUtc?: string | null
   // Thống kê sức chứa ca làm
   shiftVacancies: number
   shiftConfirmedCount: number
@@ -568,6 +575,7 @@ export interface CandidateApplicationReviewDto {
   rating: number
   comment?: string | null
   createdAtUtc: string
+  isHidden?: boolean
 }
 
 export interface CandidateHistoricalReviewDto {
@@ -622,6 +630,7 @@ export interface RecruiterDashboardDto {
   openJobsCount: number
   totalJobsCount: number
   pendingApplicationsCount: number
+  rangePendingApplicationsCount?: number
   offeredApplicationsCount: number
   confirmedApplicationsCount: number
   completedApplicationsCount: number
@@ -644,6 +653,9 @@ export interface GeocodeResultDto {
 export interface CandidateHistoricalReviewsResponseDto {
   averageRating?: number | null
   totalReviewsCount: number
+  pageNumber?: number
+  pageSize?: number
+  hasMore?: boolean
   reviews: CandidateHistoricalReviewDto[]
 }
 
@@ -1068,6 +1080,19 @@ export const recruitersApi = {
     return data
   },
 
+  async uploadJobCover(id: number, file: File): Promise<string> {
+    const formData = new FormData()
+    formData.append("file", file)
+    const { data } = await apiClient.put<{ coverImageUrl: string }>(`/jobs/${id}/cover-image`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })
+    return data.coverImageUrl
+  },
+
+  async removeJobCover(id: number): Promise<void> {
+    await apiClient.delete(`/jobs/${id}/cover-image`)
+  },
+
   async toggleJobVisibility(id: number, isHidden: boolean): Promise<JobVisibilityResultDto> {
     const { data } = await apiClient.patch<JobVisibilityResultDto>(`/jobs/${id}/visibility`, {
       isHidden,
@@ -1183,9 +1208,14 @@ export const recruitersApi = {
     return data
   },
 
-  async getCandidateReviews(jobId: number, applicationId: number): Promise<CandidateHistoricalReviewsResponseDto> {
+  async getCandidateReviews(
+    jobId: number,
+    applicationId: number,
+    params?: { pageNumber?: number; pageSize?: number },
+  ): Promise<CandidateHistoricalReviewsResponseDto> {
     const { data } = await apiClient.get<CandidateHistoricalReviewsResponseDto>(
-      `/jobs/${jobId}/applications/${applicationId}/candidate-reviews`
+      `/jobs/${jobId}/applications/${applicationId}/candidate-reviews`,
+      { params },
     )
     return data
   },

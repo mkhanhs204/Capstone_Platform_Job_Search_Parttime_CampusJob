@@ -416,10 +416,11 @@ export default function Dashboard() {
     trendLabels?.[peakIdx] ??
     (["T2", "T3", "T4", "T5", "T6", "T7", "CN"][peakIdx] || "gần đây")
 
-  // Status breakdown of candidates
+  // Status breakdown of candidates (trong khoảng thời gian range đang chọn)
   const totalCandsCount = dashboardData?.totalApplicationsCount ?? 0
 
-  const cPending = dashboardData?.pendingApplicationsCount ?? 0
+  const cPending =
+    dashboardData?.rangePendingApplicationsCount ?? dashboardData?.pendingApplicationsCount ?? 0
 
   const cOffered = dashboardData?.offeredApplicationsCount ?? 0
 
@@ -838,36 +839,9 @@ export default function Dashboard() {
               </div>
             )
           ) : (
-            /* Fallback to mock store if server data is unavailable */
-            r.cands.filter((c) => c.status === "PENDING").length ? (
-              <ul className="mt-4 divide-y divide-rule">
-                {r.cands
-                  .filter((c) => c.status === "PENDING")
-                  .slice(0, 5)
-                  .map((c) => (
-                    <li key={c.id}>
-                      <a
-                        href={`#/r/candidate/${c.jobId}/${c.id}`}
-                        className="flex w-full items-center justify-between gap-3 py-3.5 text-left transition hover:text-brand"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-display text-sm font-bold text-navy">
-                            {c.name}
-                          </p>
-                          <p className="mt-0.5 truncate text-xs text-ink-soft">
-                            {r.postings.find((p) => p.id === c.jobId)?.title} · Ứng tuyển: {c.applied}
-                          </p>
-                        </div>
-                        <Pill t={candLabel[c.status] || ["Chờ duyệt", "bg-sky text-brand"]} />
-                      </a>
-                    </li>
-                  ))}
-              </ul>
-            ) : (
-              <div className="py-12 text-center text-sm text-ink-soft">
-                Hiện tại không có hồ sơ nào đang chờ duyệt.
-              </div>
-            )
+            <div className="py-12 text-center text-sm text-ink-soft">
+              {loading ? "Đang tải danh sách ứng viên chờ duyệt..." : "Không thể tải danh sách ứng viên chờ duyệt."}
+            </div>
           )}
         </Panel>
 
@@ -908,36 +882,9 @@ export default function Dashboard() {
               </div>
             )
           ) : (
-            /* Fallback to mock store */
-            r.postings.filter((p) => isJobOpen(p.status)).length ? (
-              <ul className="mt-4 divide-y divide-rule">
-                {r.postings
-                  .filter((p) => isJobOpen(p.status))
-                  .slice(0, 5)
-                  .map((p) => (
-                    <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
-                      <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
-                        <p className="truncate font-display text-sm font-bold text-navy">
-                          {p.title}
-                        </p>
-                        <p className="mt-0.5 text-xs text-ink-soft">
-                          {r.cands.filter((c) => c.jobId === p.id).length} ứng viên đã nộp · Hạn: {p.deadline}
-                        </p>
-                      </a>
-                      <Pill t={modLabel[p.mod] || ["Đang kiểm duyệt", "bg-butter text-[#8a6a00]"]} />
-                    </li>
-                  ))}
-              </ul>
-            ) : (
-              <div className="py-8">
-                <Empty
-                  title="Chưa có tin tuyển dụng nào đang mở"
-                  text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn ứng viên phù hợp."
-                  href="#/r/new"
-                  cta="Đăng tin ngay →"
-                />
-              </div>
-            )
+            <div className="py-12 text-center text-sm text-ink-soft">
+              {loading ? "Đang tải danh sách tin tuyển dụng..." : "Không thể tải danh sách tin tuyển dụng."}
+            </div>
           )}
         </Panel>
       </div>

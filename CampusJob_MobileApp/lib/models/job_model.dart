@@ -45,6 +45,7 @@ class JobRecurringShiftDto {
   final int confirmedCount;
   final int activeOfferedCount;
   final int availableVacancies;
+  final int totalApplications;
 
   JobRecurringShiftDto({
     required this.id,
@@ -59,6 +60,7 @@ class JobRecurringShiftDto {
     this.confirmedCount = 0,
     this.activeOfferedCount = 0,
     this.availableVacancies = 0,
+    this.totalApplications = 0,
   });
 
   factory JobRecurringShiftDto.fromJson(Map<String, dynamic> json) {
@@ -78,6 +80,7 @@ class JobRecurringShiftDto {
       confirmedCount: conf,
       activeOfferedCount: (json['activeOfferedCount'] as num?)?.toInt() ?? 0,
       availableVacancies: avail,
+      totalApplications: (json['totalApplications'] as num?)?.toInt() ?? 0,
     );
   }
 }

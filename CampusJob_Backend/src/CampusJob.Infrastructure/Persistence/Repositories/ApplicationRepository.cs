@@ -253,7 +253,7 @@ public partial class ApplicationRepository : IApplicationRepository
         long? jobRecurringShiftId = null) =>
         GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, null, false, null, pageNumber, pageSize, cancellationToken, jobRecurringShiftId);
 
-    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+    public Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
         long jobId,
         long? jobTimeSlotId,
         ApplicationStatus? status,
@@ -264,7 +264,24 @@ public partial class ApplicationRepository : IApplicationRepository
         int pageNumber,
         int pageSize,
         CancellationToken cancellationToken = default,
-        long? jobRecurringShiftId = null)
+        long? jobRecurringShiftId = null) =>
+        GetJobCandidatesPagedAsync(
+            jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
+            aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, null);
+
+    public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId,
+        long? jobTimeSlotId,
+        ApplicationStatus? status,
+        string? keyword,
+        IReadOnlyCollection<long>? matchedCriterionIds,
+        bool matchAllCriteria,
+        AiScreeningTaskStatus? aiScreeningStatus,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken,
+        long? jobRecurringShiftId,
+        IReadOnlyCollection<long>? requiredCriterionIds)
     {
         var query = _dbContext.Applications.Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
@@ -285,6 +302,7 @@ public partial class ApplicationRepository : IApplicationRepository
             query = query.Where(a =>
                 (a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName.ToLower().Contains(normalizedKeyword)) ||
                 a.JobSeeker.User.Username.ToLower().Contains(normalizedKeyword) ||
+                a.Job.Title.ToLower().Contains(normalizedKeyword) ||
                 ((a.Status == ApplicationStatus.Confirmed ||
                   a.Status == ApplicationStatus.Completed ||
                   a.Status == ApplicationStatus.NoShow) &&
@@ -301,6 +319,17 @@ public partial class ApplicationRepository : IApplicationRepository
             {
                 query = query.Where(a => a.AiScreeningTask != null && a.AiScreeningTask.Status == aiScreeningStatus.Value);
             }
+        }
+
+        // Luon ap dung AND cho danh sach tieu chi bat buoc (*) khi OnlyRequiredCriteriaMatched = true
+        if (requiredCriterionIds is { Count: > 0 })
+        {
+            var distinctRequiredIds = requiredCriterionIds.Distinct().ToList();
+            var expectedRequiredCount = distinctRequiredIds.Count;
+            query = query.Where(a =>
+                a.ApplicationCriteriaResults.Count(cr =>
+                    distinctRequiredIds.Contains(cr.CriterionId) &&
+                    cr.MatchStatus == CriteriaMatchStatus.Match) == expectedRequiredCount);
         }
 
         // Loc theo danh sach tieu chi dat MATCH (AND hoac OR) tren bang application_criteria_results

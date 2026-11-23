@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../providers/application_provider.dart';
 
-/// Hiển thị hộp thoại báo cáo vi phạm (Người dùng / Tin tuyển dụng / Đơn ứng tuyển / Bài viết / Bình luận)
+/// Hiển thị BottomSheet báo cáo vi phạm gọn gàng (Người dùng / Tin tuyển dụng / Đơn ứng tuyển / Bài viết / Bình luận)
 Future<void> showReportDialog(
   BuildContext context, {
   required String targetType, // 'USER' | 'JOB' | 'APPLICATION' | 'REVIEW' | 'POST' | 'COMMENT'
@@ -18,9 +18,11 @@ Future<void> showReportDialog(
         'Nội dung không phù hợp / vi phạm quy định',
       ],
     'APPLICATION' => const [
-        'Ứng viên không đến làm / vi phạm giờ làm',
-        'Hành vi thiếu chuyên nghiệp / vi phạm nội quy',
-        'Thông tin hồ sơ / CV có dấu hiệu giả mạo',
+        'Ứng viên bùng ca / Vắng mặt không lý do và không thể liên lạc',
+        'Gian lận hồ sơ / Cung cấp giấy tờ hoặc thông tin liên lạc giả mạo',
+        'Thái độ bất lịch sự / Hành vi quấy rối hoặc đe dọa tại nơi làm việc',
+        'Đòi hỏi thanh toán sai quy định hoặc không đúng thỏa thuận ứng tuyển',
+        'Vi phạm nội quy an toàn lao động / Quy định nơi làm việc',
       ],
     'USER' => const [
         'Tài khoản giả mạo / có dấu hiệu lừa đảo',
@@ -36,134 +38,380 @@ Future<void> showReportDialog(
 
   String selectedReason = presets.first;
   final customCtrl = TextEditingController();
+  final detailsCtrl = TextEditingController();
   bool useCustom = false;
+  bool submitting = false;
+  String? inlineError;
 
-  await showDialog<void>(
+  final submitted = await showModalBottomSheet<bool>(
     context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+    ),
     builder: (ctx) => StatefulBuilder(
-      builder: (ctx, setModalState) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.flag_outlined, color: AppColors.error),
-            SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                'Báo cáo vi phạm',
-                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Đối tượng: $targetLabel',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+      builder: (ctx, setModalState) {
+        final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
+        final maxSheetHeight = MediaQuery.sizeOf(ctx).height * 0.72;
+
+        Widget buildReasonTile({
+          required String label,
+          required bool selected,
+          required VoidCallback onTap,
+        }) {
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 7),
+            child: InkWell(
+              onTap: submitting ? null : onTap,
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? AppColors.errorLight.withValues(alpha: 0.65)
+                      : AppColors.snow,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: selected ? AppColors.error : AppColors.rule,
+                    width: selected ? 1.4 : 1,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 12),
-              RadioGroup<String>(
-                groupValue: useCustom ? 'CUSTOM' : selectedReason,
-                onChanged: (v) {
-                  if (v == null) return;
-                  setModalState(() {
-                    if (v == 'CUSTOM') {
-                      useCustom = true;
-                    } else {
-                      useCustom = false;
-                      selectedReason = v;
-                    }
-                  });
-                },
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    ...presets.map(
-                      (p) => RadioListTile<String>(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        title: Text(p, style: const TextStyle(fontSize: 13.5)),
-                        value: p,
-                      ),
+                    Icon(
+                      selected
+                          ? Icons.radio_button_checked_rounded
+                          : Icons.radio_button_off_rounded,
+                      size: 18,
+                      color:
+                          selected ? AppColors.error : AppColors.textSecondary,
                     ),
-                    const RadioListTile<String>(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      title: Text('Lý do khác...', style: TextStyle(fontSize: 13.5)),
-                      value: 'CUSTOM',
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12.8,
+                          height: 1.3,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected
+                              ? AppColors.navy
+                              : AppColors.textPrimary,
+                        ),
+                      ),
                     ),
                   ],
                 ),
               ),
-              if (useCustom) ...[
-                const SizedBox(height: 6),
-                TextField(
-                  controller: customCtrl,
-                  maxLines: 3,
-                  maxLength: 500,
-                  decoration: const InputDecoration(
-                    hintText: 'Mô tả chi tiết lý do báo cáo...',
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          Consumer<ApplicationProvider>(
-            builder: (context, appProvider, _) => ElevatedButton(
-              style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-              onPressed: appProvider.isSubmitting
-                  ? null
-                  : () async {
-                      final reason =
-                          useCustom ? customCtrl.text.trim() : selectedReason;
-                      if (reason.isEmpty) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Vui lòng nhập lý do báo cáo.'),
-                            backgroundColor: AppColors.warning,
+            ),
+          );
+        }
+
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: EdgeInsets.only(bottom: bottomInset),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxSheetHeight),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Header gọn
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 10, 8),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 34,
+                          height: 34,
+                          decoration: BoxDecoration(
+                            color: AppColors.errorLight,
+                            borderRadius: BorderRadius.circular(10),
                           ),
-                        );
-                        return;
-                      }
-                      final ok = await appProvider.submitReport(
-                        targetType: targetType,
-                        targetId: targetId,
-                        reason: reason,
-                      );
-                      if (!ctx.mounted) return;
-                      Navigator.pop(ctx);
-                      if (!context.mounted) return;
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            ok
-                                ? 'Đã gửi báo cáo vi phạm. Quản lý sẽ xem xét trong thời gian sớm nhất.'
-                                : (appProvider.errorMessage ??
-                                    'Không thể gửi báo cáo.'),
-                          ),
-                          backgroundColor:
-                              ok ? AppColors.success : AppColors.error,
+                          child: const Icon(Icons.flag_outlined,
+                              color: AppColors.error, size: 19),
                         ),
-                      );
-                    },
-              child: const Text('Gửi báo cáo'),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Báo cáo vi phạm',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.navy,
+                                ),
+                              ),
+                              Text(
+                                targetLabel,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textSecondary,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: 'Đóng',
+                          onPressed: submitting
+                              ? null
+                              : () => Navigator.pop(ctx, false),
+                          icon: const Icon(Icons.close_rounded, size: 20),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: AppColors.rule),
+                  // Nội dung cuộn gọn
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (inlineError != null) ...[
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppColors.errorLight,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                inlineError!,
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.error,
+                                ),
+                              ),
+                            ),
+                          ],
+                          const Text(
+                            'Chọn lý do báo cáo',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ...presets.map(
+                            (p) => buildReasonTile(
+                              label: p,
+                              selected: !useCustom && selectedReason == p,
+                              onTap: () => setModalState(() {
+                                inlineError = null;
+                                useCustom = false;
+                                selectedReason = p;
+                              }),
+                            ),
+                          ),
+                          buildReasonTile(
+                            label: 'Lý do khác...',
+                            selected: useCustom,
+                            onTap: () => setModalState(() {
+                              inlineError = null;
+                              useCustom = true;
+                            }),
+                          ),
+                          if (useCustom) ...[
+                            const SizedBox(height: 4),
+                            TextField(
+                              controller: customCtrl,
+                              enabled: !submitting,
+                              maxLines: 2,
+                              maxLength: 200,
+                              style: const TextStyle(fontSize: 13),
+                              onChanged: (_) {
+                                if (inlineError != null) {
+                                  setModalState(() => inlineError = null);
+                                }
+                              },
+                              decoration: InputDecoration(
+                                labelText: 'Tiêu đề lý do khác',
+                                hintText: 'Tóm tắt ngắn gọn lý do báo cáo...',
+                                isDense: true,
+                                filled: true,
+                                fillColor: AppColors.snow,
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 6),
+                          TextField(
+                            controller: detailsCtrl,
+                            enabled: !submitting,
+                            maxLines: 3,
+                            minLines: 2,
+                            maxLength: 1000,
+                            style: const TextStyle(fontSize: 13),
+                            onChanged: (_) {
+                              if (inlineError != null) {
+                                setModalState(() => inlineError = null);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: useCustom
+                                  ? 'Mô tả chi tiết (bắt buộc)'
+                                  : 'Mô tả bổ sung (không bắt buộc)',
+                              hintText:
+                                  'Cung cấp thêm thời gian, sự việc cụ thể để BQT xử lý nhanh hơn...',
+                              alignLabelWithHint: true,
+                              isDense: true,
+                              filled: true,
+                              fillColor: AppColors.snow,
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  // Footer cố định ở đáy
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                    decoration: const BoxDecoration(
+                      color: Colors.white,
+                      border: Border(top: BorderSide(color: AppColors.rule)),
+                    ),
+                    child: Row(
+                      children: [
+                        OutlinedButton(
+                          onPressed: submitting
+                              ? null
+                              : () => Navigator.pop(ctx, false),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 18, vertical: 12),
+                          ),
+                          child: const Text(
+                            'Hủy',
+                            maxLines: 1,
+                            softWrap: false,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppColors.error,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            onPressed: submitting
+                                ? null
+                                : () async {
+                                    final category = useCustom
+                                        ? customCtrl.text.trim()
+                                        : selectedReason;
+                                    final details = detailsCtrl.text.trim();
+                                    final combinedReason = useCustom
+                                        ? (category.isNotEmpty &&
+                                                details.isNotEmpty
+                                            ? '[$category]: $details'
+                                            : (category.isNotEmpty
+                                                ? category
+                                                : details))
+                                        : (details.isNotEmpty
+                                            ? '[$category]: $details'
+                                            : category);
+
+                                    if (combinedReason.length < 5) {
+                                      setModalState(
+                                        () => inlineError =
+                                            'Vui lòng nhập lý do báo cáo tối thiểu 5 ký tự.',
+                                      );
+                                      return;
+                                    }
+                                    if (combinedReason.length > 1000) {
+                                      setModalState(
+                                        () => inlineError =
+                                            'Nội dung báo cáo không được vượt quá 1000 ký tự.',
+                                      );
+                                      return;
+                                    }
+
+                                    setModalState(() {
+                                      submitting = true;
+                                      inlineError = null;
+                                    });
+                                    final appProvider =
+                                        context.read<ApplicationProvider>();
+                                    final ok = await appProvider.submitReport(
+                                      targetType: normalizedType,
+                                      targetId: targetId,
+                                      reason: combinedReason,
+                                    );
+                                    if (!ctx.mounted) return;
+                                    if (ok) {
+                                      Navigator.pop(ctx, true);
+                                    } else {
+                                      setModalState(() {
+                                        submitting = false;
+                                        inlineError = appProvider
+                                                .errorMessage ??
+                                            'Không thể gửi báo cáo. Vui lòng thử lại.';
+                                      });
+                                    }
+                                  },
+                            icon: submitting
+                                ? const SizedBox(
+                                    width: 15,
+                                    height: 15,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.send_rounded, size: 16),
+                            label: Text(
+                              submitting ? 'Đang gửi...' : 'Gửi báo cáo',
+                              maxLines: 1,
+                              softWrap: false,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     ),
   );
+
   customCtrl.dispose();
+  detailsCtrl.dispose();
+
+  if (submitted == true && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Đã gửi báo cáo vi phạm thành công. Ban quản trị sẽ xem xét!',
+        ),
+        backgroundColor: AppColors.success,
+      ),
+    );
+  }
 }

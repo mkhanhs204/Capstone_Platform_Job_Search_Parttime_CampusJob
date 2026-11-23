@@ -44,9 +44,15 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
         {
             var totalApps = job.Applications.Count;
             var isStatusClosedOrExpired = job.Status is JobStatus.Closed or JobStatus.Expired;
-            var isLocked = totalApps > 0 || isStatusClosedOrExpired;
+            var isModerationRejected = job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
+                || job.AiModerationStatus == JobAiModerationStatus.Rejected;
+            var isLocked = totalApps > 0 || isStatusClosedOrExpired || isModerationRejected;
             string? lockReason = null;
-            if (isStatusClosedOrExpired)
+            if (isModerationRejected)
+            {
+                lockReason = "Tin tuyển dụng đã bị từ chối kiểm duyệt nên không thể chỉnh sửa tiêu chí sàng lọc AI.";
+            }
+            else if (isStatusClosedOrExpired)
             {
                 lockReason = "Tin tuyển dụng đã đóng hoặc đã hết hạn nên không thể chỉnh sửa tiêu chí sàng lọc AI.";
             }
@@ -87,9 +93,15 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
                 IsLocked = isLocked,
                 LockReason = lockReason,
                 AiModerationStatus = job.AiModerationStatus.ToString().ToUpperInvariant(),
-                ManagerModerationStatus = job.ManagerModerationStatus == JobManagerModerationStatus.Pending
-                    ? "PENDING"
-                    : job.ManagerModerationStatus.ToString().ToUpperInvariant(),
+                ManagerModerationStatus = job.ManagerModerationStatus switch
+                {
+                    JobManagerModerationStatus.NotRequired => "NOT_REQUIRED",
+                    JobManagerModerationStatus.Pending => "PENDING",
+                    JobManagerModerationStatus.Approved => "APPROVED",
+                    JobManagerModerationStatus.ChangesRequested => "CHANGES_REQUESTED",
+                    JobManagerModerationStatus.Rejected => "REJECTED",
+                    _ => job.ManagerModerationStatus.ToString().ToUpperInvariant(),
+                },
                 Criteria = criteriaDtos
             };
         }

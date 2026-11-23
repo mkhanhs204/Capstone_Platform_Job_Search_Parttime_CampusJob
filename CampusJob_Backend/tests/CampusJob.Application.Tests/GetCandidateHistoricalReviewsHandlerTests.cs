@@ -164,6 +164,64 @@ public class GetCandidateHistoricalReviewsHandlerTests
         Assert.Equal(4, rev2.Rating);
         Assert.Equal("The Coffee House", rev2.CompanyName);
         Assert.True(rev2.IsCurrentRecruiter);
+        Assert.Equal(1, response.PageNumber);
+        Assert.Equal(20, response.PageSize);
+        Assert.False(response.HasMore);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldPaginateReviewsAndSetHasMoreCorrectly()
+    {
+        _currentUser.IsAuthenticated = true;
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.JobToReturn = new Job { Id = 100, RecruiterId = "recruiter_1", Title = "Barista" };
+        _appRepo.CandidateDetailToReturn = new ApplicationEntity { Id = 1, JobId = 100, JobSeekerId = "seeker_42" };
+        _reviewRepo.ReviewsToReturn = Enumerable.Range(1, 5).Select(i => new CandidateHistoricalReviewDto
+        {
+            ReviewId = 200 + i,
+            Rating = 5,
+            Comment = $"Review #{i}",
+            CreatedAtUtc = DateTime.UtcNow.AddDays(-i),
+            JobId = 10 + i,
+            JobTitle = $"Job {i}",
+            CompanyName = $"Company {i}"
+        }).ToList();
+
+        var handler = CreateHandler();
+
+        var page2 = await handler.HandleAsync(new GetCandidateHistoricalReviewsQuery(100, 1, pageNumber: 2, pageSize: 2));
+        Assert.True(page2.IsSuccess);
+        Assert.Equal(2, page2.Value.PageNumber);
+        Assert.Equal(2, page2.Value.PageSize);
+        Assert.True(page2.Value.HasMore);
+        Assert.Equal(2, page2.Value.Reviews.Count);
+        Assert.Equal(203, page2.Value.Reviews[0].ReviewId);
+        Assert.Equal(2, _reviewRepo.CapturedSkip);
+        Assert.Equal(3, _reviewRepo.CapturedTake);
+
+        var page3 = await handler.HandleAsync(new GetCandidateHistoricalReviewsQuery(100, 1, pageNumber: 3, pageSize: 2));
+        Assert.True(page3.IsSuccess);
+        Assert.False(page3.Value.HasMore);
+        Assert.Single(page3.Value.Reviews);
+        Assert.Equal(205, page3.Value.Reviews[0].ReviewId);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldNormalizeInvalidPageNumberAndClampPageSizeToFifty()
+    {
+        _currentUser.IsAuthenticated = true;
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.JobToReturn = new Job { Id = 100, RecruiterId = "recruiter_1", Title = "Barista" };
+        _appRepo.CandidateDetailToReturn = new ApplicationEntity { Id = 1, JobId = 100, JobSeekerId = "seeker_42" };
+        _reviewRepo.ReviewsToReturn = new List<CandidateHistoricalReviewDto>();
+
+        var result = await CreateHandler().HandleAsync(new GetCandidateHistoricalReviewsQuery(100, 1, pageNumber: 0, pageSize: 999));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value.PageNumber);
+        Assert.Equal(50, result.Value.PageSize);
+        Assert.Equal(0, _reviewRepo.CapturedSkip);
+        Assert.Equal(51, _reviewRepo.CapturedTake);
     }
 
     private sealed class FakeCurrentUser : ICurrentUser
@@ -229,6 +287,8 @@ public class GetCandidateHistoricalReviewsHandlerTests
     private sealed class FakeReviewRepository : IReviewRepository
     {
         public IReadOnlyList<CandidateHistoricalReviewDto> ReviewsToReturn { get; set; } = new List<CandidateHistoricalReviewDto>();
+        public int CapturedSkip { get; private set; }
+        public int? CapturedTake { get; private set; }
 
         public Task<IReadOnlyList<ReviewDto>> GetReviewsAsync(
             long? afterId,
@@ -249,7 +309,20 @@ public class GetCandidateHistoricalReviewsHandlerTests
             int? take = null,
             CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(ReviewsToReturn);
+            return GetCandidateHistoricalReviewsAsync(jobSeekerId, currentRecruiterId, 0, take ?? int.MaxValue, cancellationToken);
+        }
+
+        public Task<IReadOnlyList<CandidateHistoricalReviewDto>> GetCandidateHistoricalReviewsAsync(
+            string jobSeekerId,
+            string currentRecruiterId,
+            int skip,
+            int take,
+            CancellationToken cancellationToken = default)
+        {
+            CapturedSkip = skip;
+            CapturedTake = take;
+            var paged = ReviewsToReturn.Skip(skip).Take(take).ToList();
+            return Task.FromResult<IReadOnlyList<CandidateHistoricalReviewDto>>(paged);
         }
 
         public Task<bool> ExistsByApplicationIdAsync(long applicationId, CancellationToken cancellationToken = default) => Task.FromResult(false);

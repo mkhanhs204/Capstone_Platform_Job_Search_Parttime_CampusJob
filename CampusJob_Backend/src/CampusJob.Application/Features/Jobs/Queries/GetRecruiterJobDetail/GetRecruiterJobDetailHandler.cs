@@ -43,10 +43,19 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
             if(!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
 
-            return Result<RecruiterJobDetailDto>.Success(MapToDetailDto(job));
+            string? moderationReason = null;
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
+                job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
+                job.AiModerationStatus == JobAiModerationStatus.Flagged ||
+                job.AiModerationStatus == JobAiModerationStatus.Rejected)
+            {
+                moderationReason = await _jobRepository.GetLatestModerationReasonAsync(job.Id, cancellationToken);
+            }
+
+            return Result<RecruiterJobDetailDto>.Success(MapToDetailDto(job, moderationReason));
         }
 
-        public static RecruiterJobDetailDto MapToDetailDto(Job job)
+        public static RecruiterJobDetailDto MapToDetailDto(Job job, string? moderationReason = null)
         {
             var nowUtc = DateTime.UtcNow;
 
@@ -129,6 +138,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 AiModerationStatus = job.AiModerationStatus,
                 AiConfidenceScore = job.AiConfidenceScore,
                 ManagerModerationStatus = job.ManagerModerationStatus,
+                ModerationReason = moderationReason,
                 CreatedAtUtc = job.CreatedAtUtc,
                 ExpiredAtUtc = job.ExpiredAtUtc,
                 JobType = job.JobType,

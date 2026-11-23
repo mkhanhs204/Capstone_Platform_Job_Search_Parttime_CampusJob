@@ -41,7 +41,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         long ReviewId,
         int Rating,
         string? Comment,
-        DateTime CreatedAtUtc
+        DateTime CreatedAtUtc,
+        bool IsHidden = false
         );
     public record RecruiterCandidateDetailDto
     {

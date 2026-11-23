@@ -5,6 +5,7 @@ import type { PaginatedResult } from "./savedJobs"
 export interface JobSummaryDto extends ApplicationWork {
   id: number
   title: string
+  coverImageUrl?: string | null
   companyName: string
   companyAvatarUrl?: string | null
   categoryId: number
@@ -56,6 +57,7 @@ export interface JobCriterionDto {
 export interface JobDetailDto {
   id: number
   title: string
+  coverImageUrl?: string | null
   description: string
   requirements?: string | null
   urgent: boolean
@@ -86,6 +88,7 @@ export interface ScoreExplanationDto {
 export interface MatchingJobDto {
   jobId: number
   title: string
+  coverImageUrl?: string | null
   companyName: string
   category: string
   salaryPerHour: number

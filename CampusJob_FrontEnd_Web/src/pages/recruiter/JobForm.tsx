@@ -5,12 +5,14 @@ import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { TimeInput24h } from "../../components/TimeInput24h"
 import LocationPickerModal from "../../components/LocationPickerModal"
+import CoverImageCropModal from "../../components/CoverImageCropModal"
 import { AiAssistantIllustration, CategorySticker } from "../../components/recruiter/JobFormIllustrations"
 import { categories as defaultCategories } from "../../data"
 import {
   categoriesApi,
   type CategoryDto,
   formatDaysOfWeekVi,
+  getAiModerationBadge,
   getErrorMessage,
   getValidationErrors,
   getManagerModerationBadge,
@@ -38,6 +40,9 @@ import {
   toShortTime,
   toTimeSpanString,
 } from "../../utils/shiftTimeHelper"
+
+const compactInputCls =
+  "w-full min-w-0 rounded-xl border-2 border-rule bg-white px-2.5 py-2 text-[13px] font-medium tabular-nums text-ink transition-colors placeholder:text-ink-soft/55 focus:border-brand focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
 
 interface ShiftFormItem {
   id?: number
@@ -215,10 +220,172 @@ export default function JobForm({ id }: { id?: number }) {
     )
   }
   const [salary, setSalary] = useState<string>("")
+  const salaryInputRef = useRef<HTMLInputElement>(null)
+  const formatSalaryDisplay = (raw: string): string => {
+    const clean = raw.replace(/\D/g, "")
+    if (!clean) return ""
+    const normalized = clean.replace(/^0+(?=\d)/, "")
+    return normalized.replace(/\B(?=(\d{3})+(?!\d))/g, ".")
+  }
+  const getCursorIndexAfterDigits = (formatted: string, digitCount: number): number => {
+    if (digitCount <= 0) return 0
+    let idx = 0
+    let seen = 0
+    while (idx < formatted.length && seen < digitCount) {
+      if (/\d/.test(formatted[idx])) seen++
+      idx++
+    }
+    return idx
+  }
+  const updateSalaryWithCaret = (cleanDigits: string, targetDigitsBeforeCursor: number) => {
+    setSalary(cleanDigits)
+    if (err.salary) setFieldError("salary", validateSalaryField(cleanDigits, salaryType, scheduleMode))
+    const formatted = formatSalaryDisplay(cleanDigits)
+    const nextCursor = getCursorIndexAfterDigits(formatted, targetDigitsBeforeCursor)
+    requestAnimationFrame(() => {
+      const input = salaryInputRef.current
+      if (input && document.activeElement === input) {
+        input.setSelectionRange(nextCursor, nextCursor)
+      }
+    })
+  }
   const [salaryType, setSalaryType] = useState<SalaryType>("HOURLY")
+  const [salaryUnitMenuOpen, setSalaryUnitMenuOpen] = useState(false)
+  const salaryUnitMenuRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!salaryUnitMenuOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (salaryUnitMenuRef.current && !salaryUnitMenuRef.current.contains(event.target as Node)) {
+        setSalaryUnitMenuOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSalaryUnitMenuOpen(false)
+    }
+    document.addEventListener("mousedown", handlePointerDown)
+    document.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown)
+      document.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [salaryUnitMenuOpen])
   const [urgent, setUrgent] = useState(false)
   const [desc, setDesc] = useState("")
   const [req, setReq] = useState("")
+  const [coverImageUrl, setCoverImageUrl] = useState<string | null>(null)
+  const [coverFile, setCoverFile] = useState<File | null>(null)
+  const [coverSourceFile, setCoverSourceFile] = useState<File | null>(null)
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null)
+  const [coverRemoved, setCoverRemoved] = useState(false)
+  const [coverError, setCoverError] = useState("")
+  const [coverDragging, setCoverDragging] = useState(false)
+  const [cropModalOpen, setCropModalOpen] = useState(false)
+  const [cropSourceFile, setCropSourceFile] = useState<File | null>(null)
+  const [cropRemoteUrl, setCropRemoteUrl] = useState<string | null>(null)
+  const [cropSourcePreviewUrl, setCropSourcePreviewUrl] = useState<string | null>(null)
+  const coverInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (!coverFile) {
+      setCoverPreviewUrl(null)
+      return
+    }
+    const objectUrl = URL.createObjectURL(coverFile)
+    setCoverPreviewUrl(objectUrl)
+    return () => {
+      URL.revokeObjectURL(objectUrl)
+    }
+  }, [coverFile])
+
+  useEffect(() => {
+    if (!cropSourceFile) {
+      setCropSourcePreviewUrl(null)
+      return
+    }
+    const objectUrl = URL.createObjectURL(cropSourceFile)
+    setCropSourcePreviewUrl(objectUrl)
+    return () => {
+      URL.revokeObjectURL(objectUrl)
+    }
+  }, [cropSourceFile])
+
+  const handleSelectCoverFile = (file: File | null | undefined) => {
+    if (!file) return
+    const allowedTypes = ["image/jpeg", "image/jpg", "image/png", "image/webp"]
+    const lowerName = file.name.toLowerCase()
+    const hasAllowedExt =
+      lowerName.endsWith(".jpg") ||
+      lowerName.endsWith(".jpeg") ||
+      lowerName.endsWith(".jfif") ||
+      lowerName.endsWith(".png") ||
+      lowerName.endsWith(".webp")
+    if (!allowedTypes.includes(file.type.toLowerCase()) && !hasAllowedExt) {
+      setCoverError("Chỉ hỗ trợ ảnh định dạng JPG, PNG hoặc WebP.")
+      return
+    }
+    if (file.size <= 0 || file.size > 10 * 1024 * 1024) {
+      setCoverError("Ảnh gốc không được vượt quá 10 MB.")
+      return
+    }
+    setCoverError("")
+    setCropRemoteUrl(null)
+    setCropSourceFile(file)
+    setCropModalOpen(true)
+  }
+
+  const handleOpenRecrop = () => {
+    setCoverError("")
+    if (coverSourceFile) {
+      setCropRemoteUrl(null)
+      setCropSourceFile(coverSourceFile)
+      setCropModalOpen(true)
+      return
+    }
+    if (coverFile) {
+      setCropRemoteUrl(null)
+      setCropSourceFile(coverFile)
+      setCropModalOpen(true)
+      return
+    }
+    if (coverImageUrl && !coverRemoved) {
+      setCropSourceFile(null)
+      setCropRemoteUrl(coverImageUrl)
+      setCropModalOpen(true)
+    }
+  }
+
+  const handleApplyCroppedCover = (croppedFile: File) => {
+    if (croppedFile.size > 5 * 1024 * 1024) {
+      setCoverError("Ảnh sau khi cắt vượt quá 5 MB. Vui lòng chọn ảnh nhẹ hơn.")
+      setCropModalOpen(false)
+      return
+    }
+    if (cropSourceFile) {
+      setCoverSourceFile(cropSourceFile)
+    }
+    setCoverFile(croppedFile)
+    setCoverRemoved(false)
+    setCoverError("")
+    setCropModalOpen(false)
+  }
+
+  const handleRemoveCover = () => {
+    setCoverError("")
+    if (coverFile) {
+      setCoverFile(null)
+      setCoverSourceFile(null)
+      if (coverInputRef.current) coverInputRef.current.value = ""
+      if (!coverImageUrl) setCoverRemoved(false)
+      else setCoverRemoved(true)
+      return
+    }
+    if (coverImageUrl) {
+      setCoverRemoved(true)
+    }
+  }
+
+  const activeCoverDisplayUrl = coverPreviewUrl || (!coverRemoved ? coverImageUrl : null)
+  const activeCropModalSrc = cropSourcePreviewUrl || cropRemoteUrl
   const [deadlineDate, setDeadlineDate] = useState("")
   const [deadlineTime, setDeadlineTime] = useState("")
 
@@ -301,7 +468,11 @@ export default function JobForm({ id }: { id?: number }) {
             setLongitude(String(job.longitude))
             setIsMapVerified(true)
           }
-          setSalary(job.salary !== undefined && job.salary !== null ? String(job.salary) : "")
+          setSalary(
+            job.salary !== undefined && job.salary !== null && !Number.isNaN(Number(job.salary))
+              ? String(Math.trunc(Number(job.salary)))
+              : ""
+          )
           if (job.salaryType !== undefined && job.salaryType !== null) {
             const stUpper = String(job.salaryType).toUpperCase()
             if (stUpper === "PROJECT" || stUpper === "4") setSalaryType("PROJECT")
@@ -313,6 +484,11 @@ export default function JobForm({ id }: { id?: number }) {
           setUrgent(job.urgent)
           setDesc(job.description)
           setReq(job.requirements || "")
+          setCoverImageUrl(job.coverImageUrl ?? null)
+          setCoverFile(null)
+          setCoverSourceFile(null)
+          setCoverRemoved(false)
+          setCoverError("")
           if (job.expiredAtUtc) {
             const expDate = new Date(job.expiredAtUtc)
             if (!isNaN(expDate.getTime())) {
@@ -416,8 +592,12 @@ export default function JobForm({ id }: { id?: number }) {
                   vacancies: r.vacancies,
                   confirmedCount: r.confirmedCount,
                   activeOfferedCount: r.activeOfferedCount,
-                  totalApplications: (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0),
-                  hasApplications: (r.confirmedCount ?? 0) > 0 || (r.activeOfferedCount ?? 0) > 0,
+                  totalApplications:
+                    r.totalApplications ?? (r.confirmedCount ?? 0) + (r.activeOfferedCount ?? 0),
+                  hasApplications:
+                    (r.totalApplications ?? 0) > 0 ||
+                    (r.confirmedCount ?? 0) > 0 ||
+                    (r.activeOfferedCount ?? 0) > 0,
                 }
               })
             )
@@ -461,6 +641,7 @@ export default function JobForm({ id }: { id?: number }) {
   const isExistingOpenJob = normStatus === "Open"
   const isExistingExpired = Boolean(
     existingJob &&
+      !isExistingDraft &&
       (normStatus === "Expired" ||
         (existingJob.expiredAtUtc && new Date(existingJob.expiredAtUtc).getTime() <= Date.now()))
   )
@@ -468,9 +649,14 @@ export default function JobForm({ id }: { id?: number }) {
   const isChangesRequested = existingJob
     ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
     : false
+  const isModerationRejected = existingJob
+    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản trị từ chối" ||
+      getAiModerationBadge(existingJob.aiModerationStatus)[0] === "AI: Từ chối"
+    : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
   const isRestrictedChangesRequested = isExistingOpenJob && jobHasApplications && isChangesRequested
-  const isCoreTermsLocked = isExistingClosedOrExpired || isLockedByApplications || isRestrictedChangesRequested
+  const isFormReadOnly = isExistingClosedOrExpired || isLockedByApplications || isModerationRejected
+  const isCoreTermsLocked = isFormReadOnly || isRestrictedChangesRequested
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -486,6 +672,46 @@ export default function JobForm({ id }: { id?: number }) {
   const getTodayVietnamIsoDate = (): string => {
     const vn = new Date(Date.now() + 7 * 60 * 60 * 1000)
     return vn.toISOString().slice(0, 10)
+  }
+
+  const getVietnamShiftStartMs = (isoDate: string, hhmm: string): number => {
+    const shortTime = toShortTime(hhmm)
+    return Date.parse(`${isoDate}T${shortTime}:00+07:00`)
+  }
+
+  const getFirstRecurringDateIso = (
+    startDate: string,
+    endDate: string,
+    daysOfWeek: number[]
+  ): string | null => {
+    if (!startDate || !endDate || endDate < startDate || daysOfWeek.length === 0) return null
+    const daySet = new Set(daysOfWeek.map((d) => (d === 0 ? 7 : d)))
+    const firstUtc = new Date(`${startDate}T00:00:00Z`)
+    const lastUtc = new Date(`${endDate}T00:00:00Z`)
+    const totalDays = Math.floor((lastUtc.getTime() - firstUtc.getTime()) / 86_400_000) + 1
+    const maxOffset = Math.min(totalDays - 1, 6)
+    for (let offset = 0; offset <= maxOffset; offset++) {
+      const cur = new Date(firstUtc.getTime() + offset * 86_400_000)
+      const isoDay = ((cur.getUTCDay() + 6) % 7) + 1
+      if (daySet.has(isoDay)) {
+        return cur.toISOString().slice(0, 10)
+      }
+    }
+    return null
+  }
+
+  const areDuplicateRecurringGroups = (
+    a: { startDate: string; endDate: string; daysOfWeek: number[]; startTime: string; endTime: string },
+    b: { startDate: string; endDate: string; daysOfWeek: number[]; startTime: string; endTime: string }
+  ): boolean => {
+    const dateRangesOverlap = a.startDate <= b.endDate && b.startDate <= a.endDate
+    if (!dateRangesOverlap) return false
+    if (toShortTime(a.startTime) !== toShortTime(b.startTime) || toShortTime(a.endTime) !== toShortTime(b.endTime)) {
+      return false
+    }
+    const normDaysA = Array.from(new Set(a.daysOfWeek.map((d) => (d === 0 ? 7 : d)))).sort((x, y) => x - y).join(",")
+    const normDaysB = Array.from(new Set(b.daysOfWeek.map((d) => (d === 0 ? 7 : d)))).sort((x, y) => x - y).join(",")
+    return normDaysA === normDaysB
   }
 
   const cancelEditShift = () => {
@@ -546,6 +772,13 @@ export default function JobForm({ id }: { id?: number }) {
     }
     const normStart = toTimeSpanString(newShiftStart)
     const normEnd = toTimeSpanString(newShiftEnd)
+    if (newShiftDate === todayStr && getVietnamShiftStartMs(newShiftDate, normStart) <= Date.now()) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Giờ bắt đầu ca làm việc trong hôm nay đã trôi qua. Vui lòng chọn khung giờ trong tương lai.",
+      }))
+      return
+    }
     if (normStart === normEnd) {
       setErr((prev) => ({ ...prev, shift: "Giờ bắt đầu và giờ kết thúc không được trùng nhau." }))
       return
@@ -776,14 +1009,34 @@ export default function JobForm({ id }: { id?: number }) {
       setErr((prev) => ({ ...prev, shift: "Ngày kết thúc không được trước ngày bắt đầu." }))
       return
     }
-    const firstDate = new Date(`${newRecurStartDate}T00:00:00Z`)
-    const lastDate = new Date(`${newRecurEndDate}T00:00:00Z`)
-    const daysInRange = (lastDate.getTime() - firstDate.getTime()) / 86_400_000 + 1
-    const weekdaysInRange = Array.from({ length: Math.min(daysInRange, 7) }, (_, offset) =>
-      (firstDate.getUTCDay() + offset + 6) % 7 + 1,
-    )
-    if (!normalizedDays.some((day) => weekdaysInRange.includes(day))) {
+    const firstRecurringIso = getFirstRecurringDateIso(newRecurStartDate, newRecurEndDate, normalizedDays)
+    if (!firstRecurringIso) {
       setErr((prev) => ({ ...prev, shift: "Khoảng ngày đã chọn phải có ít nhất một buổi làm theo các thứ đã chọn." }))
+      return
+    }
+    if (firstRecurringIso === todayStr && getVietnamShiftStartMs(firstRecurringIso, normStart) <= Date.now()) {
+      setErr((prev) => ({
+        ...prev,
+        shift: "Buổi làm đầu tiên của nhóm ca diễn ra trong hôm nay nhưng giờ bắt đầu đã trôi qua.",
+      }))
+      return
+    }
+    const candidateRecur = {
+      startDate: newRecurStartDate,
+      endDate: newRecurEndDate,
+      daysOfWeek: normalizedDays,
+      startTime: normStart,
+      endTime: normEnd,
+    }
+    const duplicateRecur = recurringShifts.find((existing, idx) => {
+      if (isEditingRecur && idx === editingRecurIndex) return false
+      return areDuplicateRecurringGroups(existing, candidateRecur)
+    })
+    if (duplicateRecur) {
+      setErr((prev) => ({
+        ...prev,
+        shift: `Nhóm ca này trùng hệt lịch (các thứ, khung giờ và giai đoạn) với "${duplicateRecur.shiftName || "nhóm ca đã có"}". Bạn có thể tăng số người cần tuyển trên nhóm ca đó thay vì tạo trùng.`,
+      }))
       return
     }
     const vac = typeof newRecurVacancies === "number" ? newRecurVacancies : Number(newRecurVacancies)
@@ -1107,22 +1360,35 @@ export default function JobForm({ id }: { id?: number }) {
     }
     if (scheduleMode === "SPECIFIC" && shifts.length > 0) {
       const todayStr = getTodayVietnamIsoDate()
-      const upcomingShiftDates = shifts.map((s) => s.workDate).filter((wd) => wd >= todayStr).sort()
-      const targetShiftDate = upcomingShiftDates[0] ?? shifts.map((s) => s.workDate).sort()[0]
-      if (targetShiftDate && targetShiftDate >= todayStr && dDate > targetShiftDate) {
-        const formattedEarliest = targetShiftDate.split("-").reverse().join("/")
-        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày diễn ra ca làm việc sớm nhất (${formattedEarliest}).`
+      const relevantShifts = shifts.filter((s) => !s.id || s.workDate >= todayStr)
+      if (relevantShifts.length > 0) {
+        const earliest = relevantShifts
+          .map((s) => ({ shift: s, startMs: getVietnamShiftStartMs(s.workDate, s.startTime) }))
+          .sort((a, b) => a.startMs - b.startMs)[0]
+        if (earliest && d.getTime() > earliest.startMs) {
+          const formattedEarliest = earliest.shift.workDate.split("-").reverse().join("/")
+          return `Hạn đóng nhận hồ sơ không được sau giờ bắt đầu ca sớm nhất (${toShortTime(earliest.shift.startTime)} ngày ${formattedEarliest}).`
+        }
       }
     } else if (scheduleMode === "RECURRING" && recurringShifts.length > 0) {
-      const earliestStartDate = recurringShifts.map((r) => r.startDate).sort()[0]
-      if (dDate > earliestStartDate) {
-        const formattedEarliest = earliestStartDate.split("-").reverse().join("/")
-        return `Hạn đóng nhận hồ sơ không được muộn hơn ngày bắt đầu chu kỳ làm việc (${formattedEarliest}).`
+      const todayStr = getTodayVietnamIsoDate()
+      const relevantGroups = recurringShifts.filter((r) => !r.id || r.startDate >= todayStr)
+      if (relevantGroups.length > 0) {
+        const earliest = relevantGroups
+          .map((r) => {
+            const firstIso = getFirstRecurringDateIso(r.startDate, r.endDate, r.daysOfWeek) ?? r.startDate
+            return { firstIso, startTime: r.startTime, startMs: getVietnamShiftStartMs(firstIso, r.startTime) }
+          })
+          .sort((a, b) => a.startMs - b.startMs)[0]
+        if (earliest && d.getTime() > earliest.startMs) {
+          const formattedEarliest = earliest.firstIso.split("-").reverse().join("/")
+          return `Hạn đóng nhận hồ sơ không được sau buổi làm đầu tiên của lịch lặp (${toShortTime(earliest.startTime)} ngày ${formattedEarliest}).`
+        }
       }
     } else if (scheduleMode === "DEADLINE") {
       const delivery = parseDeadline(projectDeadlineDate, projectDeadlineTime)
-      if (delivery && d.getTime() > delivery.getTime()) {
-        return "Hạn đóng nhận hồ sơ không được muộn hơn hạn hoàn thành bàn giao dự án."
+      if (delivery && d.getTime() >= delivery.getTime()) {
+        return "Hạn đóng nhận hồ sơ phải trước hạn hoàn thành bàn giao dự án."
       }
     }
     return undefined
@@ -1243,6 +1509,11 @@ export default function JobForm({ id }: { id?: number }) {
       scrollToMsg()
       return
     }
+    if (isModerationRejected) {
+      setMsg("Tin tuyển dụng đã bị từ chối kiểm duyệt nên không thể chỉnh sửa nội dung.")
+      scrollToMsg()
+      return
+    }
     if (isLockedByApplications) {
       setMsg("Tin tuyển dụng đã có ứng viên nộp hồ sơ nên không thể chỉnh sửa. Bạn chỉ có thể quản lý ứng viên hoặc đóng tin.")
       scrollToMsg()
@@ -1351,15 +1622,51 @@ export default function JobForm({ id }: { id?: number }) {
         await recruitersApi.updateJob(id, {
           ...payloadCommon, publishNow: publish, candidateCriteria: updateCriteria,
         })
+        if (coverFile) {
+          const uploadedUrl = await recruitersApi.uploadJobCover(id, coverFile)
+          setCoverImageUrl(uploadedUrl)
+          setCoverFile(null)
+          setCoverRemoved(false)
+        } else if (coverRemoved && coverImageUrl) {
+          await recruitersApi.removeJobCover(id)
+          setCoverImageUrl(null)
+          setCoverRemoved(false)
+        }
+        if (publish && isExistingDraft) {
+          void ractions.fetchQuota()
+        }
         window.location.hash = `#/r/job/${id}`
       } else {
-        await recruitersApi.createJob({
+        const created: any = await recruitersApi.createJob({
           ...payloadCommon,
           publishNow: publish,
           candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
             criterionName, criterionValue, isRequired,
           })),
         })
+        if (coverFile && created?.jobId) {
+          try {
+            await recruitersApi.uploadJobCover(created.jobId, coverFile)
+          } catch (uploadErr) {
+            setMsg(`Tin tuyển dụng đã được tạo thành công, nhưng tải ảnh bìa thất bại: ${getErrorMessage(uploadErr)}`)
+            window.location.hash = `#/r/edit/${created.jobId}`
+            return
+          }
+        }
+        if (publish) {
+          void ractions.fetchQuota()
+        }
+        try {
+          const mgrStatus = String(created?.managerModerationStatus ?? "").toUpperCase()
+          const flashText = !publish
+            ? `Đã lưu bản nháp "${title.trim()}" thành công.`
+            : mgrStatus === "PENDING" || mgrStatus === "1"
+            ? `Đã tạo tin "${title.trim()}". Tin đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.`
+            : `Đã đăng tin tuyển dụng "${title.trim()}" thành công!`
+          sessionStorage.setItem("recruiter_jobs_flash", flashText)
+        } catch {
+          // ignore storage access issues
+        }
         window.location.hash = "#/r/jobs"
       }
     } catch (e) {
@@ -1439,6 +1746,30 @@ export default function JobForm({ id }: { id?: number }) {
             </p>
             <p className="text-amber-900 leading-relaxed">
               Vui lòng rà soát lại tiêu đề, mô tả, mức lương hoặc yêu cầu công việc theo quy chuẩn rồi bấm <b>Lưu cập nhật tin</b> để gửi duyệt lại.
+            </p>
+            {existingJob.moderationReason && (
+              <div className="rounded-xl border border-amber-300/80 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                <span className="font-bold text-amber-900">Ghi chú từ Quản trị viên: </span>
+                <span>{existingJob.moderationReason}</span>
+              </div>
+            )}
+          </div>
+        )}
+
+        {isModerationRejected && (
+          <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs space-y-2">
+            <div className="flex items-center gap-2 font-bold text-danger text-sm">
+              <span>⛔</span>
+              <span>Tin tuyển dụng đã bị từ chối kiểm duyệt</span>
+            </div>
+            {existingJob?.moderationReason && (
+              <div className="rounded-xl border border-danger/25 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                <span className="font-bold text-danger">Lý do từ chối: </span>
+                <span>{existingJob.moderationReason}</span>
+              </div>
+            )}
+            <p className="text-ink leading-relaxed">
+              Tin tuyển dụng này đã bị từ chối kiểm duyệt nên không thể chỉnh sửa lại. Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
             </p>
           </div>
         )}
@@ -1630,12 +1961,168 @@ export default function JobForm({ id }: { id?: number }) {
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] xl:grid-cols-[minmax(0,1fr)_360px] items-start">
             {/* ===================== CỘT CHÍNH (MAIN CONTENT) ===================== */}
             <div className="space-y-6 min-w-0">
-              <fieldset disabled={isExistingClosedOrExpired || isLockedByApplications} className="space-y-6 min-w-0">
+              <fieldset disabled={isFormReadOnly} className="space-y-6 min-w-0">
               {/* 1. Thông tin vị trí & Loại hình tuyển dụng */}
               <div id="sec-info" className={activeStep === "INFO" ? "animate-in fade-in slide-in-from-bottom-1 duration-200" : "hidden"}>
               <Card title="1. Thông tin vị trí & Hình thức tuyển dụng">
                 <div className="space-y-5">
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  {/* ẢNH BÌA / ẢNH MINH HỌA NƠI LÀM VIỆC */}
+                  <div>
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-navy">
+                          Ảnh bìa tin tuyển dụng
+                        </span>
+                        <span className="rounded-full bg-mist px-2 py-0.5 text-[11px] font-semibold text-ink-soft">
+                          Tùy chọn
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-ink-soft">
+                        JPG, PNG, WebP · Tối đa 5 MB
+                      </span>
+                    </div>
+
+                    <input
+                      ref={coverInputRef}
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.jfif,.png,.webp"
+                      className="hidden"
+                      onChange={(e) => {
+                        handleSelectCoverFile(e.target.files?.[0])
+                        e.target.value = ""
+                      }}
+                    />
+
+                    {activeCoverDisplayUrl ? (
+                      <div className="overflow-hidden rounded-2xl border-2 border-rule bg-snow transition-colors">
+                        <div className="relative aspect-[16/9] max-h-64 w-full overflow-hidden bg-slate-100">
+                          <img
+                            src={activeCoverDisplayUrl}
+                            alt="Xem trước ảnh bìa tin tuyển dụng"
+                            className="h-full w-full object-cover"
+                          />
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule/80 bg-white px-3.5 py-2.5">
+                          <div className="min-w-0 flex-1 text-xs text-ink-soft">
+                            {coverFile ? (
+                              <span className="block truncate font-medium text-navy">
+                                {coverFile.name}{" "}
+                                <span className="font-normal text-ink-soft">
+                                  ({(coverFile.size / (1024 * 1024) >= 1
+                                    ? `${(coverFile.size / (1024 * 1024)).toFixed(2)} MB`
+                                    : `${Math.max(1, Math.round(coverFile.size / 1024))} KB`)})
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="block truncate">
+                                Ảnh minh họa hiển thị trên thẻ tin và trang chi tiết công việc.
+                              </span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={handleOpenRecrop}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-sky/50 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-sky cursor-pointer"
+                            >
+                              <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M6 2v14a2 2 0 0 0 2 2h14" />
+                                <path d="M18 22V8a2 2 0 0 0-2-2H2" />
+                              </svg>
+                              Căn chỉnh
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => coverInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-snow px-3 py-1.5 text-xs font-bold text-navy transition hover:border-brand hover:bg-sky/50 hover:text-brand cursor-pointer"
+                            >
+                              <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                                <polyline points="17 8 12 3 7 8" />
+                                <line x1="12" y1="3" x2="12" y2="15" />
+                              </svg>
+                              Đổi ảnh
+                            </button>
+                            <button
+                              type="button"
+                              onClick={handleRemoveCover}
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-danger transition hover:bg-rose-100 cursor-pointer"
+                            >
+                              <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <polyline points="3 6 5 6 21 6" />
+                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                                <path d="M10 11v6M14 11v6" />
+                                <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                              </svg>
+                              Xóa ảnh
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => coverInputRef.current?.click()}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault()
+                            coverInputRef.current?.click()
+                          }
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault()
+                          setCoverDragging(true)
+                        }}
+                        onDragLeave={() => setCoverDragging(false)}
+                        onDrop={(e) => {
+                          e.preventDefault()
+                          setCoverDragging(false)
+                          handleSelectCoverFile(e.dataTransfer.files?.[0])
+                        }}
+                        className={`group flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-6 text-center transition-all duration-200 cursor-pointer ${
+                          coverDragging
+                            ? "border-brand bg-sky/50 ring-4 ring-brand/10"
+                            : "border-rule bg-snow/70 hover:border-brand/55 hover:bg-white"
+                        }`}
+                      >
+                        <span className="mb-2.5 grid size-11 place-items-center rounded-2xl bg-white text-brand ring-1 ring-rule shadow-2xs transition-transform duration-200 group-hover:scale-105 group-hover:bg-sky/60">
+                          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                            <circle cx="8.5" cy="10.5" r="1.5" />
+                            <path d="m21 15-4.5-4.5a2 2 0 0 0-2.8 0L7 17" />
+                          </svg>
+                        </span>
+                        <p className="text-sm font-bold text-navy group-hover:text-brand transition-colors">
+                          Chọn ảnh bìa tin tuyển dụng hoặc kéo thả vào đây
+                        </p>
+                        <p className="mt-1 text-xs text-ink-soft">
+                          Ảnh minh họa rõ nét về công việc, môi trường làm việc hoặc sản phẩm giúp tin nổi bật hơn · Khuyên dùng tỷ lệ 16:9
+                        </p>
+                      </div>
+                    )}
+
+                    {coverRemoved && coverImageUrl && !coverFile && (
+                      <div className="mt-2 flex items-center justify-between rounded-xl border border-amber-200 bg-amber-50/80 px-3 py-1.5 text-xs text-amber-900">
+                        <span>Ảnh bìa cũ sẽ bị xóa khi bạn lưu thay đổi.</span>
+                        <button
+                          type="button"
+                          onClick={() => setCoverRemoved(false)}
+                          className="font-bold text-brand hover:underline cursor-pointer"
+                        >
+                          Hoàn tác
+                        </button>
+                      </div>
+                    )}
+
+                    {coverError && (
+                      <p className="mt-1.5 text-xs font-semibold text-danger">
+                        {coverError}
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid gap-4 pt-4 sm:grid-cols-2">
                     <div className="min-w-0">
                     <Field
                       label="Tiêu đề công việc *"
@@ -1690,21 +2177,63 @@ export default function JobForm({ id }: { id?: number }) {
 
                   {/* KHỐI CHỌN LOẠI HÌNH TUYỂN DỤNG CỐT LÕI */}
                   <div>
-                    <div className="mb-2 flex items-center justify-between">
+                    <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-navy">
                         Hình thức & Loại hình tuyển dụng *
                       </span>
                       {Boolean(id && !isExistingDraft) && (
-                        <span className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-2 py-0.5 font-medium">
-                          🔒 Cố định theo bài đăng gốc
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/90 bg-amber-50 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700">
+                          <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <rect x="5" y="11" width="14" height="10" rx="2" />
+                            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                          </svg>
+                          Cố định theo bài đăng gốc
                         </span>
                       )}
                     </div>
-                    <div className="inline-flex flex-wrap rounded-xl border border-rule bg-snow p-1 gap-1 w-full sm:w-auto">
+                    <div
+                      role="radiogroup"
+                      aria-label="Hình thức & Loại hình tuyển dụng"
+                      className="grid grid-cols-1 gap-2.5 sm:grid-cols-3"
+                    >
                       {[
-                        { id: "SPECIFIC" as const, icon: "📅", label: "Theo ca cụ thể" },
-                        { id: "RECURRING" as const, icon: "🔄", label: "Part-time định kỳ theo tuần" },
-                        { id: "DEADLINE" as const, icon: "⏳", label: "Dự án / Freelance (Theo deadline)" },
+                        {
+                          id: "SPECIFIC" as const,
+                          label: "Theo ca cụ thể",
+                          desc: "Chọn từng ngày và khung giờ lẻ",
+                          icon: (
+                            <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
+                              <path d="M8 2.5v4M16 2.5v4M3 9.5h18" />
+                              <path d="m9.5 14.5 1.8 1.8 3.5-3.6" />
+                            </svg>
+                          ),
+                        },
+                        {
+                          id: "RECURRING" as const,
+                          label: "Part-time định kỳ",
+                          desc: "Lịch lặp lại cố định theo tuần",
+                          icon: (
+                            <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="m17 2 4 4-4 4" />
+                              <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                              <path d="m7 22-4-4 4-4" />
+                              <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+                            </svg>
+                          ),
+                        },
+                        {
+                          id: "DEADLINE" as const,
+                          label: "Dự án / Freelance",
+                          desc: "Bàn giao theo hạn chót (deadline)",
+                          icon: (
+                            <svg viewBox="0 0 24 24" className="size-[18px]" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M5 22h14M5 2h14" />
+                              <path d="M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22" />
+                              <path d="M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2" />
+                            </svg>
+                          ),
+                        },
                       ].map((tab) => {
                         const active = scheduleMode === tab.id
                         const isLocked = Boolean(id && !isExistingDraft) && !active
@@ -1712,6 +2241,8 @@ export default function JobForm({ id }: { id?: number }) {
                           <button
                             key={tab.id}
                             type="button"
+                            role="radio"
+                            aria-checked={active}
                             disabled={isLocked}
                             title={
                               isLocked
@@ -1747,17 +2278,63 @@ export default function JobForm({ id }: { id?: number }) {
                               setNewRecurEndDate("")
                               setNewRecurVacancies("")
                             }}
-                            className={`flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-bold transition-all duration-200 ${
+                            className={`group relative flex flex-col items-start rounded-2xl border-2 p-3.5 text-left transition-all duration-200 ${
                               active
-                                ? "bg-brand text-white shadow-2xs cursor-default"
+                                ? "border-brand bg-gradient-to-br from-sky/55 via-white to-white shadow-[0_10px_24px_-14px_rgba(29,78,216,0.45)] ring-4 ring-brand/[0.08] cursor-default"
                                 : isLocked
-                                ? "text-slate-400 opacity-60 cursor-not-allowed bg-transparent"
-                                : "text-ink-soft hover:text-navy hover:bg-white/60 cursor-pointer"
+                                ? "border-rule/70 bg-slate-50/80 opacity-60 cursor-not-allowed"
+                                : "border-rule/90 bg-snow/70 hover:-translate-y-[1px] hover:border-brand/45 hover:bg-white hover:shadow-[0_8px_20px_-14px_rgba(11,26,74,0.2)] cursor-pointer"
                             }`}
                           >
-                            <span>{tab.icon}</span>
-                            <span>{tab.label}</span>
-                            {isLocked && <span className="text-[10px] ml-0.5">🔒</span>}
+                            <div className="mb-2.5 flex w-full items-center justify-between gap-2">
+                              <span
+                                className={`grid size-9 shrink-0 place-items-center rounded-xl transition-all duration-200 ${
+                                  active
+                                    ? "bg-brand text-white shadow-[0_6px_14px_-6px_rgba(29,78,216,0.85)]"
+                                    : isLocked
+                                    ? "bg-slate-200/70 text-slate-400"
+                                    : "bg-white text-brand ring-1 ring-rule/80 group-hover:bg-sky/70 group-hover:ring-brand/25"
+                                }`}
+                              >
+                                {tab.icon}
+                              </span>
+
+                              {active ? (
+                                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-white shadow-2xs">
+                                  <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <path d="M20 6 9 17l-5-5" />
+                                  </svg>
+                                </span>
+                              ) : isLocked ? (
+                                <span className="grid size-5 shrink-0 place-items-center rounded-full bg-slate-200/80 text-slate-400">
+                                  <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                    <rect x="5" y="11" width="14" height="10" rx="2" />
+                                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                                  </svg>
+                                </span>
+                              ) : (
+                                <span className="size-5 shrink-0 rounded-full border-2 border-rule bg-white transition-colors duration-200 group-hover:border-brand/50" />
+                              )}
+                            </div>
+
+                            <span
+                              className={`text-[13.5px] font-bold leading-snug tracking-[-0.01em] transition-colors ${
+                                active
+                                  ? "text-brand"
+                                  : isLocked
+                                  ? "text-slate-400"
+                                  : "text-navy group-hover:text-brand"
+                              }`}
+                            >
+                              {tab.label}
+                            </span>
+                            <span
+                              className={`mt-1 text-[11.5px] leading-relaxed ${
+                                isLocked ? "text-slate-400/85" : "text-ink-soft/85"
+                              }`}
+                            >
+                              {tab.desc}
+                            </span>
                           </button>
                         )
                       })}
@@ -1778,9 +2355,10 @@ export default function JobForm({ id }: { id?: number }) {
                     >
                       {/* Ô nhập số tiền */}
                       <input
-                        type="number"
-                        min={0}
-                        step={1000}
+                        ref={salaryInputRef}
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
                         disabled={isRestrictedChangesRequested}
                         placeholder={
                           scheduleMode === "DEADLINE"
@@ -1795,14 +2373,42 @@ export default function JobForm({ id }: { id?: number }) {
                             ? "Ví dụ: 3.500.000..."
                             : "Nhập số tiền..."
                         }
-                        value={salary}
+                        value={formatSalaryDisplay(salary)}
+                        onKeyDown={(e) => {
+                          if (e.key !== "Backspace") return
+                          const input = e.currentTarget
+                          const start = input.selectionStart
+                          const end = input.selectionEnd
+                          if (start === null || end === null || start !== end || start <= 0) return
+                          if (input.value[start - 1] !== ".") return
+                          e.preventDefault()
+                          const digitsBeforeDot = input.value.slice(0, start - 1).replace(/\D/g, "").length
+                          if (digitsBeforeDot <= 0) return
+                          const currentDigits = salary.replace(/\D/g, "")
+                          const nextRaw =
+                            currentDigits.slice(0, digitsBeforeDot - 1) + currentDigits.slice(digitsBeforeDot)
+                          const cleanDigits = nextRaw.replace(/^0+(?=\d)/, "")
+                          const leadingZerosRemoved = nextRaw.length - cleanDigits.length
+                          updateSalaryWithCaret(
+                            cleanDigits,
+                            Math.max(0, digitsBeforeDot - 1 - leadingZerosRemoved)
+                          )
+                        }}
                         onChange={(e) => {
-                          const val = e.target.value
-                          setSalary(val)
-                          if (err.salary) setFieldError("salary", validateSalaryField(val, salaryType, scheduleMode))
+                          const rawInput = e.target.value
+                          const cursorPos = e.target.selectionStart ?? rawInput.length
+                          const rawDigitsBeforeCursor = rawInput.slice(0, cursorPos).replace(/\D/g, "").length
+                          const allDigits = rawInput.replace(/\D/g, "").slice(0, 12)
+                          const cleanDigits = allDigits.replace(/^0+(?=\d)/, "")
+                          const leadingZerosRemoved = allDigits.length - cleanDigits.length
+                          const targetDigits = Math.min(
+                            cleanDigits.length,
+                            Math.max(0, rawDigitsBeforeCursor - leadingZerosRemoved)
+                          )
+                          updateSalaryWithCaret(cleanDigits, targetDigits)
                         }}
                         onBlur={() => setFieldError("salary", validateSalaryField(salary, salaryType, scheduleMode))}
-                        className="w-full flex-1 border-0 bg-transparent pl-4 pr-1.5 py-3 text-[15px] font-semibold text-ink placeholder:font-normal placeholder:text-ink-soft/45 focus:outline-none focus:ring-0"
+                        className="w-full flex-1 border-0 bg-transparent pl-4 pr-1.5 py-3 text-[15px] font-semibold tabular-nums text-ink placeholder:font-normal placeholder:text-ink-soft/45 focus:outline-none focus:ring-0"
                       />
 
                       {/* Ký hiệu tiền tệ Suffix VNĐ */}
@@ -1815,40 +2421,128 @@ export default function JobForm({ id }: { id?: number }) {
 
                       {/* Dropdown Đơn vị tính hoặc Nhãn cố định nếu là DEADLINE */}
                       {scheduleMode === "DEADLINE" ? (
-                        <div className="shrink-0 px-3.5 py-3 text-xs font-bold uppercase tracking-wider text-brand select-none bg-brand/5 rounded-r-2xl">
-                          / Dự án
+                        <div className="shrink-0 px-1.5 py-1.5">
+                          <span className="inline-flex items-center rounded-xl bg-sky/70 px-3 py-2 text-xs font-bold tracking-wide text-brand select-none whitespace-nowrap">
+                            / Dự án
+                          </span>
                         </div>
-                      ) : (
-                        <div className="relative shrink-0 pr-2">
-                          <select
-                            value={salaryType}
-                            disabled={isRestrictedChangesRequested}
-                            onChange={(e) => {
-                              const nextType = e.target.value as SalaryType
-                              setSalaryType(nextType)
-                              if (salary.trim() !== "" || err.salary) {
-                                setFieldError("salary", validateSalaryField(salary, nextType, scheduleMode))
-                              }
-                            }}
-                            className="cursor-pointer appearance-none border-0 bg-transparent py-3 pl-3 pr-7 text-xs font-bold uppercase tracking-wider text-navy focus:outline-none focus:ring-0 disabled:opacity-60 disabled:cursor-not-allowed"
-                          >
-                            {scheduleMode === "SPECIFIC" ? (
-                              <>
-                                <option value="SHIFT">/ Ca</option>
-                                <option value="HOURLY">/ Giờ</option>
-                                <option value="DAILY">/ Ngày</option>
-                              </>
-                            ) : (
-                              <>
-                                <option value="HOURLY">/ Giờ</option>
-                                <option value="SHIFT">/ Ca</option>
-                                <option value="DAILY">/ Ngày</option>
-                                <option value="MONTHLY">/ Tháng</option>
-                              </>
+                      ) : (() => {
+                        const unitOptions: { value: SalaryType; label: string; desc: string }[] =
+                          scheduleMode === "SPECIFIC"
+                            ? [
+                                { value: "HOURLY", label: "/ Giờ", desc: "Tính theo mỗi giờ làm" },
+                                { value: "SHIFT", label: "/ Ca", desc: "Trả trọn gói theo ca" },
+                                { value: "DAILY", label: "/ Ngày", desc: "Tính theo ngày công" },
+                              ]
+                            : [
+                                { value: "HOURLY", label: "/ Giờ", desc: "Tính theo mỗi giờ làm" },
+                                { value: "SHIFT", label: "/ Ca", desc: "Trả trọn gói theo ca" },
+                                { value: "DAILY", label: "/ Ngày", desc: "Tính theo ngày công" },
+                                { value: "MONTHLY", label: "/ Tháng", desc: "Lương cố định hàng tháng" },
+                              ]
+                        const activeUnit =
+                          unitOptions.find((opt) => opt.value === salaryType) ?? unitOptions[0]
+                        return (
+                          <div ref={salaryUnitMenuRef} className="relative shrink-0 px-1.5 py-1.5">
+                            <button
+                              type="button"
+                              disabled={isRestrictedChangesRequested}
+                              aria-haspopup="listbox"
+                              aria-expanded={salaryUnitMenuOpen}
+                              aria-label="Chọn đơn vị tính lương"
+                              onClick={() => setSalaryUnitMenuOpen((prev) => !prev)}
+                              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold tracking-wide transition-all duration-150 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+                                salaryUnitMenuOpen
+                                  ? "bg-sky text-brand ring-1 ring-brand/25"
+                                  : "bg-transparent text-navy hover:bg-sky/60 hover:text-brand"
+                              }`}
+                            >
+                              <span className="whitespace-nowrap">{activeUnit.label}</span>
+                              <svg
+                                viewBox="0 0 20 20"
+                                className={`size-3.5 transition-transform duration-200 ${
+                                  salaryUnitMenuOpen ? "rotate-180 text-brand" : "text-ink-soft"
+                                }`}
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2.2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="m5.5 7.5 4.5 4.5 4.5-4.5" />
+                              </svg>
+                            </button>
+
+                            {salaryUnitMenuOpen && (
+                              <div
+                                role="listbox"
+                                aria-label="Đơn vị tính lương"
+                                className="absolute right-0 top-[calc(100%+8px)] z-40 w-52 overflow-hidden rounded-2xl border border-rule bg-white p-1.5 shadow-[0_18px_40px_-14px_rgba(11,26,74,0.24)] ring-1 ring-navy/[0.04]"
+                              >
+                                <div className="px-2.5 pb-1.5 pt-1 text-[10px] font-bold uppercase tracking-wider text-ink-soft/75">
+                                  Đơn vị tính lương
+                                </div>
+                                <div className="space-y-0.5">
+                                  {unitOptions.map((opt) => {
+                                    const selected = salaryType === opt.value
+                                    return (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        role="option"
+                                        aria-selected={selected}
+                                        onClick={() => {
+                                          setSalaryType(opt.value)
+                                          setSalaryUnitMenuOpen(false)
+                                          if (salary.trim() !== "" || err.salary) {
+                                            setFieldError(
+                                              "salary",
+                                              validateSalaryField(salary, opt.value, scheduleMode)
+                                            )
+                                          }
+                                        }}
+                                        className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer ${
+                                          selected
+                                            ? "bg-sky/75 text-brand"
+                                            : "text-navy hover:bg-snow hover:text-brand"
+                                        }`}
+                                      >
+                                        <div className="min-w-0">
+                                          <div className="text-xs font-bold leading-tight">{opt.label}</div>
+                                          <div
+                                            className={`mt-0.5 text-[11px] leading-tight ${
+                                              selected ? "text-brand/75" : "text-ink-soft/80"
+                                            }`}
+                                          >
+                                            {opt.desc}
+                                          </div>
+                                        </div>
+                                        {selected && (
+                                          <span className="grid size-5 shrink-0 place-items-center rounded-full bg-brand text-white shadow-2xs">
+                                            <svg
+                                              viewBox="0 0 24 24"
+                                              className="size-3"
+                                              fill="none"
+                                              stroke="currentColor"
+                                              strokeWidth="3"
+                                              strokeLinecap="round"
+                                              strokeLinejoin="round"
+                                              aria-hidden="true"
+                                            >
+                                              <path d="M20 6 9 17l-5-5" />
+                                            </svg>
+                                          </span>
+                                        )}
+                                      </button>
+                                    )
+                                  })}
+                                </div>
+                              </div>
                             )}
-                          </select>
-                        </div>
-                      )}
+                          </div>
+                        )
+                      })()}
                     </div>
 
                     {/* Khu vực phản hồi lỗi / ghi chú dự án */}
@@ -2210,12 +2904,12 @@ export default function JobForm({ id }: { id?: number }) {
                         </button>
                       </div>
                     )}
-                    <div className="grid gap-2.5 sm:grid-cols-4 sm:items-end">
-                      <div>
+                    <div className="grid grid-cols-2 gap-2.5 md:grid-cols-[minmax(136px,1.25fr)_minmax(124px,1.1fr)_minmax(124px,1.1fr)_minmax(136px,1.2fr)] md:items-end">
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Ngày làm việc <span className="text-danger">*</span></label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={newShiftDate}
                           onChange={(e) => {
                             setNewShiftDate(e.target.value)
@@ -2225,10 +2919,10 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Bắt đầu <span className="text-danger">*</span></label>
                         <TimeInput24h
                           value={newShiftStart}
@@ -2241,10 +2935,10 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Kết thúc <span className="text-danger">*</span></label>
                         <TimeInput24h
                           value={newShiftEnd}
@@ -2257,12 +2951,12 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Số lượng <span className="text-danger">*</span></label>
-                        <div className="flex gap-2">
+                        <div className="flex items-stretch gap-2">
                           <input
                             type="number"
                             min={1}
@@ -2277,12 +2971,12 @@ export default function JobForm({ id }: { id?: number }) {
                                 return copy
                               })
                             }}
-                            className={`${areaCls} !py-1.5 !px-2.5 text-sm flex-1 min-w-0 bg-white`}
+                            className={`${compactInputCls} flex-1`}
                           />
                           <Button
                             type="button"
                             onClick={addShift}
-                            className="!py-1.5 !px-3 text-xs whitespace-nowrap shrink-0"
+                            className="!py-2 !px-3 text-xs whitespace-nowrap shrink-0"
                           >
                             {editingShiftIndex !== null ? "Lưu ca" : "+ Thêm"}
                           </Button>
@@ -2371,11 +3065,11 @@ export default function JobForm({ id }: { id?: number }) {
                           className={`${areaCls} !py-1.5 text-sm bg-white`}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Từ ngày *</label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={newRecurStartDate}
                           onChange={(e) => {
                             setNewRecurStartDate(e.target.value)
@@ -2385,14 +3079,14 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">Đến ngày *</label>
                         <input
                           type="date"
-                          min={newRecurStartDate || new Date().toISOString().slice(0, 10)}
+                          min={newRecurStartDate || getTodayVietnamIsoDate()}
                           value={newRecurEndDate}
                           onChange={(e) => {
                             setNewRecurEndDate(e.target.value)
@@ -2402,7 +3096,7 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
                     </div>
@@ -2436,9 +3130,9 @@ export default function JobForm({ id }: { id?: number }) {
                       })}
                     </div>
 
-                    <div className="grid gap-2.5 sm:grid-cols-4 sm:items-end">
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-soft mb-1">Giờ bắt đầu *</label>
+                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-[minmax(132px,1.25fr)_minmax(132px,1.25fr)_minmax(88px,0.8fr)_auto] sm:items-end">
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-ink-soft mb-1 whitespace-nowrap">Giờ bắt đầu *</label>
                         <TimeInput24h
                           value={newRecurStart}
                           ariaLabel="Giờ bắt đầu ca định kỳ"
@@ -2450,11 +3144,11 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-soft mb-1">Giờ kết thúc *</label>
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-ink-soft mb-1 whitespace-nowrap">Giờ kết thúc *</label>
                         <TimeInput24h
                           value={newRecurEnd}
                           ariaLabel="Giờ kết thúc ca định kỳ"
@@ -2466,11 +3160,11 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-ink-soft mb-1">Chỉ tiêu (người) *</label>
+                      <div className="min-w-0">
+                        <label className="block text-xs font-semibold text-ink-soft mb-1 whitespace-nowrap">Chỉ tiêu (người) *</label>
                         <input
                           type="number"
                           min={1}
@@ -2480,14 +3174,14 @@ export default function JobForm({ id }: { id?: number }) {
                           onChange={(e) =>
                             setNewRecurVacancies(e.target.value === "" ? "" : Math.max(1, Number(e.target.value)))
                           }
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
                       <div>
                         <Button
                           type="button"
                           onClick={addRecurringShift}
-                          className="w-full !py-2 !px-4 text-xs font-bold whitespace-nowrap shadow-xs hover:shadow transition"
+                          className="w-full !py-2.5 !px-4 text-xs font-bold whitespace-nowrap shadow-xs hover:shadow transition"
                         >
                           {editingRecurIndex !== null ? "Lưu nhóm ca" : "+ Thêm nhóm ca"}
                         </Button>
@@ -2544,13 +3238,13 @@ export default function JobForm({ id }: { id?: number }) {
                       <span>Hạn hoàn thành & bàn giao toàn bộ sản phẩm dự án</span>
                     </div>
                     <div className="grid gap-2.5 sm:grid-cols-3 sm:items-end">
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">
                           Ngày hoàn thành bàn giao *
                         </label>
                         <input
                           type="date"
-                          min={new Date().toISOString().slice(0, 10)}
+                          min={getTodayVietnamIsoDate()}
                           value={projectDeadlineDate}
                           aria-label="Ngày bàn giao"
                           aria-invalid={Boolean(err.projectDeadline)}
@@ -2563,10 +3257,10 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">
                           Giờ chót bàn giao
                         </label>
@@ -2580,10 +3274,10 @@ export default function JobForm({ id }: { id?: number }) {
                             setProjectDeadlineTime(nextVal)
                             setErr(({ projectDeadline: _projectDeadline, ...remaining }) => remaining)
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <label className="block text-xs font-semibold text-ink-soft mb-1">
                           Chỉ tiêu tuyển (Số người) *
                         </label>
@@ -2602,7 +3296,7 @@ export default function JobForm({ id }: { id?: number }) {
                               return copy
                             })
                           }}
-                          className={`${areaCls} !py-1.5 text-sm bg-white`}
+                          className={compactInputCls}
                         />
                       </div>
                     </div>
@@ -3084,7 +3778,7 @@ export default function JobForm({ id }: { id?: number }) {
                     <input
                       type="checkbox"
                       checked={urgent}
-                      disabled={isExistingOpenJob}
+                      disabled={isExistingOpenJob || isFormReadOnly}
                       onChange={(e) => {
                         setUrgent(e.target.checked)
                         setMsg("")
@@ -3170,11 +3864,11 @@ export default function JobForm({ id }: { id?: number }) {
                   <p className="text-[11px] text-ink-soft mb-2 leading-snug">
                     Sau thời điểm này, tin tuyển dụng sẽ tự động đóng nhận thêm ứng viên mới.
                   </p>
-                  <div className="grid grid-cols-[1.5fr_1fr] gap-2">
-                    <div>
+                  <div className="grid grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] gap-2">
+                    <div className="min-w-0">
                       <input
                         type="date"
-                        min={new Date().toISOString().slice(0, 10)}
+                        min={getTodayVietnamIsoDate()}
                         value={deadlineDate}
                         aria-label="Ngày đóng nhận hồ sơ"
                         aria-invalid={Boolean(err.deadline)}
@@ -3188,11 +3882,11 @@ export default function JobForm({ id }: { id?: number }) {
                         }}
                         onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
                         disabled={isCoreTermsLocked}
-                        className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-60 disabled:cursor-not-allowed`}
+                        className={compactInputCls}
                         title="Ngày hết hạn nhận hồ sơ"
                       />
                     </div>
-                    <div>
+                    <div className="min-w-0">
                       <TimeInput24h
                         value={deadlineTime}
                         ariaLabel="Giờ chót nhận hồ sơ"
@@ -3205,7 +3899,7 @@ export default function JobForm({ id }: { id?: number }) {
                         }}
                         onBlur={() => setFieldError("deadline", validateDeadlineField(deadlineDate, deadlineTime))}
                         disabled={!deadlineDate || isCoreTermsLocked}
-                        className={`${areaCls} !py-2 text-xs sm:text-sm bg-white w-full disabled:opacity-50 disabled:cursor-not-allowed`}
+                        className={compactInputCls}
                         title="Giờ chót nhận hồ sơ"
                       />
                     </div>
@@ -3236,12 +3930,16 @@ export default function JobForm({ id }: { id?: number }) {
                 <div className="space-y-2 pt-2">
                   <Button
                     type="submit"
-                    disabled={submitting || isExistingClosedOrExpired || isLockedByApplications}
+                    disabled={submitting || isFormReadOnly}
                     className="w-full !py-2.5 text-sm font-bold shadow-md hover:shadow-lg transition"
                   >
                     {submitting
                       ? "Đang xử lý..."
-                      : isExistingClosedOrExpired
+                      : isModerationRejected
+                      ? "⛔ Bị từ chối - Khóa chỉnh sửa"
+                      : normStatus === "Closed"
+                      ? "🔒 Tin đã đóng - Khóa chỉnh sửa"
+                      : isExistingExpired
                       ? "🔒 Đã hết hạn nộp - Khóa chỉnh sửa"
                       : isLockedByApplications
                       ? "🔒 Đã có ứng viên - Khóa chỉnh sửa"
@@ -3252,7 +3950,7 @@ export default function JobForm({ id }: { id?: number }) {
                       : "Đăng tin tuyển dụng ngay"}
                   </Button>
 
-                  {!isExistingOpenJob && !isExistingClosedOrExpired && (
+                  {!isExistingOpenJob && !isFormReadOnly && (
                     <Button
                       type="button"
                       variant="ghost"
@@ -3291,7 +3989,7 @@ export default function JobForm({ id }: { id?: number }) {
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              {!isExistingOpenJob && !isExistingClosedOrExpired && (
+              {!isExistingOpenJob && !isFormReadOnly && (
                 <Button
                   type="button"
                   variant="ghost"
@@ -3304,12 +4002,12 @@ export default function JobForm({ id }: { id?: number }) {
               )}
               <Button
                 type="submit"
-                disabled={submitting || isExistingClosedOrExpired}
+                disabled={submitting || isFormReadOnly}
                 className="!py-2 !px-4 text-xs font-bold shadow-sm"
               >
                 {submitting
                   ? "Đang xử lý..."
-                  : isExistingClosedOrExpired
+                  : isFormReadOnly
                   ? "Đã khóa"
                   : id
                   ? isExistingOpenJob
@@ -3343,6 +4041,20 @@ export default function JobForm({ id }: { id?: number }) {
         initialLatitude={latitude ? Number(latitude) : null}
         initialLongitude={longitude ? Number(longitude) : null}
         title="Chọn vị trí làm việc trên bản đồ"
+      />
+
+      {/* Modal Căn chỉnh / Cắt ảnh bìa kiểu Facebook */}
+      <CoverImageCropModal
+        open={cropModalOpen}
+        imageSrc={activeCropModalSrc}
+        fileName={cropSourceFile?.name || coverFile?.name || "cover-image.jpg"}
+        aspectRatio={16 / 9}
+        onCancel={() => {
+          setCropModalOpen(false)
+          setCropSourceFile(null)
+          setCropRemoteUrl(null)
+        }}
+        onApply={handleApplyCroppedCover}
       />
     </RecruiterShell>
   )

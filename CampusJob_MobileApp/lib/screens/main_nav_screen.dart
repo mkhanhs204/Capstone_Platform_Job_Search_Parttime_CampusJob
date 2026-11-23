@@ -35,6 +35,13 @@ class _MainNavScreenState extends State<MainNavScreen> {
     setState(() => _currentIndex = idx);
     if (!isGuest && !isRecruiter && idx == 3) {
       context.read<JobProvider>().fetchSavedJobs();
+    } else if (!isGuest && isRecruiter) {
+      final rec = context.read<RecruiterProvider>();
+      if (idx == 1 && !rec.isLoadingJobs) {
+        rec.fetchMyJobs(preserveLastFilter: true);
+      } else if (idx == 2 && !rec.isLoadingCandidates) {
+        rec.refreshCandidatesWithLastFilter();
+      }
     }
   }
 
@@ -91,8 +98,9 @@ class _MainNavScreenState extends State<MainNavScreen> {
       ];
       screens = [
         RecruiterDashboardScreen(
-          onGoToJobs: () => setState(() => _currentIndex = 1),
-          onGoToCandidates: () => setState(() => _currentIndex = 2),
+          onGoToJobs: () => _selectTab(1, isGuest: false, isRecruiter: true),
+          onGoToCandidates: () =>
+              _selectTab(2, isGuest: false, isRecruiter: true),
         ),
         const RecruiterJobsScreen(),
         const RecruiterCandidatesScreen(),

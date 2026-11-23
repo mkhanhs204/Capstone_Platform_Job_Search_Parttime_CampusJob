@@ -485,7 +485,7 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                 label: 'Chờ xét duyệt',
                                 value:
                                     '${dash?.pendingApplicationsCount ?? 0}',
-                                sub: 'Ứng viên mới',
+                                sub: 'Tất cả đang chờ',
                                 icon: CupertinoIcons.clock,
                                 accentColor: RecruiterPalette.orange,
                                 onTap: widget.onGoToCandidates,
@@ -505,7 +505,7 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                                 value:
                                     '${dash?.completedApplicationsCount ?? 0}',
                                 sub:
-                                    'Tổng ${dash?.totalApplicationsCount ?? 0} đơn',
+                                    '${dash?.totalApplicationsCount ?? 0} đơn (${_range == 'today' ? 'Hôm nay' : _range == '30d' ? '30 ngày' : '7 ngày'})',
                                 icon: CupertinoIcons.checkmark_circle,
                                 accentColor: RecruiterPalette.indigo,
                                 onTap: widget.onGoToCandidates,
@@ -1101,7 +1101,10 @@ class _PendingCandidateRow extends StatelessWidget {
         ),
       ),
       subtitle: Text(
-        '${c.jobTitle} • AI ${c.matchedCriteriaCount}/${c.totalCriteriaCount}',
+        (c.aiScreeningStatus?.toUpperCase() == 'COMPLETED' &&
+                c.totalCriteriaCount > 0)
+            ? '${c.jobTitle} • AI ${c.matchedCriteriaCount}/${c.totalCriteriaCount}'
+            : c.jobTitle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(

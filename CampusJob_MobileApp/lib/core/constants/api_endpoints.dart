@@ -137,6 +137,13 @@ class ApiEndpoints {
       '/jobs/$jobId/applications/$appId/candidate-reviews';
   static String recruiterCandidateCvAccess(int jobId, int appId) =>
       '/jobs/$jobId/applications/$appId/cv/access';
+  static String recruiterCandidateWorkExperienceEvidenceAccess(
+    int jobId,
+    int appId,
+    int workExperienceId,
+    int evidenceId,
+  ) =>
+      '/jobs/$jobId/applications/$appId/work-experiences/$workExperienceId/evidence/$evidenceId/access';
 
   // --- Packages & Payments (Recruiter) ---
   static const String packages = '/packages';
