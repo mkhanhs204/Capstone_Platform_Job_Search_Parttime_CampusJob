@@ -161,6 +161,7 @@ export interface JobLocationMapProps {
   heightClass?: string
   hideTopBar?: boolean
   hideFooterActions?: boolean
+  compact?: boolean
 }
 
 export function JobLocationMap(props: JobLocationMapProps) {
@@ -173,6 +174,7 @@ export function JobLocationMap(props: JobLocationMapProps) {
     heightClass = "h-52 sm:h-56",
     hideTopBar = false,
     hideFooterActions = false,
+    compact = false,
   } = props
 
   const mapContainerRef = useRef<HTMLDivElement>(null)
@@ -215,15 +217,17 @@ export function JobLocationMap(props: JobLocationMapProps) {
       // Thêm điều khiển góc nhìn & Zoom
       map.addControl(
         new maplibregl.NavigationControl({
-          showCompass: true,
+          showCompass: !compact,
           showZoom: true,
-          visualizePitch: true,
+          visualizePitch: !compact,
         }),
         "top-left",
       )
 
-      // Tạo ghim 📍
-      const pinEl = createMarkerElement(address || companyName || "Vị trí làm việc")
+      // Tạo ghim 📍 (ưu tiên tên địa điểm/công ty thay vì chuỗi tọa độ thô)
+      const isRawCoordAddress = /^\s*Vị trí\s*\(/i.test(address || "")
+      const markerLabel = (!isRawCoordAddress && address) || companyName || "Vị trí làm việc"
+      const pinEl = createMarkerElement(markerLabel)
       const marker = new maplibregl.Marker({
         element: pinEl,
         draggable: false,
@@ -345,7 +349,7 @@ export function JobLocationMap(props: JobLocationMapProps) {
         `}</style>
 
         {/* Map toolbar */}
-        {!hideTopBar && (
+        {!hideTopBar && !compact && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule bg-white px-3.5 py-2 text-xs">
             <div className="flex items-center gap-2">
               <span className="font-semibold text-navy">
@@ -395,7 +399,33 @@ export function JobLocationMap(props: JobLocationMapProps) {
         {/* Map container */}
         <div className={`relative ${heightClass} w-full bg-slate-100 flex items-center justify-center overflow-hidden`}>
           {webGlSupported ? (
-            <div ref={mapContainerRef} className="size-full" />
+            <>
+              <div ref={mapContainerRef} className="size-full" />
+              {compact && (
+                <div className="absolute bottom-2.5 right-2.5 z-10 flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={handleToggleProvider}
+                    className="rounded-lg border border-rule/90 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-navy shadow-sm backdrop-blur-xs transition hover:border-brand hover:text-brand cursor-pointer"
+                    title="Chuyển nền bản đồ"
+                  >
+                    {mapProvider === "trackasia" ? "Google" : "TrackAsia"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleRecenter}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rule/90 bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-navy shadow-sm backdrop-blur-xs transition hover:border-brand hover:text-brand cursor-pointer"
+                    title="Về vị trí ghim"
+                  >
+                    <svg className="size-3 text-brand" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <circle cx="12" cy="12" r="7" strokeWidth="2" />
+                      <path strokeWidth="2" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+                    </svg>
+                    <span>Về ghim</span>
+                  </button>
+                </div>
+              )}
+            </>
           ) : (
             <div className="size-full flex flex-col items-center justify-center p-4 text-center bg-gradient-to-b from-slate-50 to-blue-50/40">
               <div className="size-10 rounded-full bg-brand/10 text-brand grid place-items-center mb-2 shadow-xs">
@@ -424,7 +454,7 @@ export function JobLocationMap(props: JobLocationMapProps) {
         </div>
 
         {/* Map footer info */}
-        {hideFooterActions ? (
+        {compact ? null : hideFooterActions ? (
           <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-4 py-2.5 text-xs text-ink-soft border-t border-rule">
             <span className="font-medium text-navy">{address}</span>
             <span className="font-mono text-[11px] text-ink-soft">

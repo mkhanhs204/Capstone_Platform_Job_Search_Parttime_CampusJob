@@ -291,6 +291,7 @@ export interface RecruiterJobSummaryDto {
   categoryId: number
   categoryName: string
   title: string
+  coverImageUrl?: string | null
   urgent: boolean
   address: string
   salary?: number | null
@@ -353,6 +354,7 @@ export interface RecruiterJobDetailDto {
   categoryId: number
   categoryName: string
   title: string
+  coverImageUrl?: string | null
   description: string
   requirements?: string | null
   urgent: boolean
@@ -1076,6 +1078,19 @@ export const recruitersApi = {
   async updateJob(id: number, payload: UpdateJobPayload): Promise<RecruiterJobDetailDto> {
     const { data } = await apiClient.put<RecruiterJobDetailDto>(`/jobs/${id}`, payload)
     return data
+  },
+
+  async uploadJobCover(id: number, file: File): Promise<string> {
+    const formData = new FormData()
+    formData.append("file", file)
+    const { data } = await apiClient.put<{ coverImageUrl: string }>(`/jobs/${id}/cover-image`, formData, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })
+    return data.coverImageUrl
+  },
+
+  async removeJobCover(id: number): Promise<void> {
+    await apiClient.delete(`/jobs/${id}/cover-image`)
   },
 
   async toggleJobVisibility(id: number, isHidden: boolean): Promise<JobVisibilityResultDto> {

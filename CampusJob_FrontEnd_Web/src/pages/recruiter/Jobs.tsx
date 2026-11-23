@@ -653,6 +653,18 @@ export default function RJobs() {
                 <li key={p.id}>
                   <Card className={`!p-5 transition-shadow hover:shadow-md ${cardBorderClass}`}>
                     <div className="flex flex-wrap items-start justify-between gap-4">
+                      {p.coverImageUrl && (
+                        <img
+                          key={p.coverImageUrl}
+                          src={p.coverImageUrl}
+                          alt={`Ảnh bìa tin ${p.title}`}
+                          loading="lazy"
+                          className="h-20 w-32 shrink-0 rounded-2xl border border-rule object-cover"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none"
+                          }}
+                        />
+                      )}
                       <div className="min-w-0 flex-1 space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <a
