@@ -13,6 +13,7 @@ namespace CampusJob.Application.Features.Moderation.DTOs;
         public DateTime? Deadline { get; init; }
         public int Vacancies { get; init; }
         public SalaryType SalaryType { get; init; }
+        public string? CoverImageUrl { get; init; }
         public IReadOnlyList<ModerationRecurringShiftDto> RecurringShifts { get; init; } = [];
         public long Id { get; init; }
         public string RecruiterId { get; init; } = string.Empty;
