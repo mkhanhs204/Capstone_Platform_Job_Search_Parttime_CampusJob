@@ -44,6 +44,9 @@ public class SendPhoneOtpHandler
             var user = await _userRepository.GetByIdWithRoleAsync(currentUserId, cancellationToken)
                 ?? throw new AppException(ErrorCode.AuthenticationRequired);
 
+            if (user.AccountStatus is AccountStatus.Blocked or AccountStatus.Suspended or AccountStatus.Deactivated)
+                throw new AppException(ErrorCode.AccountBlockedOrInactive);
+
             if (await _userRepository.ExistsByPhoneNumberAsync(normalizedPhone, excludeUserId: currentUserId, cancellationToken))
                 throw new AppException(ErrorCode.PhoneAlreadyExists);
 
@@ -53,13 +56,7 @@ public class SendPhoneOtpHandler
                 throw new AppException(ErrorCode.PhoneAlreadyVerified);
             }
 
-            if (!string.Equals(user.PhoneNumber, normalizedPhone, StringComparison.Ordinal))
-            {
-                user.PhoneNumber = normalizedPhone;
-                user.UpdatedAtUtc = DateTime.UtcNow;
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-            }
-
+            // Không lưu user.PhoneNumber chưa xác minh xuống DB trước khi OTP được verify thành công.
             var otpCode = await _authSessionService.GenerateAndStoreOtpAsync(
                 normalizedPhone,
                 OtpPurpose.PhoneVerification,

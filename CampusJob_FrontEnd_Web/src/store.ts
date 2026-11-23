@@ -283,6 +283,24 @@ function emptyProfile(): State["profile"] {
   return { intro: "", skills: [], exps: [], cvs: [], defaultCv: null }
 }
 
+function emptyRecruiterState(): State["recruiter"] {
+  return {
+    company: { ...recruiterSeed.company },
+    quota: { normal: 0, urgent: 0 },
+    postings: [],
+    cands: [],
+    purchases: [],
+  }
+}
+
+function emptyAdminState(): AdminState {
+  return { users: [], rules: [], logs: [], backups: [], restores: [] }
+}
+
+function emptyManagerState(): ManagerState {
+  return { history: [], jobs: [], reports: [], community: [], reviews: [], pkgs: [], tx: [] }
+}
+
 const initial: State = {
   manager: managerSeed,
   admin: adminSeed,
@@ -401,6 +419,11 @@ export function update(fn: (s: State) => State) {
         ...next,
         profile: emptyProfile(),
         profileOwnerId: ownerId,
+        recruiter: emptyRecruiterState(),
+        admin: emptyAdminState(),
+        manager: emptyManagerState(),
+        apps: [],
+        reports: [],
         saved: [],
         savedItems: [],
         removedSavedIds: [],

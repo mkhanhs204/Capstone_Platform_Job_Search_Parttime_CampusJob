@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Authentication.Commands.ChangePassword;
 
@@ -69,9 +70,21 @@ public class ChangePasswordHandler
         var user = await _userRepository.GetByIdWithRoleAsync(currentUserId, cancellationToken)
             ?? throw new AppException(ErrorCode.AuthenticationRequired);
 
+        if (user.AccountStatus != AccountStatus.Active)
+            throw new AppException(ErrorCode.AccountBlockedOrInactive);
+
+        var rateLimitKey = $"chgpw:{user.Id}";
+        if (!await _authSessionService.IsLoginAllowedAsync(rateLimitKey, cancellationToken))
+            throw new AppException(ErrorCode.LoginRateLimitExceeded);
+
         if (string.IsNullOrWhiteSpace(user.PasswordHash)
             || !_passwordHasher.VerifyPassword(command.CurrentPassword, user.PasswordHash))
+        {
+            await _authSessionService.RecordFailedLoginAsync(rateLimitKey, cancellationToken);
             throw new AppException(ErrorCode.CurrentPasswordIncorrect);
+        }
+
+        await _authSessionService.ClearFailedLoginAsync(rateLimitKey, cancellationToken);
 
         user.PasswordHash = _passwordHasher.HashPassword(command.NewPassword);
         user.UpdatedAtUtc = DateTime.UtcNow;
@@ -81,27 +94,29 @@ public class ChangePasswordHandler
         if (command.StaySignedIn && !string.IsNullOrWhiteSpace(currentSessionId) && _tokenService != null)
         {
             var nextVersion = await _authSessionService.RevokeOtherUserSessionsAsync(user.Id, currentSessionId, cancellationToken);
-
             var currentSession = await _authSessionService.GetSessionAsync(currentSessionId, cancellationToken);
             var rotatedRefresh = _tokenService.GenerateRefreshToken(currentSessionId, currentSession?.ExpiresAtUtc);
-            await _authSessionService.RotateRefreshTokenAsync(
+            var rotated = await _authSessionService.RotateRefreshTokenAsync(
                 currentSessionId,
                 currentSession?.RefreshTokenHash ?? "",
                 rotatedRefresh.HashedToken,
                 DateTime.UtcNow,
                 cancellationToken);
 
-            var roleName = user.Role?.Name?.ToUpperInvariant() ?? "JOBSEEKER";
-            var newAccessToken = _tokenService.GenerateAccessToken(user, roleName, currentSessionId, nextVersion);
+            if (rotated)
+            {
+                var roleName = user.Role?.Name?.ToUpperInvariant() ?? "JOBSEEKER";
+                var newAccessToken = _tokenService.GenerateAccessToken(user, roleName, currentSessionId, nextVersion);
 
-            return Result<ChangePasswordResultDto>.Success(new ChangePasswordResultDto(
-                Message: "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.",
-                StayedSignedIn: true,
-                AccessToken: newAccessToken,
-                RefreshToken: rotatedRefresh.RawToken,
-                RefreshTokenExpiresAtUtc: rotatedRefresh.ExpiresAtUtc,
-                ExpiresInSeconds: _tokenService.AccessTokenExpirySeconds
-            ));
+                return Result<ChangePasswordResultDto>.Success(new ChangePasswordResultDto(
+                    Message: "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.",
+                    StayedSignedIn: true,
+                    AccessToken: newAccessToken,
+                    RefreshToken: rotatedRefresh.RawToken,
+                    RefreshTokenExpiresAtUtc: rotatedRefresh.ExpiresAtUtc,
+                    ExpiresInSeconds: _tokenService.AccessTokenExpirySeconds
+                ));
+            }
         }
 
         // Mặc định hoặc người dùng chọn không duy trì phiên: Đăng xuất toàn bộ thiết bị

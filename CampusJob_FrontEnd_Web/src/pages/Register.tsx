@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AuthLayout, Button, Field, PasswordField } from "../components/ui"
 import { authApi, getErrorMessage, getValidationErrors } from "../api"
 
@@ -17,11 +17,20 @@ export default function Register({ initial }: { initial: Kind | null }) {
   const [otp, setOtp] = useState("")
   const [pending, setPending] = useState(false)
   const [resending, setResending] = useState(false)
+  const [resendCooldown, setResendCooldown] = useState(0)
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1))
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [resendCooldown])
 
   const v = (k: string) => f[k] ?? ""
 
   const isStrongPassword = (pwd: string) =>
-    pwd.length >= 8 && /\d/.test(pwd) && /[^a-zA-Z0-9]/.test(pwd)
+    pwd.length >= 8 && pwd.length <= 128 && /\d/.test(pwd) && /[^\p{L}\p{Nd}]/u.test(pwd)
 
   const validateField = (
     key: string,
@@ -64,7 +73,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
       }
 
       case "phone": {
-        const cleanPhone = value.replace(/\s/g, "")
+        const cleanPhone = value.replace(/[\s-]/g, "")
         if (kind === "recruiter" && !cleanPhone) {
           return "Vui lòng nhập số điện thoại liên hệ."
         }
@@ -211,12 +220,13 @@ export default function Register({ initial }: { initial: Kind | null }) {
     try {
       const email = v("email").trim()
       const usernameVal = v("username").trim()
+      const cleanPhone = v("phone").replace(/[\s-]/g, "").trim()
 
       await authApi.register({
         fullName: v("name").trim(),
         username: usernameVal,
         email,
-        phoneNumber: v("phone").trim() || undefined,
+        phoneNumber: cleanPhone || undefined,
         accountType: kind === "recruiter" ? "RECRUITER" : "JOBSEEKER",
         companyName: kind === "recruiter" ? v("company").trim() : undefined,
         password: v("password"),
@@ -225,6 +235,7 @@ export default function Register({ initial }: { initial: Kind | null }) {
       })
 
       setStep(1)
+      setResendCooldown(60)
       setInfoMessage(`Mã OTP đã được gửi đến email ${email}. Vui lòng kiểm tra hộp thư.`)
     } catch (err) {
       const fieldErrors = getValidationErrors(err)
@@ -254,11 +265,6 @@ export default function Register({ initial }: { initial: Kind | null }) {
         setErrors((prev) => ({ ...prev, ...mapped }))
       }
 
-      if (msg.includes("Không thể kết nối đến máy chủ")) {
-        // Fallback demo nếu backend offline
-        setStep(1)
-        return
-      }
       setServerError(msg)
     } finally {
       setPending(false)
@@ -281,24 +287,20 @@ export default function Register({ initial }: { initial: Kind | null }) {
       // Xác nhận thành công -> chuyển thẳng sang bước Hoàn tất
       setStep(2)
     } catch (err) {
-      const msg = getErrorMessage(err)
-      if (msg.includes("Không thể kết nối đến máy chủ")) {
-        setStep(2)
-        return
-      }
-      setErrors({ otp: msg })
+      setErrors({ otp: getErrorMessage(err) })
     } finally {
       setPending(false)
     }
   }
 
   async function handleResendOtp() {
-    if (resending) return
+    if (resending || resendCooldown > 0) return
     setResending(true)
     setServerError("")
     setInfoMessage("")
     try {
       const res = await authApi.resendOtp({ email: v("email").trim() })
+      setResendCooldown(60)
       setInfoMessage(res.message || "Đã gửi lại mã OTP đến email của bạn.")
     } catch (err) {
       setServerError(getErrorMessage(err))
@@ -522,6 +524,8 @@ export default function Register({ initial }: { initial: Kind | null }) {
             <button
               type="button"
               onClick={() => {
+                setUserModifiedUsername(true)
+                setOtp("")
                 setErrors({})
                 setTouched({})
                 setServerError("")
@@ -552,6 +556,8 @@ export default function Register({ initial }: { initial: Kind | null }) {
             <button
               type="button"
               onClick={() => {
+                setUserModifiedUsername(true)
+                setOtp("")
                 setErrors({})
                 setTouched({})
                 setServerError("")
@@ -564,10 +570,10 @@ export default function Register({ initial }: { initial: Kind | null }) {
             <button
               type="button"
               onClick={handleResendOtp}
-              disabled={resending}
+              disabled={resending || resendCooldown > 0}
               className="font-bold text-brand underline underline-offset-4 disabled:opacity-50 hover:text-brand-deep cursor-pointer"
             >
-              {resending ? "Đang gửi lại…" : "Gửi lại mã OTP"}
+              {resending ? "Đang gửi lại…" : resendCooldown > 0 ? `Gửi lại mã OTP (${resendCooldown}s)` : "Gửi lại mã OTP"}
             </button>
           </div>
         </form>

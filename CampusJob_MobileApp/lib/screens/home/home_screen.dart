@@ -1140,7 +1140,7 @@ List<_CategoryVisual> _resolveCategoryCards(
       orElse: () => _categoryPresets[cat.categoryId % _categoryPresets.length],
     );
 
-    final parts = cat.name.split(RegExp(r'\s*[-–&]\s*'));
+    final parts = cat.name.split(RegExp(r'\s+[-–]\s+|\s+&\s+'));
     final shortTitle = parts.first.trim().isNotEmpty
         ? parts.first.trim()
         : preset.shortTitle;

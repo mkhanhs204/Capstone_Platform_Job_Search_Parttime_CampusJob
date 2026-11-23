@@ -31,6 +31,11 @@ class SecureStorage {
     if (_isMobileDevice) {
       try {
         await _storage.write(key: _keyAccessToken, value: token);
+        // Xóa bản fallback plaintext cũ trong SharedPreferences nếu có
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(_keyAccessToken);
+        } catch (_) {}
         return;
       } catch (_) {}
     }
@@ -62,6 +67,11 @@ class SecureStorage {
     if (_isMobileDevice) {
       try {
         await _storage.write(key: _keyRefreshToken, value: token);
+        // Xóa bản fallback plaintext cũ trong SharedPreferences nếu có
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(_keyRefreshToken);
+        } catch (_) {}
         return;
       } catch (_) {}
     }

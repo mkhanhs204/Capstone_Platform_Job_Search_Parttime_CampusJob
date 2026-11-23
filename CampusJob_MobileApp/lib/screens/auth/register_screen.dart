@@ -76,11 +76,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     final authProvider = context.read<AuthProvider>();
     final email = _emailController.text.trim();
+    final cleanedPhone =
+        _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
     final success = await authProvider.registerAccount(
       fullName: _fullNameController.text,
       username: _usernameController.text,
       email: email,
-      phoneNumber: _phoneController.text,
+      phoneNumber: cleanedPhone,
       accountType: _accountType,
       companyName:
           _accountType == 'RECRUITER' ? _companyNameController.text : null,
@@ -95,7 +97,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => VerifyEmailOtpScreen(email: email),
+          builder: (_) => VerifyEmailOtpScreen(
+            email: email,
+            initialCooldownSeconds: 60,
+          ),
         ),
       );
     } else if (authProvider.errorMessage != null) {

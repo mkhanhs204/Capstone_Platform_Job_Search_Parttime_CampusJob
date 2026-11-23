@@ -69,32 +69,55 @@ public class UnverifiedAccountPrunerWorker : BackgroundService
 
             var cutoffUtc = DateTime.UtcNow.AddHours(-_options.RetentionHours);
 
+            // Chỉ quét tài khoản công khai (JOBSEEKER/RECRUITER) chưa xác minh email và không còn hoạt động cập nhật quá RetentionHours.
+            // Loại trừ MANAGER/ADMIN và dùng UpdatedAtUtc để không xóa nhầm tài khoản mới được Admin chỉnh sửa.
             var candidates = await dbContext.Users
+                .Include(u => u.Role)
                 .Where(u => u.AccountStatus == AccountStatus.PendingVerification
                          && u.EmailVerifiedAtUtc == null
-                         && u.CreatedAtUtc <= cutoffUtc)
-                .OrderBy(u => u.CreatedAtUtc)
+                         && u.UpdatedAtUtc <= cutoffUtc
+                         && u.Role != null
+                         && (u.Role.Name == "JOBSEEKER" || u.Role.Name == "RECRUITER"))
+                .OrderBy(u => u.UpdatedAtUtc)
                 .Take(_options.BatchSize)
                 .ToListAsync(cancellationToken);
 
             if (candidates.Count == 0) return 0;
 
-            dbContext.Users.RemoveRange(candidates);
-            await dbContext.SaveChangesAsync(cancellationToken);
+            var pruned = new List<User>(candidates.Count);
+            foreach (var candidate in candidates)
+            {
+                try
+                {
+                    dbContext.Users.Remove(candidate);
+                    await dbContext.SaveChangesAsync(cancellationToken);
+                    pruned.Add(candidate);
+                }
+                catch (DbUpdateException fkEx)
+                {
+                    // Cô lập lỗi khóa ngoại Restrict (vd: NotificationOutbox) để không làm hỏng cả lô dọn dẹp
+                    dbContext.Entry(candidate).State = EntityState.Detached;
+                    _logger.LogWarning(fkEx,
+                        "UnverifiedAccountPrunerWorker: Bỏ qua tài khoản {UserId} ({Username}) do còn tham chiếu khóa ngoại.",
+                        candidate.Id, candidate.Username);
+                }
+            }
+
+            if (pruned.Count == 0) return 0;
 
             _logger.LogInformation(
                 "UnverifiedAccountPrunerWorker: Đã xóa {Count} tài khoản chưa kích hoạt quá {Hours} giờ.",
-                candidates.Count, _options.RetentionHours);
+                pruned.Count, _options.RetentionHours);
 
             // Ghi nhật ký hệ thống qua AuditLog.Create để chuẩn hóa payload & sanitize giới hạn kích thước
             var logEntry = AuditLog.Create(
                 "UNVERIFIED_ACCOUNTS_PRUNED",
-                $"Tự động xóa {candidates.Count} tài khoản rác chưa kích hoạt email sau {_options.RetentionHours} giờ.",
+                $"Tự động xóa {pruned.Count} tài khoản rác chưa kích hoạt email sau {_options.RetentionHours} giờ.",
                 new
                 {
-                    prunedCount = candidates.Count,
+                    prunedCount = pruned.Count,
                     retentionHours = _options.RetentionHours,
-                    accounts = candidates.Select(u => new { u.Id, u.Username, u.Email, u.CreatedAtUtc })
+                    accounts = pruned.Select(u => new { u.Id, u.Username, u.Email, u.CreatedAtUtc, u.UpdatedAtUtc })
                 },
                 SystemLogCategory.System,
                 SystemLogLevel.Information,
@@ -103,7 +126,7 @@ public class UnverifiedAccountPrunerWorker : BackgroundService
             dbContext.SystemLogs.Add(logEntry);
             await dbContext.SaveChangesAsync(cancellationToken);
 
-            return candidates.Count;
+            return pruned.Count;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (Exception ex)

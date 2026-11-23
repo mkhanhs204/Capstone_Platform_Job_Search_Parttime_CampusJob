@@ -8,7 +8,8 @@ namespace CampusJob.Application.Abstractions.Security
         long AuthVersion,
         DateTime IssuedAtUtc,
         DateTime ExpiresAtUtc,
-        DateTime LastRotatedAtUtc
+        DateTime LastRotatedAtUtc,
+        string? PreviousRefreshTokenHash = null
         );
 
     public enum OtpPurpose

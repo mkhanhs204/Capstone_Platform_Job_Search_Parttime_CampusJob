@@ -52,9 +52,19 @@ public class VerifyPhoneOtpHandler
         if (user is null)
             throw new AppException(ErrorCode.InvalidOrExpireOtp);
 
+        if (user.AccountStatus is AccountStatus.Blocked or AccountStatus.Suspended or AccountStatus.Deactivated)
+            throw new AppException(ErrorCode.AccountBlockedOrInactive);
+
+        if (!string.IsNullOrWhiteSpace(currentUserId)
+            && await _userRepository.ExistsByPhoneNumberAsync(normalizedPhone, excludeUserId: user.Id, cancellationToken))
+        {
+            throw new AppException(ErrorCode.PhoneAlreadyExists);
+        }
+
         var nowUtc = DateTime.UtcNow;
         user.PhoneNumber = normalizedPhone;
-        if (user.AccountStatus == AccountStatus.PendingVerification)
+        // Chỉ kích hoạt PendingVerification -> Active nếu email đã được xác minh; không cho phép Phone OTP bỏ qua Email OTP
+        if (user.AccountStatus == AccountStatus.PendingVerification && user.EmailVerifiedAtUtc is not null)
         {
             user.AccountStatus = AccountStatus.Active;
         }

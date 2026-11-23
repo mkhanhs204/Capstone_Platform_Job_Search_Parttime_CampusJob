@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
@@ -27,7 +28,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   void _startCooldown() {
     _cooldownTimer?.cancel();
-    setState(() => _resendCooldown = 59);
+    setState(() => _resendCooldown = 60);
     _cooldownTimer = Timer.periodic(const Duration(seconds: 1), (t) {
       if (!mounted) {
         t.cancel();
@@ -173,6 +174,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           if (trimmed.isEmpty) {
                             return 'Vui lòng nhập email';
                           }
+                          if (trimmed.length > 100) {
+                            return 'Email không vượt quá 100 ký tự';
+                          }
                           if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
                               .hasMatch(trimmed)) {
                             return 'Email không đúng định dạng';
@@ -188,6 +192,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           hint: 'Nhập mã 6 chữ số',
                           prefixIcon: Icons.pin_outlined,
                           keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                            LengthLimitingTextInputFormatter(6),
+                          ],
                           validator: (v) {
                             final clean = v?.trim() ?? '';
                             if (!RegExp(r'^\d{6}$').hasMatch(clean)) {
@@ -216,8 +224,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           validator: (v) {
                             if (v == null ||
                                 v.length < 8 ||
+                                v.length > 128 ||
                                 !RegExp(r'\d').hasMatch(v) ||
-                                !RegExp(r'[^A-Za-z0-9]').hasMatch(v)) {
+                                !RegExp(r'[^\p{L}\p{N}]', unicode: true)
+                                    .hasMatch(v)) {
                               return 'Mật khẩu cần >=8 ký tự, gồm chữ số và ký tự đặc biệt';
                             }
                             return null;
@@ -229,7 +239,8 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                           final hasLen = pw.length >= 8;
                           final hasDigit = RegExp(r'\d').hasMatch(pw);
                           final hasSpecial =
-                              RegExp(r'[^A-Za-z0-9]').hasMatch(pw);
+                              RegExp(r'[^\p{L}\p{N}]', unicode: true)
+                                  .hasMatch(pw);
                           final score = (hasLen ? 1 : 0) +
                               (hasDigit ? 1 : 0) +
                               (hasSpecial ? 1 : 0);

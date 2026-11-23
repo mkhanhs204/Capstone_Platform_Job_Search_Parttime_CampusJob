@@ -52,6 +52,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submitGoogleLogin() async {
     final authProvider = context.read<AuthProvider>();
+    final rootNav = Navigator.of(context, rootNavigator: true);
     authProvider.clearError();
     bool waitingDialogOpen = true;
 
@@ -101,11 +102,16 @@ class _LoginScreenState extends State<LoginScreen> {
       webOrigin: _resolveWebOrigin(),
     );
 
-    if (!mounted) return;
+    // Đóng dialog bằng rootNav đã capture trước khi kiểm tra mounted,
+    // vì khi đăng nhập thành công AuthProvider đổi root sang MainNavScreen khiến LoginScreen unmount!
     if (waitingDialogOpen) {
       waitingDialogOpen = false;
-      Navigator.of(context, rootNavigator: true).pop();
+      if (rootNav.mounted && rootNav.canPop()) {
+        rootNav.pop();
+      }
     }
+
+    if (!mounted) return;
 
     if (!result.authenticated &&
         !result.cancelled &&

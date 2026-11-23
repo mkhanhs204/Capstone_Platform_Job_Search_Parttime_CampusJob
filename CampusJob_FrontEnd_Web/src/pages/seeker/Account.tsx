@@ -179,7 +179,7 @@ export default function Account() {
     }
   }
 
-  const isStrongPassword = (p: string) => p.length >= 8 && /\d/.test(p) && /[^a-zA-Z0-9]/.test(p)
+  const isStrongPassword = (p: string) => p.length >= 8 && p.length <= 128 && /\d/.test(p) && /[^\p{L}\p{Nd}]/u.test(p)
 
   // Save Password Handler
   const savePw = async (e: React.FormEvent) => {
@@ -209,12 +209,14 @@ export default function Account() {
         localStorage.setItem("cjs_access_token", res.accessToken)
         setPwSuccessMessage(res.message || "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.")
       } else {
-        setPwSuccessMessage(res.message || "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.")
+        const notice = res.message || "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."
+        setPwSuccessMessage(notice)
+        sessionStorage.setItem("cjs_auth_notice", notice)
         setTimeout(() => {
           localStorage.removeItem("cjs_access_token")
           localStorage.removeItem("cjs_user")
-          window.location.hash = "#/login"
-        }, 1500)
+          window.dispatchEvent(new Event("cjs-session-expired"))
+        }, 1200)
       }
       setWok(true)
       setPw({ cur: "", next: "", again: "" })

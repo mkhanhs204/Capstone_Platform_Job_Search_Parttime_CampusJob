@@ -20,6 +20,7 @@ export default function AAccount() {
         currentPassword: values.cur,
         newPassword: values.next,
         confirmNewPassword: values.again,
+        staySignedIn: false,
       })
 
       sessionStorage.setItem(

@@ -162,12 +162,14 @@ export default function RAccount() {
         localStorage.setItem("cjs_access_token", res.accessToken)
         setPwSuccessMessage(res.message || "Đổi mật khẩu thành công. Các phiên đăng nhập trên thiết bị khác đã được đăng xuất.")
       } else {
-        setPwSuccessMessage(res.message || "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.")
+        const notice = res.message || "Đổi mật khẩu thành công. Vui lòng đăng nhập lại."
+        setPwSuccessMessage(notice)
+        sessionStorage.setItem("cjs_auth_notice", notice)
         setTimeout(() => {
           localStorage.removeItem("cjs_access_token")
           localStorage.removeItem("cjs_user")
-          window.location.hash = "#/login"
-        }, 1500)
+          window.dispatchEvent(new Event("cjs-session-expired"))
+        }, 1200)
       }
       setWok(true)
       setPw({ cur: "", next: "", again: "" })

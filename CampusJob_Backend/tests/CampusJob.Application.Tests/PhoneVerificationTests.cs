@@ -137,8 +137,9 @@ public class PhoneVerificationTests
         var result = await handler.HandleAsync(new SendPhoneOtpCommand { PhoneNumber = "+84901888484" });
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("0901888484", user.PhoneNumber);
-        Assert.Equal(1, fakeUow.SaveChangesCount);
+        // PhoneNumber is persisted only upon VerifyPhoneOtp (never saved unverified)
+        Assert.Null(user.PhoneNumber);
+        Assert.Equal(0, fakeUow.SaveChangesCount);
         Assert.Equal("0901888484", fakeSession.LastIdentifierForOtp);
         Assert.Equal(OtpPurpose.PhoneVerification, fakeSession.LastOtpPurpose);
         Assert.Equal("0901888484", fakeSms.LastPhoneNumber);
@@ -183,7 +184,8 @@ public class PhoneVerificationTests
             Username = "student01",
             Email = "student01@campusjob.vn",
             PhoneNumber = "0901888484",
-            AccountStatus = AccountStatus.PendingVerification
+            AccountStatus = AccountStatus.PendingVerification,
+            EmailVerifiedAtUtc = DateTime.UtcNow
         };
 
         var fakeRepo = new FakeUserRepository { ExistingUser = pendingUser };
