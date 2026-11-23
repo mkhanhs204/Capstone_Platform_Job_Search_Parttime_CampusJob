@@ -147,6 +147,7 @@ export interface PublicJobDetailDto extends ApplicationWork {
   vacancies?: number
   id: number
   title: string
+  coverImageUrl?: string | null
   description: string
   requirements: string | null
   urgent: boolean
@@ -663,6 +664,11 @@ function normalizePublicJobDetailDto(raw: any, fallbackJobId: number): PublicJob
     recurringShifts: raw.recurringShifts ?? [], remainingVacancies: raw.remainingVacancies ?? 0, vacancies: raw.vacancies,
     id: Number(raw?.id ?? fallbackJobId),
     title: String(raw?.title ?? ""),
+    coverImageUrl:
+      typeof (raw?.coverImageUrl ?? raw?.CoverImageUrl) === "string" &&
+      String(raw?.coverImageUrl ?? raw?.CoverImageUrl).trim() !== ""
+        ? String(raw?.coverImageUrl ?? raw?.CoverImageUrl).trim()
+        : null,
     description: String(raw?.description ?? ""),
     requirements:
       raw?.requirements === null || raw?.requirements === undefined

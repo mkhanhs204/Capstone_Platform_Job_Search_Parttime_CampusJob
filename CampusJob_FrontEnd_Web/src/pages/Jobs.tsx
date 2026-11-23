@@ -106,12 +106,12 @@ function shuffleArray<T>(array: T[]): T[] {
 
 function FilterGroup({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <fieldset className="border-t border-rule/70 py-3.5 first:border-0 first:pt-0">
-      <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+    <div role="group" aria-label={title} className="border-t border-rule/60 pt-4 first:border-0 first:pt-0">
+      <p className="mb-2.5 text-[11px] font-extrabold uppercase tracking-[0.08em] text-ink-soft/85">
         {title}
-      </legend>
-      <div className="space-y-2 text-sm">{children}</div>
-    </fieldset>
+      </p>
+      <div className="space-y-1 text-[13px]">{children}</div>
+    </div>
   )
 }
 
@@ -129,14 +129,47 @@ function FilterCheck({
   radio?: boolean
 }) {
   return (
-    <label className="flex cursor-pointer items-center gap-2.5 select-none">
+    <label
+      className={`group relative flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition-all duration-150 select-none ${
+        on
+          ? "bg-sky/75 text-brand font-semibold ring-1 ring-brand/15"
+          : "text-slate-700 hover:bg-snow hover:text-navy"
+      }`}
+    >
       <input
         type={radio ? "radio" : "checkbox"}
         checked={on}
         onChange={onChange}
-        className="size-4 accent-[var(--color-brand)] cursor-pointer"
+        className="sr-only"
       />
-      <span className="flex-1 text-slate-700">{label}</span>
+      {radio ? (
+        <span
+          aria-hidden="true"
+          className={`grid size-4 shrink-0 place-items-center rounded-full border-2 transition-colors ${
+            on
+              ? "border-brand bg-brand"
+              : "border-slate-300 bg-white group-hover:border-brand/60"
+          }`}
+        >
+          {on && <span className="size-1.5 rounded-full bg-white" />}
+        </span>
+      ) : (
+        <span
+          aria-hidden="true"
+          className={`grid size-4 shrink-0 place-items-center rounded-[5px] border-2 transition-colors ${
+            on
+              ? "border-brand bg-brand text-white"
+              : "border-slate-300 bg-white group-hover:border-brand/60"
+          }`}
+        >
+          {on && (
+            <svg viewBox="0 0 24 24" className="size-2.5" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M20 6 9 17l-5-5" />
+            </svg>
+          )}
+        </span>
+      )}
+      <span className="min-w-0 flex-1 leading-snug">{label}</span>
       {right}
     </label>
   )
@@ -1147,25 +1180,59 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         {/* MAIN 2-COLUMN LAYOUT (BỘ LỌC CŨ + NỘI DUNG CHÍNH)             */}
         {/* ============================================================== */}
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-[260px_1fr] items-start">
-          {/* ==================== BỘ LỌC CŨ (STICKY SIDEBAR) ==================== */}
-          <aside className="sticky top-[88px] flex flex-col max-h-[calc(100vh-104px)] rounded-3xl border border-rule/80 bg-white/95 backdrop-blur-md p-5 shadow-sm overflow-hidden">
-            <div className="flex shrink-0 items-center justify-between pb-3 border-b border-slate-100">
-              <h2 className="font-display text-lg font-bold text-slate-900">Bộ lọc</h2>
-              <button
-                onClick={clear}
-                className="text-xs font-semibold uppercase tracking-wider text-ink-soft hover:text-brand cursor-pointer"
-              >
-                Đặt lại
-              </button>
-            </div>
+          {/* ==================== BỘ LỌC (STICKY SIDEBAR) ==================== */}
+          <aside className="sticky top-[88px] flex flex-col max-h-[calc(100vh-104px)] rounded-3xl border border-rule/80 bg-white/95 backdrop-blur-md p-4 sm:p-5 shadow-[0_12px_32px_-20px_rgba(11,26,74,0.18)] overflow-clip">
+            {(() => {
+              const activeFilterCount =
+                (onlyUrgent ? 1 : 0) +
+                (jobKind ? 1 : 0) +
+                (remoteFilter === "remote" ? 1 : 0) +
+                selectedCatIds.length +
+                (pay ? 1 : 0)
+              return (
+                <div className="flex shrink-0 items-center justify-between gap-2 pb-3.5 border-b border-rule/60">
+                  <div className="flex items-center gap-2">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-sky/80 text-brand">
+                      <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                      </svg>
+                    </span>
+                    <h2 className="font-display text-base font-bold text-navy">Bộ lọc</h2>
+                    {activeFilterCount > 0 && (
+                      <span className="grid min-w-5 h-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-extrabold text-white tabular-nums">
+                        {activeFilterCount}
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={clear}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                      activeFilterCount > 0
+                        ? "bg-sky/60 text-brand hover:bg-sky"
+                        : "text-ink-soft/75 hover:bg-snow hover:text-navy"
+                    }`}
+                  >
+                    Đặt lại
+                  </button>
+                </div>
+              )
+            })()}
 
             <div
-              className="flex-1 overflow-y-auto pr-1.5 pt-3 space-y-3.5 custom-scrollbar"
+              className="flex-1 overflow-y-auto pr-1 pt-4 space-y-4 custom-scrollbar"
               style={{ overflowAnchor: "none" }}
             >
-              <FilterGroup title="Mức độ ưu tiên">
-                <label className="flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border border-red-200 bg-red-50/70 px-3 py-2.5 text-xs font-bold text-red-700">
-                  <span className="flex items-center gap-2">
+              {/* Tùy chọn nhanh: Tuyển gấp & Online/Từ xa dạng Toggle Switch hiện đại */}
+              <FilterGroup title="Tùy chọn nhanh">
+                <div className="space-y-2">
+                  <label
+                    className={`relative flex cursor-pointer items-center justify-between gap-2 rounded-2xl border px-2.5 py-2.5 transition-all duration-150 select-none ${
+                      onlyUrgent
+                        ? "border-rose-200 bg-rose-50/90 text-rose-700 shadow-2xs"
+                        : "border-rule/80 bg-snow/70 text-navy hover:border-rose-200/80 hover:bg-rose-50/35"
+                    }`}
+                  >
                     <input
                       type="checkbox"
                       checked={onlyUrgent}
@@ -1176,15 +1243,92 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                         else if (activeTab === "urgent") setActiveTab("all")
                         setPage(1)
                       }}
-                      className="size-4 accent-red-600 cursor-pointer"
+                      className="sr-only"
                     />
-                    <span className="size-1.5 rounded-full bg-red-500 animate-pulse" />
-                    <span>Chỉ hiện tin tuyển gấp</span>
-                  </span>
-                </label>
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`grid size-7 shrink-0 place-items-center rounded-xl transition-colors ${
+                          onlyUrgent ? "bg-rose-500 text-white shadow-2xs" : "bg-rose-100/85 text-rose-600"
+                        }`}
+                      >
+                        <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
+                          <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
+                        </svg>
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold leading-tight">Tin tuyển gấp</span>
+                        <span className={`mt-0.5 block text-[10.5px] leading-tight ${onlyUrgent ? "text-rose-600/85" : "text-ink-soft/80"}`}>
+                          Cần đi làm sớm
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                        onlyUrgent ? "bg-rose-500" : "bg-slate-200"
+                      }`}
+                    >
+                      <span
+                        className={`size-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                          onlyUrgent ? "translate-x-[16px]" : "translate-x-[2px]"
+                        }`}
+                      />
+                    </span>
+                  </label>
+
+                  <label
+                    className={`relative flex cursor-pointer items-center justify-between gap-2 rounded-2xl border px-2.5 py-2.5 transition-all duration-150 select-none ${
+                      remoteFilter === "remote"
+                        ? "border-emerald-200 bg-emerald-50/90 text-emerald-800 shadow-2xs"
+                        : "border-rule/80 bg-snow/70 text-navy hover:border-emerald-200/80 hover:bg-emerald-50/35"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={remoteFilter === "remote"}
+                      onChange={() => {
+                        setRemoteFilter(remoteFilter === "remote" ? "" : "remote")
+                        setPage(1)
+                      }}
+                      className="sr-only"
+                    />
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`grid size-7 shrink-0 place-items-center rounded-xl transition-colors ${
+                          remoteFilter === "remote"
+                            ? "bg-emerald-600 text-white shadow-2xs"
+                            : "bg-emerald-100/85 text-emerald-700"
+                        }`}
+                      >
+                        <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                        </svg>
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold leading-tight">Online / Từ xa</span>
+                        <span className={`mt-0.5 block text-[10.5px] leading-tight ${remoteFilter === "remote" ? "text-emerald-700/85" : "text-ink-soft/80"}`}>
+                          Làm việc linh hoạt
+                        </span>
+                      </span>
+                    </span>
+                    <span
+                      aria-hidden="true"
+                      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                        remoteFilter === "remote" ? "bg-emerald-500" : "bg-slate-200"
+                      }`}
+                    >
+                      <span
+                        className={`size-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                          remoteFilter === "remote" ? "translate-x-[16px]" : "translate-x-[2px]"
+                        }`}
+                      />
+                    </span>
+                  </label>
+                </div>
               </FilterGroup>
 
-              <FilterGroup title="Hình thức & Loại hình tuyển dụng">
+              <FilterGroup title="Hình thức tuyển dụng">
                 {jobKinds.map(([k, l]) => (
                   <FilterCheck
                     key={k}
@@ -1199,52 +1343,43 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 ))}
               </FilterGroup>
 
-              <FilterGroup title="Làm việc online từ xa">
-                <label className={`flex cursor-pointer items-center justify-between gap-2.5 rounded-2xl border px-3 py-2.5 text-xs font-bold transition ${
-                  remoteFilter === "remote"
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 shadow-2xs"
-                    : "border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100"
-                }`}>
-                  <span className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={remoteFilter === "remote"}
-                      onChange={() => {
-                        setRemoteFilter(remoteFilter === "remote" ? "" : "remote")
-                        setPage(1)
-                      }}
-                      className="size-4 accent-emerald-600 cursor-pointer"
-                    />
-                    <span className={`size-1.5 rounded-full ${remoteFilter === "remote" ? "bg-emerald-500 animate-pulse" : "bg-slate-400"}`} />
-                    <span>Làm việc online từ xa</span>
-                  </span>
-                </label>
-              </FilterGroup>
-
               <FilterGroup title="Ngành nghề">
-                {visibleCats.map((c) => (
-                  <FilterCheck
-                    key={c.id}
-                    on={selectedCatIds.includes(c.id)}
-                    onChange={() => toggleCategory(c)}
-                    label={c.name}
-                    right={<span className="text-xs text-ink-soft">{c.totalActiveJobs}</span>}
-                  />
-                ))}
-                {categoriesList.length > 6 && !more && (
+                {visibleCats.map((c) => {
+                  const isSelected = selectedCatIds.includes(c.id)
+                  return (
+                    <FilterCheck
+                      key={c.id}
+                      on={isSelected}
+                      onChange={() => toggleCategory(c)}
+                      label={c.name}
+                      right={
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
+                            isSelected
+                              ? "bg-white text-brand shadow-2xs"
+                              : "bg-slate-100 text-slate-500"
+                          }`}
+                        >
+                          {c.totalActiveJobs}
+                        </span>
+                      }
+                    />
+                  )
+                })}
+                {categoriesList.length > 6 && (
                   <button
                     type="button"
-                    onClick={() => setMore(true)}
-                    className="text-xs font-semibold text-brand underline-offset-4 hover:underline cursor-pointer"
+                    onClick={() => setMore((prev) => !prev)}
+                    className="mt-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold text-brand hover:bg-sky/50 transition cursor-pointer"
                   >
-                    + Xem thêm ({categoriesList.length - 6})
+                    {more ? "Thu gọn" : `+ Xem thêm (${categoriesList.length - 6})`}
                   </button>
                 )}
               </FilterGroup>
 
               <FilterGroup title="Mức lương (theo giờ)">
-                <p className="text-[11px] text-slate-400 mb-2">
-                  Lọc theo mức quy đổi tương đương theo giờ (đ/giờ)
+                <p className="px-1 pb-1.5 text-[11px] leading-snug text-ink-soft/75">
+                  Lọc theo mức quy đổi tương đương (đ/giờ)
                 </p>
                 {pays.map(([k, l]) => (
                   <FilterCheck

@@ -57,9 +57,6 @@ export default function JobDetail({ id }: { id: number }) {
   const [similarJobs, setSimilarJobs] = useState<JobSummaryDto[]>([])
   const relatedCategoryId = jobDetail?.id === id ? jobDetail.categoryId : undefined
 
-  // Active tab state
-  const [activeTab, setActiveTab] = useState<"desc" | "reqs" | "criteria" | "shifts">("desc")
-
   useEffect(() => {
     setSimilarJobs([])
     if (!relatedCategoryId) return
@@ -365,7 +362,10 @@ export default function JobDetail({ id }: { id: number }) {
   const companyTagline = jobDetail.categoryName || "Đối tác tuyển dụng trên CampusJob"
   const jobAddress =
     jobDetail.address || jobDetail.recruiter.companyAddress || "Chưa cập nhật địa chỉ cụ thể"
-  const districtLabel = jobAddress.split(",")[0]?.trim() || "Khu vực làm việc"
+  const isCoordinateAddress = /^\s*Vị trí\s*\(/i.test(jobAddress)
+  const districtLabel = isCoordinateAddress
+    ? "Đã ghim trên bản đồ"
+    : jobAddress.split(",")[0]?.trim() || "Khu vực làm việc"
   const salaryLabel = formatShiftSalaryVi(
     jobDetail.salaryPerHour,
     (jobDetail as any).salaryType,
@@ -539,9 +539,8 @@ export default function JobDetail({ id }: { id: number }) {
     setDone("Cảm ơn bạn, báo cáo đã được gửi tới quản trị viên.")
   }
 
-  const scrollToSection = (id: string, tab: typeof activeTab) => {
-    setActiveTab(tab)
-    const el = document.getElementById(id)
+  const jumpToShiftsTab = () => {
+    const el = document.getElementById("section-shifts")
     if (el) {
       el.scrollIntoView({ behavior: "smooth", block: "start" })
     }
@@ -751,7 +750,6 @@ export default function JobDetail({ id }: { id: number }) {
                 </svg>
               </div>
               <div className="min-w-0">
-                <p className="text-xs text-gray-500 font-medium">Địa điểm</p>
                 <p className="text-xs text-gray-500 font-medium">
                   {isRemoteJob ? "Nơi làm việc" : "Địa điểm"}
                 </p>
@@ -803,137 +801,23 @@ export default function JobDetail({ id }: { id: number }) {
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
           {/* LEFT COLUMN: Main Information Card */}
           <div className="space-y-6">
-            <div className="rounded-3xl border border-[#e5edf8] bg-white p-6 sm:p-7 shadow-xs">
-              {/* Tab Navigation Bar */}
-              <div className="flex items-center gap-1 sm:gap-2 border-b border-gray-100 pb-3 text-sm font-semibold overflow-x-auto no-scrollbar">
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("section-desc", "desc")}
-                  className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
-                    activeTab === "desc"
-                      ? "border-brand text-brand"
-                      : "border-transparent text-gray-500 hover:text-gray-900"
-                  }`}
-                >
-                  Mô tả công việc
-                </button>
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("section-reqs", "reqs")}
-                  className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
-                    activeTab === "reqs"
-                      ? "border-brand text-brand"
-                      : "border-transparent text-gray-500 hover:text-gray-900"
-                  }`}
-                >
-                  Yêu cầu ứng viên
-                </button>
-                {jobDetail.candidateCriteria.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => scrollToSection("section-criteria", "criteria")}
-                    className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
-                      activeTab === "criteria"
-                        ? "border-brand text-brand"
-                        : "border-transparent text-gray-500 hover:text-gray-900"
-                    }`}
-                  >
-                    Tiêu chí NTD ({jobDetail.candidateCriteria.length})
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => scrollToSection("section-shifts", "shifts")}
-                  className={`pb-2.5 px-3 border-b-2 font-bold transition cursor-pointer whitespace-nowrap ${
-                    activeTab === "shifts"
-                      ? "border-brand text-brand"
-                      : "border-transparent text-gray-500 hover:text-gray-900"
-                  }`}
-                >
-                  {isProjectJob
-                    ? `Chỉ tiêu dự án (Còn ${totalRemainingSlots} chỗ)`
-                    : isRecurringJob
-                      ? `Lịch làm việc (${shifts.length})`
-                      : `Danh sách ca làm (${shifts.length})`}
-                </button>
+            {jobDetail.coverImageUrl && (
+              <div className="overflow-hidden rounded-3xl border border-[#e5edf8] bg-white shadow-xs">
+                <img
+                  key={jobDetail.coverImageUrl}
+                  src={jobDetail.coverImageUrl}
+                  alt={`Ảnh bìa công việc ${jobDetail.title}`}
+                  className="aspect-[16/9] max-h-80 w-full object-cover"
+                  onError={(event) => {
+                    const parent = event.currentTarget.parentElement
+                    if (parent) parent.style.display = "none"
+                  }}
+                />
               </div>
-
-              {/* Section 1: Mô tả công việc */}
-              <section id="section-desc" className="pt-6">
-                <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
-                  Mô tả công việc
-                </h2>
-                <ul className="space-y-3">
-                  {descriptionItems.map((item, idx) => (
-                    <li key={`desc-${idx}`} className="flex items-start gap-3 leading-relaxed text-gray-700 text-sm sm:text-base">
-                      <span className="mt-2 size-2 shrink-0 rounded-full bg-brand" />
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-
-              {/* Section 2: Yêu cầu ứng viên (Dữ liệu thật từ requirements) */}
-              <section id="section-reqs" className="mt-8 pt-6 border-t border-gray-100">
-                <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
-                  Yêu cầu ứng viên
-                </h2>
-                {requirementItems.length > 0 ? (
-                  <ul className="space-y-3">
-                    {requirementItems.map((item, idx) => (
-                      <li key={`req-${idx}`} className="flex items-start gap-3 leading-relaxed text-gray-700 text-sm sm:text-base">
-                        <span className="mt-2 size-2 shrink-0 rounded-full bg-brand" />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <div className="rounded-2xl border border-dashed border-gray-200 bg-snow p-4 text-xs sm:text-sm text-gray-500">
-                    Nhà tuyển dụng không đặt yêu cầu ràng buộc nào cho vị trí này. Phù hợp cho mọi sinh viên đáp ứng được thời gian ca làm việc.
-                  </div>
-                )}
-              </section>
-
-              {/* Section 3: Tiêu chí từ NTD (Dữ liệu thật) */}
-              {jobDetail.candidateCriteria.length > 0 && (
-                <section id="section-criteria" className="mt-8 pt-6 border-t border-gray-100">
-                  <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
-                    Tiêu chí tuyển dụng từ nhà tuyển dụng
-                  </h2>
-
-                  {/* Candidate Criteria */}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {jobDetail.candidateCriteria.map((c) => (
-                      <div
-                        key={c.id}
-                        className="flex flex-col justify-between rounded-2xl border border-[#e5edf8] bg-[#f8fafd] p-4 transition hover:bg-white hover:shadow-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-gray-900 text-sm flex items-center gap-1.5">
-                            <span className="text-brand">✓</span> {c.criterionName}
-                          </span>
-                          {c.isRequired ? (
-                            <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
-                              Bắt buộc
-                            </span>
-                          ) : (
-                            <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-medium text-brand">
-                              Ưu tiên
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-2 text-xs text-gray-600">
-                          Yêu cầu cụ thể:{" "}
-                          <strong className="text-gray-900 font-medium">{c.criterionValue}</strong>
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              )}
-
-              {/* Section 5: Danh sách ca làm việc thực tế / Chỉ tiêu dự án */}
-              <section id="section-shifts" className="mt-8 pt-6 border-t border-gray-100">
+            )}
+            <div className="rounded-3xl border border-[#e5edf8] bg-white p-6 sm:p-7 shadow-xs">
+              {/* Section 1: Lịch làm việc định kỳ / Danh sách ca làm việc thực tế / Chỉ tiêu dự án */}
+              <section id="section-shifts" className="scroll-mt-24">
                 <div className="flex items-center justify-between gap-2 mb-4">
                   <h2 className="font-display text-lg font-bold text-gray-900">
                     {isProjectJob
@@ -1037,45 +921,95 @@ export default function JobDetail({ id }: { id: number }) {
                     {shifts.map((s) => {
                       const existingApp = appliedByShiftId.get(s.id)
                       const isFull = s.remainingVacancies <= 0
+                      const rec = isRecurringJob
+                        ? jobDetail.recurringShifts?.find((r) => r.id === s.id)
+                        : undefined
+                      const timeRange = `${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}`
+                      const startDateVi = formatWorkDateVi(rec?.startDate || s.workDate)
+                      const endDateVi = rec?.endDate ? formatWorkDateVi(rec.endDate) : ""
+                      const daysText = rec ? formatDaysOfWeekVi(rec.daysOfWeek) : ""
+                      const shiftTitle =
+                        rec?.shiftName &&
+                        rec.shiftName.trim() !== "" &&
+                        !rec.shiftName.includes(s.startTime.slice(0, 5))
+                          ? rec.shiftName.trim()
+                          : null
+
                       return (
                         <div
                           key={s.id}
-                          className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-gray-100 bg-[#f8fafd] p-4 transition hover:bg-white hover:border-brand/40 hover:shadow-xs"
+                          className="flex flex-col gap-3 rounded-2xl border border-rule/80 bg-snow/60 p-4 transition hover:border-brand/40 hover:bg-white hover:shadow-xs sm:flex-row sm:items-center sm:justify-between"
                         >
-                          <div className="flex items-center gap-3">
-                            <span className="grid size-10 place-items-center rounded-xl bg-sky font-bold text-brand text-xs">
-                              #{s.id}
+                          <div className="flex items-start gap-3.5 min-w-0">
+                            <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-sky/75 text-brand">
+                              <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                {isRecurringJob ? (
+                                  <>
+                                    <path d="m17 2 4 4-4 4" />
+                                    <path d="M3 11v-1a4 4 0 0 1 4-4h14" />
+                                    <path d="m7 22-4-4 4-4" />
+                                    <path d="M21 13v1a4 4 0 0 1-4 4H3" />
+                                  </>
+                                ) : (
+                                  <>
+                                    <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
+                                    <path d="M8 2.5v4M16 2.5v4M3 9.5h18" />
+                                  </>
+                                )}
+                              </svg>
                             </span>
-                            <div>
-                              <div className="flex items-center gap-2">
-                                <p className="font-bold text-gray-900">
-                                  {isRecurringJob ? `${formatDaysOfWeekVi(jobDetail.recurringShifts?.find(r=>r.id===s.id)?.daysOfWeek)} · ${s.startTime.slice(0,5)}–${s.endTime.slice(0,5)} · ${s.workDate} → ${jobDetail.recurringShifts?.find(r=>r.id===s.id)?.endDate}` : formatShiftWindowVi(s.workDate, s.startTime, s.endTime)}
-                                </p>
-                                <span className="text-xs text-gray-500 font-normal">
-                                  ({formatWorkDateVi(s.workDate)})
+
+                            <div className="min-w-0 space-y-1.5">
+                              {/* Hàng 1: Khung giờ nổi bật + Thứ trong tuần / Ngày làm */}
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-display text-[15px] font-extrabold tabular-nums text-navy">
+                                  {timeRange}
                                 </span>
-                              </div>
-                              <p className="mt-1 text-xs text-gray-600">
-                                {isFull ? (
-                                  <span>
-                                    Chỉ tiêu: <strong className="text-gray-900 font-semibold">{s.vacancies} người</strong> · Đã nhận đủ ({s.vacancies}/{s.vacancies})
+                                {isRecurringJob && daysText ? (
+                                  <span className="inline-flex items-center rounded-full bg-sky px-2.5 py-0.5 text-xs font-bold text-brand">
+                                    {daysText}
                                   </span>
                                 ) : (
-                                  <span>
-                                    Chỉ tiêu: <strong className="text-gray-900 font-semibold">{s.vacancies} người</strong> ·{" "}
-                                    <strong className="text-emerald-700 font-semibold">
-                                      Còn trống {s.remainingVacancies} chỗ
-                                    </strong>{" "}
-                                    <span className="text-gray-500">
-                                      (Đã nhận {Math.max(0, s.vacancies - s.remainingVacancies)}/{s.vacancies})
+                                  <span className="inline-flex items-center rounded-full bg-sky px-2.5 py-0.5 text-xs font-bold text-brand">
+                                    {startDateVi}
+                                  </span>
+                                )}
+                                {shiftTitle && (
+                                  <span className="truncate text-xs font-semibold text-ink-soft">
+                                    · {shiftTitle}
+                                  </span>
+                                )}
+                              </div>
+
+                              {/* Hàng 2: Khoảng ngày áp dụng (nếu định kỳ) + Trạng thái chỉ tiêu gọn gàng */}
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+                                {isRecurringJob && (
+                                  <span className="inline-flex items-center gap-1.5 tabular-nums font-medium">
+                                    <svg viewBox="0 0 24 24" className="size-3.5 text-ink-soft/75 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                      <rect x="3" y="4" width="18" height="18" rx="2" />
+                                      <path d="M16 2v4M8 2v4M3 10h18" />
+                                    </svg>
+                                    <span>
+                                      {endDateVi ? `${startDateVi} – ${endDateVi}` : startDateVi}
                                     </span>
                                   </span>
                                 )}
-                              </p>
+                                {isRecurringJob && <span className="text-rule">·</span>}
+                                {isFull ? (
+                                  <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-500">
+                                    Đã đủ {s.vacancies}/{s.vacancies} chỗ
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                                    <span className="size-1.5 rounded-full bg-emerald-500" />
+                                    Còn {s.remainingVacancies}/{s.vacancies} chỗ
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
 
-                          <div>
+                          <div className="shrink-0 self-end sm:self-center">
                             {existingApp ? (
                               <a
                                 href="#/applications"
@@ -1084,25 +1018,26 @@ export default function JobDetail({ id }: { id: number }) {
                                 Đã nộp · {APPLICATION_STATUS_META[existingApp.status].shortLabel}
                               </a>
                             ) : isFull ? (
-                              <span className="rounded-full bg-gray-100 px-3.5 py-1.5 text-xs font-bold text-gray-500">
+                              <span className="inline-block rounded-full bg-slate-100 px-3.5 py-1.5 text-xs font-bold text-slate-500">
                                 Đã đủ suất
                               </span>
                             ) : user ? (
-                              <Button
+                              <button
                                 type="button"
-                                variant="ghost"
                                 disabled={loadingJob || Boolean(jobLoadError) || !seekerContextReady}
                                 onClick={() => openApplyModal(s.id)}
-                                className="!px-4 !py-2 text-xs font-bold border border-brand/30 text-brand hover:bg-sky cursor-pointer"
+                                className="inline-flex items-center gap-1.5 rounded-full border border-brand/30 bg-white px-4 py-2 text-xs font-bold text-brand shadow-2xs transition hover:border-brand hover:bg-brand hover:text-white cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                               >
-                                Ứng tuyển ca này →
-                              </Button>
+                                <span>Ứng tuyển ca này</span>
+                                <span aria-hidden="true">→</span>
+                              </button>
                             ) : (
                               <a
                                 href={gate}
-                                className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:underline"
+                                className="inline-flex items-center gap-1 rounded-full border border-brand/30 bg-white px-4 py-2 text-xs font-bold text-brand transition hover:border-brand hover:bg-brand hover:text-white"
                               >
-                                Đăng nhập để ứng tuyển →
+                                <span>Đăng nhập để ứng tuyển</span>
+                                <span aria-hidden="true">→</span>
                               </a>
                             )}
                           </div>
@@ -1112,6 +1047,80 @@ export default function JobDetail({ id }: { id: number }) {
                   </div>
                 )}
               </section>
+
+              {/* Section 2: Mô tả công việc */}
+              <section id="section-desc" className="mt-8 pt-6 border-t border-gray-100 scroll-mt-24">
+                <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
+                  Mô tả công việc
+                </h2>
+                <ul className="space-y-3">
+                  {descriptionItems.map((item, idx) => (
+                    <li key={`desc-${idx}`} className="flex items-start gap-3 leading-relaxed text-gray-700 text-sm sm:text-base">
+                      <span className="mt-2 size-2 shrink-0 rounded-full bg-brand" />
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+
+              {/* Section 3: Yêu cầu ứng viên (Dữ liệu thật từ requirements) */}
+              <section id="section-reqs" className="mt-8 pt-6 border-t border-gray-100 scroll-mt-24">
+                <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
+                  Yêu cầu ứng viên
+                </h2>
+                {requirementItems.length > 0 ? (
+                  <ul className="space-y-3">
+                    {requirementItems.map((item, idx) => (
+                      <li key={`req-${idx}`} className="flex items-start gap-3 leading-relaxed text-gray-700 text-sm sm:text-base">
+                        <span className="mt-2 size-2 shrink-0 rounded-full bg-brand" />
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="rounded-2xl border border-dashed border-gray-200 bg-snow p-4 text-xs sm:text-sm text-gray-500">
+                    Nhà tuyển dụng không đặt yêu cầu ràng buộc nào cho vị trí này. Phù hợp cho mọi sinh viên đáp ứng được thời gian ca làm việc.
+                  </div>
+                )}
+              </section>
+
+              {/* Section 4: Tiêu chí từ NTD (Dữ liệu thật) */}
+              {jobDetail.candidateCriteria.length > 0 && (
+                <section id="section-criteria" className="mt-8 pt-6 border-t border-gray-100 scroll-mt-24">
+                  <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
+                    Tiêu chí tuyển dụng từ nhà tuyển dụng
+                  </h2>
+
+                  {/* Candidate Criteria */}
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {jobDetail.candidateCriteria.map((c) => (
+                      <div
+                        key={c.id}
+                        className="flex flex-col justify-between rounded-2xl border border-[#e5edf8] bg-[#f8fafd] p-4 transition hover:bg-white hover:shadow-xs"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <span className="font-semibold text-gray-900 text-sm flex items-center gap-1.5">
+                            <span className="text-brand">✓</span> {c.criterionName}
+                          </span>
+                          {c.isRequired ? (
+                            <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
+                              Bắt buộc
+                            </span>
+                          ) : (
+                            <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-medium text-brand">
+                              Ưu tiên
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2 text-xs text-gray-600">
+                          Yêu cầu cụ thể:{" "}
+                          <strong className="text-gray-900 font-medium">{c.criterionValue}</strong>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
             </div>
           </div>
 
@@ -1208,7 +1217,7 @@ export default function JobDetail({ id }: { id: number }) {
               <div className="mt-3.5 grid grid-cols-2 gap-2 text-xs">
                 <button
                   type="button"
-                  onClick={() => scrollToSection("section-shifts", "shifts")}
+                  onClick={jumpToShiftsTab}
                   className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
                 >
                   {isProjectJob ? "Xem dự án" : isRecurringJob ? "Xem lịch làm" : "Xem ca làm"}
@@ -1245,65 +1254,121 @@ export default function JobDetail({ id }: { id: number }) {
             </div>
 
 
-            {/* 3. Địa điểm làm việc & Bản đồ (Chuẩn MapLibre/TrackAsia từ lúc tạo việc) */}
-            <div className="rounded-3xl border border-[#e5edf8] bg-white p-5 sm:p-6 shadow-xs">
-              <div className="flex items-start justify-between gap-2 mb-3">
-                <div>
-                  <h2 className="font-display text-base font-bold text-gray-900">
-                    {isRemoteJob ? "Địa chỉ đơn vị tuyển dụng" : "Địa điểm làm việc"}
-                  </h2>
-                  {isRemoteJob && (
-                    <span className="mt-1 inline-flex items-center rounded-full bg-teal-50 px-2.5 py-0.5 text-[11px] font-bold text-teal-700">
-                      Làm việc Online / Từ xa — Không yêu cầu đến văn phòng
-                    </span>
-                  )}
-                  <p className="mt-1 font-bold text-sm text-gray-900">{districtLabel}</p>
-                  <p className="text-xs text-gray-500 truncate max-w-[210px]">{jobAddress}</p>
-                </div>
-                {jobDetail.latitude && jobDetail.longitude && (
+            {/* 3. Địa điểm làm việc & Bản đồ */}
+            <div className="rounded-3xl border border-[#e5edf8] bg-white p-5 shadow-xs">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-sky text-brand">
+                  <svg className="size-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                  </svg>
+                </span>
+                <h2 className="font-display text-[15px] font-bold text-navy truncate">
+                  {isRemoteJob ? "Địa chỉ đơn vị tuyển dụng" : "Địa điểm làm việc"}
+                </h2>
+              </div>
+
+              {isRemoteJob && (
+                <span className="mt-3 inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                  Làm việc Online / Từ xa · Không yêu cầu đến văn phòng
+                </span>
+              )}
+
+              <p className="mt-3 text-[13px] leading-relaxed font-medium text-ink-soft">
+                {isCoordinateAddress && jobDetail.latitude && jobDetail.longitude
+                  ? `Tọa độ đã ghim: ${jobDetail.latitude.toFixed(5)}, ${jobDetail.longitude.toFixed(5)}`
+                  : jobAddress}
+              </p>
+
+              {/* Map Widget gọn gàng (compact) */}
+              {jobDetail.latitude && jobDetail.longitude ? (
+                <>
+                  <div className="mt-3">
+                    <JobLocationMap
+                      latitude={jobDetail.latitude}
+                      longitude={jobDetail.longitude}
+                      address={jobAddress}
+                      companyName={companyName}
+                      heightClass="h-52"
+                      compact
+                    />
+                  </div>
                   <a
                     href={`https://www.google.com/maps/search/?api=1&query=${jobDetail.latitude},${jobDetail.longitude}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="rounded-full border border-gray-200 px-3 py-1 text-xs font-semibold text-brand hover:border-brand hover:bg-sky/40 transition shrink-0 inline-flex items-center gap-1"
+                    className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rule bg-snow px-4 py-2.5 text-xs font-bold text-brand transition hover:border-brand hover:bg-sky/60"
                   >
-                    <span>Xem bản đồ</span>
-                    <span>↗</span>
+                    <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                      <polyline points="15 3 21 3 21 9" />
+                      <line x1="10" y1="14" x2="21" y2="3" />
+                    </svg>
+                    <span>Mở trên Google Maps</span>
                   </a>
-                )}
-              </div>
-
-              {/* Map Widget (Dùng chung công nghệ MapLibre & TrackAsia như lúc tạo việc) */}
-              {jobDetail.latitude && jobDetail.longitude ? (
-                <div className="mt-3">
-                  <JobLocationMap
-                    latitude={jobDetail.latitude}
-                    longitude={jobDetail.longitude}
-                    address={jobAddress}
-                    companyName={companyName}
-                    heightClass="h-48 sm:h-52"
-                  />
-                </div>
+                </>
               ) : (
-                <div className="mt-3 rounded-2xl border border-dashed border-gray-200 bg-snow p-4 text-center text-xs text-gray-500">
-                  Địa chỉ: {jobAddress} (Chưa có tọa độ GPS)
+                <div className="mt-3 rounded-2xl border border-dashed border-rule bg-snow p-4 text-center text-xs text-ink-soft">
+                  Chưa có tọa độ GPS cho địa chỉ này.
                 </div>
               )}
             </div>
 
-            {/* 4. Lưu ý an toàn khi ứng tuyển (Thẻ màu vàng kem) */}
-            <div className="rounded-3xl border border-amber-200/80 bg-[#fffbeb] p-5 shadow-xs">
-              <h3 className="flex items-center gap-1.5 font-display text-xs font-bold text-amber-900">
-                <svg className="size-4 shrink-0 text-amber-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-                <span>Lưu ý an toàn khi ứng tuyển</span>
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-amber-800">
-                Tuyệt đối <strong>KHÔNG</strong> nộp bất kỳ khoản phí nào (đặt cọc, giữ chỗ, mua đồng
-                phục, phí đào tạo...). Nếu phát hiện tin đăng có dấu hiệu bất thường, vui lòng báo
-                cáo cho CampusJob.
-              </p>
+            {/* 4. Lưu ý an toàn khi ứng tuyển */}
+            <div className="rounded-3xl border border-amber-200/90 bg-gradient-to-br from-[#fffdf4] via-[#fffbeb] to-[#fef6d8] p-5 shadow-xs">
+              <div className="flex items-center gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700 ring-1 ring-amber-200/80">
+                  <svg className="size-[18px]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 3l7 4v5c0 4.5-3 8-7 9-4-1-7-4.5-7-9V7l7-4z" />
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 3.5h.01" />
+                  </svg>
+                </span>
+                <div>
+                  <h3 className="font-display text-sm font-bold text-amber-950 leading-tight">
+                    Lưu ý an toàn khi ứng tuyển
+                  </h3>
+                  <p className="mt-0.5 text-[11px] font-medium text-amber-800/80">
+                    Bảo vệ quyền lợi sinh viên trên CampusJob
+                  </p>
+                </div>
+              </div>
+
+              <ul className="mt-3.5 space-y-2 text-xs leading-relaxed text-amber-900/90">
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-500" />
+                  <span>
+                    Tuyệt đối <strong className="font-bold text-amber-950">KHÔNG</strong> đóng phí trước (đặt cọc, giữ chỗ, đồng phục, phí đào tạo...).
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-amber-500" />
+                  <span>
+                    Kiểm tra rõ địa điểm, khung giờ làm việc và mức lương trước khi xác nhận nhận ca.
+                  </span>
+                </li>
+              </ul>
+
+              <div className="mt-3.5 border-t border-amber-200/70 pt-3 flex items-center justify-between gap-2 text-xs">
+                <span className="text-amber-800/85">Thấy dấu hiệu bất thường?</span>
+                {user ? (
+                  <button
+                    type="button"
+                    onClick={() => setModal("report")}
+                    className="inline-flex items-center gap-1 font-bold text-amber-900 hover:text-danger transition cursor-pointer"
+                  >
+                    <span>Báo cáo ngay</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                ) : (
+                  <a
+                    href={gate}
+                    className="inline-flex items-center gap-1 font-bold text-amber-900 hover:text-danger transition"
+                  >
+                    <span>Báo cáo ngay</span>
+                    <span aria-hidden="true">→</span>
+                  </a>
+                )}
+              </div>
             </div>
           </aside>
         </div>
@@ -1378,16 +1443,37 @@ export default function JobDetail({ id }: { id: number }) {
                             className="accent-[var(--color-brand)]"
                           />
                           <div>
-                            <p className="font-semibold text-navy">
-                              Ca #{s.id} · {isRecurringJob ? `${formatDaysOfWeekVi(jobDetail.recurringShifts?.find(r=>r.id===s.id)?.daysOfWeek)} · ${s.startTime.slice(0,5)}–${s.endTime.slice(0,5)} · ${s.workDate} → ${jobDetail.recurringShifts?.find(r=>r.id===s.id)?.endDate}` : formatShiftWindowVi(s.workDate, s.startTime, s.endTime)}
-                            </p>
-                            <p className="text-xs text-ink-soft">
-                              {isFull ? (
-                                <span>Chỉ tiêu {s.vacancies} người · Đã nhận đủ ({s.vacancies}/{s.vacancies})</span>
-                              ) : (
-                                <span>Chỉ tiêu {s.vacancies} người · Còn trống {s.remainingVacancies} chỗ (Đã nhận {Math.max(0, s.vacancies - s.remainingVacancies)}/{s.vacancies})</span>
-                              )}
-                            </p>
+                            {(() => {
+                              const rec = isRecurringJob
+                                ? jobDetail.recurringShifts?.find((r) => r.id === s.id)
+                                : undefined
+                              const timeRange = `${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}`
+                              const startDateVi = formatWorkDateVi(rec?.startDate || s.workDate)
+                              const endDateVi = rec?.endDate ? formatWorkDateVi(rec.endDate) : ""
+                              return (
+                                <>
+                                  <p className="font-semibold text-navy tabular-nums">
+                                    {isRecurringJob
+                                      ? `${timeRange} · ${formatDaysOfWeekVi(rec?.daysOfWeek)}`
+                                      : `${timeRange} · ${startDateVi}`}
+                                  </p>
+                                  <p className="mt-0.5 text-xs text-ink-soft tabular-nums">
+                                    {isRecurringJob && (
+                                      <span>
+                                        {endDateVi ? `${startDateVi} – ${endDateVi}` : startDateVi} ·{" "}
+                                      </span>
+                                    )}
+                                    {isFull ? (
+                                      <span>Đã đủ {s.vacancies}/{s.vacancies} chỗ</span>
+                                    ) : (
+                                      <span className="font-semibold text-emerald-700">
+                                        Còn {s.remainingVacancies}/{s.vacancies} chỗ
+                                      </span>
+                                    )}
+                                  </p>
+                                </>
+                              )
+                            })()}
                           </div>
                         </div>
                         {existingApp ? (

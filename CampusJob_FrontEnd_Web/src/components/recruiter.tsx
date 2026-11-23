@@ -1,9 +1,5 @@
 ﻿import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "./ui"
-import ConsoleSearchBox, {
-  buildConsolePortalItems,
-  type ConsoleSearchItem,
-} from "./ConsoleSearchBox"
 import { initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
 import {
@@ -86,55 +82,11 @@ const eyebrow: Record<string, string> = {
   account: "Tài khoản cá nhân",
 }
 
-const recruiterSearchMeta: Record<string, { description: string; keywords: string[] }> = {
-  dash: {
-    description: "Không gian tuyển dụng & hạn mức gói tin",
-    keywords: ["dashboard", "tong quan", "so du"],
-  },
-  jobs: {
-    description: "Quản lý, chỉnh sửa & đăng tin tuyển dụng",
-    keywords: ["dang tin", "viec lam", "jobs", "tin tuyen dung"],
-  },
-  candidates: {
-    description: "Xem hồ sơ ứng viên & gửi lời mời",
-    keywords: ["ho so", "ung tuyen", "cv", "ung vien", "candidate"],
-  },
-  packages: {
-    description: "Mua gói đăng tin & theo dõi số lượt",
-    keywords: ["mua goi", "han muc", "thanh toan", "package"],
-  },
-  company: {
-    description: "Thông tin doanh nghiệp & xác minh tài khoản",
-    keywords: ["cong ty", "doanh nghiep", "xac minh", "company"],
-  },
-  notifications: {
-    description: "Cập nhật ứng tuyển & trạng thái duyệt tin",
-    keywords: ["notification", "chuong", "thong bao"],
-  },
-  account: {
-    description: "Cài đặt cá nhân & mật khẩu",
-    keywords: ["mat khau", "ho so", "account", "tai khoan"],
-  },
-}
-
 const NavSvg = ({ k, c = "size-[18px]" }: { k: string; c?: string }) => (
   <svg viewBox="0 0 24 24" className={c} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {navIcons[k] ?? <circle cx="12" cy="12" r="8" />}
   </svg>
 )
-
-const recruiterSearchItems: ConsoleSearchItem[] = [
-  ...recruiterNav.map((n) => ({
-    key: n.key,
-    label: n.label,
-    href: n.href,
-    description: recruiterSearchMeta[n.key]?.description ?? eyebrow[n.key],
-    keywords: recruiterSearchMeta[n.key]?.keywords,
-    group: "console" as const,
-    icon: <NavSvg k={n.key} c="size-[17px]" />,
-  })),
-  ...buildConsolePortalItems({ community: "#/community" }),
-]
 
 export function RecruiterShell({
   active,
@@ -374,13 +326,6 @@ export function RecruiterShell({
                   💬 Cộng đồng
                 </a>
               </div>
-
-              <ConsoleSearchBox
-                items={recruiterSearchItems}
-                activeKey={active}
-                ariaLabel="Tìm trong console"
-                placeholder="Tìm chức năng..."
-              />
 
               {/* Chỉ hiện Số dư trên màn hình nhỏ (< lg) khi Sidebar trái đang ẩn */}
               <NotificationDropdown notificationsUrl="#/notifications" />
