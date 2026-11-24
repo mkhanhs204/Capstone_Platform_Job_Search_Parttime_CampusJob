@@ -457,6 +457,52 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("daily_analytics_snapshots", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.HighMatchAlertDelivery", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("AlertedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime")
+                        .HasColumnName("alerted_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<long>("JobId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("job_id");
+
+                    b.Property<string>("JobSeekerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("jobseeker_id");
+
+                    b.Property<decimal>("MatchScore")
+                        .HasColumnType("decimal(5,2)")
+                        .HasColumnName("match_score");
+
+                    b.Property<long?>("NotificationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("notification_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobId");
+
+                    b.HasIndex("NotificationId");
+
+                    b.HasIndex("JobSeekerId", "JobId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_high_match_alert_seeker_job");
+
+                    b.ToTable("high_match_alert_deliveries", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Job", b =>
                 {
                     b.Property<long>("Id")
@@ -966,6 +1012,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("decimal(12,2)")
                         .HasColumnName("expected_salary_min");
 
+                    b.Property<bool>("HighMatchAlertEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("high_match_alert_enabled");
+
+                    b.Property<int>("HighMatchAlertThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(80)
+                        .HasColumnName("high_match_alert_threshold");
+
                     b.Property<decimal>("MaxDistanceKm")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(6,2)")
@@ -1438,6 +1496,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(50)")
                         .HasColumnName("notification_type");
 
+                    b.Property<string>("Payload")
+                        .HasColumnType("json")
+                        .HasColumnName("payload");
+
                     b.Property<long?>("SourceApplicationId")
                         .HasColumnType("bigint")
                         .HasColumnName("source_application_id");
@@ -1571,6 +1633,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("int")
                         .HasDefaultValue(0)
                         .HasColumnName("payload_version");
+
+                    b.Property<DateTime?>("PushDeliveredAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("push_delivered_at");
 
                     b.Property<DateTime?>("RealtimeDeliveredAtUtc")
                         .HasColumnType("datetime")
@@ -2046,7 +2112,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Reason")
                         .IsRequired()
-                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')")
+                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED')")
                         .HasColumnName("reason");
 
                     b.Property<string>("RecruiterId")
@@ -2788,6 +2854,70 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.UserDeviceToken", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("DeviceId")
+                        .HasMaxLength(128)
+                        .HasColumnType("varchar(128)")
+                        .HasColumnName("device_id");
+
+                    b.Property<string>("DeviceToken")
+                        .IsRequired()
+                        .HasMaxLength(512)
+                        .HasColumnType("varchar(512)")
+                        .HasColumnName("device_token");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<DateTime>("LastSeenAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime")
+                        .HasColumnName("last_seen_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("Platform")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasDefaultValue("android")
+                        .HasColumnName("platform");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DeviceToken")
+                        .IsUnique()
+                        .HasDatabaseName("uq_user_device_tokens_token");
+
+                    b.HasIndex("UserId", "IsActive")
+                        .HasDatabaseName("idx_user_device_tokens_user_active");
+
+                    b.ToTable("user_device_tokens", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.WorkExperienceEvidenceCleanup", b =>
                 {
                     b.Property<long>("Id")
@@ -2918,6 +3048,35 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("ActorUser");
 
                     b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.HighMatchAlertDelivery", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.Job", "Job")
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_high_match_alert_job");
+
+                    b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
+                        .WithMany()
+                        .HasForeignKey("JobSeekerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_high_match_alert_js");
+
+                    b.HasOne("CampusJob.Domain.Entities.Notification", "Notification")
+                        .WithMany()
+                        .HasForeignKey("NotificationId")
+                        .OnDelete(DeleteBehavior.SetNull)
+                        .HasConstraintName("fk_high_match_alert_notif");
+
+                    b.Navigation("Job");
+
+                    b.Navigation("JobSeeker");
+
+                    b.Navigation("Notification");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.Job", b =>
@@ -3439,6 +3598,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_users_role");
 
                     b.Navigation("Role");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.UserDeviceToken", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_device_tokens_user");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.Application", b =>

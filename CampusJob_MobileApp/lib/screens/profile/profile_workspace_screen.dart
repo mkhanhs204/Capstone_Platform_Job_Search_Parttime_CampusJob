@@ -11,6 +11,7 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 
 /// Không gian Hồ sơ năng lực Sinh viên (4 tab đồng bộ seeker/Me.tsx trên Web App)
@@ -121,6 +122,17 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   }
 
   Future<void> _removeSkill(JobSeekerProfileDto profile, int skillId) async {
+    final target = profile.skills.where((s) => s.skillId == skillId).firstOrNull;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Gỡ kỹ năng khỏi hồ sơ?',
+      message:
+          'Bạn có chắc muốn gỡ kỹ năng "${target?.name ?? 'này'}" khỏi hồ sơ năng lực? Thay đổi có thể ảnh hưởng tới kết quả sàng lọc AI.',
+      confirmLabel: 'Gỡ kỹ năng',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+
     final next = profile.skills
         .where((s) => s.skillId != skillId)
         .map((s) => {
@@ -821,6 +833,15 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                                 icon: const Icon(Icons.delete_outline,
                                     size: 19, color: AppColors.error),
                                 onPressed: () async {
+                                  final confirmed = await showConfirmDialog(
+                                    context,
+                                    title: 'Xóa kinh nghiệm làm việc?',
+                                    message:
+                                        'Bạn có chắc chắn muốn xóa kinh nghiệm "${exp.role} • ${exp.organization}" cùng các minh chứng đính kèm? Thao tác này không thể hoàn tác.',
+                                    confirmLabel: 'Xóa kinh nghiệm',
+                                    isDanger: true,
+                                  );
+                                  if (!confirmed || !mounted) return;
                                   final ok =
                                       await provider.deleteWorkExperience(
                                     id: exp.id,
@@ -995,6 +1016,15 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                         onPressed: provider.isMutating
                             ? null
                             : () async {
+                                final confirmed = await showConfirmDialog(
+                                  context,
+                                  title: 'Xóa CV hiện tại?',
+                                  message:
+                                      'Bạn có chắc chắn muốn xóa tệp "${cv.originalFileName ?? 'CV_CampusJob.pdf'}" khỏi hồ sơ? Các đơn ứng tuyển đã nộp trước đó vẫn giữ bản sao CV đã chụp.',
+                                  confirmLabel: 'Xóa CV',
+                                  isDanger: true,
+                                );
+                                if (!confirmed || !mounted) return;
                                 final ok = await provider.deleteCv();
                                 _snack(
                                   ok
@@ -1103,8 +1133,28 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline,
                             color: AppColors.error),
-                        onPressed: () =>
-                            provider.deletePortfolioMedia(item.id),
+                        onPressed: () async {
+                          final label = item.caption?.isNotEmpty == true
+                              ? item.caption!
+                              : item.mediaUrl;
+                          final confirmed = await showConfirmDialog(
+                            context,
+                            title: 'Xóa mục Portfolio?',
+                            message:
+                                'Bạn có chắc chắn muốn xóa "$label" khỏi Portfolio? Thao tác này không thể hoàn tác.',
+                            confirmLabel: 'Xóa mục',
+                            isDanger: true,
+                          );
+                          if (!confirmed || !mounted) return;
+                          final ok =
+                              await provider.deletePortfolioMedia(item.id);
+                          _snack(
+                            ok
+                                ? 'Đã xóa mục Portfolio.'
+                                : (provider.errorMessage ?? 'Xóa thất bại.'),
+                            error: !ok,
+                          );
+                        },
                       ),
                       onTap: () => ExternalUrlOpener.open(item.mediaUrl),
                     ),

@@ -76,7 +76,7 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
             return Result<NotificationOutboxClaimDto?>.Success(new(row.Id, row.ClaimToken, row.RecipientUserId,
                 row.AttemptCount, row.ClaimedUntilUtc.Value, notification!, row.RealtimeDeliveredAtUtc.HasValue,
                 row.EmailDeliveredAtUtc.HasValue, recipient?.AccountStatus == AccountStatus.Active ? recipient.Email : null,
-                recipient?.FullName ?? recipient?.Username, row.EventType));
+                recipient?.FullName ?? recipient?.Username, row.EventType, row.PushDeliveredAtUtc.HasValue));
         }
         catch
         {

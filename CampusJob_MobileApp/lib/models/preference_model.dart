@@ -46,6 +46,8 @@ class JobSeekerPreferencesDto {
   final double weightSalary;
   final double weightCategory;
   final double weightSchedule;
+  final bool highMatchAlertEnabled;
+  final int highMatchAlertThreshold;
   final List<PreferredCategoryItemDto> preferredCategories;
   final List<CategoryOptionDto> availableCategories;
 
@@ -57,6 +59,8 @@ class JobSeekerPreferencesDto {
     required this.weightSalary,
     required this.weightCategory,
     this.weightSchedule = 1.0,
+    this.highMatchAlertEnabled = false,
+    this.highMatchAlertThreshold = 80,
     required this.preferredCategories,
     required this.availableCategories,
   });
@@ -80,6 +84,9 @@ class JobSeekerPreferencesDto {
       weightSalary: (json['weightSalary'] as num?)?.toDouble() ?? 1.0,
       weightCategory: (json['weightCategory'] as num?)?.toDouble() ?? 1.0,
       weightSchedule: (json['weightSchedule'] as num?)?.toDouble() ?? 1.0,
+      highMatchAlertEnabled: json['highMatchAlertEnabled'] as bool? ?? false,
+      highMatchAlertThreshold:
+          (json['highMatchAlertThreshold'] as num?)?.toInt() ?? 80,
       preferredCategories: preferred,
       availableCategories: available,
     );

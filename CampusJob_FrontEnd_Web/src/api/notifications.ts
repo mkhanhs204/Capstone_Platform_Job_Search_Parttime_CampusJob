@@ -37,6 +37,7 @@ export interface NotificationDto {
   content: string
   isRead: boolean
   createdAtUtc: string
+  payload?: string | null
 }
 
 export interface UnreadNotificationCountDto {

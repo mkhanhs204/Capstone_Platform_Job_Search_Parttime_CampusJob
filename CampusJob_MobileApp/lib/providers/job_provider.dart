@@ -19,6 +19,8 @@ class JobProvider extends ChangeNotifier {
   List<JobSummaryDto> _savedJobs = [];
   List<CategoryOptionDto> _categories = [];
   final Set<int> _savedJobIds = {};
+  final Set<int> _inFlightSaveIds = {};
+  int _sessionEpoch = 0;
 
   JobDetailDto? _selectedJobDetail;
 
@@ -113,12 +115,14 @@ class JobProvider extends ChangeNotifier {
   }
 
   void clearState() {
+    _sessionEpoch++;
     _featuredJobs = [];
     _urgentJobs = [];
     _matchingJobs = [];
     _searchedJobs = [];
     _savedJobs = [];
     _savedJobIds.clear();
+    _inFlightSaveIds.clear();
     _selectedJobDetail = null;
     _isLoadingFeatured = false;
     _isLoadingSearch = false;
@@ -158,10 +162,14 @@ class JobProvider extends ChangeNotifier {
 
   void _syncSavedIdsFromJobs(Iterable<JobSummaryDto> jobs) {
     for (final j in jobs) {
-      if (j.isSaved) {
+      if (_inFlightSaveIds.contains(j.id)) {
+        // Giữ trạng thái lạc quan cho job đang có thao tác lưu/bỏ lưu đang gửi lên server
+        j.isSaved = _savedJobIds.contains(j.id);
+      } else if (j.isSaved) {
         _savedJobIds.add(j.id);
-      } else if (_savedJobIds.contains(j.id)) {
-        j.isSaved = true;
+      } else {
+        // Tôn trọng trạng thái isSaved = false mới nhất từ server, không ghi đè ngược từ cache cũ
+        _savedJobIds.remove(j.id);
       }
     }
   }
@@ -181,6 +189,7 @@ class JobProvider extends ChangeNotifier {
 
   /// Tải việc làm nổi bật
   Future<void> fetchFeaturedJobs() async {
+    final epoch = _sessionEpoch;
     _isLoadingFeatured = true;
     _errorMessage = null;
     notifyListeners();
@@ -190,6 +199,7 @@ class JobProvider extends ChangeNotifier {
         ApiEndpoints.featuredJobs,
         queryParameters: {'limit': 6},
       );
+      if (epoch != _sessionEpoch) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final list = response.data as List<dynamic>;
@@ -199,10 +209,13 @@ class JobProvider extends ChangeNotifier {
         _syncSavedIdsFromJobs(_featuredJobs);
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoadingFeatured = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoadingFeatured = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -227,6 +240,7 @@ class JobProvider extends ChangeNotifier {
 
   /// Tải danh sách riêng việc tuyển gấp và xáo trộn ngẫu nhiên như Website Jobs.tsx
   Future<void> fetchUrgentJobs() async {
+    final epoch = _sessionEpoch;
     try {
       final response = await _apiDio.get(
         ApiEndpoints.jobs,
@@ -236,6 +250,7 @@ class JobProvider extends ChangeNotifier {
           'urgent': true,
         },
       );
+      if (epoch != _sessionEpoch) return;
       if (response.statusCode == 200 && response.data != null) {
         final items = (response.data['items'] ?? response.data) as List<dynamic>;
         final parsed = items
@@ -251,6 +266,7 @@ class JobProvider extends ChangeNotifier {
 
   /// Tải việc làm phù hợp nhất (Matching Engine)
   Future<void> fetchMatchingJobs() async {
+    final epoch = _sessionEpoch;
     _isLoadingMatching = true;
     _matchingError = null;
     notifyListeners();
@@ -266,6 +282,7 @@ class JobProvider extends ChangeNotifier {
         ApiEndpoints.matchingJobs,
         queryParameters: params,
       );
+      if (epoch != _sessionEpoch) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final list = response.data as List<dynamic>;
@@ -274,10 +291,13 @@ class JobProvider extends ChangeNotifier {
             .toList();
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _matchingError = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoadingMatching = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoadingMatching = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -381,6 +401,7 @@ class JobProvider extends ChangeNotifier {
     if (radiusKm != null) _filterRadiusKm = radiusKm <= 0 ? null : radiusKm;
     if (sortBy != null && sortBy.isNotEmpty) _sortBy = sortBy;
 
+    final epoch = _sessionEpoch;
     _isLoadingSearch = true;
     _errorMessage = null;
     _currentPage = 1;
@@ -391,6 +412,7 @@ class JobProvider extends ChangeNotifier {
         ApiEndpoints.jobs,
         queryParameters: _buildSearchParams(page: 1),
       );
+      if (epoch != _sessionEpoch) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final raw = response.data;
@@ -417,13 +439,16 @@ class JobProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _errorMessage = ApiClient.extractErrorMessage(e);
       _searchedJobs = [];
       _totalCount = 0;
       _hasNextPage = false;
     } finally {
-      _isLoadingSearch = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoadingSearch = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -598,6 +623,7 @@ class JobProvider extends ChangeNotifier {
 
   /// Lưu hoặc Bỏ lưu tin tuyển dụng (POST để lưu, DELETE để bỏ lưu theo SavedJobsController)
   Future<bool> toggleSaveJob(int jobId) async {
+    final epoch = _sessionEpoch;
     final currentlySaved = _savedJobIds.contains(jobId) ||
         (_selectedJobDetail?.id == jobId && _selectedJobDetail!.isSaved) ||
         _searchedJobs.any((j) => j.id == jobId && j.isSaved) ||
@@ -607,6 +633,7 @@ class JobProvider extends ChangeNotifier {
 
     final previousSavedSnapshot = List<JobSummaryDto>.from(_savedJobs);
     final targetSaved = !currentlySaved;
+    _inFlightSaveIds.add(jobId);
     _setSavedFlag(jobId, targetSaved);
     notifyListeners();
 
@@ -616,8 +643,10 @@ class JobProvider extends ChangeNotifier {
       } else {
         await _apiDio.delete(ApiEndpoints.toggleSaveJob(jobId));
       }
+      if (epoch != _sessionEpoch) return false;
       return true;
     } catch (e) {
+      if (epoch != _sessionEpoch) return false;
       _errorMessage = ApiClient.extractErrorMessage(e);
       _savedJobs = previousSavedSnapshot;
       _setSavedFlag(jobId, currentlySaved);
@@ -626,11 +655,16 @@ class JobProvider extends ChangeNotifier {
       }
       notifyListeners();
       return false;
+    } finally {
+      if (epoch == _sessionEpoch) {
+        _inFlightSaveIds.remove(jobId);
+      }
     }
   }
 
   /// Danh sách công việc đã lưu
   Future<void> fetchSavedJobs() async {
+    final epoch = _sessionEpoch;
     _isLoadingSaved = true;
     _savedError = null;
     notifyListeners();
@@ -640,6 +674,7 @@ class JobProvider extends ChangeNotifier {
         ApiEndpoints.savedJobs,
         queryParameters: {'page': 1, 'pageSize': 50},
       );
+      if (epoch != _sessionEpoch) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final items = (response.data['items'] ?? []) as List<dynamic>;
@@ -663,10 +698,13 @@ class JobProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _savedError = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoadingSaved = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoadingSaved = false;
+        notifyListeners();
+      }
     }
   }
 

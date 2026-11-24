@@ -313,7 +313,10 @@ public partial class ApplicationRepository : IApplicationRepository
         {
             if (aiScreeningStatus.Value == AiScreeningTaskStatus.Pending)
             {
-                query = query.Where(a => a.AiScreeningTask == null || a.AiScreeningTask.Status == AiScreeningTaskStatus.Pending);
+                // Job khong co tieu chi sang loc (NOT_REQUIRED) se khong bao gio bi tinh la PENDING
+                query = query.Where(a =>
+                    a.Job.JobCandidateCriteria.Any() &&
+                    (a.AiScreeningTask == null || a.AiScreeningTask.Status == AiScreeningTaskStatus.Pending));
             }
             else
             {

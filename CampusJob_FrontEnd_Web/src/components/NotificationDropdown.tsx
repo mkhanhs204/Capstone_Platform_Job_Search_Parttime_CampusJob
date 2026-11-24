@@ -3,6 +3,9 @@ import { actions, useStore, type Notif } from "../store"
 
 function getNotifVisual(title: string) {
   const lower = (title || "").toLowerCase()
+  if (lower.includes("việc làm phù hợp") || lower.includes("việc làm mới phù hợp") || lower.includes("match")) {
+    return { icon: "🔥", tint: "bg-orange-100 text-orange-700 border-orange-200" }
+  }
   if (lower.includes("lời mời") || lower.includes("offer") || lower.includes("chấp nhận") || lower.includes("duyệt")) {
     return { icon: "🎉", tint: "bg-emerald-100 text-emerald-700 border-emerald-200" }
   }

@@ -51,6 +51,7 @@ const mediaTypeBadgeStyles: Record<PortfolioMediaType, string> = {
 type DeleteTarget =
   | { kind: "cv"; id: number; label: string }
   | { kind: "portfolio"; id: number; label: string }
+  | { kind: "skill"; id: number; label: string }
 
 type PendingPortfolioCreation =
   | {
@@ -859,9 +860,13 @@ export default function Me() {
     await persistSkills(nextList)
   }
 
-  const handleRemoveSkill = async (skillId: number) => {
-    const nextList = selectedSkills.filter((item) => item.skillId !== skillId)
-    await persistSkills(nextList)
+  const handleRemoveSkill = (skillId: number) => {
+    const target = selectedSkills.find((item) => item.skillId === skillId)
+    setDel({
+      kind: "skill",
+      id: skillId,
+      label: target ? `kỹ năng "${target.name}"` : "kỹ năng này",
+    })
   }
 
   // 04.08, 04.09 — Upload / Replace & Access Current CV
@@ -927,10 +932,22 @@ export default function Me() {
     }
   }
 
-  // Confirm delete modal handler (04.03 Portfolio, 04.10 Delete CV)
+  // Confirm delete modal handler (04.03 Portfolio, 04.10 Delete CV, Skill)
   const confirmDel = async () => {
     if (!del || deleting || !canEditProfile()) return
     const scope = requestScope.current
+
+    if (del.kind === "skill") {
+      setDeleting(true)
+      try {
+        const nextList = selectedSkills.filter((item) => item.skillId !== del.id)
+        await persistSkills(nextList)
+        if (isCurrentRequest(scope)) setDel(null)
+      } finally {
+        if (isCurrentRequest(scope)) setDeleting(false)
+      }
+      return
+    }
 
     if (del.kind === "portfolio") {
       if (portfolioMutationScope.current === scope || portfolioSyncRequiredRef.current) return

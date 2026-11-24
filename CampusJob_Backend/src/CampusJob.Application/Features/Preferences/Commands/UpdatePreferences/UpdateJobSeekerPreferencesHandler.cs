@@ -43,15 +43,19 @@ public class UpdateJobSeekerPreferencesHandler
         if (selectedCategories.Count != requestedCategoryIds.Count)
             throw new AppException(ErrorCode.PreferenceInvalidCategoryIds);
 
+        var existingPreference = await _jobSeekerRepository.GetPreferencesAsync(userId, cancellationToken);
+
         var preferenceEntity = new JobSeekerPreference
         {
             JobSeekerId = userId,
-            ExpectedSalaryMin = command.ExpectedSalaryMin.HasValue ? Math.Round(command.ExpectedSalaryMin.Value, 2) : null,
-            MaxDistanceKm = Math.Round(command.MaxDistanceKm, 2),
-            WeightDistance = Math.Round(command.WeightDistance, 2),
-            WeightSalary = Math.Round(command.WeightSalary, 2),
-            WeightCategory = Math.Round(command.WeightCategory, 2),
-            WeightSchedule = Math.Round(command.WeightSchedule, 2)
+            ExpectedSalaryMin = command.ExpectedSalaryMin.HasValue ? JobSeekerPreferenceRules.RoundTwo(command.ExpectedSalaryMin.Value) : null,
+            MaxDistanceKm = JobSeekerPreferenceRules.RoundTwo(command.MaxDistanceKm),
+            WeightDistance = JobSeekerPreferenceRules.RoundTwo(command.WeightDistance),
+            WeightSalary = JobSeekerPreferenceRules.RoundTwo(command.WeightSalary),
+            WeightCategory = JobSeekerPreferenceRules.RoundTwo(command.WeightCategory),
+            WeightSchedule = JobSeekerPreferenceRules.RoundTwo(command.WeightSchedule),
+            HighMatchAlertEnabled = command.HighMatchAlertEnabled ?? existingPreference?.HighMatchAlertEnabled ?? false,
+            HighMatchAlertThreshold = command.HighMatchAlertThreshold ?? existingPreference?.HighMatchAlertThreshold ?? JobSeekerPreferenceRules.DefaultAlertThreshold
         };
 
         await _jobSeekerRepository.UpsertPreferencesAsync(preferenceEntity, requestedCategoryIds, cancellationToken);
@@ -73,7 +77,9 @@ public class UpdateJobSeekerPreferencesHandler
             WeightCategory: preferenceEntity.WeightCategory,
             PreferredCategories: preferredDtos,
             AvailableCategories: availableDtos,
-            WeightSchedule: preferenceEntity.WeightSchedule
+            WeightSchedule: preferenceEntity.WeightSchedule,
+            HighMatchAlertEnabled: preferenceEntity.HighMatchAlertEnabled,
+            HighMatchAlertThreshold: preferenceEntity.HighMatchAlertThreshold
         );
 
         return Result<JobSeekerPreferencesDto>.Success(resultDto);

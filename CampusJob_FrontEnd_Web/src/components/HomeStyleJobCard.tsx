@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { formatShiftSalaryVi } from "../api/applications"
-import { jobsApi, type JobDetailDto, type JobSummaryDto } from "../api/jobs"
+import { jobsApi, type JobDetailDto, type JobSummaryDto, type ScoreExplanationDto } from "../api/jobs"
+import { normalizeJobType } from "../api/recruiters"
 import { actions, useStore } from "../store"
 
 export type HomeStyleJobItem = Pick<
@@ -25,11 +26,15 @@ export type HomeStyleJobItem = Pick<
       | "verificationBadgeLabel"
       | "categoryName"
       | "distanceKm"
+      | "jobType"
+      | "isRemote"
+      | "deadline"
     >
   > & {
     salary?: number | null
     salaryDisplay?: string | null
     highlights?: string[]
+    explanation?: ScoreExplanationDto | null
   }
 
 const logoTints = [
@@ -125,13 +130,15 @@ export function HomeStyleJobCard({
   onHoverEnd?: () => void
   isPreviewActive?: boolean
 }) {
-  const { saved, user } = useStore()
+  const { saved, removedSavedIds = [], user } = useStore()
   const cardRef = useRef<HTMLAnchorElement | null>(null)
-  const isSaved = saved.includes(job.id) || Boolean(job.isSaved)
+  const isSaved = Boolean(
+    user && (saved.includes(job.id) || (Boolean(job.isSaved) && !removedSavedIds.includes(job.id)))
+  )
   const shift = formatJobShift(job.nextStartTime, job.nextEndTime)
   const matchPercent =
     job.matchScore != null && Number(job.matchScore) > 0
-      ? Math.round(Number(job.matchScore) > 1 ? Number(job.matchScore) : Number(job.matchScore) * 100)
+      ? Math.round(Number(job.matchScore))
       : null
 
   const toggleSave = (e: React.MouseEvent) => {
@@ -141,7 +148,7 @@ export function HomeStyleJobCard({
       window.location.hash = `#/login?next=job/${job.id}`
       return
     }
-    actions.toggleSave(job.id)
+    actions.toggleSave(job.id, isSaved)
   }
 
   return (
@@ -207,6 +214,23 @@ export function HomeStyleJobCard({
           </div>
         )}
 
+        {job.explanation && (
+          <div className="mt-2 flex flex-wrap gap-1" title="Phân tích điểm khớp 4 tiêu chí">
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              📍 {Math.round((job.explanation.distanceScore ?? 0) * 100)}%
+            </span>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              💰 {Math.round((job.explanation.salaryScore ?? 0) * 100)}%
+            </span>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              🏷️ {Math.round((job.explanation.categoryScore ?? 0) * 100)}%
+            </span>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              ⏰ {Math.round((job.explanation.scheduleScore ?? 0) * 100)}%
+            </span>
+          </div>
+        )}
+
         <div className="mt-auto pt-2">
           <p className="font-display text-lg font-extrabold leading-tight text-brand">{formatJobSalary(job)}</p>
 
@@ -224,7 +248,11 @@ export function HomeStyleJobCard({
                 <rect x="3" y="4" width="18" height="18" rx="2" />
                 <path d="M16 2v4M8 2v4M3 10h18" />
               </svg>
-              <span className="truncate">{shift ?? `${job.availableShiftsCount || 1} ca đang tuyển`}</span>
+              <span className="truncate">
+                {normalizeJobType(job.jobType) === 3
+                  ? `${job.availableShiftsCount || 1} vị trí dự án`
+                  : (shift ?? `${job.availableShiftsCount || 1} ca đang tuyển`)}
+              </span>
             </p>
             <button
               type="button"
@@ -270,8 +298,10 @@ export function JobQuickPreviewPopover({
   onMouseEnter: () => void
   onMouseLeave: () => void
 }) {
-  const { saved, user } = useStore()
-  const isSaved = saved.includes(job.id) || Boolean(detail?.isSaved ?? job.isSaved)
+  const { saved, removedSavedIds = [], user } = useStore()
+  const isSaved = Boolean(
+    user && (saved.includes(job.id) || (Boolean(detail?.isSaved ?? job.isSaved) && !removedSavedIds.includes(job.id)))
+  )
   const expiredLabel = formatViDateShort(detail?.expiredAtUtc)
   const shifts = detail?.shifts ?? []
   const criteria = detail?.candidateCriteria ?? []
@@ -281,7 +311,7 @@ export function JobQuickPreviewPopover({
       window.location.hash = `#/login?next=job/${job.id}`
       return
     }
-    actions.toggleSave(job.id)
+    actions.toggleSave(job.id, isSaved)
   }
 
   return createPortal(
