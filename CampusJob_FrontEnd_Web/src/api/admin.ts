@@ -59,16 +59,6 @@ export interface CreateUser {
   role: Exclude<AdminRole, "ADMIN">
   phoneNumber?: string
 }
-export interface UpdateUser {
-  userId: string
-  username: string
-  email: string
-  fullName: string
-  phoneNumber: string | null
-  dateOfBirth: string | null
-  gender: number | null
-  role?: CreateUser["role"]
-}
 export interface DashboardData {
   period: { fromDate: string ; toDate: string }
   generatedAtUtc: string
@@ -364,8 +354,6 @@ export const adminApi = {
     get<AdminUserDetail>(userPath(id), undefined, signal),
   createUser: async (input: CreateUser) =>
     (await apiClient.post<{ id: string }>("/users", input)).data,
-  updateUser: (input: UpdateUser) =>
-    apiClient.put(userPath(input.userId), input),
   setUserStatus: (id: string, status: AccountStatus, reason: string) =>
     apiClient.patch(userPath(id) + "/status", { userId: id, status, reason }),
   logs: (params: Params, signal?: AbortSignal) =>

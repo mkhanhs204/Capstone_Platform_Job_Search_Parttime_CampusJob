@@ -106,13 +106,13 @@ ON DUPLICATE KEY UPDATE `start_time` = `new_row`.`start_time`, `end_time` = `new
 -- 5. PACKAGE (Các gói đăng tin của Nhà tuyển dụng)
 -- ----------------------------------------------------------------------------
 INSERT INTO `package` (`id`, `name`, `price`, `normal_post_limit`, `urgent_post_limit`, `is_active`, `description`) VALUES
-(1, 'Gói Trải Nghiệm Khởi Đầu', 50000.00, 3, 0, 1, 'Phù hợp quán nhỏ trải nghiệm đăng 3 tin thường trong 30 ngày.'),
+(1, 'Gói Trải Nghiệm Khởi Đầu', 50000.00, 3, 0, 1, 'Phù hợp quán nhỏ trải nghiệm với 3 lượt đăng tin thường, không giới hạn thời gian sử dụng.'),
 (2, 'Gói Tiêu Chuẩn Tuyển Dụng', 150000.00, 10, 2, 1, 'Gói phổ biến nhất: 10 tin thường + 2 tin tuyển gấp gắn huy hiệu nổi bật.'),
 (3, 'Gói Tuyển Gấp Thần Tốc VIP', 300000.00, 20, 5, 1, 'Ưu tiên hiển thị đầu trang với 5 tin khẩn cấp và 20 tin thường.'),
-(4, 'Gói Doanh Nghiệp Mở Rộng', 800000.00, 60, 15, 1, 'Dành cho chuỗi cửa hàng tuyển số lượng lớn sinh viên liên tục trong 2 tháng.'),
+(4, 'Gói Doanh Nghiệp Mở Rộng', 800000.00, 60, 15, 1, 'Dành cho chuỗi cửa hàng cần tuyển số lượng lớn sinh viên với 60 tin thường và 15 tin tuyển gấp.'),
 (5, 'Gói Khuyến Mãi Ngừng Bán', 10000.00, 1, 0, 0, 'Gói khuyến mại cũ đã ngừng kinh doanh (dùng test kiểm tra bộ lọc active).')
 AS `new_row`
-ON DUPLICATE KEY UPDATE `name` = `new_row`.`name`, `price` = `new_row`.`price`, `is_active` = `new_row`.`is_active`;
+ON DUPLICATE KEY UPDATE `name` = `new_row`.`name`, `price` = `new_row`.`price`, `is_active` = `new_row`.`is_active`, `description` = `new_row`.`description`;
 
 -- ----------------------------------------------------------------------------
 -- 6. USERS (15 Tài khoản kiểm thử cho 4 Role + Edge Cases)
