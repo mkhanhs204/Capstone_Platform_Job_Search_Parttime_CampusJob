@@ -79,16 +79,23 @@ public class ModerationNotificationService : IModerationNotificationService
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
 
+            var jobInfo = await context.Jobs
+                .AsNoTracking()
+                .Where(j => j.Id == jobId)
+                .Select(j => new { j.Version, j.RecruiterId })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (jobInfo is null) return;
+
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                    && u.AccountStatus == AccountStatus.Active
+                    && u.Id != jobInfo.RecruiterId)
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
             if (managerIds.Count == 0) return;
 
-            var version = await context.Jobs.AsNoTracking().Where(j => j.Id == jobId).Select(j => (Guid?)j.Version).SingleOrDefaultAsync(cancellationToken);
-            if (!version.HasValue) return;
             var now = DateTime.UtcNow;
             var cleanTitle = (jobTitle ?? "").Trim();
             var title = "Tin tuyển dụng mới cần kiểm duyệt";
@@ -103,7 +110,7 @@ public class ModerationNotificationService : IModerationNotificationService
                 IsRead = false,
                 CreatedAtUtc = now,
                 SourceEventType = "JOB_PENDING",
-                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:{uid}:{version.Value:N}"
+                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:{uid}:{jobInfo.Version:N}"
             }).ToList();
 
             var keys = notifications.Select(n => n.SourceEventKey).ToArray();
@@ -138,16 +145,22 @@ public class ModerationNotificationService : IModerationNotificationService
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
 
+            var jobInfo = await context.Jobs
+                .AsNoTracking()
+                .Where(j => j.Id == jobId)
+                .Select(j => new { j.Version, j.RecruiterId })
+                .SingleOrDefaultAsync(cancellationToken);
+            if (jobInfo is null) return;
+
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                    && u.AccountStatus == AccountStatus.Active
+                    && u.Id != jobInfo.RecruiterId)
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
             if (managerIds.Count == 0) return;
-
-            var version = await context.Jobs.AsNoTracking().Where(j => j.Id == jobId).Select(j => (Guid?)j.Version).SingleOrDefaultAsync(cancellationToken);
-            if (!version.HasValue) return;
 
             var now = DateTime.UtcNow;
             var cleanTitle = (jobTitle ?? "").Trim();
@@ -156,13 +169,20 @@ public class ModerationNotificationService : IModerationNotificationService
             string content;
             string statusStr;
 
-            if (managerStatus == JobManagerModerationStatus.NotRequired || aiStatus == JobAiModerationStatus.Approved)
+            if (previousModerationStatus == JobManagerModerationStatus.ChangesRequested
+                && managerStatus == JobManagerModerationStatus.Pending)
+            {
+                title = "Tin yêu cầu chỉnh sửa đã được NTD gửi duyệt lại";
+                content = $"Nhà tuyển dụng đã chỉnh sửa và gửi lại tin #{jobId} (\"{cleanTitle}\") theo yêu cầu. Tin được chuyển thẳng về hàng chờ để Quản lý tự kiểm duyệt.";
+                statusStr = "PENDING";
+            }
+            else if (managerStatus == JobManagerModerationStatus.NotRequired && aiStatus == JobAiModerationStatus.Approved)
             {
                 title = "Tin tuyển dụng vi phạm đã được NTD sửa sạch (AI tự động duyệt)";
                 content = $"Nhà tuyển dụng đã cập nhật lại tin #{jobId} (\"{cleanTitle}\"). AI đã quét lại và phê duyệt an toàn (không còn vi phạm). Tin đã được tự động mở công khai.";
                 statusStr = "AUTO_APPROVED";
             }
-            else if (aiStatus == JobAiModerationStatus.Rejected)
+            else if (aiStatus == JobAiModerationStatus.Rejected || managerStatus == JobManagerModerationStatus.Rejected)
             {
                 title = "Tin tuyển dụng cập nhật lại bị AI từ chối chặn trực tiếp";
                 content = $"Nhà tuyển dụng đã cập nhật lại tin #{jobId} (\"{cleanTitle}\"), tuy nhiên AI đã chặn trực tiếp do vi phạm nghiêm trọng.";
@@ -171,7 +191,7 @@ public class ModerationNotificationService : IModerationNotificationService
             else // Pending / Flagged
             {
                 title = "Tin tuyển dụng sửa lại cần Quản lý duyệt lại";
-                content = $"Nhà tuyển dụng đã cập nhật lại tin #{jobId} (\"{cleanTitle}\") sau khi có yêu cầu xử lý vi phạm, nhưng AI vẫn phát hiện dấu hiệu vi phạm. Tin đang chờ Quản lý kiểm duyệt lại.";
+                content = $"Nhà tuyển dụng đã cập nhật lại tin #{jobId} (\"{cleanTitle}\"). Tin đang ở hàng chờ để Quản lý kiểm duyệt lại.";
                 statusStr = "PENDING";
             }
 
@@ -184,7 +204,7 @@ public class ModerationNotificationService : IModerationNotificationService
                 IsRead = false,
                 CreatedAtUtc = now,
                 SourceEventType = "JOB_UPDATED_MODERATION",
-                SourceEventKey = $"JOB_MOD:{jobId}:UPDATED:{uid}:{version.Value:N}"
+                SourceEventKey = $"JOB_MOD:{jobId}:UPDATED:{uid}:{jobInfo.Version:N}"
             }).ToList();
 
             var keys = notifications.Select(n => n.SourceEventKey).ToArray();
@@ -205,45 +225,10 @@ public class ModerationNotificationService : IModerationNotificationService
         }
     }
 
-    public async Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default)
+    public Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(recruiterId)) return;
-
-            using var scope = _scopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
-            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
-
-            var version = await context.Jobs.AsNoTracking().Where(j => j.Id == jobId).Select(j => (Guid?)j.Version).SingleOrDefaultAsync(cancellationToken);
-            if (!version.HasValue) return;
-            var now = DateTime.UtcNow;
-            var cleanTitle = (jobTitle ?? "").Trim();
-            var title = "Tin tuyển dụng đang chờ kiểm duyệt";
-            var content = $"Tin tuyển dụng \"{cleanTitle}\" của bạn đã được ghi nhận và đang trong hàng đợi chờ Quản lý kiểm duyệt trước khi hiển thị công khai.";
-
-            var notification = new Notification
-            {
-                UserId = recruiterId,
-                NotificationType = "JOB_MODERATION",
-                Title = title,
-                Content = content,
-                IsRead = false,
-                CreatedAtUtc = now,
-                SourceEventType = "JOB_PENDING_RECRUITER",
-                SourceEventKey = $"JOB_MOD:{jobId}:PENDING:RECRUITER:{recruiterId}:{version.Value:N}"
-            };
-
-            if (await context.Notifications.AsNoTracking().AnyAsync(n => n.SourceEventKey == notification.SourceEventKey, cancellationToken)) return;
-            await context.Notifications.AddAsync(notification, cancellationToken);
-            await context.SaveChangesAsync(cancellationToken);
-
-            await SendRealtimeSafelyAsync(notifier, recruiterId, notification, new { jobId, target = "job", status = "PENDING" }, _logger, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Lỗi gửi thông báo tin tuyển dụng #{JobId} đang chờ duyệt tới Recruiter {RecruiterId}", jobId, recruiterId);
-        }
+        // Không gửi thông báo ngược lại cho chính Nhà tuyển dụng vừa đăng/sửa tin (UI đã hiển thị trạng thái chờ duyệt).
+        return Task.CompletedTask;
     }
 
     public async Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default)
@@ -254,9 +239,17 @@ public class ModerationNotificationService : IModerationNotificationService
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
 
+            var authorId = await context.Posts
+                .AsNoTracking()
+                .Where(p => p.Id == postId)
+                .Select(p => p.UserId)
+                .SingleOrDefaultAsync(cancellationToken);
+
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                    && u.AccountStatus == AccountStatus.Active
+                    && (authorId == null || u.Id != authorId))
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
@@ -309,9 +302,17 @@ public class ModerationNotificationService : IModerationNotificationService
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
 
+            var authorId = await context.Posts
+                .AsNoTracking()
+                .Where(p => p.Id == postId)
+                .Select(p => p.UserId)
+                .SingleOrDefaultAsync(cancellationToken);
+
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                    && u.AccountStatus == AccountStatus.Active
+                    && (authorId == null || u.Id != authorId))
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
@@ -393,45 +394,21 @@ public class ModerationNotificationService : IModerationNotificationService
         }
     }
 
-    public async Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default)
+    public Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default)
     {
-        try
-        {
-            if (string.IsNullOrWhiteSpace(authorId)) return;
-
-            using var scope = _scopeFactory.CreateScope();
-            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
-            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
-
-            var now = DateTime.UtcNow;
-            var snippet = CleanSnippet(contentSnippet);
-            var title = "Bài viết đang chờ kiểm duyệt";
-            var content = string.IsNullOrWhiteSpace(snippet)
-                ? "Bài viết của bạn đã được ghi nhận và đang trong hàng đợi chờ Quản lý kiểm duyệt trước khi hiển thị công khai."
-                : $"Bài viết \"{snippet}\" của bạn đã được tiếp nhận và đang trong hàng đợi chờ Quản lý kiểm duyệt trước khi hiển thị công khai.";
-
-            var notification = new Notification
-            {
-                UserId = authorId,
-                NotificationType = "COMMUNITY_POST_MODERATION",
-                Title = title,
-                Content = content,
-                IsRead = false,
-                CreatedAtUtc = now,
-                SourceEventType = "POST_PENDING_AUTHOR",
-                SourceEventKey = $"POST_MOD:{postId}:PENDING:AUTHOR:{authorId}:{now.Ticks}"
-            };
-
-            await context.Notifications.AddAsync(notification, cancellationToken);
-            await context.SaveChangesAsync(cancellationToken);
-
-            await SendRealtimeSafelyAsync(notifier, authorId, notification, new { postId, target = "post", status = "PENDING" }, _logger, cancellationToken);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Lỗi gửi thông báo bài viết #{PostId} đang chờ duyệt tới tác giả {AuthorId}", postId, authorId);
-        }
+        // Không gửi thông báo ngược lại cho chính tác giả vừa đăng/sửa bài viết (UI đã hiển thị trạng thái chờ duyệt).
+        return Task.CompletedTask;
     }
+
+    public Task NotifyRecruiterJobModeratedAsync(
+        string recruiterId,
+        long jobId,
+        string jobTitle,
+        string decision,
+        string? note,
+        string? managerId = null,
+        CancellationToken cancellationToken = default)
+        => NotifyRecruiterJobModeratedAsync(recruiterId, jobId, jobTitle, decision, note, details: null, managerId, cancellationToken);
 
     public async Task NotifyRecruiterJobModeratedAsync(
         string recruiterId,
@@ -439,6 +416,7 @@ public class ModerationNotificationService : IModerationNotificationService
         string jobTitle,
         string decision,
         string? note,
+        JobModerationNotificationDetails? details,
         string? managerId = null,
         CancellationToken cancellationToken = default)
     {
@@ -452,6 +430,9 @@ public class ModerationNotificationService : IModerationNotificationService
             string title;
             string content;
             var reasonText = string.IsNullOrWhiteSpace(note) ? "Nội dung chưa phù hợp tiêu chuẩn kiểm duyệt." : note.Trim();
+            var quotaLabel = string.Equals(details?.RefundedQuotaType, "URGENT", StringComparison.OrdinalIgnoreCase)
+                ? "tin tuyển gấp"
+                : "tin thường";
 
             if (dec == "APPROVED" || dec == "APPROVE")
             {
@@ -460,13 +441,45 @@ public class ModerationNotificationService : IModerationNotificationService
             }
             else if (dec == "REJECTED" || dec == "REJECT")
             {
-                title = "Tin tuyển dụng bị từ chối kiểm duyệt";
-                content = $"Tin tuyển dụng \"{jobTitle}\" của bạn đã bị từ chối kiểm duyệt. Lý do: {reasonText}";
+                if (details?.WarningCount is int warningCount)
+                {
+                    var maxWarnings = details.MaxWarnings > 0 ? details.MaxWarnings : 5;
+                    title = details.AccountLocked
+                        ? $"Tin bị từ chối & Tài khoản bị khóa ({warningCount}/{maxWarnings} lần cảnh cáo)"
+                        : $"Tin tuyển dụng bị từ chối & Cảnh cáo lần {warningCount}/{maxWarnings}";
+
+                    var parts = new List<string>
+                    {
+                        $"Tin tuyển dụng \"{jobTitle}\" của bạn đã bị Quản lý từ chối thẳng. Lý do: {reasonText}"
+                    };
+
+                    if (details.QuotaRefunded)
+                    {
+                        parts.Add($"Hệ thống đã hoàn lại +1 lượt đăng tin ({quotaLabel}) vào số dư của bạn.");
+                    }
+
+                    if (details.AccountLocked)
+                    {
+                        parts.Add($"Tài khoản của bạn đã ghi nhận đủ {warningCount}/{maxWarnings} lần cảnh cáo vi phạm nên đã bị hệ thống tự động khóa.");
+                    }
+                    else
+                    {
+                        var remaining = Math.Max(0, maxWarnings - warningCount);
+                        parts.Add($"Hệ thống ghi nhận cảnh cáo lần {warningCount}/{maxWarnings} (còn {remaining} lần; đạt {maxWarnings} lần tài khoản sẽ bị tự động khóa).");
+                    }
+
+                    content = string.Join(" ", parts);
+                }
+                else
+                {
+                    title = "Tin tuyển dụng bị từ chối kiểm duyệt";
+                    content = $"Tin tuyển dụng \"{jobTitle}\" của bạn đã bị từ chối kiểm duyệt. Lý do: {reasonText}";
+                }
             }
             else if (dec == "CHANGES_REQUESTED" || dec == "CHANGES")
             {
                 title = "Yêu cầu chỉnh sửa tin tuyển dụng";
-                content = $"Tin tuyển dụng \"{jobTitle}\" của bạn cần được chỉnh sửa trước khi đăng. Ghi chú từ người kiểm duyệt: {reasonText}";
+                content = $"Tin tuyển dụng \"{jobTitle}\" của bạn cần được chỉnh sửa trước khi phê duyệt. Lượt đăng tin (quota) của bạn vẫn được giữ nguyên (không bị trừ thêm khi sửa tin). Ghi chú từ Quản lý: {reasonText}";
             }
             else
             {
@@ -475,8 +488,9 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var now = DateTime.UtcNow;
 
-            // 1. Gửi thông báo đến Nhà tuyển dụng (Người đăng)
-            if (!string.IsNullOrWhiteSpace(recruiterId))
+            // 1. Gửi thông báo đến Nhà tuyển dụng (Người đăng) — không tự gửi nếu trùng manager thao tác
+            if (!string.IsNullOrWhiteSpace(recruiterId)
+                && !string.Equals(recruiterId, managerId, StringComparison.OrdinalIgnoreCase))
             {
                 var recruiterNotification = new Notification
                 {
@@ -492,50 +506,41 @@ public class ModerationNotificationService : IModerationNotificationService
 
                 await context.Notifications.AddAsync(recruiterNotification, cancellationToken);
                 await context.SaveChangesAsync(cancellationToken);
-                await SendRealtimeSafelyAsync(notifier, recruiterId, recruiterNotification, new { jobId, decision = dec }, _logger, cancellationToken);
+                await SendRealtimeSafelyAsync(
+                    notifier,
+                    recruiterId,
+                    recruiterNotification,
+                    new
+                    {
+                        jobId,
+                        target = "job",
+                        decision = dec,
+                        status = dec,
+                        quotaRefunded = details?.QuotaRefunded ?? false,
+                        refundedQuotaType = details?.RefundedQuotaType,
+                        warningCount = details?.WarningCount,
+                        maxWarnings = details?.MaxWarnings ?? 5,
+                        accountLocked = details?.AccountLocked ?? false
+                    },
+                    _logger,
+                    cancellationToken);
             }
 
-            // 2. Gửi thông báo xác nhận đến Quản lý thực hiện thao tác
+            // 2. Manager là người trực tiếp thao tác nên KHÔNG tạo/gửi thông báo ngược lại cho chính Manager;
+            // chỉ đánh dấu đã đọc các thông báo chờ duyệt trước đó của tin này.
             if (!string.IsNullOrWhiteSpace(managerId))
             {
-                string mgrTitle = dec switch
-                {
-                    "APPROVED" or "APPROVE" => "Đã phê duyệt tin tuyển dụng",
-                    "REJECTED" or "REJECT" => "Đã từ chối tin tuyển dụng",
-                    _ => "Đã yêu cầu chỉnh sửa tin tuyển dụng"
-                };
-                string mgrContent = dec switch
-                {
-                    "APPROVED" or "APPROVE" => $"Bạn đã phê duyệt thành công tin tuyển dụng \"{jobTitle}\". Tin hiện đang hiển thị công khai.",
-                    "REJECTED" or "REJECT" => $"Bạn đã từ chối tin tuyển dụng \"{jobTitle}\". Lý do: {reasonText}",
-                    _ => $"Bạn đã gửi yêu cầu chỉnh sửa tin \"{jobTitle}\". Ghi chú: {reasonText}"
-                };
-
-                var mgrNotification = new Notification
-                {
-                    UserId = managerId,
-                    NotificationType = "JOB_MODERATION",
-                    Title = mgrTitle,
-                    Content = mgrContent,
-                    IsRead = false,
-                    CreatedAtUtc = now,
-                    SourceEventType = $"JOB_MOD_MGR_{dec}",
-                    SourceEventKey = $"JOB_MOD:{jobId}:MGR_{dec}:{managerId}:{now.Ticks}"
-                };
-
-                await context.Notifications.AddAsync(mgrNotification, cancellationToken);
-
-                // Đánh dấu các thông báo chờ duyệt trước đó của tin này là đã đọc
                 var pendingNotifs = await context.Notifications
-                    .Where(n => n.UserId == managerId && n.SourceEventType == "JOB_PENDING" && n.SourceEventKey != null && n.SourceEventKey.StartsWith($"JOB_MOD:{jobId}:PENDING:"))
+                    .Where(n => n.UserId == managerId && !n.IsRead && n.SourceEventType == "JOB_PENDING" && n.SourceEventKey != null && n.SourceEventKey.StartsWith($"JOB_MOD:{jobId}:PENDING:"))
                     .ToListAsync(cancellationToken);
-                foreach (var pn in pendingNotifs)
+                if (pendingNotifs.Count > 0)
                 {
-                    pn.IsRead = true;
+                    foreach (var pn in pendingNotifs)
+                    {
+                        pn.IsRead = true;
+                    }
+                    await context.SaveChangesAsync(cancellationToken);
                 }
-
-                await context.SaveChangesAsync(cancellationToken);
-                await SendRealtimeSafelyAsync(notifier, managerId, mgrNotification, new { jobId, decision = dec, isManager = true }, _logger, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -581,8 +586,9 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var now = DateTime.UtcNow;
 
-            // 1. Gửi thông báo đến Tác giả bài viết (Người đăng)
-            if (!string.IsNullOrWhiteSpace(authorId))
+            // 1. Gửi thông báo đến Tác giả bài viết (Người đăng) — không tự gửi nếu trùng manager thao tác
+            if (!string.IsNullOrWhiteSpace(authorId)
+                && !string.Equals(authorId, managerId, StringComparison.OrdinalIgnoreCase))
             {
                 var authorNotification = new Notification
                 {
@@ -601,43 +607,21 @@ public class ModerationNotificationService : IModerationNotificationService
                 await SendRealtimeSafelyAsync(notifier, authorId, authorNotification, new { postId, isHidden, reason }, _logger, cancellationToken);
             }
 
-            // 2. Gửi thông báo xác nhận đến Quản lý thực hiện thao tác
+            // 2. Manager là người trực tiếp thao tác nên KHÔNG tạo/gửi thông báo ngược lại cho chính Manager;
+            // chỉ đánh dấu đã đọc các thông báo chờ duyệt trước đó của bài viết này.
             if (!string.IsNullOrWhiteSpace(managerId))
             {
-                var mgrTitle = !isHidden ? "Đã phê duyệt bài viết cộng đồng" : "Đã ẩn bài viết cộng đồng vi phạm";
-                var mgrContent = !isHidden
-                    ? (string.IsNullOrWhiteSpace(snippet)
-                        ? "Bạn đã phê duyệt thành công một bài viết cộng đồng. Bài viết hiện đang hiển thị công khai."
-                        : $"Bạn đã phê duyệt thành công bài viết: \"{snippet}\". Bài viết hiện đang hiển thị công khai trên cộng đồng.")
-                    : (string.IsNullOrWhiteSpace(snippet)
-                        ? $"Bạn đã ẩn một bài viết cộng đồng vi phạm. Lý do: {reasonText}"
-                        : $"Bạn đã ẩn bài viết: \"{snippet}\". Lý do: {reasonText}");
-
-                var mgrNotification = new Notification
-                {
-                    UserId = managerId,
-                    NotificationType = "COMMUNITY_POST_MODERATION",
-                    Title = mgrTitle,
-                    Content = mgrContent,
-                    IsRead = false,
-                    CreatedAtUtc = now,
-                    SourceEventType = isHidden ? "POST_MOD_MGR_HIDDEN" : "POST_MOD_MGR_APPROVED",
-                    SourceEventKey = $"POST_MOD:{postId}:MGR_{(isHidden ? "HIDDEN" : "APPROVED")}:{managerId}:{now.Ticks}"
-                };
-
-                await context.Notifications.AddAsync(mgrNotification, cancellationToken);
-
-                // Đánh dấu các thông báo chờ duyệt trước đó của bài viết này là đã đọc cho Manager này
                 var pendingNotifs = await context.Notifications
-                    .Where(n => n.UserId == managerId && n.SourceEventType == "POST_PENDING" && n.SourceEventKey != null && n.SourceEventKey.StartsWith($"POST_MOD:{postId}:PENDING:"))
+                    .Where(n => n.UserId == managerId && !n.IsRead && n.SourceEventType == "POST_PENDING" && n.SourceEventKey != null && n.SourceEventKey.StartsWith($"POST_MOD:{postId}:PENDING:"))
                     .ToListAsync(cancellationToken);
-                foreach (var pn in pendingNotifs)
+                if (pendingNotifs.Count > 0)
                 {
-                    pn.IsRead = true;
+                    foreach (var pn in pendingNotifs)
+                    {
+                        pn.IsRead = true;
+                    }
+                    await context.SaveChangesAsync(cancellationToken);
                 }
-
-                await context.SaveChangesAsync(cancellationToken);
-                await SendRealtimeSafelyAsync(notifier, managerId, mgrNotification, new { postId, isHidden, isManager = true }, _logger, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -765,7 +749,9 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN") && u.AccountStatus == AccountStatus.Active)
+                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                    && u.AccountStatus == AccountStatus.Active
+                    && u.Id != recruiterId)
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
@@ -865,28 +851,48 @@ public class ModerationNotificationService : IModerationNotificationService
             };
 
             var now = DateTime.UtcNow;
-            var notification = new Notification
+
+            if (!string.Equals(recruiterId, managerId, StringComparison.OrdinalIgnoreCase))
             {
-                UserId = recruiterId,
-                NotificationType = "RECRUITER_VERIFICATION",
-                Title = title,
-                Content = content,
-                IsRead = false,
-                CreatedAtUtc = now,
-                SourceEventType = $"RECRUITER_VERIFICATION_{statusCode}",
-                SourceEventKey = $"REC_VERIF:{requestId}:{statusCode}:{now.Ticks}"
-            };
+                var notification = new Notification
+                {
+                    UserId = recruiterId,
+                    NotificationType = "RECRUITER_VERIFICATION",
+                    Title = title,
+                    Content = content,
+                    IsRead = false,
+                    CreatedAtUtc = now,
+                    SourceEventType = $"RECRUITER_VERIFICATION_{statusCode}",
+                    SourceEventKey = $"REC_VERIF:{requestId}:{statusCode}:{now.Ticks}"
+                };
 
-            await context.Notifications.AddAsync(notification, cancellationToken);
-            await context.SaveChangesAsync(cancellationToken);
+                await context.Notifications.AddAsync(notification, cancellationToken);
+                await context.SaveChangesAsync(cancellationToken);
 
-            await SendRealtimeSafelyAsync(
-                notifier,
-                recruiterId,
-                notification,
-                new { requestId, status = statusCode, target = "recruiter_verification" },
-                _logger,
-                cancellationToken);
+                await SendRealtimeSafelyAsync(
+                    notifier,
+                    recruiterId,
+                    notification,
+                    new { requestId, status = statusCode, target = "recruiter_verification" },
+                    _logger,
+                    cancellationToken);
+            }
+
+            if (!string.IsNullOrWhiteSpace(managerId))
+            {
+                var submittedKey = $"REC_VERIF:{requestId}:SUBMITTED:{managerId}";
+                var pendingNotifs = await context.Notifications
+                    .Where(n => n.UserId == managerId && !n.IsRead && n.SourceEventKey == submittedKey)
+                    .ToListAsync(cancellationToken);
+                if (pendingNotifs.Count > 0)
+                {
+                    foreach (var pn in pendingNotifs)
+                    {
+                        pn.IsRead = true;
+                    }
+                    await context.SaveChangesAsync(cancellationToken);
+                }
+            }
         }
         catch (Exception ex)
         {

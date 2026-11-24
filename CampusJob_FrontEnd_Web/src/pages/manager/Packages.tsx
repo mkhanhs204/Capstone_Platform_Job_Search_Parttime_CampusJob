@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { ManagerShell } from "../../components/manager"
+import { ConfirmModal, ManagerShell } from "../../components/manager"
 import { Pill } from "../../components/recruiter"
 import { Card, Modal } from "../../components/seeker"
 import { Button, Field, TextareaField } from "../../components/ui"
@@ -54,6 +54,7 @@ export default function MPackages() {
 
   // Visibility toggling loading set (for individual buttons)
   const [togglingIds, setTogglingIds] = useState<Set<number>>(new Set())
+  const [confirmTogglePkg, setConfirmTogglePkg] = useState<ManagerPackageDto | null>(null)
 
   const loadPackages = async () => {
     try {
@@ -400,7 +401,7 @@ export default function MPackages() {
                     variant="ghost"
                     disabled={isToggling}
                     className="!px-3.5 !py-1.5 text-xs font-semibold"
-                    onClick={() => handleToggleVisibility(p)}
+                    onClick={() => setConfirmTogglePkg(p)}
                   >
                     {isToggling ? "Đang lưu..." : p.isActive ? "Ẩn gói" : "Mở bán"}
                   </Button>
@@ -598,6 +599,31 @@ export default function MPackages() {
             </div>
           )}
         </Modal>
+      )}
+
+      {/* Confirm Toggle Visibility Modal */}
+      {confirmTogglePkg && (
+        <ConfirmModal
+          title={
+            confirmTogglePkg.isActive
+              ? `Xác nhận ẩn gói "${confirmTogglePkg.name}"`
+              : `Xác nhận mở bán gói "${confirmTogglePkg.name}"`
+          }
+          subtitle={`Mã gói #${confirmTogglePkg.id}`}
+          description={
+            confirmTogglePkg.isActive
+              ? "Gói đăng tin sẽ tạm ngừng hiển thị trên trang mua gói của Nhà tuyển dụng (không ảnh hưởng lịch sử giao dịch cũ)."
+              : "Gói đăng tin sẽ được mở bán và hiển thị cho Nhà tuyển dụng lựa chọn mua ngay."
+          }
+          confirm={confirmTogglePkg.isActive ? "Ẩn gói" : "Mở bán gói"}
+          tone={confirmTogglePkg.isActive ? "warning" : "success"}
+          loading={togglingIds.has(confirmTogglePkg.id)}
+          onClose={() => setConfirmTogglePkg(null)}
+          onConfirm={async () => {
+            await handleToggleVisibility(confirmTogglePkg)
+            setConfirmTogglePkg(null)
+          }}
+        />
       )}
     </ManagerShell>
   )

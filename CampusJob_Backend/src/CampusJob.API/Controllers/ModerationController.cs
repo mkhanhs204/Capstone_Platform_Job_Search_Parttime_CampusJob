@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Jobs;
+using CampusJob.Application.Features.Moderation.Commands.DecideJobModeration;
 using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
 using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
@@ -80,6 +81,10 @@ public sealed class ModerationJobListItemDto
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
     public string? ModNote { get; init; }
+    public int RecruiterWarningCount { get; init; }
+    public int MaxJobRejectionWarnings { get; init; } = DecideJobModerationHandler.MaxJobRejectionWarnings;
+    public bool QuotaRefunded { get; init; }
+    public string RecruiterAccountStatus { get; init; } = string.Empty;
 }
 
 [ApiController]
@@ -88,22 +93,22 @@ public sealed class ModerationJobListItemDto
 public class ModerationController : ControllerBase
 {
     private readonly ModerationJobContentHandler _moderationJobContentHandler;
+    private readonly DecideJobModerationHandler _decideJobModerationHandler;
     private readonly GetPendingJobsHandler _pendingJobsHandler;
     private readonly GetHistoryJobsHandler _historyJobsHandler;
     private readonly CampusJobDbContext _context;
-    private readonly IModerationNotificationService? _moderationNotificationService;
     public ModerationController(
         ModerationJobContentHandler moderationJobContentHandler,
+        DecideJobModerationHandler decideJobModerationHandler,
         GetPendingJobsHandler pendingJobsHandler,
         GetHistoryJobsHandler getHistoryJobsHandler,
-        CampusJobDbContext context,
-        IModerationNotificationService? moderationNotificationService = null)
+        CampusJobDbContext context)
     {
         _moderationJobContentHandler = moderationJobContentHandler;
+        _decideJobModerationHandler = decideJobModerationHandler;
         _pendingJobsHandler = pendingJobsHandler;
         _historyJobsHandler = getHistoryJobsHandler;
         _context = context;
-        _moderationNotificationService = moderationNotificationService;
     }
 
     private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -130,6 +135,7 @@ public class ModerationController : ControllerBase
         var baseQuery = nonDraftJobs
             .AsNoTracking()
             .Include(j => j.Recruiter)
+                .ThenInclude(r => r.User)
             .Include(j => j.Category)
             .Include(j => j.RecurringShifts)
             .Include(j => j.JobTimeSlots);
@@ -190,7 +196,8 @@ public class ModerationController : ControllerBase
             .ToListAsync(cancellationToken);
 
         // Lấy lịch sử ghi chú kiểm duyệt gần nhất cho các job này
-        var jobIdsStr = jobs.Select(j => j.Id.ToString(CultureInfo.InvariantCulture)).ToList();
+        var jobIds = jobs.Select(j => j.Id).ToList();
+        var jobIdsStr = jobIds.Select(id => id.ToString(CultureInfo.InvariantCulture)).ToList();
         var latestActions = await _context.ModerationActions
             .AsNoTracking()
             .Where(a => a.ContentType == ModerationActionContentType.Job && jobIdsStr.Contains(a.TargetId))
@@ -200,6 +207,19 @@ public class ModerationController : ControllerBase
         var actionNotes = latestActions
             .GroupBy(a => a.TargetId)
             .ToDictionary(g => g.Key, g => g.FirstOrDefault()?.Reason);
+
+        var refundedJobIds = jobIds.Count > 0
+            ? (await _context.RecruiterQuotaLedgers
+                .AsNoTracking()
+                .Where(l => l.JobId.HasValue
+                    && jobIds.Contains(l.JobId.Value)
+                    && l.Reason == RecruiterQuotaLedgerReason.JobRejectedRefund
+                    && l.QuantityChange > 0)
+                .Select(l => l.JobId!.Value)
+                .Distinct()
+                .ToListAsync(cancellationToken))
+                .ToHashSet()
+            : new HashSet<long>();
 
         var items = jobs.Select(j =>
         {
@@ -211,18 +231,43 @@ public class ModerationController : ControllerBase
                 {
                     using var doc = JsonDocument.Parse(j.AiModerationResultJson);
                     var root = doc.RootElement;
-                    if (root.TryGetProperty("reason", out var rEl)) reason = rEl.GetString();
-                    else if (root.TryGetProperty("Reason", out var rEl2)) reason = rEl2.GetString();
+                    if (root.TryGetProperty("Summary", out var sEl) && sEl.ValueKind == JsonValueKind.String) reason = sEl.GetString();
+                    else if (root.TryGetProperty("summary", out var sEl2) && sEl2.ValueKind == JsonValueKind.String) reason = sEl2.GetString();
+                    else if (root.TryGetProperty("reason", out var rEl) && rEl.ValueKind == JsonValueKind.String) reason = rEl.GetString();
+                    else if (root.TryGetProperty("Reason", out var rEl2) && rEl2.ValueKind == JsonValueKind.String) reason = rEl2.GetString();
 
-                    if (root.TryGetProperty("flaggedKeywords", out var fkEl) && fkEl.ValueKind == JsonValueKind.Array)
+                    if ((root.TryGetProperty("Findings", out var findingsEl) || root.TryGetProperty("findings", out findingsEl))
+                        && findingsEl.ValueKind == JsonValueKind.Array)
                     {
-                        var words = fkEl.EnumerateArray().Select(w => w.GetString()).Where(w => !string.IsNullOrEmpty(w));
-                        evidence = string.Join(", ", words);
+                        var evidences = findingsEl.EnumerateArray()
+                            .Select(item =>
+                            {
+                                if (item.ValueKind != JsonValueKind.Object) return null;
+                                if (item.TryGetProperty("Evidence", out var ev) && ev.ValueKind == JsonValueKind.String) return ev.GetString();
+                                if (item.TryGetProperty("evidence", out var ev2) && ev2.ValueKind == JsonValueKind.String) return ev2.GetString();
+                                return null;
+                            })
+                            .Where(w => !string.IsNullOrWhiteSpace(w))
+                            .Distinct()
+                            .ToList();
+                        if (evidences.Count > 0)
+                        {
+                            evidence = string.Join(", ", evidences);
+                        }
                     }
-                    else if (root.TryGetProperty("FlaggedKeywords", out var fkEl2) && fkEl2.ValueKind == JsonValueKind.Array)
+
+                    if (string.IsNullOrWhiteSpace(evidence))
                     {
-                        var words = fkEl2.EnumerateArray().Select(w => w.GetString()).Where(w => !string.IsNullOrEmpty(w));
-                        evidence = string.Join(", ", words);
+                        if (root.TryGetProperty("flaggedKeywords", out var fkEl) && fkEl.ValueKind == JsonValueKind.Array)
+                        {
+                            var words = fkEl.EnumerateArray().Select(w => w.GetString()).Where(w => !string.IsNullOrEmpty(w));
+                            evidence = string.Join(", ", words);
+                        }
+                        else if (root.TryGetProperty("FlaggedKeywords", out var fkEl2) && fkEl2.ValueKind == JsonValueKind.Array)
+                        {
+                            var words = fkEl2.EnumerateArray().Select(w => w.GetString()).Where(w => !string.IsNullOrEmpty(w));
+                            evidence = string.Join(", ", words);
+                        }
                     }
                 }
                 catch
@@ -294,7 +339,11 @@ public class ModerationController : ControllerBase
                 Version = j.Version,
                 CreatedAtUtc = j.CreatedAtUtc,
                 ExpiredAtUtc = j.ExpiredAtUtc,
-                ModNote = note
+                ModNote = note,
+                RecruiterWarningCount = j.Recruiter?.JobRejectionWarningCount ?? 0,
+                MaxJobRejectionWarnings = DecideJobModerationHandler.MaxJobRejectionWarnings,
+                QuotaRefunded = refundedJobIds.Contains(j.Id),
+                RecruiterAccountStatus = j.Recruiter?.User?.AccountStatus.ToString() ?? string.Empty
             };
         }).ToList();
 
@@ -313,8 +362,7 @@ public class ModerationController : ControllerBase
     }
 
     /// <summary>
-    /// Xử lý quyết định kiểm duyệt tin tuyển dụng: Phê duyệt, Từ chối hoặc Yêu cầu chỉnh sửa.
-    /// Cập nhật trực tiếp trạng thái trong database và lưu vết ModerationAction.
+    /// Xử lý quyết định kiểm duyệt tin tuyển dụng: Phê duyệt, Yêu cầu chỉnh sửa (không hoàn quota) hoặc Từ chối thẳng (hoàn quota, ghi cảnh cáo và tự động khóa tài khoản khi đủ 5 lần).
     /// </summary>
     [HttpPatch("jobs/{id:long}/decision")]
     [Authorize]
@@ -323,140 +371,33 @@ public class ModerationController : ControllerBase
         [FromBody] ModerateJobDecisionRequest request,
         CancellationToken cancellationToken)
     {
-        var job = await _context.Jobs
-            .Include(j => j.Recruiter)
-            .Include(j => j.JobTimeSlots)
-                .ThenInclude(s => s.Applications)
-            .Include(j => j.RecurringShifts)
-                .ThenInclude(r => r.Applications)
-            .Include(j => j.Applications)
-            .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
+        var outcome = await _decideJobModerationHandler.HandleAsync(
+            new DecideJobModerationCommand(id, request.Decision, request.Note, CurrentUserId),
+            cancellationToken);
 
-        if (job is null)
+        if (outcome.IsNotFound)
         {
-            return NotFound(new { message = $"Không tìm thấy tin tuyển dụng #{id}." });
+            return NotFound(new { message = outcome.ValidationError });
         }
 
-        var dec = (request.Decision ?? "").Trim().ToUpperInvariant();
-        var prevStatus = job.ManagerModerationStatus;
-        var nowUtc = DateTime.UtcNow;
-        var isExpired = job.Status == JobStatus.Expired
-            || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= nowUtc);
-
-        if (job.Status == JobStatus.Draft)
+        if (!outcome.IsSuccess || outcome.Data is null)
         {
-            return BadRequest(new { message = "Không thể kiểm duyệt tin đang ở trạng thái Bản nháp (DRAFT)." });
-        }
-
-        ModerationActionAction actionEnum;
-        JobManagerModerationStatus newStatus;
-
-        if (dec == "APPROVED" || dec == "APPROVE")
-        {
-            if (job.Status == JobStatus.Closed)
-            {
-                return BadRequest(new { message = "Không thể duyệt lại tin tuyển dụng đã đóng (CLOSED)." });
-            }
-
-            if (isExpired)
-            {
-                return BadRequest(new { message = "Không thể duyệt lại tin tuyển dụng đã hết hạn (EXPIRED)." });
-            }
-
-            actionEnum = ModerationActionAction.Approve;
-            newStatus = JobManagerModerationStatus.Approved;
-            job.ManagerModerationStatus = newStatus;
-
-            // Chỉ tự động mở hiển thị nếu tin trước đó bị ẩn do Manager từ chối (REJECTED),
-            // giữ nguyên trạng thái ẩn nếu Nhà tuyển dụng chủ động tạm ẩn tin.
-            if (prevStatus == JobManagerModerationStatus.Rejected)
-            {
-                job.IsHidden = false;
-            }
-
-            if (job.FeaturedScore <= 0 && JobPublicationRules.IsPublic(job, nowUtc))
-            {
-                job.FeaturedScore = FeaturedJobScoring.Compute(
-                    new FeaturedJobScoringInput(
-                        job.Urgent,
-                        job.CreatedAtUtc,
-                        ValidApplicationCount: 0,
-                        SaveCount: 0,
-                        ViewCount: job.ViewCount,
-                        HasAvailableShift: JobAvailability.Count(job, nowUtc) > 0,
-                        RecruiterIsVerified: job.Recruiter?.IsVerified ?? true,
-                        ConfirmedReportCount: 0,
-                        PendingReportCount: 0),
-                    nowUtc,
-                    new FeaturedJobScoringWeights());
-                job.FeaturedScoreUpdatedAtUtc = nowUtc;
-            }
-        }
-        else if (dec == "REJECTED" || dec == "REJECT")
-        {
-            actionEnum = ModerationActionAction.Reject;
-            newStatus = JobManagerModerationStatus.Rejected;
-            job.ManagerModerationStatus = newStatus;
-            job.IsHidden = true;
-        }
-        else if (dec == "CHANGES_REQUESTED" || dec == "CHANGES")
-        {
-            if (job.Status == JobStatus.Closed || isExpired)
-            {
-                return BadRequest(new { message = "Không thể yêu cầu chỉnh sửa đối với tin đã đóng hoặc đã hết hạn." });
-            }
-
-            actionEnum = ModerationActionAction.Reject; // ghi vết phản hồi yêu cầu sửa
-            newStatus = JobManagerModerationStatus.ChangesRequested;
-            job.ManagerModerationStatus = newStatus;
-        }
-        else
-        {
-            return BadRequest(new { message = $"Quyết định '{request.Decision}' không hợp lệ. Hỗ trợ: APPROVED, REJECTED, CHANGES_REQUESTED." });
-        }
-
-        job.Version = Guid.NewGuid();
-
-        var modAction = new ModerationAction
-        {
-            ModeratorId = CurrentUserId,
-            ReportId = null,
-            ContentType = ModerationActionContentType.Job,
-            TargetId = job.Id.ToString(CultureInfo.InvariantCulture),
-            Action = actionEnum,
-            Reason = request.Note?.Trim(),
-            PreviousStatus = prevStatus.ToString(),
-            NewStatus = newStatus.ToString(),
-            CreatedAtUtc = nowUtc
-        };
-
-        _context.ModerationActions.Add(modAction);
-        await _context.SaveChangesAsync(cancellationToken);
-
-        // Gửi thông báo đến Nhà tuyển dụng và Quản lý về kết quả kiểm duyệt tin
-        if (_moderationNotificationService is not null)
-        {
-            await _moderationNotificationService.NotifyRecruiterJobModeratedAsync(
-                job.RecruiterId,
-                job.Id,
-                job.Title,
-                dec,
-                request.Note,
-                managerId: CurrentUserId,
-                cancellationToken: cancellationToken);
+            return BadRequest(new { message = outcome.ValidationError });
         }
 
         return Ok(new
         {
-            id = job.Id,
-            managerModerationStatus = job.ManagerModerationStatus.ToString(),
-            status = job.Status.ToString(),
-            isHidden = job.IsHidden,
-            message = newStatus == JobManagerModerationStatus.Approved
-                ? $"Đã phê duyệt tin tuyển dụng #{job.Id} thành công."
-                : newStatus == JobManagerModerationStatus.Rejected
-                ? $"Đã từ chối tin tuyển dụng #{job.Id}."
-                : $"Đã yêu cầu nhà tuyển dụng chỉnh sửa tin #{job.Id}."
+            id = outcome.Data.Id,
+            managerModerationStatus = outcome.Data.ManagerModerationStatus,
+            status = outcome.Data.Status,
+            isHidden = outcome.Data.IsHidden,
+            quotaRefunded = outcome.Data.QuotaRefunded,
+            refundedQuotaType = outcome.Data.RefundedQuotaType,
+            warningIssued = outcome.Data.WarningIssued,
+            warningCount = outcome.Data.WarningCount,
+            maxWarnings = outcome.Data.MaxWarnings,
+            accountLocked = outcome.Data.AccountLocked,
+            message = outcome.Data.Message
         });
     }
 

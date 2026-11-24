@@ -21,6 +21,7 @@ import {
   type PublicJobDetailDto,
 } from "../api"
 import { Modal, areaCls } from "../components/seeker"
+import ReportEvidenceUploader from "../components/ReportEvidenceUploader"
 import { JobCard } from "../components/JobCard"
 import { JobLocationMap } from "../components/JobLocationMap"
 import { Button, linkBtn } from "../components/ui"
@@ -96,6 +97,8 @@ export default function JobDetail({ id }: { id: number }) {
 
   const [reason, setReason] = useState("")
   const [detail, setDetail] = useState("")
+  const [reportEvidenceUrls, setReportEvidenceUrls] = useState<string[]>([])
+  const [uploadingReportEvidence, setUploadingReportEvidence] = useState(false)
   const [submittingReport, setSubmittingReport] = useState(false)
   const [err, setErr] = useState("")
   const [done, setDone] = useState("")
@@ -448,9 +451,10 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   const close = () => {
-    if (submittingApply || submittingReport) return
+    if (submittingApply || submittingReport || uploadingReportEvidence) return
     setModal(null)
     setErr("")
+    setReportEvidenceUrls([])
   }
 
   const canSubmitApply =
@@ -553,6 +557,12 @@ export default function JobDetail({ id }: { id: number }) {
     if (combinedReason.length > 1000) {
       return setErr("Nội dung báo cáo không được vượt quá 1000 ký tự.")
     }
+    if (uploadingReportEvidence) {
+      return setErr("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
+    }
+    if (reportEvidenceUrls.length === 0) {
+      return setErr("Vui lòng tải lên ít nhất 1 ảnh làm bằng chứng vi phạm.")
+    }
 
     setErr("")
     setSubmittingReport(true)
@@ -561,10 +571,12 @@ export default function JobDetail({ id }: { id: number }) {
         targetType: "JOB",
         targetId: String(jobDetail.id),
         reason: combinedReason,
+        evidenceImageUrls: reportEvidenceUrls,
       })
       setModal(null)
       setReason("")
       setDetail("")
+      setReportEvidenceUrls([])
       setDoneKind("report")
       setDone("Cảm ơn bạn, báo cáo vi phạm đã được gửi tới Quản trị viên để xem xét.")
     } catch (error) {
@@ -1697,16 +1709,27 @@ export default function JobDetail({ id }: { id: number }) {
               placeholder="Mô tả thêm (không bắt buộc)"
               aria-label="Mô tả thêm"
             />
+            <div className="mt-4">
+              <ReportEvidenceUploader
+                urls={reportEvidenceUrls}
+                onChange={(nextUrls) => {
+                  setReportEvidenceUrls(nextUrls)
+                  if (nextUrls.length > 0 && err) setErr("")
+                }}
+                onUploadingChange={setUploadingReportEvidence}
+                disabled={submittingReport}
+              />
+            </div>
             {err && (
               <p role="alert" className="mt-3 rounded-2xl bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
                 {err}
               </p>
             )}
             <div className="mt-6 flex justify-end gap-3">
-              <Button type="button" variant="ghost" disabled={submittingReport} onClick={close}>
+              <Button type="button" variant="ghost" disabled={submittingReport || uploadingReportEvidence} onClick={close}>
                 Hủy
               </Button>
-              <Button type="button" disabled={submittingReport} onClick={() => void submitReport()}>
+              <Button type="button" disabled={submittingReport || uploadingReportEvidence} onClick={() => void submitReport()}>
                 {submittingReport ? "Đang gửi báo cáo..." : "Gửi báo cáo"}
               </Button>
             </div>

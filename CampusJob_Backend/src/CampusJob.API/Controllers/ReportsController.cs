@@ -3,6 +3,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
+using CampusJob.Application.Features.Report.Commands.UploadEvidenceImage;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
 using CampusJob.Application.Features.Report.Queries.GetReports;
 using Microsoft.AspNetCore.Authorization;
@@ -40,6 +41,23 @@ public class ReportsController : ControllerBase
     {
         var result = await _createHandler.HandleAsync(command, CurrentUserId, cancellationToken);
         return StatusCode(StatusCodes.Status201Created,new {id = result.Value});
+    }
+
+    [HttpPost("evidence-images")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(UploadReportEvidenceImageHandler.MaxFileSize + 32 * 1024)]
+    [RequestFormLimits(MultipartBodyLengthLimit = UploadReportEvidenceImageHandler.MaxFileSize + 32 * 1024)]
+    public async Task<IActionResult> UploadEvidenceImage(
+        IFormFile? file,
+        [FromServices] UploadReportEvidenceImageHandler uploadHandler,
+        CancellationToken cancellationToken)
+    {
+        if (file is null || file.Length == 0)
+            throw new ValidationException("File", "Vui lòng chọn tệp ảnh bằng chứng hợp lệ.");
+
+        await using var stream = file.OpenReadStream();
+        var result = await uploadHandler.HandleAsync(stream, file.ContentType, file.Length, CurrentUserId, cancellationToken);
+        return Ok(new { imageUrl = result.Value });
     }
 
     [HttpGet]

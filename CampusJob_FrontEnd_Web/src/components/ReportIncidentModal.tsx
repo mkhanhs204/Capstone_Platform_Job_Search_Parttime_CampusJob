@@ -2,6 +2,7 @@ import { useState, useEffect } from "react"
 import { getErrorMessage, recruitersApi } from "../api"
 import { Button } from "./ui"
 import { useBodyScrollLock } from "../utils/useBodyScrollLock"
+import ReportEvidenceUploader from "./ReportEvidenceUploader"
 
 export interface ReportIncidentModalProps {
   isOpen: boolean
@@ -43,6 +44,8 @@ export default function ReportIncidentModal({
   const [selectedReason, setSelectedReason] = useState<string>(reasonList[0])
   const [customReason, setCustomReason] = useState("")
   const [details, setDetails] = useState("")
+  const [evidenceUrls, setEvidenceUrls] = useState<string[]>([])
+  const [uploadingEvidence, setUploadingEvidence] = useState(false)
   const [loading, setLoading] = useState(false)
   const [errorMsg, setErrorMsg] = useState("")
   const [successMsg, setSuccessMsg] = useState("")
@@ -53,6 +56,8 @@ export default function ReportIncidentModal({
       setSelectedReason(reasonList[0])
       setCustomReason("")
       setDetails("")
+      setEvidenceUrls([])
+      setUploadingEvidence(false)
       setErrorMsg("")
       setSuccessMsg("")
       setLoading(false)
@@ -96,12 +101,23 @@ export default function ReportIncidentModal({
       return
     }
 
+    if (uploadingEvidence) {
+      setErrorMsg("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
+      return
+    }
+
+    if (evidenceUrls.length === 0) {
+      setErrorMsg("Vui lòng tải lên ít nhất 1 ảnh làm bằng chứng vi phạm.")
+      return
+    }
+
     setLoading(true)
     try {
       await recruitersApi.createReport({
         targetType,
         targetId: String(targetId),
         reason: finalReason,
+        evidenceImageUrls: evidenceUrls,
       })
 
       setSuccessMsg("✓ Đã gửi báo cáo thành công! Ban quản trị hệ thống sẽ xem xét và xử lý.")
@@ -252,6 +268,17 @@ export default function ReportIncidentModal({
             />
           </div>
 
+          {/* Evidence Images Upload (Required) */}
+          <ReportEvidenceUploader
+            urls={evidenceUrls}
+            onChange={(nextUrls) => {
+              setEvidenceUrls(nextUrls)
+              if (nextUrls.length > 0 && errorMsg) setErrorMsg("")
+            }}
+            onUploadingChange={setUploadingEvidence}
+            disabled={loading || Boolean(successMsg)}
+          />
+
           {/* Alert Message */}
           {errorMsg && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 text-xs text-danger flex items-center gap-2 animate-in fade-in duration-150">
@@ -272,7 +299,7 @@ export default function ReportIncidentModal({
               type="button"
               variant="ghost"
               onClick={onClose}
-              disabled={loading}
+              disabled={loading || uploadingEvidence}
               className="!py-2 !px-4 text-xs font-semibold cursor-pointer"
             >
               Hủy
@@ -280,7 +307,7 @@ export default function ReportIncidentModal({
 
             <Button
               type="submit"
-              disabled={loading || Boolean(successMsg)}
+              disabled={loading || uploadingEvidence || Boolean(successMsg)}
               className="!py-2 !px-5 text-xs font-bold bg-danger hover:bg-danger/90 text-white shadow-md hover:shadow-lg transition cursor-pointer active:scale-95"
             >
               {loading ? "Đang gửi báo cáo..." : "🚩 Gửi báo cáo"}
