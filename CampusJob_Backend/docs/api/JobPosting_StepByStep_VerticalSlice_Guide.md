@@ -1140,7 +1140,7 @@ public class GetRecruiterJobsHandler
 - Bấm gọi `GET /api/jobs/my-jobs?pageNumber=1&pageSize=10`.
 - Bạn sẽ thấy tin tuyển dụng vừa tạo ở Chặng 1 xuất hiện cùng với `"totalShifts": 2`, `"totalVacancies": 5`, `"totalApplications": 0`, `"status": "OPEN"`, `"aiModerationStatus": "PENDING"`.
 
-> **Cập nhật thực tế (`JobRepository.GetRecruiterJobsPagedAsync`):** Bộ lọc `status=OPEN` và `status=EXPIRED` đã được nâng cấp theo thời gian thực (`nowUtc`): tin `OPEN` có `ExpiredAtUtc <= nowUtc` được tự động loại khỏi `OPEN` và gộp vào kết quả lọc `EXPIRED`, không phụ thuộc chu kỳ quét 5 phút của `JobExpirationWorker`.
+> **Cập nhật thực tế (`JobRepository.GetRecruiterJobsPagedAsync`):** Bộ lọc `status=OPEN` và `status=EXPIRED` đã được nâng cấp theo thời gian thực (`nowUtc`): tin `OPEN` có `ExpiredAtUtc <= nowUtc` được tự động loại khỏi `OPEN` và gộp vào kết quả lọc `EXPIRED`, không phụ thuộc chu kỳ quét 5 phút của `JobExpirationWorker`. Ngoài ra, tin ở trạng thái `DRAFT` được giới hạn tối đa **10 bản nháp/Recruiter** (`4024` — `DraftJobLimitReached`) và hỗ trợ xóa cứng qua `DELETE /api/jobs/{id}` (`DeleteDraftJobPostingHandler`, chỉ cho xóa tin `DRAFT`, mã `4025` — `OnlyDraftJobCanBeDeleted`).
 
 ---
 

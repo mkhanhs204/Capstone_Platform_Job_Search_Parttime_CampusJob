@@ -176,7 +176,8 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
                                                   ),
                                                   const SizedBox(width: 8),
                                                   StatusBadge(
-                                                      status: app.status),
+                                                      status: app.status,
+                                                      jobType: app.jobType),
                                                 ],
                                               ),
                                               const SizedBox(height: 6),

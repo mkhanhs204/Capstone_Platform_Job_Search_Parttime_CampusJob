@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
-import { JobCloseConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
+import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { JobLocationMap } from "../../components/JobLocationMap"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
@@ -59,6 +60,8 @@ export default function RJobDetail({ id }: { id: number }) {
   const [confirmHideModal, setConfirmHideModal] = useState<boolean>(false)
   const [closingJob, setClosingJob] = useState(false)
   const [confirmCloseModal, setConfirmCloseModal] = useState<boolean>(false)
+  const [deletingDraft, setDeletingDraft] = useState(false)
+  const [confirmDeleteDraftModal, setConfirmDeleteDraftModal] = useState(false)
   const [openMenu, setOpenMenu] = useState(false)
   const [showMapModal, setShowMapModal] = useState(false)
 
@@ -81,6 +84,7 @@ export default function RJobDetail({ id }: { id: number }) {
   const [newCritValue, setNewCritValue] = useState("")
   const [newCritRequired, setNewCritRequired] = useState(true)
   const [critSaving, setCritSaving] = useState(false)
+  const [confirmCriteriaModal, setConfirmCriteriaModal] = useState(false)
   const [critError, setCritError] = useState("")
   const [critSuccess, setCritSuccess] = useState("")
 
@@ -161,6 +165,27 @@ export default function RJobDetail({ id }: { id: number }) {
     }
   }
 
+  const handleConfirmDeleteDraft = async () => {
+    if (!job) return
+    setDeletingDraft(true)
+    setActionError("")
+    try {
+      await recruitersApi.deleteDraftJob(job.id)
+      try {
+        sessionStorage.setItem("recruiter_jobs_flash", `Đã xóa bản nháp "${job.title}" thành công.`)
+      } catch {
+        // ignore storage error
+      }
+      setConfirmDeleteDraftModal(false)
+      window.location.hash = "#/r/jobs"
+    } catch (e) {
+      setActionError(getErrorMessage(e))
+      setConfirmDeleteDraftModal(false)
+    } finally {
+      setDeletingDraft(false)
+    }
+  }
+
   const startEditCriteria = () => {
     const source =
       criteriaMgmt?.criteria?.map((c) => ({
@@ -210,8 +235,13 @@ export default function RJobDetail({ id }: { id: number }) {
     setDraftCriteria((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  const saveCriteria = async () => {
+  const saveCriteria = async (skipConfirm = false) => {
     if (!job) return
+    if (!skipConfirm) {
+      setConfirmCriteriaModal(true)
+      return
+    }
+    setConfirmCriteriaModal(false)
     setCritSaving(true)
     setCritError("")
     setCritSuccess("")
@@ -457,7 +487,16 @@ export default function RJobDetail({ id }: { id: number }) {
             </button>
           ) : null}
 
-          {normStatus !== "Draft" && (
+          {normStatus === "Draft" ? (
+            <button
+              type="button"
+              disabled={deletingDraft}
+              onClick={() => setConfirmDeleteDraftModal(true)}
+              className="inline-flex h-9 items-center justify-center rounded-full border border-danger/30 bg-white px-4 text-xs font-bold text-danger hover:bg-danger/10 transition-colors"
+            >
+              Xóa nháp
+            </button>
+          ) : (
             <a
               href={`#/r/candidates?jobId=${job.id}`}
               className="inline-flex h-9 items-center justify-center rounded-full bg-sun hover:bg-sun-hover text-navy px-4 text-xs font-bold shadow-sm transition-colors"
@@ -1436,6 +1475,37 @@ export default function RJobDetail({ id }: { id: number }) {
         loading={closingJob}
         onClose={() => setConfirmCloseModal(false)}
         onConfirm={() => void handleConfirmCloseJob()}
+      />
+
+      <JobDeleteDraftConfirmModal
+        open={confirmDeleteDraftModal && Boolean(job)}
+        jobTitle={job.title}
+        loading={deletingDraft}
+        onClose={() => setConfirmDeleteDraftModal(false)}
+        onConfirm={() => void handleConfirmDeleteDraft()}
+      />
+
+      <ConfirmDialog
+        open={confirmCriteriaModal && Boolean(job)}
+        title="Xác nhận lưu tiêu chí sàng lọc AI?"
+        description={
+          <>
+            Bạn sắp cập nhật bộ tiêu chí sàng lọc AI gồm <strong>{draftCriteria.length} tiêu chí</strong> cho tin{" "}
+            <strong>"{job.title}"</strong>.
+          </>
+        }
+        details={
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Số tiêu chí bắt buộc: <strong>{draftCriteria.filter((c) => c.isRequired).length}</strong>.</li>
+            <li>Lưu ý quy tắc công bằng (BR-29): Ngay khi có ứng viên đầu tiên nộp đơn, bộ tiêu chí này sẽ bị <strong>khóa cứng</strong> và không thể chỉnh sửa nữa.</li>
+          </ul>
+        }
+        confirmLabel="Xác nhận lưu tiêu chí"
+        cancelLabel="Xem lại"
+        tone="primary"
+        busy={critSaving}
+        onClose={() => setConfirmCriteriaModal(false)}
+        onConfirm={() => void saveCriteria(true)}
       />
 
       {showMapModal && !job.isRemote && Boolean(job.latitude && job.longitude) && (

@@ -250,10 +250,18 @@ void main() {
   });
 
   group('Work action guard', () {
-    test('hides no-show and allows completion for ProjectDeadline', () {
-      final guard = evaluateWorkActionGuard(jobType: 3);
-      expect(guard.canReportNoShow, isFalse);
-      expect(guard.canConfirmComplete, isTrue);
+    test('enforces post-deadline no-show window and allows early completion for ProjectDeadline', () {
+      final noDeadline = evaluateWorkActionGuard(jobType: 3);
+      expect(noDeadline.canReportNoShow, isFalse);
+      expect(noDeadline.canConfirmComplete, isTrue);
+
+      final afterDeadline = evaluateWorkActionGuard(
+        jobType: 3,
+        deadline: '2026-11-20T08:00:00Z',
+        nowUtc: DateTime.utc(2026, 11, 21, 10, 0),
+      );
+      expect(afterDeadline.canReportNoShow, isTrue);
+      expect(afterDeadline.canConfirmComplete, isTrue);
     });
 
     test('disables actions before workStartsAtUtc', () {
@@ -302,6 +310,8 @@ void main() {
               StatusBadge(status: 'OFFERED'),
               StatusBadge(status: 'CONFIRMED', jobType: 1),
               StatusBadge(status: 'CONFIRMED', jobType: 3),
+              StatusBadge(status: 'NO_SHOW', jobType: 1),
+              StatusBadge(status: 'NO_SHOW', jobType: 3),
               StatusBadge(status: 'REJECTED'),
               StatusBadge(status: 'DECLINED'),
               StatusBadge(status: 'COMPLETED'),
@@ -317,6 +327,8 @@ void main() {
     expect(find.text('Đã gửi lời mời'), findsOneWidget);
     expect(find.text('Đã chốt ca'), findsOneWidget);
     expect(find.text('Đã nhận việc'), findsOneWidget);
+    expect(find.text('Vắng mặt'), findsOneWidget);
+    expect(find.text('Không bàn giao'), findsOneWidget);
     expect(find.text('Đã từ chối'), findsOneWidget);
     expect(find.text('Từ chối lời mời'), findsOneWidget);
     expect(find.text('Hoàn thành'), findsOneWidget);
@@ -441,7 +453,7 @@ void main() {
 
     test('formatApplicationStatusReasonVi maps system codes to Vietnamese', () {
       expect(formatApplicationStatusReasonVi('OFFER_CONFIRMED'), 'Ứng viên đã đồng ý nhận việc.');
-      expect(formatApplicationStatusReasonVi('CANDIDATE_NO_SHOW'), 'Ứng viên không đến nhận ca (vắng mặt).');
+      expect(formatApplicationStatusReasonVi('CANDIDATE_NO_SHOW'), 'Nhà tuyển dụng ghi nhận vắng mặt / không bàn giao công việc.');
       expect(formatApplicationStatusReasonVi('OFFER_EXPIRED'), 'Lời mời nhận việc đã hết thời hạn phản hồi.');
       expect(formatApplicationStatusReasonVi('Lý do tùy chỉnh'), 'Lý do tùy chỉnh');
     });

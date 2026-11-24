@@ -14,6 +14,7 @@ public class Notification : BaseEntity<long>
     public string NotificationType { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public string Content { get; set; } = string.Empty;
+    public string? Payload { get; set; }
     public bool IsRead { get; set; } = false;
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;
     public User User { get; set; } = null!;

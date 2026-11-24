@@ -256,29 +256,77 @@ public class ReportCandidateNoShowHandlerTests
         Assert.Equal(ApplicationStatus.NoShow, result.Value.CurrentStatus);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task HandleAsync_RejectsProjectNoShowWithoutWritingChanges(bool hasTimeSlot)
+    [Fact]
+    public async Task HandleAsync_ProjectDeadline_ShouldThrowShiftNotStarted_WhenBeforeDeadline()
     {
         var job = CreateSampleJob();
         job.JobType = JobType.ProjectDeadline;
+        job.Vacancies = 2;
+        job.Deadline = DateTime.UtcNow.AddHours(6);
         _jobRepo.JobToReturn = job;
-        var shift = hasTimeSlot ? CreateStartedShift() : null;
-        var application = CreateApplication(shift: shift);
-        application.JobTimeSlotId = shift?.Id;
+
+        var application = CreateApplication(shift: null);
+        application.JobTimeSlotId = null;
+        application.Job = job;
+        job.Applications.Add(application);
         _appRepo.ApplicationWithShiftToReturn = application;
 
         var ex = await Assert.ThrowsAsync<AppException>(() =>
-            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Ứng viên vắng mặt", job.Id, application.Id)));
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Quá hạn không bàn giao sản phẩm", job.Id, application.Id)));
 
-        Assert.Equal(ErrorCode.NoShowNotSupportedForProject, ex.ErrorCode);
+        Assert.Equal(ErrorCode.ShiftNotStartedCannotMarkOutcome, ex.ErrorCode);
         Assert.Equal(ApplicationStatus.Confirmed, application.Status);
         Assert.False(_unitOfWork.BeginTransactionCalled);
-        Assert.Null(_appRepo.UpdatedApplication);
-        Assert.Null(_appRepo.AddedStatusHistory);
-        Assert.Null(_appRepo.AddedNotification);
-        Assert.Null(_appRepo.AddedOutbox);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ProjectDeadline_ShouldReportNoShowAndReleaseCapacity_WhenWithin72HoursAfterDeadline()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        job.Vacancies = 2;
+        job.Deadline = DateTime.UtcNow.AddHours(-2);
+        _jobRepo.JobToReturn = job;
+
+        var application = CreateApplication(shift: null);
+        application.JobTimeSlotId = null;
+        application.Job = job;
+        job.Applications.Add(application);
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var result = await CreateHandler().HandleAsync(
+            new ReportCandidateNoShowCommand("Quá hạn không bàn giao sản phẩm", job.Id, application.Id));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.NoShow, result.Value.CurrentStatus);
+        Assert.Equal(2, result.Value.ShiftAvailableVacancies);
+        Assert.NotNull(_appRepo.AddedNotification);
+        Assert.Equal("Ghi nhận không bàn giao dự án", _appRepo.AddedNotification!.Title);
+        Assert.NotNull(_appRepo.AddedOutbox);
+        Assert.Contains("ProjectDeadline", _appRepo.AddedOutbox!.Payload);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ProjectDeadline_ShouldThrowOutcomeGracePeriodExpired_WhenOver72HoursAfterDeadline()
+    {
+        var job = CreateSampleJob();
+        job.JobType = JobType.ProjectDeadline;
+        job.Vacancies = 2;
+        job.Deadline = DateTime.UtcNow.AddHours(-74);
+        _jobRepo.JobToReturn = job;
+
+        var application = CreateApplication(shift: null);
+        application.JobTimeSlotId = null;
+        application.Job = job;
+        job.Applications.Add(application);
+        _appRepo.ApplicationWithShiftToReturn = application;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new ReportCandidateNoShowCommand("Quá hạn không bàn giao sản phẩm", job.Id, application.Id)));
+
+        Assert.Equal(ErrorCode.OutcomeGracePeriodExpired, ex.ErrorCode);
+        Assert.Equal(ApplicationStatus.Confirmed, application.Status);
+        Assert.False(_unitOfWork.BeginTransactionCalled);
     }
 
     // =========================================================================

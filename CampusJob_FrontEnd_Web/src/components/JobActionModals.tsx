@@ -128,3 +128,65 @@ export function JobCloseConfirmModal({
     </div>
   )
 }
+
+export function JobDeleteDraftConfirmModal({
+  open,
+  jobTitle,
+  loading,
+  onClose,
+  onConfirm,
+}: {
+  open: boolean
+  jobTitle: string
+  loading: boolean
+  onClose: () => void
+  onConfirm: () => void
+}) {
+  useBodyScrollLock(open)
+  if (!open) return null
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center overscroll-contain bg-navy/40 p-4 backdrop-blur-sm"
+    >
+      <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+        <div className="flex items-center gap-3">
+          <span className="flex size-10 items-center justify-center rounded-2xl bg-danger/10 text-xl text-danger">
+            🗑️
+          </span>
+          <div>
+            <h3 className="font-display text-base font-bold text-navy">
+              Xác nhận xóa bản nháp
+            </h3>
+            <p className="text-xs text-ink-soft">{jobTitle}</p>
+          </div>
+        </div>
+
+        <p className="mt-4 text-xs leading-relaxed text-ink">
+          Bản nháp này cùng toàn bộ lịch ca và tiêu chí sàng lọc đi kèm sẽ bị xóa vĩnh viễn và không thể khôi phục.
+        </p>
+
+        <div className="mt-6 flex justify-end gap-3">
+          <Button
+            variant="ghost"
+            disabled={loading}
+            onClick={onClose}
+            className="!text-xs"
+          >
+            Hủy bỏ
+          </Button>
+          <Button
+            variant="primary"
+            disabled={loading}
+            onClick={onConfirm}
+            className="!bg-danger !text-white hover:!bg-danger/90 !text-xs font-bold"
+          >
+            {loading ? "Đang xóa..." : "Xóa bản nháp"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}

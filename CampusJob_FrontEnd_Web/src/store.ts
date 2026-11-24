@@ -201,6 +201,33 @@ export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
 }
 
 
+function extractTargetHref(payload: unknown): string | undefined {
+  if (!payload) return undefined
+  let parsed: any = payload
+  if (typeof payload === "string") {
+    try {
+      parsed = JSON.parse(payload)
+    } catch {
+      return undefined
+    }
+  }
+  if (!parsed || typeof parsed !== "object") return undefined
+  if (typeof parsed.targetUrl === "string" && parsed.targetUrl.trim()) {
+    return parsed.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+  }
+  if (typeof parsed.url === "string" && parsed.url.trim()) {
+    return parsed.url.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+  }
+  if (parsed.alertMode === "digest" && parsed.minScore != null) {
+    const jobIds = Array.isArray(parsed.jobIds) ? parsed.jobIds.join(",") : ""
+    return `#/jobs?tab=matching&minScore=${encodeURIComponent(String(parsed.minScore))}${jobIds ? `&alertJobs=${encodeURIComponent(jobIds)}` : ""}`
+  }
+  if (parsed.jobId != null) {
+    return `#/job/${parsed.jobId}`
+  }
+  return undefined
+}
+
 export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
   return {
     id: dto.id,
@@ -208,6 +235,7 @@ export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
     body: dto.content,
     at: formatUtcDateVi(dto.createdAtUtc),
     read: dto.isRead,
+    href: extractTargetHref(dto.payload),
   }
 }
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
@@ -315,7 +343,7 @@ const initial: State = {
     { jobId: 9014, status: "Mời phỏng vấn", at: "12/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
     { jobId: 8992, status: "Đã xem hồ sơ", at: "14/02/2026", cv: "CV_Nguyen_Minh_Anh.pdf", note: "" },
   ],
-  busy: ["T2-08:00", "T2-09:00", "T2-10:00", "T3-08:00", "T3-09:00", "T4-13:00", "T4-14:00", "T4-15:00", "T5-08:00", "T5-09:00", "T6-08:00", "T6-09:00"],
+  busy: [],
   scheduleOverview: null,
   seekerPreferences: null,
   prefs: { cats: ["Phục vụ", "Gia sư"], districts: ["Cầu Giấy"], minPay: 25000, shiftType: "Tất cả", alert: true },
@@ -369,10 +397,15 @@ let authSessionVersion = 0
 let savedRequestId = 0
 let savedRevision = 0
 const savedWrites = new Map<number, symbol>()
+let weeklyScheduleSaveSeq = 0
+let weeklyScheduleSaveQueue: Promise<void> = Promise.resolve()
+let lastConfirmedBusy: string[] | null = null
 function invalidateSavedSession() {
   savedRequestId++
   savedRevision++
   savedWrites.clear()
+  weeklyScheduleSaveSeq++
+  lastConfirmedBusy = null
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("storage", (e: StorageEvent) => {
@@ -527,6 +560,11 @@ export const actions = {
         : { role, name: "", phone: "", school: "", major: "", year: "" }
     update((s) => ({ ...s, user: { ...(s.user?.role === role ? s.user : demo), role, email } as State["user"] }))
   },
+  requestLogout(redirectTo = "/#/home") {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("cjs-request-logout", { detail: { redirectTo } }))
+    }
+  },
   async logout(redirectTo = "/#/login") {
     const token = localStorage.getItem("cjs_access_token") ?? undefined
     localStorage.removeItem("cjs_access_token")
@@ -677,17 +715,19 @@ export const actions = {
     try {
       const token = localStorage.getItem("cjs_access_token")
       const userId = state.user?.id
-      if (!token || !actions.isCurrentUser(userId)) return
+      if (!token || !actions.isCurrentUser(userId)) return null
       const overview = await schedulesApi.getMySchedule()
-      if (!actions.isCurrentUser(userId)) return
+      if (!actions.isCurrentUser(userId)) return null
       const busyKeys = mapBackendToBusyKeys(overview)
+      lastConfirmedBusy = busyKeys
       update((s) => ({
         ...s,
         scheduleOverview: overview,
         busy: busyKeys,
       }))
+      return overview
     } catch {
-      // Keep local mock if API fails
+      return null
     }
   },
   async fetchPreferences() {
@@ -728,30 +768,71 @@ export const actions = {
     }))
     return updated
   },
-  toggleBusy: (k: string) => {
+  toggleBusy: (k: string): Promise<void> => {
     const nextBusy = state.busy.includes(k) ? state.busy.filter((x) => x !== k) : [...state.busy, k]
-    update((s) => ({ ...s, busy: nextBusy }))
-    actions.syncWeeklySchedule(nextBusy)
+    return actions.setBusy(nextBusy)
   },
-  clearBusy: () => {
-    update((s) => ({ ...s, busy: [] }))
-    actions.syncWeeklySchedule([])
+  clearBusy: (): Promise<void> => {
+    return actions.setBusy([])
   },
-  setBusy: (busy: string[]) => {
-    update((s) => ({ ...s, busy }))
-    actions.syncWeeklySchedule(busy)
-  },
-  async syncWeeklySchedule(busyKeys?: string[]) {
-    try {
-      const token = localStorage.getItem("cjs_access_token")
-      if (!token) return
-      const keys = busyKeys ?? state.busy
-      const slots = state.scheduleOverview?.availableGridSlots ?? []
-      const cmd = mapBusyKeysToBackend(keys, slots)
-      await schedulesApi.updateWeeklySchedule(cmd)
-    } catch {
-      // ignore
+  setBusy: (busy: string[]): Promise<void> => {
+    if (lastConfirmedBusy === null) {
+      lastConfirmedBusy = [...state.busy]
     }
+    const nextBusy = [...busy]
+    update((s) => ({ ...s, busy: nextBusy }))
+    return actions.syncWeeklySchedule(nextBusy)
+  },
+  syncWeeklySchedule(busyKeys?: string[]): Promise<void> {
+    const token = localStorage.getItem("cjs_access_token")
+    const userId = state.user?.id
+    const session = authSessionVersion
+    if (!token || !actions.isCurrentUser(userId)) {
+      return Promise.reject(new Error("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại."))
+    }
+
+    const keys = [...(busyKeys ?? state.busy)]
+    const seq = ++weeklyScheduleSaveSeq
+
+    const runSave = async () => {
+      // Nếu đã có thao tác lưu mới hơn xếp hàng phía sau, bỏ qua lần ghi cũ để tránh race condition
+      if (seq !== weeklyScheduleSaveSeq) return
+      if (session !== authSessionVersion || !actions.isCurrentUser(userId) || !localStorage.getItem("cjs_access_token")) {
+        return
+      }
+
+      try {
+        let slots = state.scheduleOverview?.availableGridSlots ?? []
+        if (slots.length === 0) {
+          const overview = await schedulesApi.getMySchedule()
+          if (seq !== weeklyScheduleSaveSeq || session !== authSessionVersion || !actions.isCurrentUser(userId)) {
+            return
+          }
+          slots = overview.availableGridSlots ?? []
+          update((s) => ({ ...s, scheduleOverview: overview }))
+        }
+
+        const cmd = mapBusyKeysToBackend(keys, slots)
+        await schedulesApi.updateWeeklySchedule(cmd)
+
+        if (session === authSessionVersion && actions.isCurrentUser(userId)) {
+          lastConfirmedBusy = keys
+        }
+      } catch (err) {
+        // Chỉ rollback nếu không có yêu cầu lưu mới hơn và vẫn thuộc cùng phiên người dùng
+        if (seq === weeklyScheduleSaveSeq && session === authSessionVersion && actions.isCurrentUser(userId)) {
+          if (lastConfirmedBusy !== null) {
+            const rollbackBusy = [...lastConfirmedBusy]
+            update((s) => ({ ...s, busy: rollbackBusy }))
+          }
+        }
+        throw err
+      }
+    }
+
+    const task = weeklyScheduleSaveQueue.then(runSave, runSave)
+    weeklyScheduleSaveQueue = task.catch(() => {})
+    return task
   },
   async addSpecificBusyDate(req: AddSpecificBusyDateRequest) {
     const item = await schedulesApi.addSpecificBusyDate(req)

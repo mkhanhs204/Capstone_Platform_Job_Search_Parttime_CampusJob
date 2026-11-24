@@ -4,6 +4,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:provider/provider.dart';
 import 'core/constants/app_colors.dart';
 import 'core/network/api_client.dart';
+import 'core/services/notification_navigation.dart';
+import 'core/services/push_notification_service.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/application_provider.dart';
 import 'providers/auth_provider.dart';
@@ -33,6 +35,7 @@ void main() async {
   };
 
   await ApiClient().init();
+  await PushNotificationService.instance.initialize();
   runApp(const CampusJobApp());
 }
 
@@ -53,6 +56,7 @@ class CampusJobApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
       ],
       child: MaterialApp(
+        navigatorKey: rootNavigatorKey,
         title: 'CampusJob — Sinh viên & Nhà tuyển dụng',
         debugShowCheckedModeBanner: false,
         locale: const Locale('vi', 'VN'),
@@ -80,12 +84,36 @@ class AuthWrapper extends StatefulWidget {
 }
 
 class _AuthWrapperState extends State<AuthWrapper> {
+  String? _syncedNotifUserId;
+
   @override
   void initState() {
     super.initState();
     ApiClient().onSessionExpired = _handleSessionExpired;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<AuthProvider>().tryAutoLogin();
+    });
+  }
+
+  void _syncNotificationLifecycle(AuthProvider authProvider) {
+    final user = authProvider.currentUser;
+    final userId = (authProvider.isAuthenticated &&
+            user != null &&
+            user.isAllowedLoginRole)
+        ? user.id
+        : null;
+    if (userId == _syncedNotifUserId) return;
+
+    final previousUserId = _syncedNotifUserId;
+    _syncedNotifUserId = userId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final notifProvider = context.read<NotificationProvider>();
+      if (userId != null) {
+        notifProvider.startRealtimeSync(userId);
+      } else if (previousUserId != null) {
+        notifProvider.stopRealtimeSync(unregisterDevice: true);
+      }
     });
   }
 
@@ -113,6 +141,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
+    _syncNotificationLifecycle(authProvider);
 
     if (!authProvider.isInitialized) {
       return Scaffold(

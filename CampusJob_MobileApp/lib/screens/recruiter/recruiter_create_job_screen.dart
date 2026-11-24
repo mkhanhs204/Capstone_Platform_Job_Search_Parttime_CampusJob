@@ -8,9 +8,11 @@ import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/camera_service.dart';
 import '../../core/services/location_service.dart';
+import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import 'recruiter_packages_screen.dart';
@@ -340,7 +342,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _isRemote = job.isRemote;
       _publishNow = job.status.toUpperCase() == 'OPEN';
       if (job.deadline != null && job.deadline!.isNotEmpty) {
-        final dl = DateTime.tryParse(job.deadline!)?.toLocal();
+        final dl = DateFormatter.tryParseLocal(job.deadline);
         if (dl != null) {
           _deadlineController.text = _toIsoDate(dl);
           _deadlineTimeController.text =
@@ -350,7 +352,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         }
       }
       if (job.expiredAtUtc != null && job.expiredAtUtc!.isNotEmpty) {
-        final exp = DateTime.tryParse(job.expiredAtUtc!)?.toLocal();
+        final exp = DateFormatter.tryParseLocal(job.expiredAtUtc);
         if (exp != null) {
           _expiredDateController.text = _toIsoDate(exp);
           _expiredTimeController.text =
@@ -1520,7 +1522,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     final lifetimeAnchor = (_isOpenEditing &&
             widget.editingJob?.createdAtUtc.isNotEmpty == true)
-        ? (DateTime.tryParse(widget.editingJob!.createdAtUtc)?.toLocal() ?? now)
+        ? (DateFormatter.tryParseLocal(widget.editingJob!.createdAtUtc) ?? now)
         : now;
     if (expiredAt.isAfter(lifetimeAnchor.add(const Duration(days: 60)))) {
       _showNotice(
@@ -1801,6 +1803,34 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       }
     }
 
+    if (requiresQuota) {
+      final q = provider.quota;
+      final remainingAfter = q == null
+          ? null
+          : (_urgent
+              ? (q.urgentPostsRemaining - 1).clamp(0, 999999)
+              : (q.normalPostsRemaining - 1).clamp(0, 999999));
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Xác nhận đăng tin tuyển dụng?',
+        message:
+            'Tin "${_titleController.text.trim()}" sẽ được xuất bản và đưa vào kiểm duyệt AI.',
+        bullets: [
+          _urgent
+              ? 'Hạn mức sử dụng: 1 lượt Tin tuyển gấp (Urgent).'
+              : 'Hạn mức sử dụng: 1 lượt Tin thường (Normal).',
+          if (remainingAfter != null)
+            _urgent
+                ? 'Số dư còn lại sau khi đăng: $remainingAfter lượt gấp.'
+                : 'Số dư còn lại sau khi đăng: $remainingAfter lượt thường.',
+          'Sau khi có ứng viên đầu tiên nộp đơn, nội dung chính và tiêu chí AI sẽ bị khóa để đảm bảo công bằng.',
+        ],
+        confirmLabel: 'Xác nhận đăng tin',
+        cancelLabel: 'Xem lại',
+      );
+      if (!confirmed || !mounted) return;
+    }
+
     final bool ok;
     if (_isEditing) {
       final keepExistingCoords =
@@ -1862,25 +1892,39 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
 
     if (!mounted) return;
     if (ok) {
+      if (!_isEditing &&
+          provider.coverUploadWarning != null &&
+          provider.coverUploadWarning!.isNotEmpty) {
+        _showNotice(
+          '${provider.coverUploadWarning!} Bạn có thể vào Sửa tin để tải lại ảnh bìa.',
+          color: AppColors.warning,
+        );
+        Navigator.pop(context, true);
+        return;
+      }
       final successText = _isEditing
           ? (widget.editingJob!.managerModerationStatus == 'CHANGES_REQUESTED'
               ? 'Đã cập nhật & gửi duyệt lại thành công!'
               : (!_isOpenEditing && _publishNow
                   ? 'Xuất bản tin tuyển dụng thành công!'
-                  : 'Cập nhật tin tuyển dụng thành công!'))
+                  : (!_isOpenEditing && !_publishNow
+                      ? 'Đã cập nhật bản nháp thành công!'
+                      : 'Cập nhật tin tuyển dụng thành công!')))
           : (_publishNow
               ? 'Đăng tin tuyển dụng thành công!'
               : 'Đã lưu tin ở dạng bản nháp.');
       _showNotice(successText, color: AppColors.success);
       Navigator.pop(context, true);
     } else {
-      _showNotice(
-        provider.errorMessage ??
-            (_isEditing
-                ? 'Không thể cập nhật tin tuyển dụng.'
-                : 'Không thể tạo tin tuyển dụng.'),
-        color: AppColors.error,
-      );
+      final errMsg = provider.errorMessage ??
+          (_isEditing
+              ? 'Không thể cập nhật tin tuyển dụng.'
+              : 'Không thể tạo tin tuyển dụng.');
+      if (errMsg.startsWith('Tải ảnh bìa thất bại') ||
+          errMsg.startsWith('Xóa ảnh bìa thất bại')) {
+        _goToStep(0);
+      }
+      _showNotice(errMsg, color: AppColors.error);
     }
   }
 
@@ -2455,7 +2499,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     setState(() {
       _coverImageFile = null;
       _existingCoverImageUrl = null;
-      _removeExistingCover = true;
+      _removeExistingCover =
+          widget.editingJob?.coverImageUrl?.trim().isNotEmpty == true;
     });
   }
 
@@ -2647,10 +2692,36 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                 ? 'Lưu & Gửi duyệt lại'
                 : (!_isOpenEditing && _publishNow
                     ? 'Xuất bản tin tuyển dụng'
-                    : 'Cập nhật tin tuyển dụng'))
+                    : (!_isOpenEditing && !_publishNow
+                        ? 'Lưu bản nháp'
+                        : 'Cập nhật tin tuyển dụng')))
             : (_publishNow ? 'Đăng tin tuyển dụng' : 'Lưu bản nháp'));
 
-    return Scaffold(
+    final hasUnsavedInput = !rec.isSubmitting &&
+        (_titleController.text.trim().isNotEmpty ||
+            _descriptionController.text.trim().isNotEmpty ||
+            _shifts.isNotEmpty ||
+            _recurringShifts.isNotEmpty ||
+            _criteria.isNotEmpty);
+
+    return PopScope(
+      canPop: !hasUnsavedInput,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showConfirmDialog(
+          context,
+          title: 'Rời khỏi biểu mẫu đăng tin?',
+          message:
+              'Các thông tin bạn đang soạn thảo chưa được lưu sẽ bị mất nếu rời trang lúc này.',
+          confirmLabel: 'Rời trang',
+          cancelLabel: 'Tiếp tục soạn',
+          isDanger: true,
+        );
+        if (discard && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
         backgroundColor: RecruiterPalette.surface,
@@ -4053,6 +4124,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                   ),
           ),
         ),
+      ),
       ),
     );
   }

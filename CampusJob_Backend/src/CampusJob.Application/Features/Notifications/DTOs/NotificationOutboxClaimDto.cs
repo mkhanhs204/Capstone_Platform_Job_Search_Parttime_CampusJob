@@ -11,6 +11,7 @@ public sealed record NotificationOutboxClaimDto(
     bool EmailDelivered = false,
     string? RecipientEmail = null,
     string? RecipientName = null,
-    string? EventType = null);
+    string? EventType = null,
+    bool PushDelivered = false);
 
-public enum NotificationDispatchOutcome { Delivered, TransientFailure, TimedOut, PermanentFailure, EmailTransientFailure }
+public enum NotificationDispatchOutcome { Delivered, TransientFailure, TimedOut, PermanentFailure, EmailTransientFailure, PushTransientFailure }

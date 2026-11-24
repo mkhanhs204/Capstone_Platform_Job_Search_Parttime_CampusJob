@@ -411,6 +411,7 @@ public static class DependencyInjection
         services.AddScoped<RecalculateFeaturedScoresHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
         services.AddScoped<CloseJobPostingHandler>();
+        services.AddScoped<CampusJob.Application.Features.Jobs.Commands.DeleteDraftJobPosting.DeleteDraftJobPostingHandler>();
         services.AddScoped<UpdateJobPostingValidator>();
         services.AddScoped<UpdateJobPostingHandler>();
         services.AddScoped<CreateJobPostingValidator>();
@@ -446,6 +447,8 @@ public static class DependencyInjection
         services.AddScoped<GetUnreadNotificationCountHandler>();
         services.AddScoped<MarkNotificationAsReadHandler>();
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
+        services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.RegisterDeviceTokenHandler>();
+        services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.UnregisterDeviceTokenHandler>();
         return services;
     }
 }

@@ -56,7 +56,7 @@ import '../core/constants/app_colors.dart';
         bg: const Color(0xFFFCE7F3),
         fg: const Color(0xFFB4235A),
         border: const Color(0xFFFBCFE8),
-        label: 'Vắng mặt',
+        label: jobType == 3 ? 'Không bàn giao' : 'Vắng mặt',
       );
     case 'WITHDRAWN':
       return (

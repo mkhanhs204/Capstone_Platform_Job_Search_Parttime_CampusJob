@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/services/notification_navigation.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../providers/notification_provider.dart';
 import '../../widgets/empty_state.dart';
@@ -75,17 +76,37 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             if (!n.isRead) {
                               notificationProvider.markAsRead(n.id);
                             }
+                            if (n.isHighMatchAlert ||
+                                n.jobId != null ||
+                                n.jobIds.isNotEmpty ||
+                                (n.targetUrl != null &&
+                                    n.targetUrl!.isNotEmpty)) {
+                              NotificationNavigationHelper.openFromNotification(
+                                context,
+                                n,
+                              );
+                            }
                           },
                           leading: CircleAvatar(
-                            backgroundColor: n.isRead
-                                ? Colors.grey.shade200
-                                : AppColors.primary,
+                            backgroundColor: n.isHighMatchAlert
+                                ? (n.isRead
+                                    ? const Color(0xFFFFEDD5)
+                                    : const Color(0xFFEA580C))
+                                : (n.isRead
+                                    ? Colors.grey.shade200
+                                    : AppColors.primary),
                             child: Icon(
-                              Icons.notifications,
+                              n.isHighMatchAlert
+                                  ? Icons.local_fire_department_rounded
+                                  : Icons.notifications,
                               size: 18,
-                              color: n.isRead
-                                  ? Colors.grey.shade700
-                                  : Colors.white,
+                              color: n.isHighMatchAlert
+                                  ? (n.isRead
+                                      ? const Color(0xFFEA580C)
+                                      : Colors.white)
+                                  : (n.isRead
+                                      ? Colors.grey.shade700
+                                      : Colors.white),
                             ),
                           ),
                           title: Text(
@@ -105,6 +126,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                 n.content,
                                 style: const TextStyle(fontSize: 13),
                               ),
+                              if (n.isHighMatchAlert) ...[
+                                const SizedBox(height: 6),
+                                Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.arrow_forward_rounded,
+                                      size: 13,
+                                      color: Color(0xFFEA580C),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      n.alertMode == 'digest'
+                                          ? 'Xem danh sách việc phù hợp > ${n.minScore ?? 80}%'
+                                          : 'Xem chi tiết việc làm',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFFEA580C),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                               const SizedBox(height: 4),
                               Text(
                                 DateFormatter.formatDateTime(n.createdAtUtc),

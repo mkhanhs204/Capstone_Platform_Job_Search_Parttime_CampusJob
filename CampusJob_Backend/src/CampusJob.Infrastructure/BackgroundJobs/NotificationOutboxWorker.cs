@@ -1,8 +1,10 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Logging;
 using CampusJob.Application.Abstractions.Realtime;
+using CampusJob.Application.Features.Notifications;
 using CampusJob.Application.Features.Notifications.Commands.ClaimNotificationOutbox;
 using CampusJob.Application.Features.Notifications.Commands.CompleteNotificationOutbox;
 using CampusJob.Application.Features.Notifications.Queries.GetNotificationDispatchCandidates;
@@ -10,6 +12,7 @@ using CampusJob.Application.Features.Notifications.DTOs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using CampusJob.Application.Abstractions.ExternalServices;
+using System.Text.Json;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
@@ -62,7 +65,7 @@ public class NotificationOutboxWorker : BackgroundService
     public async Task<int> RunOnceAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!_options.Enabled || (!_options.EnableRealtimeDelivery && !_options.EnableEmailDelivery) || Interlocked.CompareExchange(ref _running, 1, 0) != 0) return 0;
+        if (!_options.Enabled || (!_options.EnableRealtimeDelivery && !_options.EnableEmailDelivery && !_options.EnablePushDelivery) || Interlocked.CompareExchange(ref _running, 1, 0) != 0) return 0;
         try
         {
             IReadOnlyList<long> candidates;
@@ -138,16 +141,84 @@ public class NotificationOutboxWorker : BackgroundService
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
             catch (OperationCanceledException) { outcome = NotificationDispatchOutcome.TimedOut; }
-            catch { outcome = channel == NotificationDeliveryChannel.Email ? NotificationDispatchOutcome.EmailTransientFailure : NotificationDispatchOutcome.TransientFailure; }
+            catch
+            {
+                outcome = channel == NotificationDeliveryChannel.Email
+                    ? NotificationDispatchOutcome.EmailTransientFailure
+                    : channel == NotificationDeliveryChannel.Push
+                        ? NotificationDispatchOutcome.PushTransientFailure
+                        : NotificationDispatchOutcome.TransientFailure;
+            }
         }
         if (_options.EnableRealtimeDelivery && !claim.RealtimeDelivered)
             await DeliverChannelAsync(NotificationDeliveryChannel.Realtime, (services, token) => services.GetRequiredService<IRealtimeNotifier>()
                 .SendNotificationToUserAsync(claim.RecipientUserId, claim.Notification, token));
-        if (_options.EnableEmailDelivery && !claim.EmailDelivered && !string.IsNullOrWhiteSpace(claim.RecipientEmail))
+
+        var isHighMatchJobAlert = string.Equals(claim.EventType, HighMatchAlertConstants.EventType, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(claim.Notification.NotificationType, HighMatchAlertConstants.NotificationType, StringComparison.OrdinalIgnoreCase);
+
+        if (_options.EnableEmailDelivery && !claim.EmailDelivered && !isHighMatchJobAlert && !string.IsNullOrWhiteSpace(claim.RecipientEmail))
             await DeliverChannelAsync(NotificationDeliveryChannel.Email, (services, token) => services.GetRequiredService<IEmailSender>()
                 .SendEmailAsync(claim.RecipientEmail, "[CampusJob] " + claim.Notification.Title,
                     NotificationOutboxMessageFormatter.BuildHtmlEmail(claim.RecipientName ?? "bạn", claim.Notification.Title,
                         claim.Notification.Message, claim.EventType ?? claim.Notification.NotificationType), token));
+
+        if (_options.EnablePushDelivery && !claim.PushDelivered)
+            await DeliverChannelAsync(NotificationDeliveryChannel.Push, (services, token) => SendPushToUserDevicesAsync(services, claim, token));
+
         return outcome;
+    }
+
+    private static async Task SendPushToUserDevicesAsync(IServiceProvider services, NotificationOutboxClaimDto claim, CancellationToken token)
+    {
+        var pushSender = services.GetService<IPushSender>();
+        var tokenRepo = services.GetService<IUserDeviceTokenRepository>();
+        if (pushSender is null || tokenRepo is null)
+            return;
+
+        var devices = await tokenRepo.GetActiveByUserIdAsync(claim.RecipientUserId, token);
+        if (devices.Count == 0)
+            return;
+
+        var data = BuildPushData(claim.Notification);
+        var result = await pushSender.SendMulticastAsync(
+            devices.Select(d => d.DeviceToken).ToList(),
+            claim.Notification.Title,
+            claim.Notification.Message,
+            data,
+            token);
+
+        if (result.InvalidTokens.Count > 0)
+        {
+            await tokenRepo.DeactivateTokensAsync(result.InvalidTokens, token);
+            var unitOfWork = services.GetService<IUnitOfWork>();
+            if (unitOfWork is not null)
+                await unitOfWork.SaveChangesAsync(token);
+        }
+    }
+
+    private static Dictionary<string, string> BuildPushData(RealtimeNotificationEvent notification)
+    {
+        var data = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["notificationId"] = notification.Id.ToString(),
+            ["eventId"] = notification.EventId,
+            ["notificationType"] = notification.NotificationType
+        };
+
+        if (notification.Payload is JsonElement payloadElement && payloadElement.ValueKind == JsonValueKind.Object)
+        {
+            foreach (var prop in payloadElement.EnumerateObject())
+            {
+                if (prop.Value.ValueKind == JsonValueKind.String)
+                    data[prop.Name] = prop.Value.GetString() ?? string.Empty;
+                else if (prop.Value.ValueKind == JsonValueKind.Number || prop.Value.ValueKind == JsonValueKind.True || prop.Value.ValueKind == JsonValueKind.False)
+                    data[prop.Name] = prop.Value.ToString();
+                else if (prop.Value.ValueKind == JsonValueKind.Array)
+                    data[prop.Name] = string.Join(",", prop.Value.EnumerateArray().Select(e => e.ToString()));
+            }
+        }
+
+        return data;
     }
 }

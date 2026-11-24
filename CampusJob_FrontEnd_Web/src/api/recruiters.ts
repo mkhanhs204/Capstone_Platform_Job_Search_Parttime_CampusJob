@@ -951,7 +951,10 @@ export function getApplicationStatusBadge(status: unknown, jobType?: unknown): [
     case "Rejected":
       return ["Đã từ chối", "bg-pink text-[#b4235a]"]
     case "NoShow":
-      return ["Vắng mặt", "bg-pink text-[#b4235a]"]
+      return [
+        normJobType === JobType.ProjectDeadline ? "Không bàn giao" : "Vắng mặt",
+        "bg-pink text-[#b4235a]",
+      ]
     case "Withdrawn":
       return ["Đã rút đơn", "bg-mist text-ink-soft"]
     case "CancelledConflict":
@@ -1103,6 +1106,11 @@ export const recruitersApi = {
   // Module 08: Dong tin tuyen dung (Close Job Posting)
   async closeJob(id: number): Promise<CloseJobPostingResultDto> {
     const { data } = await apiClient.post<CloseJobPostingResultDto>(`/jobs/${id}/close`)
+    return data
+  },
+
+  async deleteDraftJob(id: number): Promise<{ jobId: number; message: string }> {
+    const { data } = await apiClient.delete<{ jobId: number; message: string }>(`/jobs/${id}`)
     return data
   },
 

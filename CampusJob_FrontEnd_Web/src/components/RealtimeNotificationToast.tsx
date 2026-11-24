@@ -38,10 +38,29 @@ export function RealtimeNotificationToast() {
 
   if (!currentToast || currentToast.ownerId !== user?.id) return null
 
+  const resolveToastTarget = (event: RealtimeNotificationEvent): string => {
+    const p = event.payload
+    if (p && typeof p === "object") {
+      if (typeof p.targetUrl === "string" && p.targetUrl.trim()) return p.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+      if (typeof p.url === "string" && p.url.trim()) return p.url.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+      if (p.alertMode === "digest" && p.minScore != null) {
+        const ids = Array.isArray(p.jobIds) ? p.jobIds.join(",") : ""
+        return `#/jobs?tab=matching&minScore=${p.minScore}${ids ? `&alertJobs=${ids}` : ""}`
+      }
+      if (p.jobId != null) return `#/job/${p.jobId}`
+    }
+    return "#/notifications"
+  }
+
   const handleOpenNotifications = () => {
+    const target = resolveToastTarget(currentToast)
     setVisible(false)
     setCurrentToast(null)
-    navigate("/#/notifications")
+    if (target.startsWith("#/")) {
+      window.location.hash = target
+    } else {
+      navigate(target)
+    }
   }
 
   const handleClose = () => {
@@ -100,7 +119,13 @@ export function RealtimeNotificationToast() {
                 onClick={handleOpenNotifications}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 active:bg-blue-800 rounded-lg shadow-sm transition-colors cursor-pointer"
               >
-                <span>Xem thông báo</span>
+                <span>
+                  {currentToast.notificationType === "HIGH_MATCH_JOB_ALERT"
+                    ? currentToast.payload?.alertMode === "digest"
+                      ? "Xem danh sách việc"
+                      : "Xem việc làm"
+                    : "Xem thông báo"}
+                </span>
                 <svg
                   viewBox="0 0 24 24"
                   className="w-3.5 h-3.5"

@@ -70,6 +70,7 @@ public static class DependencyInjection
         services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<INotificationBroadcastRepository, NotificationRepository>();
         services.AddScoped<INotificationOutboxRepository, NotificationOutboxRepository>();
+        services.AddScoped<IUserDeviceTokenRepository, UserDeviceTokenRepository>();
         services.AddScoped<IModerationNotificationService, ModerationNotificationService>();
         services.AddSingleton<IClock, SystemClock>();
 
@@ -185,6 +186,7 @@ public static class DependencyInjection
                    settings.TimeoutSeconds);
            });
 
+        services.Configure<FirebaseOptions>(configuration.GetSection(FirebaseOptions.SectionName));
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
@@ -343,6 +345,7 @@ public static class DependencyInjection
         services.AddHostedService<DatabaseBackupWorker>();
         services.AddHostedService<DatabaseRestoreWorker>();
         services.AddHostedService<AnalyticsAggregationWorker>();
+        services.Configure<HighMatchAlertOptions>(configuration.GetSection(HighMatchAlertOptions.SectionName));
         services.AddHostedService<HighMatchAlertScannerWorker>();
         services.AddHostedService<UnverifiedAccountPrunerWorker>();
         services.AddHostedService<ExpiredTokenSweeperWorker>();

@@ -106,7 +106,7 @@ const PRIMARY_STATUS_TABS = [
 ] as const
 
 const SECONDARY_STATUS_OPTIONS = [
-  ["NoShow", "Vắng mặt"],
+  ["NoShow", "Vắng mặt / Không bàn giao"],
   ["Withdrawn", "Đã rút đơn"],
   ["OfferExpired", "Hết hạn lời mời"],
   ["Declined", "Ứng viên từ chối"],
@@ -1231,7 +1231,7 @@ export default function Candidates() {
                               <>
                                 <span>·</span>
                                 <span className="font-medium text-danger">
-                                  {c.noShowCount} vắng mặt
+                                  {c.noShowCount} vắng / bỏ việc
                                 </span>
                               </>
                             )}

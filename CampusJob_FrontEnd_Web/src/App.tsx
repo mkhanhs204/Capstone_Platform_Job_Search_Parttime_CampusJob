@@ -94,6 +94,7 @@ import { useStore, update, actions, ractions, mactions, aactions } from "./store
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
 import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
 import { RealtimeNotificationToast } from "./components/RealtimeNotificationToast"
+import { LogoutConfirmModal } from "./components/LogoutConfirmModal"
 import { initRealtimeNotifications, stopRealtimeNotifications } from "./services/realtimeNotifications"
 
 const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
@@ -300,7 +301,9 @@ export default function App() {
 
   switch (s.route) {
     case "jobs":
-      page = <Jobs key={s.query} params={s.params} />
+      page = s.arg && /^\d+$/.test(s.arg)
+        ? <JobDetail id={Number(s.arg)} />
+        : <Jobs key={s.query} params={s.params} />
 
       break
 
@@ -576,6 +579,7 @@ export default function App() {
   return (
     <div className="flex min-h-screen flex-col">
       <RealtimeNotificationToast />
+      <LogoutConfirmModal />
       {!isDashboard && <Header route={s.route} />}
       <div className="flex flex-1 flex-col">
         {blocked || wrongRole ? null : page}
