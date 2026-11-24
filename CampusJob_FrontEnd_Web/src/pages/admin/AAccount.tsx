@@ -1,8 +1,9 @@
-import { type FormEvent } from "react"
+import { useState, type FormEvent } from "react"
 
 import { AdminShell } from "../../components/admin"
 
 import { Card } from "../../components/seeker"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 
 import { Button, PasswordField } from "../../components/ui"
 
@@ -15,21 +16,40 @@ import { validatePasswordChange } from "../../utils/formValidation"
 export default function AAccount() {
   const editor = useAdminForm({ cur: "", next: "", again: "" }, validatePasswordChange)
   const { values: pw, errors, error, busy } = editor
-  const save = (event: FormEvent) => editor.submit(event, async values => {
-      await authApi.changePassword({
-        currentPassword: values.cur,
-        newPassword: values.next,
-        confirmNewPassword: values.again,
-        staySignedIn: false,
-      })
+  const [confirmPwOpen, setConfirmPwOpen] = useState(false)
 
-      sessionStorage.setItem(
-        "cjs_auth_notice",
-        "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.",
-      )
+  const executeChangePassword = async () => {
+    setConfirmPwOpen(false)
+    await editor.submit(
+      { preventDefault() {} } as FormEvent,
+      async values => {
+        await authApi.changePassword({
+          currentPassword: values.cur,
+          newPassword: values.next,
+          confirmNewPassword: values.again,
+          staySignedIn: false,
+        })
 
-      window.dispatchEvent(new Event("cjs-session-expired"))
-  }, { currentpassword: "cur", newpassword: "next", confirmnewpassword: "again" })
+        sessionStorage.setItem(
+          "cjs_auth_notice",
+          "Đổi mật khẩu thành công. Vui lòng đăng nhập lại.",
+        )
+
+        window.dispatchEvent(new Event("cjs-session-expired"))
+      },
+      { currentpassword: "cur", newpassword: "next", confirmnewpassword: "again" },
+    )
+  }
+
+  const save = (event: FormEvent) => {
+    event.preventDefault()
+    const validation = validatePasswordChange(pw)
+    if (Object.values(validation).some(Boolean)) {
+      void editor.submit(event, async () => {})
+      return
+    }
+    setConfirmPwOpen(true)
+  }
 
   return (
     <AdminShell
@@ -96,11 +116,22 @@ export default function AAccount() {
               Kết thúc phiên làm việc trên thiết bị này.
             </p>
           </div>
-          <Button variant="ghost" onClick={() => void actions.logout()}>
+          <Button variant="ghost" onClick={() => actions.requestLogout("/#/login")}>
             Đăng xuất
           </Button>
         </div>
       </Card>
+      <ConfirmDialog
+        open={confirmPwOpen}
+        title="Đổi mật khẩu quản trị & đăng xuất?"
+        description="Sau khi đổi mật khẩu, tất cả phiên đăng nhập quản trị trên mọi thiết bị (bao gồm phiên hiện tại) sẽ bị thu hồi và yêu cầu đăng nhập lại."
+        confirmLabel="Xác nhận đổi mật khẩu"
+        cancelLabel="Hủy"
+        tone="warning"
+        busy={busy}
+        onClose={() => setConfirmPwOpen(false)}
+        onConfirm={() => void executeChangePassword()}
+      />
     </AdminShell>
   )
 }

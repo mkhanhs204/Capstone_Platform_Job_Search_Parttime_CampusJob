@@ -318,13 +318,24 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 applicationId,
                 cancellationToken);
 
-            if (app is null || app.Job is null || app.Job.JobCandidateCriteria.Count == 0)
+            if (app is null ||
+                app.Job is null ||
+                IsObsoleteApplicationStatus(app.Status) ||
+                app.Job.JobCandidateCriteria.Count == 0)
             {
                 return Result<bool>.Success(false);
             }
 
             var nowUtc = DateTime.UtcNow;
             var taskEntity = app.AiScreeningTask;
+            if (taskEntity is not null &&
+                taskEntity.Status == AiScreeningTaskStatus.Processing &&
+                taskEntity.LockedUntil.HasValue &&
+                taskEntity.LockedUntil.Value > nowUtc)
+            {
+                return Result<bool>.Success(false);
+            }
+
             if (taskEntity is null)
             {
                 taskEntity = new AiScreeningTask
@@ -334,6 +345,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                     Status = AiScreeningTaskStatus.Processing,
                     WorkerId = "manual-recheck",
                     StartedAtUtc = nowUtc,
+                    LockedUntil = nowUtc.Add(DefaultLeaseDuration),
                     CreatedAtUtc = nowUtc,
                     UpdatedAtUtc = nowUtc
                 };

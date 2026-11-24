@@ -167,7 +167,6 @@ using CampusJob.Application.Features.SystemLog.Query.GetSystemLogDetail;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogs;
 using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
-using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
@@ -312,8 +311,6 @@ public static class DependencyInjection
         services.AddScoped<CreateUserAccountHandler>();
         services.AddScoped<GetUserAccountDetailValidator>();
         services.AddScoped<GetUserAccountDetailHandler>();
-        services.AddScoped<UpdateUserAccountValidator>();
-        services.AddScoped<UpdateUserAccountHandler>();
         services.AddScoped<UpdateUserAccountStatusValidator>();
         services.AddScoped<UpdateUserAccountStatusHandler>();
 

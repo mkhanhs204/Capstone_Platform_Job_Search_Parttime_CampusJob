@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react"
 import { RecruiterShell } from "../../components/recruiter"
 import { Card } from "../../components/seeker"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button, Field, PasswordField } from "../../components/ui"
 import { actions, useStore } from "../../store"
 import { authApi, getErrorMessage, getValidationErrors } from "../../api"
@@ -28,6 +29,7 @@ export default function RAccount() {
   const [pwSuccessMessage, setPwSuccessMessage] = useState("")
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPw, setSavingPw] = useState(false)
+  const [confirmPwLogoutOpen, setConfirmPwLogoutOpen] = useState(false)
 
   // Fetch full user profile on mount (UC-10)
   useEffect(() => {
@@ -135,8 +137,8 @@ export default function RAccount() {
     }
   }
 
-  const savePw = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const savePw = async (e?: React.FormEvent, skipConfirm = false) => {
+    if (e) e.preventDefault()
     setWok(false)
     const n: Record<string, string> = {}
     if (!pw.cur) n.cur = "Vui lòng nhập mật khẩu hiện tại."
@@ -150,6 +152,11 @@ export default function RAccount() {
     setWe(n)
     if (Object.keys(n).length || savingPw) return
 
+    if (!staySignedIn && !skipConfirm) {
+      setConfirmPwLogoutOpen(true)
+      return
+    }
+    setConfirmPwLogoutOpen(false)
     setSavingPw(true)
     try {
       const res = await authApi.changePassword({
@@ -389,7 +396,7 @@ export default function RAccount() {
             <Button
               variant="ghost"
               onClick={() => {
-                void actions.logout("/#/home")
+                actions.requestLogout("/#/home")
               }}
             >
               Đăng xuất
@@ -397,6 +404,18 @@ export default function RAccount() {
           </div>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirmPwLogoutOpen}
+        title="Đổi mật khẩu & đăng xuất toàn bộ thiết bị?"
+        description="Bạn đang tắt tùy chọn 'Duy trì đăng nhập trên thiết bị này'. Sau khi đổi mật khẩu, tất cả phiên đăng nhập (bao gồm thiết bị hiện tại) sẽ bị đăng xuất ngay lập tức."
+        confirmLabel="Xác nhận đổi mật khẩu"
+        cancelLabel="Hủy"
+        tone="warning"
+        busy={savingPw}
+        onClose={() => setConfirmPwLogoutOpen(false)}
+        onConfirm={() => void savePw(undefined, true)}
+      />
     </RecruiterShell>
   )
 }

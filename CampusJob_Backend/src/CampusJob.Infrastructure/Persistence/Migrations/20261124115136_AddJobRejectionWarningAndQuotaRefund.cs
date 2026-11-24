@@ -13,10 +13,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
             migrationBuilder.AlterColumn<string>(
                 name: "reason",
                 table: "recruiter_quota_ledger",
-                type: "enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED','JOB_REJECTED_REFUND')",
+                type: "enum('PACKAGE_PURCHASE','JOB_POSTED','JOB_REJECTED_REFUND')",
                 nullable: false,
                 oldClrType: typeof(string),
-                oldType: "enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')")
+                oldType: "enum('PACKAGE_PURCHASE','JOB_POSTED')")
                 .Annotation("MySql:CharSet", "utf8mb4")
                 .OldAnnotation("MySql:CharSet", "utf8mb4");
 
@@ -38,10 +38,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
             migrationBuilder.AlterColumn<string>(
                 name: "reason",
                 table: "recruiter_quota_ledger",
-                type: "enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')",
+                type: "enum('PACKAGE_PURCHASE','JOB_POSTED')",
                 nullable: false,
                 oldClrType: typeof(string),
-                oldType: "enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED','JOB_REJECTED_REFUND')")
+                oldType: "enum('PACKAGE_PURCHASE','JOB_POSTED','JOB_REJECTED_REFUND')")
                 .Annotation("MySql:CharSet", "utf8mb4")
                 .OldAnnotation("MySql:CharSet", "utf8mb4");
         }

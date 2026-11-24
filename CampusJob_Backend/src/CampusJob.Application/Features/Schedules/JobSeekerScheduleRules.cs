@@ -1,3 +1,4 @@
+using System.Globalization;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Schedules.Commands.AddSpecificBusyDate;
 using CampusJob.Application.Features.Schedules.Commands.UpdateWeeklySchedule;
@@ -22,8 +23,16 @@ public static class JobSeekerScheduleRules
         for (var i = 0; i < command.Days.Count; i++)
         {
             var item = command.Days[i];
-            if (string.IsNullOrWhiteSpace(item.DayOfWeek) ||
-                !Enum.TryParse<ScheduleDay>(item.DayOfWeek.Trim(), ignoreCase: true, out var parsedDay) ||
+            if (item is null)
+            {
+                errors[$"Days[{i}]"] = ["Schedule day entry cannot be null."];
+                continue;
+            }
+
+            var trimmedDay = item.DayOfWeek?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedDay) ||
+                int.TryParse(trimmedDay, NumberStyles.Integer, CultureInfo.InvariantCulture, out _) ||
+                !Enum.TryParse<ScheduleDay>(trimmedDay, ignoreCase: true, out var parsedDay) ||
                 !Enum.IsDefined(typeof(ScheduleDay), parsedDay))
             {
                 errors[$"Days[{i}].DayOfWeek"] =
@@ -74,7 +83,7 @@ public static class JobSeekerScheduleRules
                 ["Busy date cannot be in the past."];
         }
 
-        // 2. Kiểm tra định dạng giờ HH:mm
+        // 2. Kiểm tra định dạng giờ HH:mm nghiêm ngặt (00:00 - 23:59; chặn giây khác 00 và AM/PM)
         var isStartValid = TryParseTimeOfDay(command.StartTime, out var startTime);
         if (!isStartValid)
         {
@@ -115,8 +124,16 @@ public static class JobSeekerScheduleRules
         if (string.IsNullOrWhiteSpace(input))
             return false;
 
-        if (!TimeOnly.TryParse(input.Trim(), out var timeOnly))
+        var trimmed = input.Trim();
+        if (!TimeOnly.TryParseExact(
+                trimmed,
+                ["HH:mm", "H:mm", "HH:mm:00", "H:mm:00"],
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.None,
+                out var timeOnly))
+        {
             return false;
+        }
 
         result = new TimeSpan(timeOnly.Hour, timeOnly.Minute, 0);
         return true;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { Card, Modal } from "../../components/seeker"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button } from "../../components/ui"
 import {
   packagesApi,
@@ -69,6 +70,7 @@ export default function Packages() {
 
   // Active checkout / pending modal
   const [checkoutModal, setCheckoutModal] = useState<CheckoutModalData | null>(null)
+  const [cancelOrderTarget, setCancelOrderTarget] = useState<number | null>(null)
 
   // 1. Fetch quota
   const loadQuota = async () => {
@@ -245,18 +247,28 @@ export default function Packages() {
         loadHistory(historyPage.pageNumber)
       }
     } catch (err) {
-      alert(`Không thể kiểm tra trạng thái: ${getErrorMessage(err)}`)
+      setStatusMessage({
+        type: "error",
+        text: `Không thể kiểm tra trạng thái: ${getErrorMessage(err)}`,
+      })
     } finally {
       setCheckingStatus(false)
     }
   }
 
-  // Cancel order
-  const handleCancelOrder = async (orderCode: number) => {
-    if (!confirm(`Bạn có chắc chắn muốn hủy đơn hàng #${orderCode}?`)) return
+  // Request cancel order confirmation
+  const handleCancelOrder = (orderCode: number) => {
+    setCancelOrderTarget(orderCode)
+  }
+
+  // Execute confirmed cancel order
+  const executeCancelOrder = async () => {
+    if (cancelOrderTarget == null) return
+    const orderCode = cancelOrderTarget
     try {
       setCancellingOrder(true)
       await packagesApi.cancelPayment(orderCode)
+      setCancelOrderTarget(null)
       setStatusMessage({
         type: "info",
         text: `Đã hủy đơn hàng #${orderCode} thành công.`,
@@ -270,7 +282,11 @@ export default function Packages() {
       loadHistory(historyPage.pageNumber)
       setTimeout(() => setCheckoutModal(null), 1000)
     } catch (err) {
-      alert(`Không thể hủy đơn hàng: ${getErrorMessage(err)}`)
+      setCancelOrderTarget(null)
+      setStatusMessage({
+        type: "error",
+        text: `Không thể hủy đơn hàng: ${getErrorMessage(err)}`,
+      })
     } finally {
       setCancellingOrder(false)
     }
@@ -674,6 +690,23 @@ export default function Packages() {
           </div>
         </Modal>
       )}
+
+      <ConfirmDialog
+        open={cancelOrderTarget !== null}
+        title="Xác nhận hủy đơn thanh toán?"
+        description={
+          <>
+            Bạn có chắc chắn muốn hủy đơn hàng <strong>#{cancelOrderTarget}</strong>?
+          </>
+        }
+        details="Lưu ý: Nếu bạn vừa chuyển khoản qua VietQR PayOS, vui lòng bấm 'Kiểm tra kết quả thanh toán' thay vì hủy đơn để hệ thống đồng bộ lượt đăng tin."
+        confirmLabel="Xác nhận hủy đơn"
+        cancelLabel="Quay lại"
+        tone="danger"
+        busy={cancellingOrder}
+        onClose={() => setCancelOrderTarget(null)}
+        onConfirm={() => void executeCancelOrder()}
+      />
     </RecruiterShell>
   )
 }

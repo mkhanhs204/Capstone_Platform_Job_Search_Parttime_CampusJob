@@ -129,6 +129,7 @@ const recruiterErrors = [
 ] as const
 
 const mediaErrors = [
+  [2032, "The current CV must be migrated to supported protected storage before it can be accessed.", "CV này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật mới nên không thể xem trực tiếp."],
   [2038, "Idempotency-Key must contain 1 to 128 printable characters without control characters.", "Mã định danh thao tác Portfolio không hợp lệ. Vui lòng thử lại."],
   [2039, "Idempotency-Key was already used with a different portfolio payload.", "Thao tác này đã dùng mã cho một nội dung khác. Hệ thống đã tạo thao tác mới, vui lòng gửi lại."],
   [8201, "Media storage is not configured.", "Dịch vụ lưu trữ chưa được cấu hình. Vui lòng liên hệ quản trị viên."],
@@ -151,7 +152,7 @@ const experienceErrors = [
   [2053, "An evidence image must not exceed 10 MB.", "Ảnh bằng chứng không được vượt quá 10 MB."],
   [2054, "Evidence must be JPEG, PNG, or WEBP with matching extension, content type, and file content.", "Bằng chứng phải là ảnh JPEG, PNG hoặc WEBP đúng định dạng."],
   [2055, "Evidence file name must contain 1 to 255 characters without control characters.", "Tên ảnh phải từ 1 đến 255 ký tự và không chứa ký tự điều khiển."],
-  [2056, "The evidence storage reference is invalid.", "Tệp bằng chứng không hợp lệ. Vui lòng xóa mục ảnh lỗi và tải lại ảnh bằng chứng."],
+  [2056, "The evidence storage reference is invalid.", "Ảnh minh chứng này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật nên không thể xem trực tiếp."],
 ] as const
 const allErrors = [...accountErrors, ...recruiterErrors, ...mediaErrors, ...experienceErrors]
 

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { JobLocationMap } from "../../components/JobLocationMap"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
@@ -83,6 +84,7 @@ export default function RJobDetail({ id }: { id: number }) {
   const [newCritValue, setNewCritValue] = useState("")
   const [newCritRequired, setNewCritRequired] = useState(true)
   const [critSaving, setCritSaving] = useState(false)
+  const [confirmCriteriaModal, setConfirmCriteriaModal] = useState(false)
   const [critError, setCritError] = useState("")
   const [critSuccess, setCritSuccess] = useState("")
 
@@ -233,8 +235,13 @@ export default function RJobDetail({ id }: { id: number }) {
     setDraftCriteria((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  const saveCriteria = async () => {
+  const saveCriteria = async (skipConfirm = false) => {
     if (!job) return
+    if (!skipConfirm) {
+      setConfirmCriteriaModal(true)
+      return
+    }
+    setConfirmCriteriaModal(false)
     setCritSaving(true)
     setCritError("")
     setCritSuccess("")
@@ -1520,6 +1527,29 @@ export default function RJobDetail({ id }: { id: number }) {
         loading={deletingDraft}
         onClose={() => setConfirmDeleteDraftModal(false)}
         onConfirm={() => void handleConfirmDeleteDraft()}
+      />
+
+      <ConfirmDialog
+        open={confirmCriteriaModal && Boolean(job)}
+        title="Xác nhận lưu tiêu chí sàng lọc AI?"
+        description={
+          <>
+            Bạn sắp cập nhật bộ tiêu chí sàng lọc AI gồm <strong>{draftCriteria.length} tiêu chí</strong> cho tin{" "}
+            <strong>"{job.title}"</strong>.
+          </>
+        }
+        details={
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Số tiêu chí bắt buộc: <strong>{draftCriteria.filter((c) => c.isRequired).length}</strong>.</li>
+            <li>Lưu ý quy tắc công bằng (BR-29): Ngay khi có ứng viên đầu tiên nộp đơn, bộ tiêu chí này sẽ bị <strong>khóa cứng</strong> và không thể chỉnh sửa nữa.</li>
+          </ul>
+        }
+        confirmLabel="Xác nhận lưu tiêu chí"
+        cancelLabel="Xem lại"
+        tone="primary"
+        busy={critSaving}
+        onClose={() => setConfirmCriteriaModal(false)}
+        onConfirm={() => void saveCriteria(true)}
       />
 
       {showMapModal && !job.isRemote && Boolean(job.latitude && job.longitude) && (

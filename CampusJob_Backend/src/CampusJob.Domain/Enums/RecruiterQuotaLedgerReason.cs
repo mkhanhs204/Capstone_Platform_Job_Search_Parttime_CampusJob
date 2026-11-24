@@ -8,8 +8,6 @@ public enum RecruiterQuotaLedgerReason
     PackagePurchase = 0,
     [EnumMember(Value = "JOB_POSTED")]
     JobPosted = 1,
-    [EnumMember(Value = "PACKAGE_EXPIRED")]
-    PackageExpired = 2,
     [EnumMember(Value = "JOB_REJECTED_REFUND")]
-    JobRejectedRefund = 3
+    JobRejectedRefund = 2
 }

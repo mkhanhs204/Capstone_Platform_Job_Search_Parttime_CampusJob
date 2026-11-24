@@ -57,18 +57,25 @@ public class MatchingScoreCalculator
         SalaryType salaryType = SalaryType.Hourly,
         decimal? originalSalary = null,
         bool isRemote = false,
-        bool isFlexibleSchedule = false)
+        bool isFlexibleSchedule = false,
+        bool hasLocationInfo = true)
     {
         var highlights = new List<string>();
 
         // 1. Tính điểm Khoảng cách
         double distanceKm;
         double distanceScore;
+        var hasApplicableDistance = !isRemote && hasLocationInfo;
         if (isRemote)
         {
             distanceKm = 0.0;
             distanceScore = 1.0;
             highlights.Add("Làm việc trực tuyến (Online)");
+        }
+        else if (!hasLocationInfo)
+        {
+            distanceKm = 0.0;
+            distanceScore = 1.0;
         }
         else
         {
@@ -146,21 +153,23 @@ public class MatchingScoreCalculator
             highlights.Add("Khớp phần lớn thời gian rảnh");
 
         // 5. Tính điểm trung bình có trọng số theo Dynamic Weight Re-normalization:
-        // Loại bỏ hoàn toàn tiêu chí không áp dụng (Remote -> bỏ khoảng cách; ProjectDeadline -> bỏ lịch cố định)
+        // Loại bỏ hoàn toàn tiêu chí không áp dụng (Remote hoặc thiếu tọa độ -> bỏ khoảng cách;
+        // ProjectDeadline -> bỏ lịch cố định; không đặt lương kỳ vọng -> bỏ tiêu chí lương)
         // khỏi cả tử số và mẫu số để tránh bơm điểm ảo (score inflation).
-        var effectiveWeightDistance = isRemote ? 0.0 : Math.Max(0.0, weightDistance);
+        var hasApplicableSalary = salaryType == SalaryType.Project || (expectedSalaryMin.HasValue && expectedSalaryMin.Value > 0);
+        var effectiveWeightDistance = hasApplicableDistance ? Math.Max(0.0, weightDistance) : 0.0;
         var effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : Math.Max(0.0, weightSchedule);
-        var effectiveWeightSalary = Math.Max(0.0, weightSalary);
+        var effectiveWeightSalary = hasApplicableSalary ? Math.Max(0.0, weightSalary) : 0.0;
         var effectiveWeightCategory = Math.Max(0.0, weightCategory);
 
         var totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
         if (totalWeight <= 0)
         {
             // Edge case: người dùng chỉ đặt trọng số > 0 cho tiêu chí không áp dụng ở job này
-            // -> fallback sang trọng số đều 1.0 cho các tiêu chí còn lại có nghĩa (tối thiểu lương & ngành nghề)
-            effectiveWeightDistance = isRemote ? 0.0 : 1.0;
+            // -> fallback sang trọng số đều 1.0 cho các tiêu chí còn lại có nghĩa (tối thiểu ngành nghề)
+            effectiveWeightDistance = hasApplicableDistance ? 1.0 : 0.0;
             effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : 1.0;
-            effectiveWeightSalary = 1.0;
+            effectiveWeightSalary = hasApplicableSalary ? 1.0 : 0.0;
             effectiveWeightCategory = 1.0;
             totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
         }

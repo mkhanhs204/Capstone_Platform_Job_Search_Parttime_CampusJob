@@ -6,6 +6,8 @@ class ApiErrorMessages {
     // CV & Hồ sơ bảo mật
     2032:
         'CV này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật mới nên không thể xem trực tiếp.',
+    2056:
+        'Ảnh minh chứng này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật nên không thể xem trực tiếp.',
 
     // Tin tuyển dụng (4001-4023)
     4001: 'Không tìm thấy tin tuyển dụng.',
@@ -136,6 +138,12 @@ class ApiErrorMessages {
     }
 
     // 4. Khớp văn bản tiếng Anh phổ biến từ validator / server
+    if (lower.contains('migrated to supported protected storage')) {
+      return 'CV này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật mới nên không thể xem trực tiếp.';
+    }
+    if (lower.contains('evidence storage reference is invalid')) {
+      return 'Ảnh minh chứng này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật nên không thể xem trực tiếp.';
+    }
     if (lower.contains('closed or expired job postings cannot be edited')) {
       return 'Tin tuyển dụng ở trạng thái này không thể chỉnh sửa hoặc thay đổi hiển thị.';
     }
