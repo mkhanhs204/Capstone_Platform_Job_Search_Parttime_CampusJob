@@ -176,7 +176,7 @@ function FilterCheck({
 }
 
 export default function Jobs({ params }: { params: URLSearchParams }) {
-  const { user, saved } = useStore()
+  const { user, saved, removedSavedIds = [] } = useStore()
   const userKey = user?.id || user?.email || "guest"
 
   const initialTab =
