@@ -10,6 +10,7 @@ import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/status_badge.dart';
 import 'recruiter_candidates_screen.dart';
 import 'recruiter_create_job_screen.dart';
@@ -387,11 +388,26 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
               onPressed: isSubmitting
                   ? null
                   : () async {
+                      final rec = context.read<RecruiterProvider>();
+                      final requiredCount =
+                          items.where((e) => e['isRequired'] == true).length;
+                      final confirmed = await showConfirmDialog(
+                        ctx,
+                        title: 'Xác nhận lưu tiêu chí AI?',
+                        message:
+                            'Bạn sắp cập nhật bộ tiêu chí sàng lọc AI gồm ${items.length} tiêu chí cho tin "${job.title}".',
+                        bullets: [
+                          'Số tiêu chí bắt buộc: $requiredCount.',
+                          'Quy tắc công bằng (BR-29): Ngay khi có ứng viên đầu tiên nộp đơn, bộ tiêu chí này sẽ bị khóa cứng và không thể chỉnh sửa nữa.',
+                        ],
+                        confirmLabel: 'Xác nhận lưu',
+                        cancelLabel: 'Xem lại',
+                      );
+                      if (!confirmed || !ctx.mounted) return;
                       setModalState(() {
                         isSubmitting = true;
                         modalError = null;
                       });
-                      final rec = context.read<RecruiterProvider>();
                       final ok = await rec.updateJobCriteria(job.id, items);
                       if (!ctx.mounted) return;
                       if (ok) {

@@ -10,6 +10,7 @@ import '../../providers/application_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../applications/application_detail_screen.dart';
 import 'busy_dates_screen.dart';
@@ -850,11 +851,35 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                               style:
                                                   const TextStyle(fontSize: 12),
                                             ),
-                                            onPressed: () => _applyTemplate(
-                                              scheduleProvider,
-                                              slots,
-                                              tpl.$1,
-                                            ),
+                                            onPressed: () async {
+                                              if (tpl.$1 == 'CLEAR' ||
+                                                  tpl.$1 == 'ALL_WEEK') {
+                                                final isClear =
+                                                    tpl.$1 == 'CLEAR';
+                                                final confirmed =
+                                                    await showConfirmDialog(
+                                                  context,
+                                                  title: isClear
+                                                      ? 'Xóa trống toàn bộ lịch tuần?'
+                                                      : 'Bật nhận việc toàn bộ cả tuần?',
+                                                  message: isClear
+                                                      ? 'Toàn bộ khung giờ nhận việc đã thiết lập từ T2 đến CN sẽ bị tắt (chưa lưu lên máy chủ cho tới khi bạn bấm Lưu).'
+                                                      : 'Tất cả các khung giờ từ T2 đến CN sẽ được đánh dấu sẵn sàng nhận việc (chưa lưu lên máy chủ cho tới khi bạn bấm Lưu).',
+                                                  confirmLabel: isClear
+                                                      ? 'Xóa trống'
+                                                      : 'Bật cả tuần',
+                                                  isDanger: isClear,
+                                                );
+                                                if (!confirmed || !mounted) {
+                                                  return;
+                                                }
+                                              }
+                                              _applyTemplate(
+                                                scheduleProvider,
+                                                slots,
+                                                tpl.$1,
+                                              );
+                                            },
                                           ),
                                         ),
                                     ],

@@ -12,6 +12,7 @@ import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import 'recruiter_packages_screen.dart';
@@ -1802,6 +1803,34 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       }
     }
 
+    if (requiresQuota) {
+      final q = provider.quota;
+      final remainingAfter = q == null
+          ? null
+          : (_urgent
+              ? (q.urgentPostsRemaining - 1).clamp(0, 999999)
+              : (q.normalPostsRemaining - 1).clamp(0, 999999));
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Xác nhận đăng tin tuyển dụng?',
+        message:
+            'Tin "${_titleController.text.trim()}" sẽ được xuất bản và đưa vào kiểm duyệt AI.',
+        bullets: [
+          _urgent
+              ? 'Hạn mức sử dụng: 1 lượt Tin tuyển gấp (Urgent).'
+              : 'Hạn mức sử dụng: 1 lượt Tin thường (Normal).',
+          if (remainingAfter != null)
+            _urgent
+                ? 'Số dư còn lại sau khi đăng: $remainingAfter lượt gấp.'
+                : 'Số dư còn lại sau khi đăng: $remainingAfter lượt thường.',
+          'Sau khi có ứng viên đầu tiên nộp đơn, nội dung chính và tiêu chí AI sẽ bị khóa để đảm bảo công bằng.',
+        ],
+        confirmLabel: 'Xác nhận đăng tin',
+        cancelLabel: 'Xem lại',
+      );
+      if (!confirmed || !mounted) return;
+    }
+
     final bool ok;
     if (_isEditing) {
       final keepExistingCoords =
@@ -2668,7 +2697,31 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         : 'Cập nhật tin tuyển dụng')))
             : (_publishNow ? 'Đăng tin tuyển dụng' : 'Lưu bản nháp'));
 
-    return Scaffold(
+    final hasUnsavedInput = !rec.isSubmitting &&
+        (_titleController.text.trim().isNotEmpty ||
+            _descriptionController.text.trim().isNotEmpty ||
+            _shifts.isNotEmpty ||
+            _recurringShifts.isNotEmpty ||
+            _criteria.isNotEmpty);
+
+    return PopScope(
+      canPop: !hasUnsavedInput,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showConfirmDialog(
+          context,
+          title: 'Rời khỏi biểu mẫu đăng tin?',
+          message:
+              'Các thông tin bạn đang soạn thảo chưa được lưu sẽ bị mất nếu rời trang lúc này.',
+          confirmLabel: 'Rời trang',
+          cancelLabel: 'Tiếp tục soạn',
+          isDanger: true,
+        );
+        if (discard && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
         backgroundColor: RecruiterPalette.surface,
@@ -4071,6 +4124,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                   ),
           ),
         ),
+      ),
       ),
     );
   }

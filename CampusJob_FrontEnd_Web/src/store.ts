@@ -560,6 +560,11 @@ export const actions = {
         : { role, name: "", phone: "", school: "", major: "", year: "" }
     update((s) => ({ ...s, user: { ...(s.user?.role === role ? s.user : demo), role, email } as State["user"] }))
   },
+  requestLogout(redirectTo = "/#/home") {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("cjs-request-logout", { detail: { redirectTo } }))
+    }
+  },
   async logout(redirectTo = "/#/login") {
     const token = localStorage.getItem("cjs_access_token") ?? undefined
     localStorage.removeItem("cjs_access_token")

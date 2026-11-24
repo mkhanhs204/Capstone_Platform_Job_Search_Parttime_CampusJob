@@ -3,6 +3,7 @@ import { formatWorkSummary } from "../../api/applicationWork"
 import { useEffect, useMemo, useState, useRef } from "react"
 import { JobCard } from "../../components/JobCard"
 import { Card, Modal, SeekerShell, initials } from "../../components/seeker"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button, Field } from "../../components/ui"
 import { actions, useStore } from "../../store"
 import {
@@ -200,6 +201,7 @@ export default function Schedule() {
 
   // Delete Confirmation Modal state
   const [dateToDelete, setDateToDelete] = useState<SpecificBusyDateItemDto | null>(null)
+  const [bulkScheduleConfirm, setBulkScheduleConfirm] = useState<"select_all" | "clear_all" | null>(null)
   const [deleting, setDeleting] = useState(false)
 
   // Matching jobs state
@@ -468,11 +470,21 @@ export default function Schedule() {
   }
 
   const handleSelectAllWeek = () => {
-    void persistWeeklyBusy(() => actions.clearBusy())
+    setBulkScheduleConfirm("select_all")
   }
 
   const handleClearAllWeek = () => {
-    syncBusySet(buildAllBusySet())
+    setBulkScheduleConfirm("clear_all")
+  }
+
+  const executeBulkScheduleAction = () => {
+    const action = bulkScheduleConfirm
+    setBulkScheduleConfirm(null)
+    if (action === "select_all") {
+      void persistWeeklyBusy(() => actions.clearBusy())
+    } else if (action === "clear_all") {
+      syncBusySet(buildAllBusySet())
+    }
   }
 
   // Add Specific Date
@@ -1586,6 +1598,30 @@ export default function Schedule() {
           </form>
         </Modal>
       )}
+
+      {/* Modal Xác nhận thao tác hàng loạt lịch tuần */}
+      <ConfirmDialog
+        open={bulkScheduleConfirm !== null}
+        title={
+          bulkScheduleConfirm === "select_all"
+            ? "Bật nhận việc toàn bộ cả tuần?"
+            : "Xóa trống toàn bộ lịch nhận việc?"
+        }
+        description={
+          bulkScheduleConfirm === "select_all"
+            ? "Hệ thống sẽ xóa toàn bộ khung giờ bận hiện tại và đánh dấu bạn sẵn sàng nhận việc ở tất cả các khung giờ từ T2 đến CN."
+            : "Hệ thống sẽ tắt toàn bộ khung giờ nhận việc đã thiết lập từ T2 đến CN."
+        }
+        details="Thay đổi sẽ được lưu trực tiếp lên máy chủ và ảnh hưởng ngay tới kết quả gợi ý việc làm (Matching Score)."
+        confirmLabel={
+          bulkScheduleConfirm === "select_all" ? "Bật cả tuần" : "Xóa trống cả tuần"
+        }
+        cancelLabel="Hủy"
+        tone={bulkScheduleConfirm === "clear_all" ? "danger" : "warning"}
+        busy={savingSchedule}
+        onClose={() => setBulkScheduleConfirm(null)}
+        onConfirm={executeBulkScheduleAction}
+      />
 
       {/* Modal Xác nhận xóa ngày nghỉ đột xuất */}
       {dateToDelete && (

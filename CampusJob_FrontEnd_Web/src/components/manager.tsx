@@ -199,7 +199,7 @@ export function ManagerShell({
   const current = managerNav.find((n) => n.key === active)
 
   const logout = () => {
-    void actions.logout("/#/home")
+    actions.requestLogout("/#/home")
   }
 
   return (

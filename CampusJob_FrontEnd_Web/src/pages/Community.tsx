@@ -9,6 +9,7 @@ import CommunityCreateDialog from "../components/CommunityCreateDialog"
 import CommunityGuidelinesModal from "../components/CommunityGuidelinesModal"
 import { formatCommunityTime, formatRelativeTime, mergeCommunityPosts } from "../utils/communityPresentation"
 import { avatarTone, initials } from "../components/seeker"
+import { ConfirmDialog } from "../components/ConfirmDialog"
 import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 const reportOptions = [
@@ -479,6 +480,8 @@ function CommunityContent() {
   } | null>(null)
   const [editCommentText, setEditCommentText] = useState("")
   const [savingCommentId, setSavingCommentId] = useState<number | null>(null)
+  const [deletingCommentTarget, setDeletingCommentTarget] = useState<{ postId: number; commentId: number } | null>(null)
+  const [deletingCommentBusy, setDeletingCommentBusy] = useState(false)
   const editCommentInputRef = useRef<HTMLInputElement>(null)
   const [commentEmojiTarget, setCommentEmojiTarget] = useState<
     { kind: "new"; postId: number } | { kind: "edit"; commentId: number } | null
@@ -985,8 +988,14 @@ function CommunityContent() {
     }
   }
 
-  const deleteComment = async (postId: number, commentId: number) => {
-    if (!window.confirm("Bạn có chắc chắn muốn xóa bình luận này?")) return
+  const deleteComment = (postId: number, commentId: number) => {
+    setDeletingCommentTarget({ postId, commentId })
+  }
+
+  const confirmDeleteComment = async () => {
+    if (!deletingCommentTarget || deletingCommentBusy) return
+    const { postId, commentId } = deletingCommentTarget
+    setDeletingCommentBusy(true)
     try {
       await apiClient.delete(`/community/posts/${postId}/comments/${commentId}`)
       if (editingComment?.commentId === commentId) {
@@ -999,8 +1008,13 @@ function CommunityContent() {
           p.id === postId ? { ...p, commentCount: Math.max(0, p.commentCount - 1) } : p
         )
       )
+      setDeletingCommentTarget(null)
+      setMsg("Đã xóa bình luận.")
     } catch (err) {
+      setDeletingCommentTarget(null)
       setError(getErrorMessage(err) || "Không thể xóa bình luận.")
+    } finally {
+      setDeletingCommentBusy(false)
     }
   }
 
@@ -2131,6 +2145,19 @@ function CommunityContent() {
       {showGuidelines && (
         <CommunityGuidelinesModal onClose={() => setShowGuidelines(false)} />
       )}
+
+      {/* Modal xác nhận xóa bình luận */}
+      <ConfirmDialog
+        open={deletingCommentTarget !== null}
+        title="Xác nhận xóa bình luận?"
+        description="Bạn có chắc chắn muốn xóa bình luận này? Thao tác này không thể hoàn tác."
+        confirmLabel="Xóa bình luận"
+        cancelLabel="Hủy"
+        tone="danger"
+        busy={deletingCommentBusy}
+        onClose={() => setDeletingCommentTarget(null)}
+        onConfirm={() => void confirmDeleteComment()}
+      />
 
       {/* Modal xác nhận xóa bài viết */}
       {deleting && (

@@ -9,6 +9,7 @@ import '../../providers/notification_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../providers/schedule_provider.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/custom_text_field.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
@@ -56,6 +57,18 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   Future<void> _submit() async {
     setState(() => _successMessage = null);
     if (!_formKey.currentState!.validate()) return;
+
+    if (!_staySignedIn) {
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Đổi mật khẩu & đăng xuất toàn bộ thiết bị?',
+        message:
+            'Bạn đang tắt tùy chọn duy trì đăng nhập. Sau khi đổi mật khẩu, tất cả phiên đăng nhập (bao gồm thiết bị hiện tại) sẽ bị đăng xuất ngay lập tức.',
+        confirmLabel: 'Xác nhận đổi mật khẩu',
+        isDanger: false,
+      );
+      if (!confirmed || !mounted) return;
+    }
 
     final authProvider = context.read<AuthProvider>();
     final result = await authProvider.changePassword(
