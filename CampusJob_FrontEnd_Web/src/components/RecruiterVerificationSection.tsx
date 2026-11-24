@@ -8,6 +8,8 @@ import {
   type RecruiterVerificationSummaryDto,
 } from "../api/recruiters"
 import { Card, areaCls } from "./seeker"
+import { ConfirmDialog } from "./ConfirmDialog"
+import { useUnsavedChangesGuard } from "../utils/useUnsavedChangesGuard"
 import { Button, Field } from "./ui"
 import { ractions, useStore } from "../store"
 
@@ -123,6 +125,7 @@ export function RecruiterVerificationSection({
   const [files, setFiles] = useState<Array<{ file: File; documentType: RecruiterVerificationDocumentType }>>([])
   const [agreePrivacy, setAgreePrivacy] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [submitSuccess, setSubmitSuccess] = useState<string | null>(null)
@@ -264,6 +267,12 @@ export function RecruiterVerificationSection({
   const hasBasicProfile = Boolean(companyName.trim() && companyAddress.trim())
   const existingCitizenIdMasked = summary?.citizenIdMasked || r.company.citizenIdMasked || null
 
+  useUnsavedChangesGuard(
+    showForm &&
+      !submitting &&
+      Boolean(files.length > 0 || declaredCitizenId.trim() || householdTaxCode.trim() || enterpriseTaxCode.trim())
+  )
+
   const submitForm = async (ev: React.FormEvent) => {
     ev.preventDefault()
     setFieldErrors({})
@@ -280,6 +289,11 @@ export function RecruiterVerificationSection({
       return
     }
 
+    setConfirmSubmitOpen(true)
+  }
+
+  const executeSubmitVerification = async () => {
+    setConfirmSubmitOpen(false)
     setSubmitting(true)
     try {
       // Ensure any unsaved edits in Tab 1 (name, address, website, employerType) are saved cleanly to DB first
@@ -919,6 +933,29 @@ export function RecruiterVerificationSection({
           )}
         </div>
       )}
+
+      <ConfirmDialog
+        open={confirmSubmitOpen}
+        title="Xác nhận gửi hồ sơ xác minh?"
+        description={
+          <>
+            Bạn sắp gửi hồ sơ xác minh theo mô hình <strong>{activeTypeMeta.title}</strong> lên Quản lý thẩm định.
+          </>
+        }
+        details={
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Số tệp minh chứng đính kèm mới: <strong>{files.length} tệp</strong>.</li>
+            <li>Người liên hệ: <strong>{contactPersonName.trim() || "Chưa điền"}</strong> ({contactPhone.trim() || "—"}).</li>
+            <li>Sau khi gửi, hồ sơ chuyển sang trạng thái <strong>Chờ duyệt (PENDING_REVIEW)</strong> và tạm khóa chỉnh sửa cho tới khi có kết quả thẩm định.</li>
+          </ul>
+        }
+        confirmLabel="Xác nhận gửi hồ sơ"
+        cancelLabel="Kiểm tra lại"
+        tone="primary"
+        busy={submitting}
+        onClose={() => setConfirmSubmitOpen(false)}
+        onConfirm={() => void executeSubmitVerification()}
+      />
     </Card>
   )
 }

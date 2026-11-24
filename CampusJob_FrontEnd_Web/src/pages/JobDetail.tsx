@@ -721,7 +721,7 @@ export default function JobDetail({ id }: { id: number }) {
               {user ? (
                 <button
                   type="button"
-                  onClick={() => actions.toggleSave(jobDetail.id)}
+                  onClick={() => actions.toggleSave(jobDetail.id, isSaved)}
                   aria-pressed={isSaved}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition cursor-pointer ${
                     isSaved

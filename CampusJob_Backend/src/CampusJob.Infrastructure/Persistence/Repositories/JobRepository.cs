@@ -34,6 +34,23 @@ public class JobRepository : IJobRepository
                 && (!a.OfferExpiresAtUtc.HasValue || a.OfferExpiresAtUtc > nowUtc), cancellationToken);
     }
 
+    public async Task<bool> HasApplicationsForJobForUpdateAsync(long jobId, CancellationToken cancellationToken = default)
+    {
+        if (_dbContext.Database.IsRelational())
+        {
+            if (_dbContext.Database.CurrentTransaction is null)
+                throw new InvalidOperationException("Application lock checks require an active transaction.");
+
+            await _dbContext.Jobs
+                .FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {jobId} FOR UPDATE")
+                .AsNoTracking()
+                .ToListAsync(cancellationToken);
+        }
+
+        return await _dbContext.Applications.AsNoTracking()
+            .AnyAsync(a => a.JobId == jobId, cancellationToken);
+    }
+
     public async Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default)
     {
         if (_dbContext.Database.CurrentTransaction is null) throw new InvalidOperationException("Shift changes require an active transaction.");
@@ -289,9 +306,20 @@ public class JobRepository : IJobRepository
         var maxDistanceMeters = effectiveRadiusKm * 1000.0;
         var hasSeekerCoords = seekerLatitude != 0 || seekerLongitude != 0;
 
+        var todayVn = DateOnly.FromDateTime(now.AddHours(7));
         var baseQuery = _dbContext.Jobs.AsNoTracking()
             .Where(j => j.Status == JobStatus.Open && !j.IsHidden && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > now))
-            .Where(JobPublicationRules.ModerationApproved);
+            .Where(JobPublicationRules.ModerationApproved)
+            .Where(j =>
+                (j.JobType == JobType.ProjectDeadline
+                    && (!j.Deadline.HasValue || j.Deadline > now)
+                    && (j.Vacancies <= 0 || j.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed) < j.Vacancies))
+                || (j.JobType == JobType.SpecificShift
+                    && j.JobTimeSlots.Any(s => s.WorkDate >= todayVn && s.Vacancies > 0
+                        && s.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed) < s.Vacancies))
+                || (j.JobType == JobType.RecurringParttime
+                    && j.RecurringShifts.Any(r => r.EndDate >= todayVn && r.Vacancies > 0
+                        && r.Applications.Count(a => a.Status == ApplicationStatus.Confirmed || a.Status == ApplicationStatus.Completed) < r.Vacancies)));
 
         long[] candidateIds;
         if (hasSeekerCoords)

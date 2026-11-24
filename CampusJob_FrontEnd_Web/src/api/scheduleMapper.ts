@@ -128,35 +128,42 @@ export function mapBackendToBusyKeys(overview: JobSeekerScheduleOverviewDto): st
 
 /**
  * Chuyển đổi mảng busyKeys từ frontend thành payload UpdateWeeklyScheduleCommand gửi backend.
+ * Luôn yêu cầu danh sách availableSlots hợp lệ từ máy chủ để tránh phát sinh timeSlotId = 0.
  */
 export function mapBusyKeysToBackend(
   busyKeys: string[],
   availableSlots: TimeSlotItemDto[]
 ): UpdateWeeklyScheduleCommand {
+  if (!Array.isArray(availableSlots) || availableSlots.length === 0) {
+    throw new Error("Chưa tải danh sách khung giờ từ máy chủ. Vui lòng thử lại.")
+  }
+
   const slotMapByTime = new Map<string, number>()
   availableSlots.forEach((slot) => {
-    const timeStr = slot.startTime.slice(0, 5) // "07:00"
-    slotMapByTime.set(timeStr, slot.timeSlotId)
+    if (Number.isInteger(slot.timeSlotId) && slot.timeSlotId > 0) {
+      const timeStr = slot.startTime.slice(0, 5) // "07:00"
+      slotMapByTime.set(timeStr, slot.timeSlotId)
+    }
   })
+
+  if (slotMapByTime.size === 0) {
+    throw new Error("Danh sách khung giờ từ máy chủ không hợp lệ. Vui lòng tải lại trang.")
+  }
 
   const normalizedKeys = normalizeBusyKeys(busyKeys)
 
   const days: WeeklyDayBusySlotsInput[] = FRONTEND_DAYS.map((d) => {
     const backendDay = DAY_TO_BACKEND[d]
     const slotIds: number[] = []
+    const seen = new Set<number>()
 
     for (const key of normalizedKeys) {
       if (key.startsWith(`${d}-`)) {
         const timeStr = key.slice(d.length + 1) // "07:00"
         const slotId = slotMapByTime.get(timeStr)
-        if (slotId !== undefined) {
+        if (slotId !== undefined && slotId > 0 && !seen.has(slotId)) {
+          seen.add(slotId)
           slotIds.push(slotId)
-        } else {
-          // If server haven't seeded slots, generate deterministic fallback ID
-          const hour = parseInt(timeStr.split(":")[0], 10)
-          if (!isNaN(hour)) {
-            slotIds.push(hour)
-          }
         }
       }
     }
@@ -168,6 +175,16 @@ export function mapBusyKeysToBackend(
   })
 
   return { days }
+}
+
+export function getNextFrontendDay(day: FrontendDay): FrontendDay {
+  const idx = FRONTEND_DAYS.indexOf(day)
+  return FRONTEND_DAYS[(idx + 1) % FRONTEND_DAYS.length]
+}
+
+export function getPrevFrontendDay(day: FrontendDay): FrontendDay {
+  const idx = FRONTEND_DAYS.indexOf(day)
+  return FRONTEND_DAYS[(idx - 1 + FRONTEND_DAYS.length) % FRONTEND_DAYS.length]
 }
 
 export const DAY_FULL_NAMES: Record<FrontendDay, string> = {
@@ -202,20 +219,33 @@ export const CYCLE_HOURS = [
   22, 23, 0, 1, 2, 3, 4, 5,
 ] as const
 
+const CHRONO_HOURS = [
+  0, 1, 2, 3, 4, 5,
+  6, 7, 8, 9, 10, 11,
+  12, 13, 14, 15, 16,
+  17, 18, 19, 20, 21,
+  22, 23,
+] as const
+
+function isFullDayState(
+  day: FrontendDay,
+  busySet: Set<string>,
+  targetBusyState: boolean
+): boolean {
+  return CHRONO_HOURS.every((h) => busySet.has(`${day}-${formatHour(h)}`) === targetBusyState)
+}
+
 /**
- * Gộp các slot 60p liền kề trong một ngày thành danh sách các khoảng thời gian (Bận hoặc Rảnh).
- * Hỗ trợ nhận diện các khoảng ca đêm hoặc ca qua đêm (22:00 -> 06:00).
+ * Gộp các slot 60p liền kề thành danh sách khoảng thời gian (Bận hoặc Rảnh) theo đúng trục thời gian thực:
+ * - Ca qua đêm (vd T6 22:00 -> T7 06:00) ghép [22..23] của ngày D với [00..05] của ngày kế tiếp (D+1),
+ *   đồng bộ 100% với Backend MatchingCoordinator và đảm bảo mỗi ô giờ trong tuần chỉ thuộc đúng 1 chip.
  */
 function buildContiguousIntervals(
   day: FrontendDay,
   busySet: Set<string>,
   targetBusyState: boolean
 ): TimeInterval[] {
-  const matchCount = CYCLE_HOURS.filter(
-    (h) => busySet.has(`${day}-${formatHour(h)}`) === targetBusyState
-  ).length
-
-  if (matchCount === 24) {
+  if (isFullDayState(day, busySet, targetBusyState)) {
     return [
       {
         startHour: 0,
@@ -228,56 +258,79 @@ function buildContiguousIntervals(
       },
     ]
   }
-  if (matchCount === 0) return []
 
-  const intervals: TimeInterval[] = []
-  let currentStart: number | null = null
-  let currentDuration = 0
+  const prevDay = getPrevFrontendDay(day)
+  const nextDay = getNextFrontendDay(day)
+  const prevOwnsLeadingMorning =
+    !isFullDayState(prevDay, busySet, targetBusyState) &&
+    busySet.has(`${prevDay}-23:00`) === targetBusyState
 
-  for (let i = 0; i < CYCLE_HOURS.length; i++) {
-    const h = CYCLE_HOURS[i]
-    const key = `${day}-${formatHour(h)}`
-    const isTarget = busySet.has(key) === targetBusyState
-
-    if (isTarget) {
-      if (currentStart === null) {
-        currentStart = h
-        currentDuration = 1
-      } else {
-        currentDuration++
-      }
-    } else {
-      if (currentStart !== null) {
-        const nextH = h
-        const isOvernight = (currentStart >= 20 && nextH <= 12) || (currentStart > nextH && nextH !== 0)
-        const isNight = isOvernight || currentStart >= 22 || nextH <= 6 || currentStart < 6
-        intervals.push({
-          startHour: currentStart,
-          endHour: nextH,
-          startTime: formatHour(currentStart),
-          endTime: nextH === 0 ? "24:00" : formatHour(nextH),
-          duration: currentDuration,
-          isOvernight,
-          isNight,
-        })
-        currentStart = null
-        currentDuration = 0
-      }
+  // Xác định các giờ đầu ngày [00..05] đã được ghép vào ca qua đêm của ngày hôm trước (prevDay)
+  let skipUntil = 0
+  if (prevOwnsLeadingMorning) {
+    while (skipUntil < 6 && busySet.has(`${day}-${formatHour(skipUntil)}`) === targetBusyState) {
+      skipUntil++
     }
   }
 
+  const intervals: TimeInterval[] = []
+  let currentStart: number | null = null
+
+  for (let h = skipUntil; h < 24; h++) {
+    const isTarget = busySet.has(`${day}-${formatHour(h)}`) === targetBusyState
+    if (isTarget) {
+      if (currentStart === null) {
+        currentStart = h
+      }
+    } else if (currentStart !== null) {
+      const endH = h
+      const isNight = currentStart >= 22 || currentStart < 6
+      intervals.push({
+        startHour: currentStart,
+        endHour: endH,
+        startTime: formatHour(currentStart),
+        endTime: formatHour(endH),
+        duration: endH - currentStart,
+        isOvernight: false,
+        isNight,
+      })
+      currentStart = null
+    }
+  }
+
+  // Nếu khoảng kéo dài tới hết 23:00–24:00 của ngày D, kiểm tra nối sang [00..05] của ngày kế tiếp (nextDay)
   if (currentStart !== null) {
-    const endH = 6
-    const isOvernight = (currentStart >= 20 && endH <= 12) || currentStart > endH
-    intervals.push({
-      startHour: currentStart,
-      endHour: endH,
-      startTime: formatHour(currentStart),
-      endTime: formatHour(endH),
-      duration: currentDuration,
-      isOvernight,
-      isNight: true,
-    })
+    let nextDayCarry = 0
+    if (!isFullDayState(nextDay, busySet, targetBusyState)) {
+      while (
+        nextDayCarry < 6 &&
+        busySet.has(`${nextDay}-${formatHour(nextDayCarry)}`) === targetBusyState
+      ) {
+        nextDayCarry++
+      }
+    }
+
+    if (nextDayCarry > 0) {
+      intervals.push({
+        startHour: currentStart,
+        endHour: nextDayCarry,
+        startTime: formatHour(currentStart),
+        endTime: formatHour(nextDayCarry),
+        duration: 24 - currentStart + nextDayCarry,
+        isOvernight: true,
+        isNight: true,
+      })
+    } else {
+      intervals.push({
+        startHour: currentStart,
+        endHour: 24,
+        startTime: formatHour(currentStart),
+        endTime: "24:00",
+        duration: 24 - currentStart,
+        isOvernight: false,
+        isNight: currentStart >= 22 || currentStart < 6,
+      })
+    }
   }
 
   return intervals
@@ -293,7 +346,9 @@ export function getDayFreeIntervals(day: FrontendDay, busySet: Set<string>): Tim
 
 /**
  * Tách một khoảng giờ [startHour, endHour) cho danh sách các ngày thành mảng keys: ["T2-07:00", ...]
- * Hỗ trợ cả ca ban ngày (endHour > startHour) và ca đêm qua 00:00 (endHour <= startHour, ví dụ 22:00 -> 06:00).
+ * - Ca ban ngày (endHour > startHour): ánh xạ vào chính ngày D.
+ * - Ca đêm qua 00:00 (endHour <= startHour, ví dụ 22:00 -> 06:00 ngày T6):
+ *   ánh xạ [startHour..23] vào ngày D (T6) và [00..endHour-1] vào NGÀY KẾ TIẾP (T7), đồng bộ với Backend MatchingCoordinator.
  */
 export function expandIntervalToKeys(
   days: FrontendDay[],
@@ -301,29 +356,35 @@ export function expandIntervalToKeys(
   endHour: number
 ): string[] {
   const keys: string[] = []
+  const seen = new Set<string>()
   if (startHour === endHour) return keys
 
-  const hours: number[] = []
-  if (endHour > startHour) {
-    for (let h = startHour; h < endHour; h++) {
-      hours.push(h)
-    }
-  } else {
-    // Ca làm việc qua đêm (vượt qua 00:00 rạng sáng hôm sau), ví dụ 22:00 -> 06:00
-    for (let h = startHour; h <= 23; h++) {
-      hours.push(h)
-    }
-    for (let h = 0; h < endHour; h++) {
-      hours.push(h)
+  const pushKey = (day: FrontendDay, h: number) => {
+    if (h >= 0 && h <= 23) {
+      const k = `${day}-${formatHour(h)}`
+      if (!seen.has(k)) {
+        seen.add(k)
+        keys.push(k)
+      }
     }
   }
 
   for (const d of days) {
-    for (const h of hours) {
-      if (h >= 0 && h <= 23) {
-        keys.push(`${d}-${formatHour(h)}`)
+    if (endHour > startHour) {
+      for (let h = startHour; h < endHour; h++) {
+        pushKey(d, h)
+      }
+    } else {
+      // Ca qua đêm: phần tối [startHour..23] thuộc ngày D, phần rạng sáng [0..endHour-1] thuộc ngày kế tiếp (D+1)
+      const nextDay = getNextFrontendDay(d)
+      for (let h = startHour; h <= 23; h++) {
+        pushKey(d, h)
+      }
+      for (let h = 0; h < endHour; h++) {
+        pushKey(nextDay, h)
       }
     }
   }
+
   return keys
 }

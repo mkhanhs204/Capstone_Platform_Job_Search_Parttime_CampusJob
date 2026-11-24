@@ -37,10 +37,20 @@ public class AddSpecificBusyDateHandler
         if (!await _jobSeekerRepository.ExistsAsync(userId, cancellationToken))
             throw new AppException(ErrorCode.JobSeekerNotFound);
 
+        // Chặn trùng lặp hoặc giao khung giờ trên cùng ngày trước khi cấp phát TimeSlot
+        var upcomingDates = await _jobSeekerRepository.GetUpComingSpecificBusyDateAsync(userId, command.BusyDate, cancellationToken);
+        var hasOverlap = upcomingDates.Any(d =>
+            d.BusyDate == command.BusyDate &&
+            d.TimeSlot != null &&
+            startTime < d.TimeSlot.EndTime &&
+            endTime > d.TimeSlot.StartTime);
+        if (hasOverlap)
+            throw new AppException(ErrorCode.SpecificBusyDateAlreadyExists);
+
         // Lấy hoặc tạo mới TimeSlot ứng với cặp (startTime, endTime)
         var timeSlot = await _jobSeekerRepository.GetOrCreateTimeSlotAsync(startTime, endTime, cancellationToken);
 
-        // Chặn trùng lặp trên cùng ngày của cùng JobSeeker
+        // Giữ kiểm tra trực tiếp theo TimeSlotId cho an toàn khi DB chưa load TimeSlot navigation
         if (await _jobSeekerRepository.SpecificBusyDateExistsAsync(userId, command.BusyDate, timeSlot.Id, cancellationToken))
             throw new AppException(ErrorCode.SpecificBusyDateAlreadyExists);
 
@@ -59,11 +69,14 @@ public class AddSpecificBusyDateHandler
             Id: entity.Id,
             BusyDate: entity.BusyDate,
             TimeSlotId: timeSlot.Id,
-            StartTime: startTime.ToString(@"hh\:mm"),
-            EndTime: endTime.ToString(@"hh\:mm"),
+            StartTime: FormatTime(startTime),
+            EndTime: FormatTime(endTime),
             Note: entity.Note
         );
 
         return Result<SpecificBusyDateItemDto>.Success(dto);
     }
+
+    private static string FormatTime(TimeSpan time) =>
+        time >= TimeSpan.FromHours(24) ? "24:00" : time.ToString(@"hh\:mm");
 }
