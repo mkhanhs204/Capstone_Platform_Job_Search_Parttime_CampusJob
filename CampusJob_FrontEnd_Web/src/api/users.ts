@@ -57,15 +57,6 @@ export interface CreateUserAccountPayload {
   phoneNumber?: string | null
 }
 
-export interface UpdateUserAccountPayload {
-  username: string
-  email: string
-  fullName: string
-  phoneNumber?: string | null
-  dateOfBirth?: string | null
-  gender?: UserGender | "" | null
-}
-
 export interface UpdateUserAccountStatusPayload {
   status: UserAccountStatus
   reason: string
@@ -117,14 +108,6 @@ export function formatUtcDateTimeVi(iso?: string | null): string {
   })}`
 }
 
-function mapGenderToBackendEnum(gender?: string | null): number | null {
-  const norm = (gender || "").trim().toUpperCase()
-  if (norm === "MALE") return 0
-  if (norm === "FEMALE") return 1
-  if (norm === "OTHER") return 2
-  return null
-}
-
 export const usersApi = {
   /**
    * Lấy danh sách tài khoản người dùng (phân trang, tìm kiếm, lọc theo vai trò & trạng thái)
@@ -170,21 +153,6 @@ export const usersApi = {
       phoneNumber: payload.phoneNumber?.trim() || null,
     })
     return data
-  },
-
-  /**
-   * Cập nhật thông tin tài khoản người dùng (dành cho System Admin)
-   */
-  async updateUser(id: string, payload: UpdateUserAccountPayload): Promise<void> {
-    await apiClient.put(`/users/${encodeURIComponent(id)}`, {
-      userId: id,
-      username: payload.username.trim(),
-      email: payload.email.trim(),
-      fullName: payload.fullName.trim(),
-      phoneNumber: payload.phoneNumber?.trim() || null,
-      dateOfBirth: payload.dateOfBirth || null,
-      gender: mapGenderToBackendEnum(payload.gender),
-    })
   },
 
   /**

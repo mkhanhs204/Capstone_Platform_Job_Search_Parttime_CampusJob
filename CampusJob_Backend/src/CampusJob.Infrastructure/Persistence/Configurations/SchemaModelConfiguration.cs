@@ -607,7 +607,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.JobId).HasColumnName("job_id").HasColumnType("bigint");
             builder.Property(e => e.QuotaType).HasColumnName("quota_type").HasColumnType("enum('NORMAL','URGENT')").IsRequired().HasConversion(new DatabaseEnumConverter<RecruiterQuotaLedgerQuotaType>());
             builder.Property(e => e.QuantityChange).HasColumnName("quantity_change").HasColumnType("int").IsRequired();
-            builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')").IsRequired().HasConversion(new DatabaseEnumConverter<RecruiterQuotaLedgerReason>());
+            builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED')").IsRequired().HasConversion(new DatabaseEnumConverter<RecruiterQuotaLedgerReason>());
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasOne(e => e.Recruiter).WithMany(e => e.RecruiterQuotaLedgers)
                 .HasForeignKey(e => e.RecruiterId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_ql_recruiter");

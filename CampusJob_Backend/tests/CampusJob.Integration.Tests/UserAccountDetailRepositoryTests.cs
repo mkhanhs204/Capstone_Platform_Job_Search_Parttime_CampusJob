@@ -2,7 +2,6 @@ using System.Text.Json;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
-using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.AIModerationPolicies.Commands.UpdateAIModerationPolicyStatus;
 using CampusJob.Domain.Entities;
@@ -109,47 +108,6 @@ public sealed class UserAccountDetailRepositoryTests
         Assert.Equal(expected == "ACTIVE" ? 1 : 0, active.TotalCount);
         Assert.Empty(context.ChangeTracker.Entries());
         Assert.Equal(storedStatus, (await context.Users.AsNoTracking().SingleAsync(user => user.Id == "seeker")).AccountStatus);
-    }
-
-    [Theory]
-    [InlineData("seeker", "RECRUITER")]
-    [InlineData("recruiter", "JOBSEEKER")]
-    [InlineData("seeker", "MANAGER")]
-    public async Task RoleChange_PersistsRoleCreatesNeededProfileAndRevokesOldSessions(string userId, string newRole)
-    {
-        await using var context = await CreateContextAsync();
-        var repository = new UserAccountRepository(context);
-        var sessions = new RedisAuthSessionService(new RedisCacheService(), new ConfigurationBuilder().Build());
-        var now = DateTime.UtcNow;
-        var version = await sessions.GetOrCreateUserAuthVersionAsync(userId);
-        await sessions.CreateSessionAsync(new AuthSessionData("old-session", userId, "test-hash", "WEB", version,
-            now, now.AddHours(1), now));
-        Assert.True(await sessions.ValidateRequestSessionAsync("old-session", userId, version));
-        var detail = (await repository.GetDetailAsync(userId, ManagedRoles))!;
-        var handler = new UpdateUserAccountHandler(repository, new ContextUnitOfWork(context), new AdminCaller(),
-            new UpdateUserAccountValidator(), sessions);
-
-        await handler.HandleAsync(new UpdateUserAccountCommand(userId, detail.Username, detail.Email, detail.FullName!,
-            detail.PhoneNumber, detail.DateOfBirth, Gender.Male, newRole));
-        context.ChangeTracker.Clear();
-
-        var updated = (await repository.GetDetailAsync(userId, ManagedRoles))!;
-        Assert.Equal(newRole, updated.Role);
-        Assert.Equal(detail.EmailVerifiedAtUtc, updated.EmailVerifiedAtUtc);
-        Assert.Equal(detail.AccountStatus, updated.AccountStatus);
-        Assert.False(await sessions.ValidateRequestSessionAsync("old-session", userId, version));
-        if (newRole == "RECRUITER")
-        {
-            Assert.NotNull(updated.RecruiterProfile);
-            Assert.False((await context.Recruiters.SingleAsync(row => row.Id == userId)).IsVerified);
-            Assert.Equal(5, (await context.RecruiterQuotas.SingleAsync(row => row.RecruiterId == userId)).NormalPostsRemaining);
-            Assert.Equal(3, (await context.RecruiterQuotas.SingleAsync(row => row.RecruiterId == userId)).UrgentPostsRemaining);
-        }
-        if (newRole == "JOBSEEKER")
-        {
-            Assert.Equal(ProfileVisibility.Hidden, (await context.JobSeekers.SingleAsync(row => row.Id == userId)).ProfileVisibility);
-            Assert.Equal("Campus Cafe", (await context.Recruiters.SingleAsync(row => row.Id == userId)).CompanyName);
-        }
     }
 
     [Fact]

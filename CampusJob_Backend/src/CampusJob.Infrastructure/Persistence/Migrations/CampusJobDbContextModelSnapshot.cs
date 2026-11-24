@@ -2112,7 +2112,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Reason")
                         .IsRequired()
-                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')")
+                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED')")
                         .HasColumnName("reason");
 
                     b.Property<string>("RecruiterId")
