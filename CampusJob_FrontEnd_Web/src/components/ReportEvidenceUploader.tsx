@@ -17,7 +17,7 @@ export default function ReportEvidenceUploader({
   onChange,
   onUploadingChange,
   disabled = false,
-  maxImages = 5,
+  maxImages = 1,
 }: ReportEvidenceUploaderProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [uploadingCount, setUploadingCount] = useState(0)
@@ -93,14 +93,9 @@ export default function ReportEvidenceUploader({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <label className="block text-xs font-bold text-slate-800">
-          Ảnh làm bằng chứng <span className="text-rose-600">*</span>
-        </label>
-        <span className="text-[11px] font-medium text-slate-500 tabular-nums">
-          {urls.length}/{maxImages} ảnh · JPG, PNG, WebP (≤ 5MB)
-        </span>
-      </div>
+      <label className="block text-xs font-bold text-slate-800">
+        Ảnh làm bằng chứng <span className="text-rose-600">*</span>
+      </label>
 
       {/* Vùng chọn / kéo thả ảnh */}
       {canAddMore && (
@@ -128,7 +123,7 @@ export default function ReportEvidenceUploader({
             ref={inputRef}
             type="file"
             accept="image/jpeg,image/png,image/webp"
-            multiple
+            multiple={maxImages > 1}
             disabled={disabled || uploadingCount > 0}
             onChange={(e) => void handleFiles(e.target.files)}
             className="hidden"
@@ -137,7 +132,7 @@ export default function ReportEvidenceUploader({
           {uploadingCount > 0 ? (
             <div className="flex items-center gap-2 text-xs font-semibold text-blue-600">
               <span className="size-4 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
-              <span>Đang tải {uploadingCount} ảnh lên...</span>
+              <span>{maxImages === 1 ? "Đang tải ảnh lên..." : `Đang tải ${uploadingCount} ảnh lên...`}</span>
             </div>
           ) : (
             <>
@@ -160,50 +155,98 @@ export default function ReportEvidenceUploader({
                 Bấm để chọn ảnh hoặc kéo thả vào đây
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
-                Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (bắt buộc ít nhất 1 ảnh)
+                {maxImages === 1
+                  ? "Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (bắt buộc 1 ảnh)"
+                  : "Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (bắt buộc ít nhất 1 ảnh)"}
               </p>
             </>
           )}
         </div>
       )}
 
-      {/* Lưới ảnh đã tải lên */}
-      {urls.length > 0 && (
-        <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-          {urls.map((url, idx) => (
-            <div
-              key={`${url}-${idx}`}
-              className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
+      {/* Ảnh đã tải lên */}
+      {urls.length > 0 &&
+        (maxImages === 1 ? (
+          <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-2.5">
+            <a
+              href={urls[0]}
+              target="_blank"
+              rel="noreferrer"
+              className="relative size-16 shrink-0 overflow-hidden rounded-lg border border-slate-200 bg-white"
+              title="Xem ảnh bằng chứng"
             >
               <img
-                src={url}
-                alt={`Ảnh bằng chứng ${idx + 1}`}
+                src={urls[0]}
+                alt="Ảnh bằng chứng"
                 className="size-full object-cover"
               />
-              {!disabled && (
-                <button
-                  type="button"
-                  onClick={() => removeImage(idx)}
-                  title="Xóa ảnh này"
-                  aria-label={`Xóa ảnh bằng chứng ${idx + 1}`}
-                  className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-slate-900/75 text-white hover:bg-rose-600 transition cursor-pointer"
-                >
-                  <svg
-                    className="size-3"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                  >
-                    <path d="M18 6 6 18M6 6l12 12" />
-                  </svg>
-                </button>
-              )}
+            </a>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-slate-800">
+                Đã đính kèm ảnh bằng chứng
+              </p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Bấm vào ảnh để xem rõ hơn hoặc xóa để chọn ảnh khác.
+              </p>
             </div>
-          ))}
-        </div>
-      )}
+            {!disabled && (
+              <button
+                type="button"
+                onClick={() => removeImage(0)}
+                title="Xóa ảnh này"
+                aria-label="Xóa ảnh bằng chứng"
+                className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:border-rose-200 hover:bg-rose-50 cursor-pointer"
+              >
+                <svg
+                  className="size-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                >
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+                <span>Xóa</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+            {urls.map((url, idx) => (
+              <div
+                key={`${url}-${idx}`}
+                className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100"
+              >
+                <img
+                  src={url}
+                  alt={`Ảnh bằng chứng ${idx + 1}`}
+                  className="size-full object-cover"
+                />
+                {!disabled && (
+                  <button
+                    type="button"
+                    onClick={() => removeImage(idx)}
+                    title="Xóa ảnh này"
+                    aria-label={`Xóa ảnh bằng chứng ${idx + 1}`}
+                    className="absolute top-1 right-1 flex size-5 items-center justify-center rounded-full bg-slate-900/75 text-white hover:bg-rose-600 transition cursor-pointer"
+                  >
+                    <svg
+                      className="size-3"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                    >
+                      <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
 
       {uploadError && (
         <p role="alert" className="text-[11.5px] font-medium text-rose-600">

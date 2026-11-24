@@ -71,7 +71,7 @@ public class ReportHandlerTests
         var exUrl = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));
         Assert.Same(ErrorCode.ReportEvidenceInvalid, exUrl.ErrorCode);
 
-        invalid.EvidenceImageUrls = Enumerable.Range(1, 6).Select(i => $"https://cdn.example.com/{i}.jpg").ToList();
+        invalid.EvidenceImageUrls = Enumerable.Range(1, 2).Select(i => $"https://cdn.example.com/{i}.jpg").ToList();
         var exTooMany = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));
         Assert.Same(ErrorCode.ReportEvidenceInvalid, exTooMany.ErrorCode);
 

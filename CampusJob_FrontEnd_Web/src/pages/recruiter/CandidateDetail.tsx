@@ -2292,6 +2292,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           targetId={detail.applicationId}
           targetTitle={detail.fullName || "Ứng viên"}
           targetSubtitle={`Vị trí: ${detail.jobTitle || "Tin tuyển dụng"}`}
+          isCandidateHired={isContactUnlocked}
           onSuccess={() => {
             setActionSuccess("Đã gửi báo cáo vi phạm tới Ban quản trị thành công. Hệ thống sẽ xem xét và xử lý.")
           }}

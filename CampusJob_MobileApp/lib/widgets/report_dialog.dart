@@ -22,6 +22,7 @@ Future<void> showReportDialog(
   required String targetType, // 'USER' | 'JOB' | 'APPLICATION' | 'REVIEW' | 'POST' | 'COMMENT'
   required String targetId,
   required String targetLabel,
+  bool isCandidateHired = false,
 }) async {
   final normalizedType = targetType.trim().toUpperCase();
   final presets = switch (normalizedType) {
@@ -30,13 +31,18 @@ Future<void> showReportDialog(
         'Có dấu hiệu lừa đảo hoặc thu phí ứng viên',
         'Nội dung không phù hợp / vi phạm quy định',
       ],
-    'APPLICATION' => const [
-        'Ứng viên bùng ca / Không bàn giao sản phẩm và không thể liên lạc',
-        'Gian lận hồ sơ / Cung cấp giấy tờ hoặc thông tin liên lạc giả mạo',
-        'Thái độ bất lịch sự / Hành vi quấy rối hoặc đe dọa tại nơi làm việc',
-        'Đòi hỏi thanh toán sai quy định hoặc không đúng thỏa thuận ứng tuyển',
-        'Vi phạm nội quy an toàn lao động / Quy định nơi làm việc',
-      ],
+    'APPLICATION' => isCandidateHired
+        ? const [
+            'Bùng ca / Không đến làm việc',
+            'Thông tin hồ sơ không trung thực',
+            'Thái độ không phù hợp / Quấy rối',
+            'Vi phạm nội quy / Gây thiệt hại',
+          ]
+        : const [
+            'Thông tin hồ sơ / CV giả mạo',
+            'Spam đơn ứng tuyển / Tài khoản ảo',
+            'Nội dung CV / Lời nhắn không phù hợp',
+          ],
     'USER' => const [
         'Tài khoản giả mạo / có dấu hiệu lừa đảo',
         'Quấy rối / ngôn từ xúc phạm người khác',
@@ -54,7 +60,7 @@ Future<void> showReportDialog(
   final detailsCtrl = TextEditingController();
   final picker = ImagePicker();
   final pickedImages = <_PickedEvidenceImage>[];
-  const maxImages = 5;
+  const maxImages = 1;
   const maxImageBytes = 5 * 1024 * 1024;
   bool useCustom = false;
   bool submitting = false;
@@ -300,26 +306,13 @@ Future<void> showReportDialog(
                             ),
                           ),
                           const SizedBox(height: 10),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Ảnh làm bằng chứng *',
-                                style: TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.navy,
-                                ),
-                              ),
-                              Text(
-                                '${pickedImages.length}/$maxImages ảnh',
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textSecondary,
-                                ),
-                              ),
-                            ],
+                          const Text(
+                            'Ảnh làm bằng chứng *',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.navy,
+                            ),
                           ),
                           const SizedBox(height: 6),
                           if (pickedImages.length < maxImages)
@@ -330,35 +323,32 @@ Future<void> showReportDialog(
                                     onPressed: submitting
                                         ? null
                                         : () async {
-                                            final remaining =
-                                                maxImages - pickedImages.length;
-                                            final files =
-                                                await picker.pickMultiImage(
+                                            final file = await picker.pickImage(
+                                              source: ImageSource.gallery,
                                               imageQuality: 85,
                                             );
-                                            if (files.isEmpty) return;
-                                            String? pickErr;
-                                            for (final f
-                                                in files.take(remaining)) {
-                                              final bytes =
-                                                  await f.readAsBytes();
-                                              if (bytes.length >
-                                                  maxImageBytes) {
-                                                pickErr =
-                                                    'Mỗi ảnh bằng chứng không được vượt quá 5 MB.';
-                                                continue;
-                                              }
-                                              pickedImages.add(
-                                                _PickedEvidenceImage(
-                                                  bytes: bytes,
-                                                  fileName: f.name.isNotEmpty
-                                                      ? f.name
-                                                      : 'evidence_${DateTime.now().millisecondsSinceEpoch}.jpg',
-                                                ),
-                                              );
+                                            if (file == null) return;
+                                            final bytes =
+                                                await file.readAsBytes();
+                                            if (bytes.length > maxImageBytes) {
+                                              setModalState(() {
+                                                inlineError =
+                                                    'Ảnh bằng chứng không được vượt quá 5 MB.';
+                                              });
+                                              return;
                                             }
                                             setModalState(() {
-                                              inlineError = pickErr;
+                                              inlineError = null;
+                                              pickedImages
+                                                ..clear()
+                                                ..add(
+                                                  _PickedEvidenceImage(
+                                                    bytes: bytes,
+                                                    fileName: file.name.isNotEmpty
+                                                        ? file.name
+                                                        : 'evidence_${DateTime.now().millisecondsSinceEpoch}.jpg',
+                                                  ),
+                                                );
                                             });
                                           },
                                     icon: const Icon(
@@ -427,7 +417,7 @@ Future<void> showReportDialog(
                           if (pickedImages.isEmpty) ...[
                             const SizedBox(height: 5),
                             const Text(
-                              'Bắt buộc đính kèm ít nhất 1 ảnh chụp màn hình hoặc bằng chứng liên quan.',
+                              'Bắt buộc đính kèm 1 ảnh chụp màn hình hoặc bằng chứng liên quan.',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.textSecondary,
@@ -553,7 +543,7 @@ Future<void> showReportDialog(
                                     if (pickedImages.isEmpty) {
                                       setModalState(
                                         () => inlineError =
-                                            'Vui lòng tải lên ít nhất 1 ảnh làm bằng chứng vi phạm.',
+                                            'Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.',
                                       );
                                       return;
                                     }

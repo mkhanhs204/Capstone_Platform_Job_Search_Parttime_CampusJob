@@ -36,6 +36,29 @@ function splitLines(text?: string | null, fallback: string[] = []): string[] {
   return lines.length > 0 ? lines : fallback
 }
 
+const JOB_REPORT_OPTIONS = [
+  {
+    id: "Yêu cầu đặt cọc hoặc thu phí",
+    label: "Yêu cầu đặt cọc hoặc thu phí",
+    desc: "Yêu cầu nộp tiền giữ chỗ, phí đồng phục hoặc phí đào tạo trái quy định.",
+  },
+  {
+    id: "Thông tin sai lệch hoặc lừa đảo",
+    label: "Thông tin sai lệch hoặc lừa đảo",
+    desc: "Mức lương, địa điểm, mô tả công việc không trung thực hoặc có dấu hiệu lừa đảo.",
+  },
+  {
+    id: "Nội dung không phù hợp",
+    label: "Nội dung không phù hợp",
+    desc: "Chứa nội dung phản cảm, vi phạm pháp luật hoặc tiêu chuẩn cộng đồng.",
+  },
+  {
+    id: "Lý do khác",
+    label: "Lý do khác",
+    desc: "Mô tả điều bạn muốn ban quản lý xem xét.",
+  },
+] as const
+
 export default function JobDetail({ id }: { id: number }) {
   const [copied, setCopied] = useState(false)
   const { user, saved = [], removedSavedIds = [] } = useStore()
@@ -95,12 +118,22 @@ export default function JobDetail({ id }: { id: number }) {
   const [note, setNote] = useState("")
   const [submittingApply, setSubmittingApply] = useState(false)
 
-  const [reason, setReason] = useState("")
+  const [reason, setReason] = useState<string>(JOB_REPORT_OPTIONS[0].id)
   const [detail, setDetail] = useState("")
   const [reportEvidenceUrls, setReportEvidenceUrls] = useState<string[]>([])
   const [uploadingReportEvidence, setUploadingReportEvidence] = useState(false)
   const [submittingReport, setSubmittingReport] = useState(false)
+  const reportOtherInputRef = useRef<HTMLTextAreaElement>(null)
   const [err, setErr] = useState("")
+
+  const openReportModal = () => {
+    setErr("")
+    setReason(JOB_REPORT_OPTIONS[0].id)
+    setDetail("")
+    setReportEvidenceUrls([])
+    setUploadingReportEvidence(false)
+    setModal("report")
+  }
   const [done, setDone] = useState("")
   const [doneKind, setDoneKind] = useState<"apply" | "report">("apply")
 
@@ -549,11 +582,19 @@ export default function JobDetail({ id }: { id: number }) {
   const submitReport = async () => {
     if (submittingReport) return
     if (!reason) return setErr("Vui lòng chọn lý do báo cáo.")
+    if (reason === "Lý do khác" && !detail.trim()) {
+      return setErr("Vui lòng nhập mô tả lý do cụ thể khi chọn 'Lý do khác'.")
+    }
     if (isOwnJob) {
       return setErr("Bạn không thể báo cáo tin tuyển dụng của chính mình.")
     }
     const trimmedDetail = detail.trim()
-    const combinedReason = trimmedDetail ? `${reason}: ${trimmedDetail}` : reason
+    const combinedReason =
+      reason === "Lý do khác"
+        ? `Lý do khác: ${trimmedDetail}`
+        : trimmedDetail
+          ? `${reason}: ${trimmedDetail}`
+          : reason
     if (combinedReason.length > 1000) {
       return setErr("Nội dung báo cáo không được vượt quá 1000 ký tự.")
     }
@@ -561,7 +602,7 @@ export default function JobDetail({ id }: { id: number }) {
       return setErr("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
     }
     if (reportEvidenceUrls.length === 0) {
-      return setErr("Vui lòng tải lên ít nhất 1 ảnh làm bằng chứng vi phạm.")
+      return setErr("Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.")
     }
 
     setErr("")
@@ -1275,10 +1316,7 @@ export default function JobDetail({ id }: { id: number }) {
                   (user ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setErr("")
-                        setModal("report")
-                      }}
+                      onClick={openReportModal}
                       className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
                     >
                       Báo cáo tin
@@ -1408,7 +1446,7 @@ export default function JobDetail({ id }: { id: number }) {
                 {user ? (
                   <button
                     type="button"
-                    onClick={() => setModal("report")}
+                    onClick={openReportModal}
                     className="inline-flex items-center gap-1 font-bold text-amber-900 hover:text-danger transition cursor-pointer"
                   >
                     <span>Báo cáo ngay</span>
@@ -1673,67 +1711,184 @@ export default function JobDetail({ id }: { id: number }) {
 
         {/* Report Modal */}
         {modal === "report" && (
-          <Modal title="Báo cáo tin tuyển dụng" onClose={close}>
-            <fieldset>
-              <legend className="text-sm font-semibold">Lý do báo cáo</legend>
-              <div className="mt-2 space-y-2">
-                {[
-                  "Yêu cầu đặt cọc hoặc thu phí",
-                  "Thông tin sai lệch hoặc lừa đảo",
-                  "Nội dung không phù hợp",
-                  "Khác",
-                ].map((r) => (
-                  <label
-                    key={r}
-                    className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-rule px-4 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-sky"
-                  >
-                    <input
-                      type="radio"
-                      name="reason"
-                      checked={reason === r}
-                      onChange={() => setReason(r)}
-                      className="accent-[var(--color-brand)]"
-                    />
-                    {r}
-                  </label>
-                ))}
+          <div
+            className="theme-pro fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-[2px] transition-opacity"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="job-report-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !submittingReport && !uploadingReportEvidence) close()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !submittingReport && !uploadingReportEvidence) close()
+            }}
+          >
+            <div className="relative my-auto flex max-h-[min(90vh,680px)] sm:max-h-[min(92vh,740px)] w-full max-w-[500px] sm:max-w-[520px] flex-col rounded-2xl border border-rule/80 bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              {/* Fixed Header */}
+              <div className="flex shrink-0 items-center justify-between border-b border-rule/60 bg-white px-5 py-3.5 sm:px-6 sm:py-4">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-9 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-danger shrink-0">
+                    <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                      <line x1="4" y1="22" x2="4" y2="15" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2 id="job-report-modal-title" className="font-display text-base sm:text-lg font-bold text-navy">
+                      Báo cáo tin tuyển dụng
+                    </h2>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Ban quản lý sẽ xem xét báo cáo của bạn.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={close}
+                  disabled={submittingReport || uploadingReportEvidence}
+                  className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-slate-100 hover:text-navy cursor-pointer transition disabled:opacity-40"
+                  title="Đóng"
+                  aria-label="Đóng"
+                >
+                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
               </div>
-            </fieldset>
-            <textarea
-              value={detail}
-              onChange={(e) => setDetail(e.target.value)}
-              rows={3}
-              maxLength={900}
-              disabled={submittingReport}
-              className={`${areaCls} mt-4`}
-              placeholder="Mô tả thêm (không bắt buộc)"
-              aria-label="Mô tả thêm"
-            />
-            <div className="mt-4">
-              <ReportEvidenceUploader
-                urls={reportEvidenceUrls}
-                onChange={(nextUrls) => {
-                  setReportEvidenceUrls(nextUrls)
-                  if (nextUrls.length > 0 && err) setErr("")
-                }}
-                onUploadingChange={setUploadingReportEvidence}
-                disabled={submittingReport}
-              />
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-3.5 sm:px-6 space-y-3.5 min-h-0">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-2">
+                    Chọn lý do báo cáo:
+                  </label>
+                  <div className="rounded-xl border border-slate-200/90 bg-white divide-y divide-slate-100 overflow-hidden shadow-2xs">
+                    {JOB_REPORT_OPTIONS.map((opt) => {
+                      const isSelected = reason === opt.id
+                      const isOther = opt.id === "Lý do khác"
+                      return (
+                        <div
+                          key={opt.id}
+                          onClick={() => {
+                            if (reason !== opt.id) {
+                              if (reason === "Lý do khác" || opt.id === "Lý do khác") {
+                                setDetail("")
+                              }
+                              setReason(opt.id)
+                              if (err) setErr("")
+                            }
+                            if (isOther) {
+                              setTimeout(() => {
+                                reportOtherInputRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+                                reportOtherInputRef.current?.focus()
+                              }, 60)
+                            }
+                          }}
+                          className={`transition cursor-pointer ${
+                            isSelected ? "bg-[#EFF6FF]/70" : "bg-white hover:bg-slate-50/70"
+                          }`}
+                        >
+                          <div className="flex w-full items-start gap-3 px-3.5 py-2.5">
+                            <span
+                              className={`size-4 rounded-full border-2 grid place-items-center mt-0.5 shrink-0 transition-colors ${
+                                isSelected ? "border-brand bg-brand" : "border-slate-300 bg-white"
+                              }`}
+                            >
+                              {isSelected && <span className="size-1.5 rounded-full bg-white" />}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <p className={`text-xs sm:text-sm font-semibold ${isSelected ? "text-brand" : "text-slate-800"}`}>
+                                {opt.label}
+                              </p>
+                              <p className="text-[11px] sm:text-xs text-[#64748B] mt-0.5 leading-snug">
+                                {opt.desc}
+                              </p>
+                            </div>
+                          </div>
+
+                          {isSelected && isOther && (
+                            <div
+                              className="px-3.5 pb-3.5 pt-1.5 pl-10 border-t border-blue-100/60 mt-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <label htmlFor="job-custom-reason-input" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                Mô tả lý do <span className="text-danger">*</span>
+                              </label>
+                              <textarea
+                                ref={reportOtherInputRef}
+                                id="job-custom-reason-input"
+                                autoFocus
+                                rows={2}
+                                maxLength={900}
+                                value={detail}
+                                onChange={(e) => {
+                                  setDetail(e.target.value)
+                                  if (err) setErr("")
+                                }}
+                                disabled={submittingReport}
+                                placeholder="Bạn thấy vấn đề gì trong tin tuyển dụng này?"
+                                className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-navy outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand focus:outline-none resize-none placeholder:text-slate-400"
+                              />
+                              {!detail.trim() && (
+                                <p className="mt-1 text-[11px] text-amber-600 font-medium">
+                                  * Vui lòng nhập mô tả trước khi gửi báo cáo
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <ReportEvidenceUploader
+                    urls={reportEvidenceUrls}
+                    onChange={(nextUrls) => {
+                      setReportEvidenceUrls(nextUrls)
+                      if (nextUrls.length > 0 && err) setErr("")
+                    }}
+                    onUploadingChange={setUploadingReportEvidence}
+                    disabled={submittingReport}
+                  />
+                </div>
+
+                {err && (
+                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                    {err}
+                  </p>
+                )}
+              </div>
+
+              {/* Sticky Footer */}
+              <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule/50 bg-slate-50/70 px-5 py-3 sm:px-6">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={submittingReport || uploadingReportEvidence}
+                  onClick={close}
+                  className="!rounded-xl !px-4 !py-2 text-xs"
+                >
+                  Hủy
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    submittingReport ||
+                    uploadingReportEvidence ||
+                    !reason ||
+                    (reason === "Lý do khác" && !detail.trim()) ||
+                    reportEvidenceUrls.length === 0
+                  }
+                  onClick={() => void submitReport()}
+                  className="!rounded-xl !px-5 !py-2 text-xs !bg-brand hover:!bg-[#1741b8] text-white font-semibold disabled:opacity-40 shadow-xs transition"
+                >
+                  {submittingReport ? "Đang gửi..." : "Gửi báo cáo"}
+                </Button>
+              </div>
             </div>
-            {err && (
-              <p role="alert" className="mt-3 rounded-2xl bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
-                {err}
-              </p>
-            )}
-            <div className="mt-6 flex justify-end gap-3">
-              <Button type="button" variant="ghost" disabled={submittingReport || uploadingReportEvidence} onClick={close}>
-                Hủy
-              </Button>
-              <Button type="button" disabled={submittingReport || uploadingReportEvidence} onClick={() => void submitReport()}>
-                {submittingReport ? "Đang gửi báo cáo..." : "Gửi báo cáo"}
-              </Button>
-            </div>
-          </Modal>
+          </div>
         )}
       </div>
     </div>

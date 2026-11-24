@@ -4,7 +4,7 @@ namespace CampusJob.Application.Features.Report;
 
 public static class ReportEvidenceSerializer
 {
-    public const int MaxEvidenceImages = 5;
+    public const int MaxEvidenceImages = 1;
     public const int MaxImageUrlLength = 2048;
 
     public static string Serialize(IReadOnlyList<string> urls) =>
