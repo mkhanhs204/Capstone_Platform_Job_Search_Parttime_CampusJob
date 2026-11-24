@@ -21,6 +21,8 @@ namespace CampusJob.Application.Abstractions.Persistence
         Task<IReadOnlyList<string>> NotifyManagersNewReportAsync(Report report, CancellationToken cancellationToken = default);
         Task<IReadOnlyList<string>> NotifyReportResolvedAsync(Report report, ReportStatus newStatus, string? managerId, string? managerNote = null, string? actionNote = null, CancellationToken cancellationToken = default);
         Task EnrichTargetTitlesAsync(IReadOnlyList<ReportDto> items, CancellationToken cancellationToken = default);
+        Task<ReportApplicationDetailDto?> GetApplicationDetailAsync(long applicationId, CancellationToken cancellationToken = default)
+            => Task.FromResult<ReportApplicationDetailDto?>(null);
 
     }
 }

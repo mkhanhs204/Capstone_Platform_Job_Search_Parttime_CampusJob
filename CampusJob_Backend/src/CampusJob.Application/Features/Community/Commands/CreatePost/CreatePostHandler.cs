@@ -57,7 +57,6 @@ namespace CampusJob.Application.Features.Community.Commands.CreatePost
                  post.IsHidden))
             {
                 await _moderationNotificationService.NotifyManagersPendingPostAsync(post.Id, post.Content, cancellationToken);
-                await _moderationNotificationService.NotifyAuthorPostPendingReviewAsync(post.UserId, post.Id, post.Content, cancellationToken);
             }
 
             if (_audit is not null && decision.RuleIds.Count > 0)

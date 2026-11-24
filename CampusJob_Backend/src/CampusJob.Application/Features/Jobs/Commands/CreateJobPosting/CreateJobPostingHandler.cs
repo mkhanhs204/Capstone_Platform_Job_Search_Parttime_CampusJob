@@ -220,7 +220,6 @@ public class CreateJobPostingHandler(
             if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending && moderationNotificationService is not null)
             {
                 await moderationNotificationService.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                await moderationNotificationService.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
             }
 
             return Result<CreateJobPostingResultDto>.Success(new(

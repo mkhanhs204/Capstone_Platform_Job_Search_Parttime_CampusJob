@@ -3405,6 +3405,9 @@ class _RecruiterCandidateDetailScreenState
                         targetType: 'APPLICATION',
                         targetId: _activeApplicationId.toString(),
                         targetLabel: '${c.fullName} — ${c.jobTitle}',
+                        isCandidateHired: c.status == 'CONFIRMED' ||
+                            c.status == 'COMPLETED' ||
+                            c.status == 'NO_SHOW',
                       ),
                       icon: const Icon(
                         CupertinoIcons.flag,

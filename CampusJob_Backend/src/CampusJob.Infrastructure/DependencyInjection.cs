@@ -354,6 +354,7 @@ public static class DependencyInjection
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IModerationRepository, ModerationRepository>();
+        services.AddScoped<IJobModerationDecisionRepository, JobModerationDecisionRepository>();
         services.AddScoped<ISystemLogRepository, SystemLogRepository>();
         services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();

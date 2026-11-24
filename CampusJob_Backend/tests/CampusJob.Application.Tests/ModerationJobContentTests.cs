@@ -231,6 +231,7 @@ public class ModerationJobContentTests
         public Task<PostComment?> GetCommentForModerationAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<Review?> GetReviewForModerationAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task<User?> GetUserForModerationAsync(string id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<CampusJob.Domain.Entities.Application?> GetApplicationForModerationAsync(long id, CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

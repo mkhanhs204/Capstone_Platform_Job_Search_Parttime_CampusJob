@@ -20,5 +20,6 @@ namespace CampusJob.Application.Abstractions.Persistence
         Task<PostComment?> GetCommentForModerationAsync(long id, CancellationToken cancellationToken = default);
         Task<Review?> GetReviewForModerationAsync(long id, CancellationToken cancellationToken = default);
         Task<User?> GetUserForModerationAsync(string id, CancellationToken cancellationToken = default);
+        Task<Domain.Entities.Application?> GetApplicationForModerationAsync(long id, CancellationToken cancellationToken = default);
     }
 }

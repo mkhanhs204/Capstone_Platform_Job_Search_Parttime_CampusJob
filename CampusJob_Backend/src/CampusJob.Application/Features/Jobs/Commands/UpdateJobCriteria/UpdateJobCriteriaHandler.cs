@@ -182,16 +182,11 @@ public class UpdateJobCriteriaHandler
                 {
                     await _moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
                         job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousModerationStatus, cancellationToken);
-                    if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
-                    {
-                        await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
-                    }
                 }
                 else if (previousModerationStatus != JobManagerModerationStatus.Pending
                     && job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
                 {
                     await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                    await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
                 }
             }
             catch

@@ -423,11 +423,41 @@ class ApplicationProvider extends ChangeNotifier {
     }
   }
 
+  /// Tải 1 ảnh làm bằng chứng báo cáo vi phạm (/api/reports/evidence-images)
+  Future<String?> uploadReportEvidenceImage({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+      final response = await _dio.post(
+        ApiEndpoints.reportEvidenceImages,
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = response.data;
+        if (data is Map) {
+          final url = (data['imageUrl'] ?? data['ImageUrl'])?.toString();
+          if (url != null && url.isNotEmpty) {
+            return url;
+          }
+        }
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    return null;
+  }
+
   /// Gửi báo cáo vi phạm (/api/reports) cho USER / JOB / APPLICATION / REVIEW / POST / COMMENT
   Future<bool> submitReport({
     required String targetType,
     required String targetId,
     required String reason,
+    required List<String> evidenceImageUrls,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -440,6 +470,7 @@ class ApplicationProvider extends ChangeNotifier {
           'targetType': _reportTargetTypeToInt(targetType),
           'targetId': targetId.trim(),
           'reason': reason.trim(),
+          'evidenceImageUrls': evidenceImageUrls,
         },
       );
       if (response.statusCode == 200 || response.statusCode == 201) {

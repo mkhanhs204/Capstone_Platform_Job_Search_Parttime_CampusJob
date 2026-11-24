@@ -51,7 +51,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var stored=(await check.Applications.FindAsync(id))!;
         Assert.Equal(status,stored.Status);Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
         Assert.Equal(flow=="withdraw"?2:3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(flow=="withdraw"?1:2,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        Assert.Equal(flow=="expire"?2:1,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
     }
 
     [ApplicationMySqlTheory]
@@ -95,7 +95,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(2,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        Assert.Equal(1,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
     }
 
     [ApplicationMySqlTheory]
@@ -320,7 +320,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(3,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        Assert.Equal(2,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
     }
 
 
@@ -354,6 +354,6 @@ public partial class ApplicationMySqlConcurrencyTests
         await notifications.NotifyRecruiterJobPendingReviewAsync(recruiter,data.JobId,"Review group");
         await notifications.NotifyRecruiterJobPendingReviewAsync(recruiter,data.JobId,"Review group");
         await using var check=database.Context();
-        Assert.Equal(1,await check.Notifications.CountAsync(n=>n.UserId==recruiter && n.SourceEventType=="JOB_PENDING_RECRUITER"));
+        Assert.Equal(0,await check.Notifications.CountAsync(n=>n.UserId==recruiter && n.SourceEventType=="JOB_PENDING_RECRUITER"));
     }
 }

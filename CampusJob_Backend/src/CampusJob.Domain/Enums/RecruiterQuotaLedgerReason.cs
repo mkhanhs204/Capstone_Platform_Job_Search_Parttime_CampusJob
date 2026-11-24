@@ -7,5 +7,7 @@ public enum RecruiterQuotaLedgerReason
     [EnumMember(Value = "PACKAGE_PURCHASE")]
     PackagePurchase = 0,
     [EnumMember(Value = "JOB_POSTED")]
-    JobPosted = 1
+    JobPosted = 1,
+    [EnumMember(Value = "JOB_REJECTED_REFUND")]
+    JobRejectedRefund = 2
 }

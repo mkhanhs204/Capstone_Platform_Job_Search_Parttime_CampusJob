@@ -306,7 +306,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         Assert.Equal(confirm ? ApplicationStatus.Confirmed : ApplicationStatus.OfferExpired, result.Status);
         Assert.Equal(data.Expires, result.OfferExpiresAtUtc);
         Assert.Single(await check.ApplicationStatusHistories.Where(h => h.ApplicationId == data.ApplicationId).ToArrayAsync());
-        Assert.Equal(2, await check.NotificationOutboxes.CountAsync(o => o.ApplicationId == data.ApplicationId));
+        Assert.Equal(confirm ? 1 : 2, await check.NotificationOutboxes.CountAsync(o => o.ApplicationId == data.ApplicationId));
     }
 
     private async Task<ProjectScenario> SeedAsync(ApplicationStatus status, bool allowAppliedJobEdit = false)

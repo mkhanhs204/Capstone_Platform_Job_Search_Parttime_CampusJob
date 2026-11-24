@@ -30,7 +30,9 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         {
             var managerIds = await _context.Users
                 .AsNoTracking()
-                .Where(u => u.Role.Name == "MANAGER" && u.AccountStatus == AccountStatus.Active)
+                .Where(u => u.Role.Name == "MANAGER"
+                    && u.AccountStatus == AccountStatus.Active
+                    && u.Id != report.ReporterId)
                 .Select(u => u.Id)
                 .ToListAsync(cancellationToken);
 
@@ -43,6 +45,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 ReportTargetType.Job => "tin tuyển dụng",
                 ReportTargetType.User => "người dùng",
                 ReportTargetType.Review => "đánh giá",
+                ReportTargetType.Application => "đơn ứng tuyển",
                 _ => "nội dung"
             };
 
@@ -75,6 +78,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 ReportTargetType.Job => "tin tuyển dụng",
                 ReportTargetType.User => "người dùng",
                 ReportTargetType.Review => "đánh giá",
+                ReportTargetType.Application => "đơn ứng tuyển",
                 _ => "nội dung"
             };
 
@@ -144,6 +148,27 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                             targetSnippet = review.Comment;
                         }
                         break;
+                    case ReportTargetType.Application:
+                        var application = await _context.Applications
+                            .AsNoTracking()
+                            .Where(a => a.Id == targetNumericId)
+                            .Select(a => new
+                            {
+                                a.JobSeekerId,
+                                JobTitle = a.Job.Title,
+                                CandidateName = a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName != ""
+                                    ? a.JobSeeker.User.FullName
+                                    : a.JobSeeker.User.Username
+                            })
+                            .FirstOrDefaultAsync(cancellationToken);
+                        if (application != null)
+                        {
+                            targetOwnerId = application.JobSeekerId;
+                            targetSnippet = !string.IsNullOrWhiteSpace(application.JobTitle)
+                                ? $"{application.CandidateName} — {application.JobTitle}"
+                                : application.CandidateName;
+                        }
+                        break;
                 }
             }
 
@@ -159,6 +184,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             {
                 ReportTargetType.Job => "tiêu đề",
                 ReportTargetType.User => "tài khoản",
+                ReportTargetType.Application => "hồ sơ ứng tuyển",
                 _ => "nội dung"
             };
             var snippetDetail = !string.IsNullOrWhiteSpace(snippet)
@@ -170,7 +196,9 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             var now = DateTime.UtcNow;
 
             // 1. Gửi thông báo cho người gửi báo cáo (Reporter) với đầy đủ lý do vì sao vi phạm hoặc không vi phạm
-            if (!string.IsNullOrWhiteSpace(report.ReporterId))
+            // (không tự gửi nếu trùng manager thao tác)
+            if (!string.IsNullOrWhiteSpace(report.ReporterId)
+                && !string.Equals(report.ReporterId, managerId, StringComparison.OrdinalIgnoreCase))
             {
                 notifiedUserIds.Add(report.ReporterId);
                 var isRejected = newStatus == ReportStatus.Rejected;
@@ -197,8 +225,11 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
             // Ghi chú: Manager là người trực tiếp thao tác xử lý nên KHÔNG gửi thông báo ngược lại cho chính Manager
 
-            // 2. Gửi thông báo cho Người sở hữu nội dung vi phạm (Target Owner) nếu có chế tài xử phạt
-            if (!string.IsNullOrWhiteSpace(targetOwnerId) && !notifiedUserIds.Contains(targetOwnerId))
+            // 2. Gửi thông báo cho Người sở hữu nội dung vi phạm (Target Owner) CHỈ khi báo cáo được chấp nhận xử lý (Resolved)
+            if (newStatus == ReportStatus.Resolved
+                && !string.IsNullOrWhiteSpace(targetOwnerId)
+                && !string.Equals(targetOwnerId, managerId, StringComparison.OrdinalIgnoreCase)
+                && !notifiedUserIds.Contains(targetOwnerId))
             {
                 notifiedUserIds.Add(targetOwnerId);
                 var actStr = !string.IsNullOrWhiteSpace(actionNote) ? actionNote : "Gỡ/ẩn nội dung";
@@ -252,8 +283,13 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                         ReportTargetType.Comment => ModerationActionContentType.Comment,
                         ReportTargetType.Review => ModerationActionContentType.Review,
                         ReportTargetType.User => ModerationActionContentType.User,
+                        ReportTargetType.Application => ModerationActionContentType.User,
                         _ => ModerationActionContentType.Post
                     };
+
+                    var moderationTargetId = report.TargetType == ReportTargetType.Application && !string.IsNullOrWhiteSpace(targetOwnerId)
+                        ? targetOwnerId
+                        : report.TargetId;
 
                     var isRej = newStatus == ReportStatus.Rejected;
                     await _context.ModerationActions.AddAsync(new ModerationAction
@@ -261,7 +297,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                         ModeratorId = managerId,
                         ReportId = report.Id,
                         ContentType = contentType,
-                        TargetId = report.TargetId,
+                        TargetId = moderationTargetId,
                         Action = isRej ? ModerationActionAction.Reject : ModerationActionAction.Approve,
                         Reason = managerNote,
                         PreviousStatus = "PENDING",
@@ -282,6 +318,126 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                            .Include(r => r.Reporter)
                            .AsTracking()
                            .FirstOrDefaultAsync(r => r.Id == reportId, cancellationToken);
+        }
+
+        public async Task<ReportApplicationDetailDto?> GetApplicationDetailAsync(long applicationId, CancellationToken cancellationToken = default)
+        {
+            var app = await _context.Applications
+                .AsNoTracking()
+                .Where(a => a.Id == applicationId)
+                .Select(a => new
+                {
+                    a.Id,
+                    a.JobId,
+                    JobTitle = a.Job.Title,
+                    JobAddress = a.Job.Address,
+                    RecruiterCompanyName = a.Job.Recruiter.CompanyName,
+                    a.Status,
+                    a.StatusReason,
+                    a.AppliedAtUtc,
+                    a.ConfirmedAtUtc,
+                    a.CompletedAtUtc,
+                    a.CoverLetter,
+                    a.CvSnapshotUrl,
+                    CurrentCvUrl = a.JobSeeker.JobSeekerCv != null ? a.JobSeeker.JobSeekerCv.FileUrl : null,
+                    CurrentCvFileName = a.JobSeeker.JobSeekerCv != null ? a.JobSeeker.JobSeekerCv.OriginalFileName : null,
+                    ShiftWorkDate = a.JobTimeSlot != null ? (DateOnly?)a.JobTimeSlot.WorkDate : null,
+                    ShiftStartTime = a.JobTimeSlot != null ? (TimeSpan?)a.JobTimeSlot.StartTime : null,
+                    ShiftEndTime = a.JobTimeSlot != null ? (TimeSpan?)a.JobTimeSlot.EndTime : null,
+                    RecurringShiftName = a.JobRecurringShift != null ? a.JobRecurringShift.ShiftName : null,
+                    RecurringStartTime = a.JobRecurringShift != null ? (TimeSpan?)a.JobRecurringShift.StartTime : null,
+                    RecurringEndTime = a.JobRecurringShift != null ? (TimeSpan?)a.JobRecurringShift.EndTime : null,
+                    CandidateId = a.JobSeekerId,
+                    CandidateName = a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName != ""
+                        ? a.JobSeeker.User.FullName
+                        : a.JobSeeker.User.Username,
+                    CandidateEmail = a.JobSeeker.User.Email,
+                    CandidatePhone = a.JobSeeker.User.PhoneNumber,
+                    CandidateAvatarUrl = a.JobSeeker.User.AvatarUrl,
+                    CandidateAccountStatus = a.JobSeeker.User.AccountStatus,
+                    CandidateAddress = a.JobSeeker.Address,
+                    SelfIntroduction = a.JobSeeker.SelfIntroduction,
+                    Skills = a.JobSeeker.JobSeekerSkills.Select(s => s.Skill.Name).ToList(),
+                    Histories = a.ApplicationStatusHistories
+                        .OrderByDescending(h => h.CreatedAtUtc)
+                        .ThenByDescending(h => h.Id)
+                        .Take(10)
+                        .Select(h => new ReportApplicationHistoryDto
+                        {
+                            OldStatus = h.OldStatus,
+                            NewStatus = h.NewStatus,
+                            ReasonCode = h.ReasonCode,
+                            Details = h.Details,
+                            CreatedAtUtc = h.CreatedAtUtc
+                        })
+                        .ToList()
+                })
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (app is null) return null;
+
+            var candidateAppStats = await _context.Applications
+                .AsNoTracking()
+                .Where(a => a.JobSeekerId == app.CandidateId)
+                .Select(a => new { a.Id, a.Status })
+                .ToListAsync(cancellationToken);
+
+            var completedJobsCount = candidateAppStats.Count(a => a.Status == ApplicationStatus.Completed);
+            var noShowCount = candidateAppStats.Count(a => a.Status == ApplicationStatus.NoShow);
+            var candidateAppIdStrings = candidateAppStats
+                .Select(a => a.Id.ToString(CultureInfo.InvariantCulture))
+                .ToList();
+
+            var relatedReportsCount = await _context.Reports
+                .AsNoTracking()
+                .CountAsync(r =>
+                    (r.TargetType == ReportTargetType.User && r.TargetId == app.CandidateId) ||
+                    (r.TargetType == ReportTargetType.Application && candidateAppIdStrings.Contains(r.TargetId)),
+                    cancellationToken);
+
+            string? shiftSummary = null;
+            if (app.ShiftWorkDate.HasValue && app.ShiftStartTime.HasValue && app.ShiftEndTime.HasValue)
+            {
+                shiftSummary = $"{app.ShiftWorkDate.Value:dd/MM/yyyy} • {app.ShiftStartTime.Value:hh\\:mm}–{app.ShiftEndTime.Value:hh\\:mm}";
+            }
+            else if (!string.IsNullOrWhiteSpace(app.RecurringShiftName) && app.RecurringStartTime.HasValue && app.RecurringEndTime.HasValue)
+            {
+                shiftSummary = $"{app.RecurringShiftName} ({app.RecurringStartTime.Value:hh\\:mm}–{app.RecurringEndTime.Value:hh\\:mm})";
+            }
+
+            var cvRef = !string.IsNullOrWhiteSpace(app.CvSnapshotUrl) ? app.CvSnapshotUrl : app.CurrentCvUrl;
+
+            return new ReportApplicationDetailDto
+            {
+                ApplicationId = app.Id,
+                JobId = app.JobId,
+                JobTitle = app.JobTitle,
+                JobAddress = app.JobAddress,
+                RecruiterCompanyName = app.RecruiterCompanyName,
+                ApplicationStatus = app.Status.ToString(),
+                StatusReason = app.StatusReason,
+                AppliedAtUtc = app.AppliedAtUtc,
+                ConfirmedAtUtc = app.ConfirmedAtUtc,
+                CompletedAtUtc = app.CompletedAtUtc,
+                ShiftSummary = shiftSummary,
+                CoverLetter = app.CoverLetter,
+                HasCv = !string.IsNullOrWhiteSpace(cvRef),
+                CvStorageReference = cvRef,
+                CvFileName = app.CurrentCvFileName,
+                CandidateId = app.CandidateId,
+                CandidateName = app.CandidateName,
+                CandidateEmail = app.CandidateEmail,
+                CandidatePhone = app.CandidatePhone,
+                CandidateAvatarUrl = app.CandidateAvatarUrl,
+                CandidateAccountStatus = app.CandidateAccountStatus.ToString(),
+                CandidateAddress = app.CandidateAddress,
+                SelfIntroduction = app.SelfIntroduction,
+                Skills = app.Skills,
+                CompletedJobsCount = completedJobsCount,
+                NoShowCount = noShowCount,
+                RelatedReportsCount = relatedReportsCount,
+                StatusHistories = app.Histories
+            };
         }
 
         public async Task<IReadOnlyList<ReportDto>> GetReportsAsync(long? afterId, int take,
@@ -329,23 +485,38 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 ? query.OrderByDescending(r => r.Id)
                 : query.OrderBy(r => r.CreatedAtUtc).ThenBy(r => r.Id);
 
-            var items = await orderedQuery
+            var rawItems = await orderedQuery
                 .Take(take)
-                .Select(r => new ReportDto
+                .Select(r => new
                 {
-                    Id = r.Id,
-                    ReporterId = r.ReporterId,
+                    r.Id,
+                    r.ReporterId,
                     ReporterName = r.Reporter != null && r.Reporter.FullName != null && r.Reporter.FullName != ""
                         ? r.Reporter.FullName
                         : (r.Reporter != null ? r.Reporter.Username : r.ReporterId),
                     ReporterEmail = r.Reporter != null ? r.Reporter.Email : null,
-                    TargetType = r.TargetType,
-                    TargetId = r.TargetId,
-                    Reason = r.Reason,
-                    Status = r.Status,
-                    CreatedAtUtc = r.CreatedAtUtc
+                    r.TargetType,
+                    r.TargetId,
+                    r.Reason,
+                    r.EvidenceImagesJson,
+                    r.Status,
+                    r.CreatedAtUtc
                 })
                 .ToListAsync(cancellationToken);
+
+            var items = rawItems.Select(r => new ReportDto
+            {
+                Id = r.Id,
+                ReporterId = r.ReporterId,
+                ReporterName = r.ReporterName,
+                ReporterEmail = r.ReporterEmail,
+                TargetType = r.TargetType,
+                TargetId = r.TargetId,
+                Reason = r.Reason,
+                EvidenceImageUrls = CampusJob.Application.Features.Report.ReportEvidenceSerializer.Deserialize(r.EvidenceImagesJson),
+                Status = r.Status,
+                CreatedAtUtc = r.CreatedAtUtc
+            }).ToList();
 
             await EnrichTargetTitlesAsync(items, cancellationToken);
 
@@ -388,6 +559,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 ReportTargetType.Comment => await _context.PostComments.AnyAsync(x => x.Id == id && x.UserId == userId, cancellationToken),
                 ReportTargetType.Job => await _context.Jobs.AnyAsync(x => x.Id == id && x.RecruiterId == userId, cancellationToken),
                 ReportTargetType.Review => await _context.Reviews.AnyAsync(x => x.Id == id && (x.RecruiterId == userId || x.JobSeekerId == userId), cancellationToken),
+                ReportTargetType.Application => await _context.Applications.AnyAsync(x => x.Id == id && x.JobSeekerId == userId, cancellationToken),
                 _ => false
             };
         }
@@ -403,6 +575,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 var postIds = items.Where(i => i.TargetType == ReportTargetType.Post && long.TryParse(i.TargetId, out _)).Select(i => long.Parse(i.TargetId)).Distinct().ToList();
                 var commentIds = items.Where(i => i.TargetType == ReportTargetType.Comment && long.TryParse(i.TargetId, out _)).Select(i => long.Parse(i.TargetId)).Distinct().ToList();
                 var reviewIds = items.Where(i => i.TargetType == ReportTargetType.Review && long.TryParse(i.TargetId, out _)).Select(i => long.Parse(i.TargetId)).Distinct().ToList();
+                var applicationIds = items.Where(i => i.TargetType == ReportTargetType.Application && long.TryParse(i.TargetId, out _)).Select(i => long.Parse(i.TargetId)).Distinct().ToList();
 
                 var usersMap = userIds.Count > 0
                     ? await _context.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).Select(u => new { u.Id, Name = u.FullName ?? u.Username }).ToDictionaryAsync(u => u.Id, u => u.Name, cancellationToken)
@@ -422,6 +595,23 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
                 var reviewsMap = reviewIds.Count > 0
                     ? await _context.Reviews.AsNoTracking().Where(r => reviewIds.Contains(r.Id)).Select(r => new { r.Id, Comment = r.Comment ?? $"Đánh giá {r.Rating} sao" }).ToDictionaryAsync(r => r.Id, r => r.Comment, cancellationToken)
+                    : new Dictionary<long, string>();
+
+                var applicationsMap = applicationIds.Count > 0
+                    ? await _context.Applications.AsNoTracking()
+                        .Where(a => applicationIds.Contains(a.Id))
+                        .Select(a => new
+                        {
+                            a.Id,
+                            JobTitle = a.Job.Title,
+                            CandidateName = a.JobSeeker.User.FullName != null && a.JobSeeker.User.FullName != ""
+                                ? a.JobSeeker.User.FullName
+                                : a.JobSeeker.User.Username
+                        })
+                        .ToDictionaryAsync(
+                            a => a.Id,
+                            a => string.IsNullOrWhiteSpace(a.JobTitle) ? a.CandidateName : $"{a.CandidateName} — {a.JobTitle}",
+                            cancellationToken)
                     : new Dictionary<long, string>();
 
                 var reportIds = items.Select(i => i.Id).Distinct().ToList();
@@ -483,6 +673,10 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                                 item.TargetTitle = clean.Length > 80 ? clean.Substring(0, 80) + "..." : clean;
                             }
                             break;
+                        case ReportTargetType.Application:
+                            if (long.TryParse(item.TargetId, out var aid) && applicationsMap.TryGetValue(aid, out var appTitle))
+                                item.TargetTitle = appTitle;
+                            break;
                     }
 
                     if (item.Status != ReportStatus.Pending && item.Status != ReportStatus.InReview)
@@ -498,7 +692,9 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                             }
                             else if (mod.Action == ModerationActionAction.Block)
                             {
-                                item.ResolutionAction = "Chặn tài khoản người dùng";
+                                item.ResolutionAction = item.TargetType == ReportTargetType.Application
+                                    ? "Chặn tài khoản ứng viên"
+                                    : "Chặn tài khoản người dùng";
                             }
                             else if (mod.Action == ModerationActionAction.Hide)
                             {
@@ -544,6 +740,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             return targetType switch
             {
                 ReportTargetType.User => "Chặn tài khoản người dùng",
+                ReportTargetType.Application => "Chặn tài khoản ứng viên",
                 ReportTargetType.Job => "Gỡ/ẩn tin tuyển dụng",
                 ReportTargetType.Post => "Gỡ/ẩn bài viết vi phạm",
                 ReportTargetType.Comment => "Xóa/ẩn bình luận vi phạm",
