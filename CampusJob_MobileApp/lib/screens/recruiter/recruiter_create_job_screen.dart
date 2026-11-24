@@ -2837,10 +2837,19 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                             color: AppColors.navy,
                                           ),
                                         ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Lượt đăng tin (quota) của bạn vẫn được giữ nguyên — bạn sẽ không bị trừ thêm lượt khi sửa tin này.',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: AppColors.navy,
+                                          ),
+                                        ),
                                         if (_isRestrictedChangesRequested) ...[
                                           const SizedBox(height: 6),
                                           const Text(
-                                            'Tin đã công khai và có ứng viên nộp đơn — bạn chỉ được phép chỉnh sửa Tiêu đề, Mô tả và Yêu cầu ứng viên. Các trường thông tin cốt lõi đã được khóa.',
+                                            'Tin đã công khai và có ứng viên nộp đơn — bạn chỉ được phép chỉnh sửa Tiêu đề, Mô tả, Yêu cầu ứng viên và Ảnh bìa. Các trường thông tin cốt lõi đã được khóa.',
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w500,
