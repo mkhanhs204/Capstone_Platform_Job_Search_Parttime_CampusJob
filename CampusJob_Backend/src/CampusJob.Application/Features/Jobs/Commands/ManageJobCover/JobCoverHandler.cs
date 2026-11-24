@@ -84,7 +84,7 @@ public sealed class JobCoverHandler(
         if (!currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(recruiterId))
             throw new AppException(ErrorCode.AuthenticationRequired);
 
-        var job = await jobs.GetByIdAsync(jobId, cancellationToken)
+        var job = await jobs.GetWithDetailsByIdAsync(jobId, cancellationToken)
             ?? throw new AppException(ErrorCode.JobNotFound);
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
@@ -93,6 +93,10 @@ public sealed class JobCoverHandler(
             job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
             job.AiModerationStatus == JobAiModerationStatus.Rejected)
             throw new AppException(ErrorCode.JobStatusNotEditable);
+        if (job.Status == JobStatus.Open &&
+            job.Applications.Count > 0 &&
+            job.ManagerModerationStatus != JobManagerModerationStatus.ChangesRequested)
+            throw new AppException(ErrorCode.AppliedJobCannotBeModified);
 
         return job;
     }
