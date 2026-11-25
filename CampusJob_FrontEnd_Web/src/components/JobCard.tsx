@@ -292,7 +292,7 @@ export function JobCard({ j }: { j: JobCardInput }) {
             </span>
           ) : isRecurring ? (
             <span className="inline-flex items-center rounded-full border border-purple-200 bg-purple-50 px-3 py-1 font-semibold text-purple-700">
-              Part-time cố định
+              Part-time định kỳ
             </span>
           ) : null}
           {timeBadge && (

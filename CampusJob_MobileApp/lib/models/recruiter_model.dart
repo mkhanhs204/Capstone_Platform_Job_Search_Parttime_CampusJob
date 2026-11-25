@@ -617,11 +617,11 @@ class RecruiterJobSummaryDto {
 String jobTypeBadgeLabel(int jobType) {
   switch (jobType) {
     case 2:
-      return 'Ca định kỳ';
+      return 'Part-time định kỳ';
     case 3:
-      return 'Dự án / Deadline';
+      return 'Dự án / Freelance';
     default:
-      return 'Ca lẻ';
+      return 'Theo ca cụ thể';
   }
 }
 
@@ -1657,7 +1657,7 @@ String formatRecurringShiftTitle(
 
   final name = (shiftName != null && shiftName.trim().isNotEmpty)
       ? shiftName.trim()
-      : 'Ca định kỳ';
+      : 'Part-time định kỳ';
   if (RegExp(r'\d{1,2}:\d{2}').hasMatch(name)) {
     return name;
   }
@@ -1694,7 +1694,7 @@ String formatShortShiftLabel({
 
   if (jobType == 3) {
     final d = ddMM(deadline);
-    return d.isNotEmpty ? 'Hạn $d' : 'Dự án / Deadline';
+    return d.isNotEmpty ? 'Hạn $d' : 'Dự án / Freelance';
   }
   if (jobType == 2) {
     return formatRecurringShiftTitle(

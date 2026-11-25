@@ -817,7 +817,7 @@ export function getJobTypeBadge(type: unknown): [string, string] {
   const norm = normalizeJobType(type)
   switch (norm) {
     case JobType.RecurringParttime:
-      return ["Part-time cố định", "bg-purple-100 text-purple-800 border border-purple-200"]
+      return ["Part-time định kỳ", "bg-purple-100 text-purple-800 border border-purple-200"]
     case JobType.ProjectDeadline:
       return ["Dự án / Freelance", "bg-indigo-100 text-indigo-800 border border-indigo-200"]
     case JobType.SpecificShift:
@@ -881,13 +881,13 @@ export function getManagerModerationBadge(status: unknown): [string, string] {
     return ["Tự động duyệt", "bg-sky text-brand"]
   }
   if (status === 1 || status === "1" || upper === "PENDING") {
-    return ["Chờ Quản trị duyệt", "bg-butter text-[#8a6a00]"]
+    return ["Chờ Quản lý duyệt", "bg-butter text-[#8a6a00]"]
   }
   if (status === 2 || status === "2" || upper === "APPROVED") {
-    return ["Quản trị đã duyệt", "bg-mint text-[#12793a]"]
+    return ["Quản lý đã duyệt", "bg-mint text-[#12793a]"]
   }
   if (status === 3 || status === "3" || upper === "REJECTED") {
-    return ["Quản trị từ chối", "bg-pink text-[#b4235a]"]
+    return ["Quản lý từ chối", "bg-pink text-[#b4235a]"]
   }
   if (status === 4 || status === "4" || upper === "CHANGES_REQUESTED") {
     return ["Cần chỉnh sửa", "bg-amber-100 text-amber-900 border border-amber-300 font-bold"]

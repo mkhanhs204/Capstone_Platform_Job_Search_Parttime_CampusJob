@@ -407,7 +407,7 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                           children: [
                             for (final entry in <(int?, String)>[
                               (null, 'Mọi loại'),
-                              (1, 'Ca lẻ'),
+                              (1, 'Theo ca'),
                               (2, 'Định kỳ'),
                               (3, 'Dự án'),
                             ])
