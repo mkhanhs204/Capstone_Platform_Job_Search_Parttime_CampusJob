@@ -77,6 +77,7 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseMiddleware<RequestLoggingMiddleware>();
 
 app.UseCors(CorsConfiguration.PolicyName);
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseMiddleware<AuditContextMiddleware>();

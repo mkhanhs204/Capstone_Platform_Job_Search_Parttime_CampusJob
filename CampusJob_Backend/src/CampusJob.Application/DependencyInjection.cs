@@ -452,6 +452,13 @@ public static class DependencyInjection
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
         services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.RegisterDeviceTokenHandler>();
         services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.UnregisterDeviceTokenHandler>();
+
+        // Job Map Discovery (Mốc 1 & Mốc 2) & Journey Evaluation (Mốc 3)
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.SearchJobDiscovery.SearchJobDiscoveryHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetLocationJobs.GetLocationJobsHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetAreaCounts.GetAreaCountsHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetReferenceAreas.GetReferenceAreasHandler>();
+        services.AddScoped<CampusJob.Application.Features.Journeys.Queries.EvaluateJourney.EvaluateJourneyHandler>();
         return services;
     }
 }
