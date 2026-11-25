@@ -640,9 +640,52 @@ class _RecruiterJobCard extends StatelessWidget {
                   runSpacing: 6,
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    StatusBadge(
-                      status: job.isExpired && isOpen ? 'EXPIRED' : job.status,
-                    ),
+                    if (job.status == 'DRAFT')
+                      const StatusBadge(status: 'DRAFT')
+                    else if (job.status == 'CLOSED')
+                      const StatusBadge(status: 'CLOSED')
+                    else if (job.status == 'EXPIRED' || (job.isExpired && isOpen))
+                      const StatusBadge(status: 'EXPIRED')
+                    else if (isRejectedModeration)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.dangerSoft,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Bị từ chối',
+                          style: TextStyle(
+                            color: RecruiterPalette.danger,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      )
+                    else if (needsRevision)
+                      const StatusBadge(status: 'CHANGES_REQUESTED')
+                    else if (isPendingModeration || isAiFlagged)
+                      const StatusBadge(status: 'PENDING_REVIEW')
+                    else if (job.isHidden)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: RecruiterPalette.surfaceSubtle,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text(
+                          'Đang ẩn',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: RecruiterPalette.inkMuted,
+                          ),
+                        ),
+                      )
+                    else
+                      StatusBadge(status: job.status),
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3),
@@ -672,59 +715,6 @@ class _RecruiterJobCard extends StatelessWidget {
                           'Tuyển gấp',
                           style: TextStyle(
                             color: RecruiterPalette.danger,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    if (job.isHidden)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: RecruiterPalette.surfaceSubtle,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'Đang ẩn',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: RecruiterPalette.inkMuted,
-                          ),
-                        ),
-                      ),
-                    if (isPendingModeration)
-                      const StatusBadge(status: 'PENDING_REVIEW'),
-                    if (isRejectedModeration)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: RecruiterPalette.dangerSoft,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'Bị từ chối',
-                          style: TextStyle(
-                            color: RecruiterPalette.danger,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ),
-                    if (isAiFlagged)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: RecruiterPalette.warningSoft,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'AI cảnh báo',
-                          style: TextStyle(
-                            color: RecruiterPalette.warning,
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),

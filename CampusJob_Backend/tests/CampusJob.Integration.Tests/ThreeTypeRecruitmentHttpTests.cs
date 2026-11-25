@@ -116,7 +116,7 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(attached ? data.OriginalCv : null,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(3,await check.NotificationOutboxes.CountAsync(h=>h.ApplicationId==id));
+        Assert.Equal(2,await check.NotificationOutboxes.CountAsync(h=>h.ApplicationId==id));
         var finalRepository = new JobRepository(check);
         Assert.DoesNotContain(await finalRepository.GetActiveJobsAsync(), j => j.Id == data.JobId);
         Assert.False(Assert.Single(await finalRepository.GetFeaturedScoreInputsAsync(DateTime.UtcNow, data.JobId - 1, 1)).HasAvailableShift);

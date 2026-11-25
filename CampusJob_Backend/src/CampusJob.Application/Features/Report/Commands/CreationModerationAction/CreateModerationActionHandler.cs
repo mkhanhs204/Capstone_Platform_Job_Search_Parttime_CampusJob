@@ -45,10 +45,11 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                 ReportTargetType.Comment => ModerationActionContentType.Comment,
                 ReportTargetType.Review => ModerationActionContentType.Review,
                 ReportTargetType.User => ModerationActionContentType.User,
+                ReportTargetType.Application => ModerationActionContentType.User,
                 _ => throw new AppException(ErrorCode.ReportTargetTypeInvalid)
             };
 
-            var (previousStatus, newStatus) = await ApplyModerationAsync(
+            var (targetId, previousStatus, newStatus) = await ApplyModerationAsync(
                 report.TargetType, report.TargetId, command, cancellationToken);
 
             var moderation = new ModerationAction
@@ -56,7 +57,7 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                 ModeratorId = currentUserId,
                 ReportId = report.Id,
                 ContentType = contentType,
-                TargetId = report.TargetId,
+                TargetId = targetId,
                 Action = command.Action,
                 Reason = command.Reason,
                 PreviousStatus = previousStatus,
@@ -70,7 +71,7 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
             return Result<long>.Success(moderation.Id);
         }
 
-        private async Task<(string PreviousStatus, string NewStatus)> ApplyModerationAsync(
+        private async Task<(string TargetId, string PreviousStatus, string NewStatus)> ApplyModerationAsync(
             ReportTargetType targetType, string targetId, CreateModerationActionCommand command,
             CancellationToken cancellationToken)
         {
@@ -78,18 +79,8 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
             {
                 var user = await _moderationRepository.GetUserForModerationAsync(targetId, cancellationToken)
                     ?? throw new AppException(ErrorCode.ReportTargetNotFound);
-                var status = command.Action switch
-                {
-                    ModerationActionAction.Block => AccountStatus.Blocked,
-                    ModerationActionAction.Unblock => AccountStatus.Active,
-                    ModerationActionAction.ChangeAccountStatus => _validator.ParseAccountStatus(command.NewStatus),
-                    _ => throw new AppException(ErrorCode.ModerationActionInvalid)
-                };
-                return ChangeStatus(user.AccountStatus.ToString(), status.ToString(), command.NewStatus, () =>
-                {
-                    user.AccountStatus = status;
-                    user.UpdatedAtUtc = DateTime.UtcNow;
-                });
+                var (previousStatus, newStatus) = ApplyUserModeration(user, command);
+                return (user.Id, previousStatus, newStatus);
             }
 
             if (!long.TryParse(targetId, NumberStyles.None, CultureInfo.InvariantCulture, out var id) || id <= 0)
@@ -97,12 +88,24 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
 
             switch (targetType)
             {
+                case ReportTargetType.Application:
+                {
+                    var application = await _moderationRepository.GetApplicationForModerationAsync(id, cancellationToken)
+                        ?? throw new AppException(ErrorCode.ReportTargetNotFound);
+                    var user = await _moderationRepository.GetUserForModerationAsync(application.JobSeekerId, cancellationToken)
+                        ?? throw new AppException(ErrorCode.ReportTargetNotFound);
+                    var (previousStatus, newStatus) = ApplyUserModeration(user, command);
+                    return (user.Id, previousStatus, newStatus);
+                }
                 case ReportTargetType.Job:
                 {
                     var job = await _moderationRepository.GetJobForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
                     if (command.Action is ModerationActionAction.Hide or ModerationActionAction.Show)
-                        return ChangeVisibility(job.IsHidden, command, hidden => job.IsHidden = hidden);
+                    {
+                        var (previousStatus, newStatus) = ChangeVisibility(job.IsHidden, command, hidden => job.IsHidden = hidden);
+                        return (targetId, previousStatus, newStatus);
+                    }
 
                     var status = command.Action switch
                     {
@@ -110,14 +113,15 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                         ModerationActionAction.Reject => JobManagerModerationStatus.Rejected,
                         _ => throw new AppException(ErrorCode.ModerationActionInvalid)
                     };
-                    return ChangeStatus(job.ManagerModerationStatus.ToString(), status.ToString(),
+                    var jobChange = ChangeStatus(job.ManagerModerationStatus.ToString(), status.ToString(),
                         command.NewStatus, () => job.ManagerModerationStatus = status);
+                    return (targetId, jobChange.PreviousStatus, jobChange.NewStatus);
                 }
                 case ReportTargetType.Post:
                 {
                     var post = await _moderationRepository.GetPostForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
-                    return ChangeVisibility(post.IsHidden, command, hidden =>
+                    var (previousStatus, newStatus) = ChangeVisibility(post.IsHidden, command, hidden =>
                     {
                         post.IsHidden = hidden;
                         post.ModerationStatus = hidden ? PostModerationStatus.Hidden : PostModerationStatus.Passed;
@@ -131,23 +135,43 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                             });
                         }
                     });
+                    return (targetId, previousStatus, newStatus);
                 }
                 case ReportTargetType.Comment:
                 {
                     var comment = await _moderationRepository.GetCommentForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
-                    return ChangeVisibility(comment.IsDeleted, command, deleted => comment.IsDeleted = deleted,
+                    var (previousStatus, newStatus) = ChangeVisibility(comment.IsDeleted, command, deleted => comment.IsDeleted = deleted,
                         hiddenStatus: "Deleted");
+                    return (targetId, previousStatus, newStatus);
                 }
                 case ReportTargetType.Review:
                 {
                     var review = await _moderationRepository.GetReviewForModerationAsync(id, cancellationToken)
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
-                    return ChangeVisibility(review.IsHidden, command, hidden => review.IsHidden = hidden);
+                    var (previousStatus, newStatus) = ChangeVisibility(review.IsHidden, command, hidden => review.IsHidden = hidden);
+                    return (targetId, previousStatus, newStatus);
                 }
                 default:
                     throw new AppException(ErrorCode.ReportTargetTypeInvalid);
             }
+        }
+
+        private (string PreviousStatus, string NewStatus) ApplyUserModeration(
+            User user, CreateModerationActionCommand command)
+        {
+            var status = command.Action switch
+            {
+                ModerationActionAction.Block => AccountStatus.Blocked,
+                ModerationActionAction.Unblock => AccountStatus.Active,
+                ModerationActionAction.ChangeAccountStatus => _validator.ParseAccountStatus(command.NewStatus),
+                _ => throw new AppException(ErrorCode.ModerationActionInvalid)
+            };
+            return ChangeStatus(user.AccountStatus.ToString(), status.ToString(), command.NewStatus, () =>
+            {
+                user.AccountStatus = status;
+                user.UpdatedAtUtc = DateTime.UtcNow;
+            });
         }
 
         private (string PreviousStatus, string NewStatus) ChangeVisibility(bool isHidden,

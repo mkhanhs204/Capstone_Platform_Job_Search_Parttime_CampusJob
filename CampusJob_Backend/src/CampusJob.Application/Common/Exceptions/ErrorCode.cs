@@ -524,6 +524,10 @@ public sealed class ErrorCode
         new(7012, "Search must not exceed 200 characters, IDs must contain 1 to 50 characters, and the date range must be valid.", ErrorType.Validation);
     public static readonly ErrorCode CannotReportOwnContent =
         new(7013, "Bạn không thể báo cáo nội dung hoặc tài khoản của chính mình.", ErrorType.Conflict);
+    public static readonly ErrorCode ReportEvidenceRequired =
+        new(7014, "Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.", ErrorType.Validation);
+    public static readonly ErrorCode ReportEvidenceInvalid =
+        new(7015, "Ảnh bằng chứng không hợp lệ hoặc chỉ được đính kèm tối đa 1 ảnh.", ErrorType.Validation);
     public static readonly ErrorCode ModerationForbidden =
        new(6015, "You do not have permission to modify this job.", ErrorType.Forbidden);
 

@@ -125,6 +125,7 @@ public static class SchemaModelConfiguration
                 .HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
             builder.Property(e => e.PrivacyConsentAtUtc).HasColumnName("privacy_consent_at").HasColumnType("datetime")
                 .HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
+            builder.Property(e => e.JobRejectionWarningCount).HasColumnName("job_rejection_warning_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
             builder.HasIndex(e => e.CitizenIdHash).IsUnique().HasDatabaseName("uq_recruiter_citizen_id_hash");
             builder.HasIndex(e => e.Location).HasDatabaseName("idx_recruiter_location");
             builder.HasOne(e => e.User).WithOne(e => e.Recruiter)
@@ -607,7 +608,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.JobId).HasColumnName("job_id").HasColumnType("bigint");
             builder.Property(e => e.QuotaType).HasColumnName("quota_type").HasColumnType("enum('NORMAL','URGENT')").IsRequired().HasConversion(new DatabaseEnumConverter<RecruiterQuotaLedgerQuotaType>());
             builder.Property(e => e.QuantityChange).HasColumnName("quantity_change").HasColumnType("int").IsRequired();
-            builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')").IsRequired().HasConversion(new DatabaseEnumConverter<RecruiterQuotaLedgerReason>());
+            builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','JOB_REJECTED_REFUND')").IsRequired().HasConversion(new DatabaseEnumConverter<RecruiterQuotaLedgerReason>());
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasOne(e => e.Recruiter).WithMany(e => e.RecruiterQuotaLedgers)
                 .HasForeignKey(e => e.RecruiterId).OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_ql_recruiter");
@@ -673,6 +674,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.TargetType).HasColumnName("target_type").HasColumnType("enum('USER','JOB','APPLICATION','REVIEW','POST','COMMENT')").IsRequired().HasConversion(new DatabaseEnumConverter<ReportTargetType>());
             builder.Property(e => e.TargetId).HasColumnName("target_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
             builder.Property(e => e.Reason).HasColumnName("reason").HasColumnType("text").IsRequired();
+            builder.Property(e => e.EvidenceImagesJson).HasColumnName("evidence_images_json").HasColumnType("json");
             builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','IN_REVIEW','ACCEPTED','REJECTED','RESOLVED')").IsRequired().HasConversion(new DatabaseEnumConverter<ReportStatus>()).HasDefaultValue(ReportStatus.Pending);
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasIndex(e => new { e.TargetType, e.TargetId }).HasDatabaseName("idx_report_target");

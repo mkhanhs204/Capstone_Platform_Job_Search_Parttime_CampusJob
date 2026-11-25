@@ -7,6 +7,7 @@ import CommunityDeleteDialog from "../components/CommunityDeleteDialog"
 import CommunityEditDialog from "../components/CommunityEditDialog"
 import CommunityCreateDialog from "../components/CommunityCreateDialog"
 import CommunityGuidelinesModal from "../components/CommunityGuidelinesModal"
+import ReportEvidenceUploader from "../components/ReportEvidenceUploader"
 import { formatCommunityTime, formatRelativeTime, mergeCommunityPosts } from "../utils/communityPresentation"
 import { avatarTone, initials } from "../components/seeker"
 import { ConfirmDialog } from "../components/ConfirmDialog"
@@ -446,27 +447,10 @@ function CommunityContent() {
   const [repType, setRepType] = useState<"POST" | "COMMENT">("POST")
   const [selectedReason, setSelectedReason] = useState<string>("")
   const [reportDetail, setReportDetail] = useState<string>("")
-  const [showOptionalDetail, setShowOptionalDetail] = useState(false)
-  const toggleDetailBtnRef = useRef<HTMLButtonElement>(null)
-  const detailSectionRef = useRef<HTMLDivElement>(null)
-  const detailInputRef = useRef<HTMLTextAreaElement>(null)
+  const [reportEvidenceUrls, setReportEvidenceUrls] = useState<string[]>([])
+  const [uploadingReportEvidence, setUploadingReportEvidence] = useState(false)
+  const [reportError, setReportError] = useState("")
   const otherInputRef = useRef<HTMLTextAreaElement>(null)
-
-  const handleOpenDetail = () => {
-    setShowOptionalDetail(true)
-    setTimeout(() => {
-      detailSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
-      detailInputRef.current?.focus()
-    }, 60)
-  }
-
-  const handleCloseDetail = () => {
-    setShowOptionalDetail(false)
-    setReportDetail("")
-    setTimeout(() => {
-      toggleDetailBtnRef.current?.focus()
-    }, 60)
-  }
   const [query, setQuery] = useState("")
   const [sort, setSort] = useState("newest")
   const [category, setCategory] = useState("ALL")
@@ -1042,13 +1026,23 @@ function CommunityContent() {
     setRep(id)
     setSelectedReason(reportOptions[0]?.id || "")
     setReportDetail("")
-    setShowOptionalDetail(false)
+    setReportEvidenceUrls([])
+    setUploadingReportEvidence(false)
+    setReportError("")
   }
 
   const submitReport = async () => {
     if (rep === null || !selectedReason || busy) return
     if (selectedReason === "Lý do khác" && !reportDetail.trim()) {
-      setError("Vui lòng nhập lý do cụ thể khi chọn 'Lý do khác'.")
+      setReportError("Vui lòng nhập lý do cụ thể khi chọn 'Lý do khác'.")
+      return
+    }
+    if (uploadingReportEvidence) {
+      setReportError("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
+      return
+    }
+    if (reportEvidenceUrls.length === 0) {
+      setReportError("Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.")
       return
     }
     // Kiểm tra an toàn: không thể báo cáo nội dung của chính mình
@@ -1070,19 +1064,26 @@ function CommunityContent() {
     }
     setBusy(true)
     setError("")
+    setReportError("")
     const fullReason = selectedReason === "Lý do khác"
       ? `Lý do khác: ${reportDetail.trim()}`
       : (reportDetail.trim() ? `${selectedReason}: ${reportDetail.trim()}` : selectedReason)
     const targetType = repType === "POST" ? 4 : 5
     try {
-      await apiClient.post("/reports", { targetType, targetId: String(rep), reason: fullReason })
+      await apiClient.post("/reports", {
+        targetType,
+        targetId: String(rep),
+        reason: fullReason,
+        evidenceImageUrls: reportEvidenceUrls,
+      })
       setRep(null)
       setSelectedReason("")
       setReportDetail("")
-      setShowOptionalDetail(false)
+      setReportEvidenceUrls([])
+      setReportError("")
       setMsg("Đã gửi báo cáo. Ban quản lý sẽ xem xét.")
     } catch (err) {
-      setError(getErrorMessage(err) || "Không thể gửi báo cáo. Vui lòng thử lại sau.")
+      setReportError(getErrorMessage(err) || "Không thể gửi báo cáo. Vui lòng thử lại sau.")
     } finally {
       setBusy(false)
     }
@@ -1451,8 +1452,8 @@ function CommunityContent() {
                         </button>
                       )}
 
-                      {/* Nút tùy chọn ⋯ (chỉ hiển thị khi có thao tác trong menu) */}
-                      {(!isOwnPost || activeTab !== "MY_POSTS") && (
+                      {/* Nút tùy chọn ⋯ (chỉ hiển thị khi đã đăng nhập và có thao tác trong menu) */}
+                      {user && (!isOwnPost || activeTab !== "MY_POSTS") && (
                         <div className="relative">
                           <button
                             type="button"
@@ -2242,7 +2243,6 @@ function CommunityContent() {
                           if (selectedReason !== opt.id) {
                             if (selectedReason === "Lý do khác" || opt.id === "Lý do khác") {
                               setReportDetail("")
-                              setShowOptionalDetail(false)
                             }
                             setSelectedReason(opt.id)
                           }
@@ -2307,51 +2307,23 @@ function CommunityContent() {
                 </div>
               </div>
 
-              {/* Với các lý do có sẵn: dùng liên kết + Thêm chi tiết (không bắt buộc) */}
-              {selectedReason !== "Lý do khác" && (
-                <div ref={detailSectionRef} className="pt-0.5">
-                  {!showOptionalDetail && !reportDetail.trim() ? (
-                    <button
-                      ref={toggleDetailBtnRef}
-                      type="button"
-                      onClick={handleOpenDetail}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:text-brand/80 hover:underline transition cursor-pointer"
-                    >
-                      <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-                        <line x1="12" y1="5" x2="12" y2="19" />
-                        <line x1="5" y1="12" x2="19" y2="12" />
-                      </svg>
-                      <span>Thêm chi tiết (không bắt buộc)</span>
-                    </button>
-                  ) : (
-                    <div className="space-y-1.5 animate-in fade-in duration-150">
-                      <div className="flex items-center justify-between">
-                        <label htmlFor="report-detail-input" className="block text-xs font-semibold text-slate-700">
-                          Mô tả thêm chi tiết (tùy chọn):
-                        </label>
-                        {!reportDetail.trim() && (
-                          <button
-                            type="button"
-                            onClick={handleCloseDetail}
-                            className="text-[11px] text-slate-400 hover:text-slate-600 cursor-pointer"
-                          >
-                            Thu gọn
-                          </button>
-                        )}
-                      </div>
-                      <textarea
-                        ref={detailInputRef}
-                        id="report-detail-input"
-                        rows={2}
-                        value={reportDetail}
-                        onChange={(e) => setReportDetail(e.target.value)}
-                        disabled={busy}
-                        placeholder={repType === "POST" ? "Bạn thấy vấn đề gì trong bài viết này?" : "Bạn thấy vấn đề gì trong bình luận này?"}
-                        className="w-full rounded-xl border border-slate-300 bg-snow/60 p-2.5 text-xs text-navy outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand focus:outline-none focus:bg-white resize-none placeholder:text-slate-400"
-                      />
-                    </div>
-                  )}
-                </div>
+              {/* Tải ảnh làm bằng chứng (bắt buộc) */}
+              <div className="pt-1">
+                <ReportEvidenceUploader
+                  urls={reportEvidenceUrls}
+                  onChange={(nextUrls) => {
+                    setReportEvidenceUrls(nextUrls)
+                    if (nextUrls.length > 0 && reportError) setReportError("")
+                  }}
+                  onUploadingChange={setUploadingReportEvidence}
+                  disabled={busy}
+                />
+              </div>
+
+              {reportError && (
+                <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                  {reportError}
+                </p>
               )}
             </div>
 
@@ -2360,7 +2332,7 @@ function CommunityContent() {
               <Button
                 variant="ghost"
                 type="button"
-                disabled={busy}
+                disabled={busy || uploadingReportEvidence}
                 onClick={() => setRep(null)}
                 className="!rounded-xl !px-4 !py-2 text-xs"
               >
@@ -2368,7 +2340,13 @@ function CommunityContent() {
               </Button>
               <Button
                 type="button"
-                disabled={busy || !selectedReason || (selectedReason === "Lý do khác" && !reportDetail.trim())}
+                disabled={
+                  busy ||
+                  uploadingReportEvidence ||
+                  !selectedReason ||
+                  (selectedReason === "Lý do khác" && !reportDetail.trim()) ||
+                  reportEvidenceUrls.length === 0
+                }
                 onClick={() => void submitReport()}
                 className="!rounded-xl !px-5 !py-2 text-xs !bg-brand hover:!bg-[#1741b8] text-white font-semibold disabled:opacity-40 shadow-xs transition"
               >

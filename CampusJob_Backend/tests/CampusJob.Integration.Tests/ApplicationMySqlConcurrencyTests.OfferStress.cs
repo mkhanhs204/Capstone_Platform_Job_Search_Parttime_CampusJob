@@ -42,7 +42,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var check = database.Context();
         Assert.Equal(4, await check.Applications.CountAsync(item => item.JobTimeSlotId == job.FirstShift && item.Status == ApplicationStatus.Confirmed));
         Assert.Equal(8, await check.Applications.CountAsync(item => item.JobTimeSlotId == job.FirstShift && item.Status == ApplicationStatus.Pending));
-        Assert.Equal(12, await check.NotificationOutboxes.CountAsync(item => item.Application!.JobTimeSlotId == job.FirstShift));
+        Assert.Equal(8, await check.NotificationOutboxes.CountAsync(item => item.Application!.JobTimeSlotId == job.FirstShift));
     }
 
     [ApplicationMySqlFact]

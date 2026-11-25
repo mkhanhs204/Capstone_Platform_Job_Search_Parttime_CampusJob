@@ -364,18 +364,23 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
             job.IsRemote = command.IsRemote;
 
-            if ((job.Status == JobStatus.Open || publishingFromDraft)
+            if (job.Status == JobStatus.Open && previousModerationStatus == JobManagerModerationStatus.ChangesRequested)
+            {
+                // Tin bị yêu cầu chỉnh sửa khi nhà tuyển dụng sửa & gửi lại KHÔNG chạy qua AI nữa,
+                // chuyển thẳng về hàng chờ Pending để Manager tự kiểm duyệt.
+                job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+            }
+            else if ((job.Status == JobStatus.Open || publishingFromDraft)
                 && (contentChanged || publishingFromDraft
                     || job.AiModerationStatus == JobAiModerationStatus.Pending
-                    || previousModerationStatus == JobManagerModerationStatus.ChangesRequested
                     || previousModerationStatus == JobManagerModerationStatus.Pending))
             {
                 var result = await _analyzeJobHandler.HandleAsync(
                     JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
                 await JobAiModeration.ApplyResultAsync(job, result.Value, _moderationPolicies, cancellationToken);
 
-                // Tin dang duoc Manager yeu cau chinh sua hoac cho duyet phai quay lai hang doi Pending de Manager xac nhan
-                if (previousModerationStatus is JobManagerModerationStatus.ChangesRequested or JobManagerModerationStatus.Pending
+                // Tin đang chờ duyệt phải quay lại hàng đợi Pending để Manager xác nhận
+                if (previousModerationStatus == JobManagerModerationStatus.Pending
                     && job.AiModerationStatus != JobAiModerationStatus.Rejected
                     && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
                 {
@@ -481,20 +486,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 {
                     if (wasUnderModerationReview)
                     {
-                        // Quản lý đang theo dõi/xử lý tin này, cần thông báo ngay kết quả AI sau khi NTD sửa
+                        // Quản lý đang theo dõi/xử lý tin này, cần thông báo ngay khi NTD cập nhật lại tin
                         await _moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
                             job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousModerationStatus, cancellationToken);
-
-                        if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
-                        {
-                            await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
-                        }
                     }
                     else if (previousModerationStatus != JobManagerModerationStatus.Pending
                         && job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
                     {
                         await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                        await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
                     }
                 }
                 catch (Exception ex)
@@ -504,7 +503,15 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
 
             var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
-            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
+            string? moderationReason = null;
+            if (updatedJob.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
+                updatedJob.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
+                updatedJob.AiModerationStatus == JobAiModerationStatus.Flagged ||
+                updatedJob.AiModerationStatus == JobAiModerationStatus.Rejected)
+            {
+                moderationReason = await _jobRepository.GetLatestModerationReasonAsync(updatedJob.Id, cancellationToken);
+            }
+            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob, moderationReason));
         }
 
         private static void EnsureAppliedJobCoreTermsUnchanged(
@@ -592,7 +599,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         {
             var activeApplications = job.Applications
                 .Where(a => a.Status is ApplicationStatus.Pending or ApplicationStatus.Offered or ApplicationStatus.Confirmed
-                    && !string.IsNullOrWhiteSpace(a.JobSeekerId))
+                    && !string.IsNullOrWhiteSpace(a.JobSeekerId)
+                    && !string.Equals(a.JobSeekerId, job.RecruiterId, StringComparison.OrdinalIgnoreCase))
                 .GroupBy(a => a.JobSeekerId)
                 .Select(g => g.OrderBy(a => a.Id).First())
                 .ToList();

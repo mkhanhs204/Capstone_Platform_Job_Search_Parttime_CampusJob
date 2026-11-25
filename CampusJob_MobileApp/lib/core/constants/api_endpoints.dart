@@ -183,6 +183,7 @@ class ApiEndpoints {
 
   // --- Reports & Reviews ---
   static const String reports = '/reports';
+  static const String reportEvidenceImages = '/reports/evidence-images';
   static const String myReports = '/reports/mine';
   static const String reviews = '/reviews';
 }

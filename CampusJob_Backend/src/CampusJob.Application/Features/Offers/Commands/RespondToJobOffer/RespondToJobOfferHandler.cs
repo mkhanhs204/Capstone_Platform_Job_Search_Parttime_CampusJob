@@ -99,12 +99,37 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
             ApplicationId = item.Id, ActorUserId = owner, OldStatus = previous,
             NewStatus = next == ApplicationStatus.CancelledConflict ? "CANCELLED_CONFLICT" : next.ToString().ToUpperInvariant(), ReasonCode = reason, CreatedAtUtc = now
         }, cancellationToken);
-        foreach (var recipient in new[] { owner, item.Job.RecruiterId }.Distinct(StringComparer.Ordinal))
+        var recipient = item.Job.RecruiterId;
+        if (!string.IsNullOrWhiteSpace(recipient) && !string.Equals(recipient, owner, StringComparison.Ordinal))
         {
+            var (title, content) = reason switch
+            {
+                "OFFER_CONFIRMED" => (
+                    "Ứng viên đã xác nhận nhận việc",
+                    $"Ứng viên đã xác nhận lời mời nhận việc cho công việc '{item.Job.Title}'."
+                ),
+                "OFFER_DECLINED" => (
+                    "Ứng viên đã từ chối lời mời nhận việc",
+                    $"Ứng viên đã từ chối lời mời nhận việc cho công việc '{item.Job.Title}'."
+                ),
+                "AUTO_WITHDRAWN_CONFLICT" => (
+                    "Đơn ứng tuyển tự động rút do trùng lịch",
+                    $"Đơn ứng tuyển cho công việc '{item.Job.Title}' đã tự động được rút do ứng viên xác nhận một ca làm việc trùng lịch khác."
+                ),
+                "AUTO_CANCELLED_CONFLICT" => (
+                    "Lời mời nhận việc tự động hủy do trùng lịch",
+                    $"Lời mời nhận việc cho công việc '{item.Job.Title}' đã tự động bị hủy do ứng viên xác nhận một ca làm việc trùng lịch khác."
+                ),
+                _ => (
+                    "Cập nhật lời mời nhận việc",
+                    $"Đơn ứng tuyển công việc '{item.Job.Title}' đã được cập nhật."
+                )
+            };
+
             await applications.AddNotificationWithOutboxAsync(new Notification
             {
-                UserId = recipient, NotificationType = reason, Title = "Cập nhật lời mời nhận việc",
-                Content = $"Đơn ứng tuyển công việc '{item.Job.Title}' đã được cập nhật.", CreatedAtUtc = now
+                UserId = recipient, NotificationType = reason, Title = title,
+                Content = content, CreatedAtUtc = now
             }, new NotificationOutbox
             {
                 EventKey = $"OFFER_RESPONSE:{item.Id}:{next}:{recipient}", EventType = reason, RecipientUserId = recipient,

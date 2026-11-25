@@ -4,6 +4,14 @@ using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Abstractions.Persistence;
 
+public sealed record JobModerationNotificationDetails(
+    bool QuotaRefunded = false,
+    string? RefundedQuotaType = null,
+    int? WarningCount = null,
+    int MaxWarnings = 5,
+    bool AccountLocked = false
+);
+
 /// <summary>
 /// Dịch vụ thông báo quy trình kiểm duyệt nội dung:
 /// 1. Thông báo cho Quản lý (Manager/Admin) khi có nội dung mới cần kiểm duyệt.
@@ -60,6 +68,20 @@ public interface IModerationNotificationService
     /// Gửi thông báo đến Nhà tuyển dụng (và Quản lý duyệt) khi tin tuyển dụng đã được kiểm duyệt xong.
     /// </summary>
     Task NotifyRecruiterJobModeratedAsync(string recruiterId, long jobId, string jobTitle, string decision, string? note, string? managerId = null, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gửi thông báo kiểm duyệt tin tuyển dụng kèm thông tin hoàn quota, số lần cảnh cáo và trạng thái khóa tài khoản (nếu có).
+    /// </summary>
+    Task NotifyRecruiterJobModeratedAsync(
+        string recruiterId,
+        long jobId,
+        string jobTitle,
+        string decision,
+        string? note,
+        JobModerationNotificationDetails? details,
+        string? managerId = null,
+        CancellationToken cancellationToken = default)
+        => NotifyRecruiterJobModeratedAsync(recruiterId, jobId, jobTitle, decision, note, managerId, cancellationToken);
 
     /// <summary>
     /// Gửi thông báo đến Tác giả bài viết (và Quản lý duyệt) khi bài viết cộng đồng đã được kiểm duyệt xong (Phê duyệt hoặc Từ chối/Ẩn).

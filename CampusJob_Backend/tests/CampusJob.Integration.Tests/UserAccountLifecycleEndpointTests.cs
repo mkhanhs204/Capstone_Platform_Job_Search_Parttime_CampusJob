@@ -83,7 +83,7 @@ public sealed class UserAccountLifecycleEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task AdminCreatedUser_StartsPendingVerification_VerifiesOtp_AndEmailChangeRevokesSessions()
+    public async Task AdminCreatedUser_StartsPendingVerification_VerifiesOtp_AndStatusBlockRevokesSessions()
     {
         var admin = _store.AddActiveUser("admin-1", "sysadmin", "admin@campusjob.vn", "ADMIN");
         var adminSessionId = "admin-session-1";
@@ -154,41 +154,41 @@ public sealed class UserAccountLifecycleEndpointTests : IAsyncLifetime
         var userAccessToken = tokens.GetProperty("accessToken").GetString()!;
         Assert.Equal("ACTIVE", tokens.GetProperty("user").GetProperty("accountStatus").GetString());
 
-        // Changing the user's email puts the account back into PendingVerification and revokes existing sessions.
+        // Direct admin profile edits via PUT /api/users/{id} are no longer exposed.
         using var updateRequest = new HttpRequestMessage(HttpMethod.Put, $"/api/users/{createdId}")
         {
             Content = JsonContent.Create(new
             {
                 userId = createdId,
                 username = "manager_new",
-                email = "  RENAMED.MANAGER@CampusJob.vn  ",
+                email = "renamed.manager@campusjob.vn",
                 fullName = "Quản lý đổi email"
             })
         };
         updateRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
-
         using var updateResponse = await _client.SendAsync(updateRequest);
-        Assert.Equal(HttpStatusCode.NoContent, updateResponse.StatusCode);
-        Assert.Equal("renamed.manager@campusjob.vn", createdUser.Email);
-        Assert.Equal(AccountStatus.PendingVerification, createdUser.AccountStatus);
-        Assert.Null(createdUser.EmailVerifiedAtUtc);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, updateResponse.StatusCode);
+
+        // Blocking the account revokes existing sessions immediately.
+        using var blockRequest = new HttpRequestMessage(HttpMethod.Patch, $"/api/users/{createdId}/status")
+        {
+            Content = JsonContent.Create(new
+            {
+                userId = createdId,
+                status = "BLOCKED",
+                reason = "Thu hồi quyền truy cập tạm thời"
+            })
+        };
+        blockRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", adminToken);
+        using var blockResponse = await _client.SendAsync(blockRequest);
+        Assert.Equal(HttpStatusCode.NoContent, blockResponse.StatusCode);
+        Assert.Equal(AccountStatus.Blocked, createdUser.AccountStatus);
 
         // Previously issued access token must immediately fail JWT session validation.
         using var revokedTokenCall = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout");
         revokedTokenCall.Headers.Authorization = new AuthenticationHeaderValue("Bearer", userAccessToken);
         using var revokedTokenResponse = await _client.SendAsync(revokedTokenCall);
         Assert.Equal(HttpStatusCode.Unauthorized, revokedTokenResponse.StatusCode);
-
-        // Logging in with the updated email is blocked until re-verified.
-        using var reloginResponse = await _client.PostAsJsonAsync("/api/auth/login", new
-        {
-            usernameOrEmail = "renamed.manager@campusjob.vn",
-            password = "Password123!",
-            clientType = "WEB"
-        });
-        Assert.Equal(HttpStatusCode.Unauthorized, reloginResponse.StatusCode);
-        var reloginError = await reloginResponse.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(1005, reloginError.GetProperty("Code").GetInt32());
     }
 
     private sealed class InMemoryStore :

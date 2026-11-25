@@ -612,6 +612,50 @@ export default function RJobDetail({ id }: { id: number }) {
         </div>
       )}
 
+      {isChangesRequested && (
+        <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-bold text-amber-900 text-sm">
+              ⚠️ Quản lý yêu cầu chỉnh sửa tin tuyển dụng
+            </p>
+            {isEditable && !isExpired && (
+              <a
+                href={`#/r/edit/${job.id}`}
+                className="inline-flex items-center rounded-full bg-amber-500 px-3.5 py-1 text-xs font-bold text-white shadow-2xs hover:bg-amber-600 transition-colors"
+              >
+                Sửa tin ngay →
+              </a>
+            )}
+          </div>
+          <p className="text-amber-900 leading-relaxed">
+            Lượt đăng tin (quota) của bạn vẫn được giữ nguyên. Hãy chỉnh sửa theo ghi chú bên dưới và lưu lại để gửi Quản lý duyệt tiếp mà không tốn thêm quota.
+          </p>
+          {job.moderationReason && (
+            <div className="rounded-xl border border-amber-300/80 bg-white/90 px-3 py-2 text-ink leading-relaxed">
+              <span className="font-bold text-amber-900">Ghi chú từ Quản lý: </span>
+              <span>{job.moderationReason}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(isMgrRejected || isAiRejected) && (
+        <div className="mb-6 rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs space-y-2">
+          <p className="font-bold text-danger text-sm">
+            ⛔ Tin tuyển dụng đã bị từ chối kiểm duyệt
+          </p>
+          {job.moderationReason && (
+            <div className="rounded-xl border border-danger/25 bg-white/90 px-3 py-2 text-ink leading-relaxed">
+              <span className="font-bold text-danger">Lý do từ chối: </span>
+              <span>{job.moderationReason}</span>
+            </div>
+          )}
+          <p className="text-ink leading-relaxed">
+            Tin tuyển dụng này đã bị từ chối thẳng và ẩn khỏi hệ thống. Lượt đăng tin đã được hoàn lại vào số dư của bạn (nếu bị từ chối khi đang chờ duyệt) và hệ thống đã ghi nhận cảnh cáo vi phạm (đủ 5 lần tài khoản sẽ tự động bị khóa).
+          </p>
+        </div>
+      )}
+
       {/* 4 THẺ CHỈ SỐ NHANH (KEY METRICS BAR) */}
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         {/* Thẻ 1: Loại công việc / Số ca */}
@@ -1426,10 +1470,6 @@ export default function RJobDetail({ id }: { id: number }) {
                       <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-bold text-danger">
                         Đã hết hạn
                       </span>
-                    ) : job.isHidden ? (
-                      <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
-                        Đang tạm ẩn
-                      </span>
                     ) : isChangesRequested ? (
                       <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 border border-amber-300">
                         Tạm giữ: Cần chỉnh sửa
@@ -1437,6 +1477,10 @@ export default function RJobDetail({ id }: { id: number }) {
                     ) : isMgrRejected || isAiRejected ? (
                       <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-bold text-white">
                         Bị từ chối
+                      </span>
+                    ) : job.isHidden ? (
+                      <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
+                        Đang tạm ẩn
                       </span>
                     ) : isMgrPending || isAiFlaggedPending ? (
                       <span className="rounded-full bg-butter px-2.5 py-0.5 text-xs font-bold text-[#8a6a00]">

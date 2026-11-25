@@ -121,6 +121,7 @@ using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
 using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.Commands.DecideJobModeration;
 using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
 using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
 using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
@@ -151,6 +152,7 @@ using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
+using CampusJob.Application.Features.Report.Commands.UploadEvidenceImage;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
 using CampusJob.Application.Features.Report.Queries.GetReports;
 using CampusJob.Application.Features.Reviews.Queries.GetReviews;
@@ -165,7 +167,6 @@ using CampusJob.Application.Features.SystemLog.Query.GetSystemLogDetail;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogs;
 using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
-using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
@@ -310,8 +311,6 @@ public static class DependencyInjection
         services.AddScoped<CreateUserAccountHandler>();
         services.AddScoped<GetUserAccountDetailValidator>();
         services.AddScoped<GetUserAccountDetailHandler>();
-        services.AddScoped<UpdateUserAccountValidator>();
-        services.AddScoped<UpdateUserAccountHandler>();
         services.AddScoped<UpdateUserAccountStatusValidator>();
         services.AddScoped<UpdateUserAccountStatusHandler>();
 
@@ -353,6 +352,7 @@ public static class DependencyInjection
         // Reports
         services.AddScoped<CreateReportCommandValidator>();
         services.AddScoped<CreateReportHandler>();
+        services.AddScoped<UploadReportEvidenceImageHandler>();
         services.AddScoped<CreateModerationActionValidate>();
         services.AddScoped<CreateModerationActionHandler>();
         services.AddScoped<GetReportsValidator>();
@@ -434,6 +434,7 @@ public static class DependencyInjection
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();
+        services.AddScoped<DecideJobModerationHandler>();
         services.AddScoped<AnalyzeJobValidator>();
         services.AddScoped<AnalyzeJobHandler>();
         services.AddScoped<GetPendingJobsHandler>();

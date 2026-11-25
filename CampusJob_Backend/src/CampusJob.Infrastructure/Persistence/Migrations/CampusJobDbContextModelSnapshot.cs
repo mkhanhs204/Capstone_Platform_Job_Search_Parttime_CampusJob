@@ -1944,6 +1944,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_verified");
 
+                    b.Property<int>("JobRejectionWarningCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("job_rejection_warning_count");
+
                     b.Property<Point>("Location")
                         .IsRequired()
                         .HasColumnType("point")
@@ -2112,7 +2118,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Reason")
                         .IsRequired()
-                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')")
+                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','JOB_REJECTED_REFUND')")
                         .HasColumnName("reason");
 
                     b.Property<string>("RecruiterId")
@@ -2372,6 +2378,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("EvidenceImagesJson")
+                        .HasColumnType("json")
+                        .HasColumnName("evidence_images_json");
 
                     b.Property<string>("Reason")
                         .IsRequired()

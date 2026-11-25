@@ -162,5 +162,8 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         public Task<User?> GetUserForModerationAsync(string id, CancellationToken cancellationToken = default) =>
             _context.Users.AsTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+        public Task<Domain.Entities.Application?> GetApplicationForModerationAsync(long id, CancellationToken cancellationToken = default) =>
+            _context.Applications.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
+
     }
 }
