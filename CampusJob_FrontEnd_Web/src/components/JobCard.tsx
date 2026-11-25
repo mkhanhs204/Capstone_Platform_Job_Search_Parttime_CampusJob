@@ -3,6 +3,7 @@ import { payText, type Job } from "../data"
 import type { JobSummaryDto, MatchingJobDto, ScoreExplanationDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
 import { formatShiftSalaryVi } from "../api/applications"
+import { formatDistanceVi } from "./HomeStyleJobCard"
 import { actions, useStore } from "../store"
 
 const logoTint: Record<string, string> = {
@@ -203,10 +204,17 @@ export function JobCard({ j }: { j: JobCardInput }) {
           )}
 
           <div className="min-w-0 flex-1">
+            {"jobType" in j && (
+              <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                <span className="inline-flex items-center whitespace-nowrap rounded-md bg-sky/70 px-2 py-0.5 text-[11px] font-semibold text-brand">
+                  {getJobTypeBadge(j.jobType)[0]}
+                  {"isRemote" in j && j.isRemote ? " · Từ xa" : ""}
+                </span>
+              </div>
+            )}
             <div className="flex items-start justify-between gap-2">
-              {"jobType" in j && <span className="text-xs font-semibold text-brand">{getJobTypeBadge(j.jobType)[0]}{"isRemote" in j && j.isRemote ? " · Từ xa" : ""}</span>}
-          <h3
-                className="truncate font-display text-[17px] font-bold leading-snug text-navy transition-colors group-hover:text-brand"
+              <h3
+                className="line-clamp-2 font-display text-[17px] font-bold leading-snug text-navy transition-colors group-hover:text-brand"
                 title={title}
               >
                 {title}
@@ -309,21 +317,47 @@ export function JobCard({ j }: { j: JobCardInput }) {
               {shiftBadge}
             </span>
           )}
-          {distanceKm != null && (
+          {distanceKm != null && !("isRemote" in j && j.isRemote) && (
             <span className="inline-flex items-center gap-1 rounded-full border border-[#e5ecf8] bg-[#f7f9fd] px-3 py-1 text-ink-soft">
-              Cách {distanceKm.toFixed(1)} km
+              Cách {formatDistanceVi(distanceKm)}
             </span>
           )}
         </div>
 
-        {explanation && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600">
-            <span className="rounded-md bg-slate-100 px-2 py-0.5">📍 Khoảng cách {Math.round((explanation.distanceScore ?? 0) * 100)}%</span>
-            <span className="rounded-md bg-slate-100 px-2 py-0.5">💰 Lương {Math.round((explanation.salaryScore ?? 0) * 100)}%</span>
-            <span className="rounded-md bg-slate-100 px-2 py-0.5">🏷️ Ngành {Math.round((explanation.categoryScore ?? 0) * 100)}%</span>
-            <span className="rounded-md bg-slate-100 px-2 py-0.5">⏰ Lịch {Math.round((explanation.scheduleScore ?? 0) * 100)}%</span>
-          </div>
-        )}
+        {explanation && (() => {
+          const isRemoteJob = "isRemote" in j && Boolean(j.isRemote)
+          const isDistApplicable = explanation.isDistanceApplicable !== false && !isRemoteJob
+          const isSchedApplicable = explanation.isScheduleApplicable !== false && !isProject
+          const isSalApplicable = explanation.isSalaryApplicable !== false
+          const activeCls = "rounded-md bg-slate-100 px-2 py-0.5"
+          const mutedCls = "rounded-md border border-dashed border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-400"
+          return (
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+              {isDistApplicable ? (
+                <span className={activeCls}>📍 Khoảng cách {Math.round((explanation.distanceScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Không tính khoảng cách vào trọng số điểm tổng">
+                  📍 {isRemoteJob ? "Online" : "Khoảng cách —"}
+                </span>
+              )}
+              {isSalApplicable ? (
+                <span className={activeCls}>💰 Lương {Math.round((explanation.salaryScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Chưa đặt lương kỳ vọng — không tính vào trọng số điểm tổng">
+                  💰 Lương linh hoạt
+                </span>
+              )}
+              <span className={activeCls}>🏷️ Ngành {Math.round((explanation.categoryScore ?? 0) * 100)}%</span>
+              {isSchedApplicable ? (
+                <span className={activeCls}>⏰ Lịch {Math.round((explanation.scheduleScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Dự án theo hạn chót — không tính lịch cố định vào trọng số">
+                  ⏰ Linh hoạt
+                </span>
+              )}
+            </div>
+          )
+        })()}
 
         {highlights.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5 border-t border-rule/60 pt-3">

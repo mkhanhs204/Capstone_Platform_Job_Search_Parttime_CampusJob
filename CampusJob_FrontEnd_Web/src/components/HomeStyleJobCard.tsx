@@ -50,10 +50,25 @@ export function initialsOf(name?: string | null): string {
   return name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase()
 }
 
+export function formatDistanceVi(distanceKm: number): string {
+  const safeKm = Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : 0
+  if (safeKm < 1) {
+    if (safeKm <= 0) return "0 m"
+    const meters = Math.round(safeKm * 100) * 10
+    if (meters >= 1000) return "1.0 km"
+    return `${Math.max(10, meters)} m`
+  }
+  return `${(Math.round(safeKm * 10) / 10).toFixed(1)} km`
+}
+
 export function formatJobLocation(address?: string | null): string {
   if (!address) return "Hà Nội"
   const parts = address.split(",").map((s) => s.trim()).filter(Boolean)
-  const clean = (s: string) => s.replace(/^(Thành phố|Tỉnh|TP\.?)\s+/i, "").replace(/^(Quận|Huyện|Phường|Xã|Thị xã)\s+/i, "")
+  const clean = (s: string) =>
+    s
+      .replace(/^(Thành phố|Tỉnh|TP\.?)\s+/i, "")
+      .replace(/^Quận\s+(?!\d)/i, "")
+      .replace(/^(Huyện|Phường|Xã|Thị xã)\s+/i, "")
   if (parts.length >= 2) return `${clean(parts[parts.length - 2])}, ${clean(parts[parts.length - 1])}`
   return clean(parts[0] || address)
 }
@@ -162,34 +177,34 @@ export function HomeStyleJobCard({
       <CompanyLogo job={job} />
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-start justify-between gap-2">
-          <h3
-            onMouseEnter={(e) =>
-              onHoverStart?.(job, cardRef.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect())
-            }
-            onMouseLeave={() => onHoverEnd?.()}
-            className="line-clamp-2 font-display text-[15px] font-bold leading-snug text-navy transition-colors hover:text-brand"
-          >
-            {job.title}
-          </h3>
-          {(job.urgent || matchPercent != null) && (
-            <div className="flex shrink-0 items-center gap-1">
-              {job.urgent && (
-                <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff0f0] px-2 py-0.5 text-[11px] font-bold text-[#e5484d]">
-                  <svg viewBox="0 0 24 24" className="size-3" fill="currentColor" aria-hidden="true">
-                    <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
-                  </svg>
-                  Tuyển gấp
-                </span>
-              )}
-              {matchPercent != null && (
-                <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
-                  {matchPercent}% phù hợp
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+        {(job.urgent || matchPercent != null) && (
+          <div className="mb-1 flex flex-wrap items-center gap-1">
+            {job.urgent && (
+              <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#fff0f0] px-2 py-0.5 text-[11px] font-bold text-[#e5484d]">
+                <svg viewBox="0 0 24 24" className="size-3" fill="currentColor" aria-hidden="true">
+                  <path d="M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z" />
+                </svg>
+                Tuyển gấp
+              </span>
+            )}
+            {matchPercent != null && (
+              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                {matchPercent}% phù hợp
+              </span>
+            )}
+          </div>
+        )}
+
+        <h3
+          onMouseEnter={(e) =>
+            onHoverStart?.(job, cardRef.current?.getBoundingClientRect() ?? e.currentTarget.getBoundingClientRect())
+          }
+          onMouseLeave={() => onHoverEnd?.()}
+          className="line-clamp-2 font-display text-[15px] font-bold leading-snug text-navy transition-colors hover:text-brand"
+          title={job.title}
+        >
+          {job.title}
+        </h3>
 
         <p className="mt-0.5 flex min-w-0 items-center gap-1 text-[13px] text-ink-soft">
           <span className="truncate">{job.companyName || "Doanh nghiệp"}</span>
@@ -214,22 +229,39 @@ export function HomeStyleJobCard({
           </div>
         )}
 
-        {job.explanation && (
-          <div className="mt-2 flex flex-wrap gap-1" title="Phân tích điểm khớp 4 tiêu chí">
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-              📍 {Math.round((job.explanation.distanceScore ?? 0) * 100)}%
-            </span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-              💰 {Math.round((job.explanation.salaryScore ?? 0) * 100)}%
-            </span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-              🏷️ {Math.round((job.explanation.categoryScore ?? 0) * 100)}%
-            </span>
-            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-              ⏰ {Math.round((job.explanation.scheduleScore ?? 0) * 100)}%
-            </span>
-          </div>
-        )}
+        {job.explanation && (() => {
+          const isDistApplicable = job.explanation.isDistanceApplicable !== false && !job.isRemote
+          const isSchedApplicable = job.explanation.isScheduleApplicable !== false && normalizeJobType(job.jobType) !== 3
+          const isSalApplicable = job.explanation.isSalaryApplicable !== false
+          const mutedCls = "rounded border border-dashed border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400"
+          const activeCls = "rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
+          return (
+            <div className="mt-2 flex flex-wrap gap-1" title="Phân tích điểm khớp 4 tiêu chí">
+              {isDistApplicable ? (
+                <span className={activeCls}>📍 {Math.round((job.explanation.distanceScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Không tính khoảng cách vào trọng số điểm tổng">
+                  📍 {job.isRemote ? "Online" : "—"}
+                </span>
+              )}
+              {isSalApplicable ? (
+                <span className={activeCls}>💰 {Math.round((job.explanation.salaryScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Chưa đặt lương kỳ vọng — không tính vào trọng số điểm tổng">
+                  💰 Linh hoạt
+                </span>
+              )}
+              <span className={activeCls}>🏷️ {Math.round((job.explanation.categoryScore ?? 0) * 100)}%</span>
+              {isSchedApplicable ? (
+                <span className={activeCls}>⏰ {Math.round((job.explanation.scheduleScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Dự án theo hạn chót — không tính lịch cố định vào trọng số">
+                  ⏰ Linh hoạt
+                </span>
+              )}
+            </div>
+          )
+        })()}
 
         <div className="mt-auto pt-2">
           <p className="font-display text-lg font-extrabold leading-tight text-brand">{formatJobSalary(job)}</p>
