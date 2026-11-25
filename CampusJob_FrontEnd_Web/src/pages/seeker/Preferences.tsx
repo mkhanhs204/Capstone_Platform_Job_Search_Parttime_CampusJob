@@ -431,7 +431,7 @@ export default function Preferences() {
                   </label>
                   {hasMinSalary && (
                     <span className="font-display font-bold text-brand">
-                      {minSalary.toLocaleString("vi-VN")}đ/giờ
+                      {minSalary.toLocaleString("vi-VN")} VNĐ/giờ
                     </span>
                   )}
                 </div>
@@ -617,7 +617,7 @@ export default function Preferences() {
                   className="mt-2 w-full accent-[#12793a]"
                 />
                 <p className="mt-1 text-[11px] text-ink-soft">
-                  {hasMinSalary ? `Từ ${minSalary.toLocaleString("vi-VN")}đ/giờ` : "Mọi mức lương"}
+                  {hasMinSalary ? `Từ ${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Mọi mức lương"}
                 </p>
               </div>
 
@@ -744,7 +744,7 @@ export default function Preferences() {
             <div>
               <span className="text-white/70">Lương tối thiểu:</span>
               <p className="font-semibold">
-                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")}đ/giờ` : "Không yêu cầu"}
+                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Không yêu cầu"}
               </p>
             </div>
             <div>

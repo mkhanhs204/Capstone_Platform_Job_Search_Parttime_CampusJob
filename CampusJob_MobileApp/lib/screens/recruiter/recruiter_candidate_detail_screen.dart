@@ -1766,9 +1766,9 @@ class _RecruiterCandidateDetailScreenState
                             children: [
                               Text(
                                 c.isProjectDeadline
-                                    ? 'Dự án / Deadline: ${formatShortShiftLabel(jobType: c.jobType, deadline: c.deadline)}'
+                                    ? 'Dự án / Freelance: ${formatShortShiftLabel(jobType: c.jobType, deadline: c.deadline)}'
                                     : c.isRecurringParttime
-                                        ? 'Ca định kỳ: ${formatShortShiftLabel(jobType: c.jobType, recurringShiftName: c.recurringShiftName, startTime: c.startTime, endTime: c.endTime)}'
+                                        ? 'Part-time định kỳ: ${formatShortShiftLabel(jobType: c.jobType, recurringShiftName: c.recurringShiftName, startTime: c.startTime, endTime: c.endTime)}'
                                         : 'Ca ứng tuyển: ${DateFormatter.formatDate(c.workDate)} (${DateFormatter.formatShiftDuration(c.startTime, c.endTime)})',
                                 style: const TextStyle(
                                   fontSize: 13,
@@ -3105,7 +3105,7 @@ class _RecruiterCandidateDetailScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Thư giới thiệu ứng tuyển',
+                          'Lời nhắn từ ứng viên',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,

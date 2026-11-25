@@ -1335,9 +1335,9 @@ class _ActiveFilterChipsBar extends StatelessWidget {
   String _salaryChipLabel() {
     final minS = jobProvider.filterMinSalary;
     final maxS = jobProvider.filterMaxSalary;
-    if (minS == null && maxS == 25000) return 'Dưới 25.000đ/giờ';
-    if (minS == 25000 && maxS == 40000) return '25.000 – 40.000đ/giờ';
-    if (minS == 40000 && maxS == null) return 'Trên 40.000đ/giờ';
+    if (minS == null && maxS == 25000) return 'Dưới 25.000 VNĐ/giờ';
+    if (minS == 25000 && maxS == 40000) return '25.000 – 40.000 VNĐ/giờ';
+    if (minS == 40000 && maxS == null) return 'Trên 40.000 VNĐ/giờ';
     return 'Mức lương đã lọc';
   }
 

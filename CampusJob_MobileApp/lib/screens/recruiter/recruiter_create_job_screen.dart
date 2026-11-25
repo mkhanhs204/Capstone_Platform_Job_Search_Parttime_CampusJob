@@ -1343,11 +1343,11 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       return 'Nhập mức lương hợp lệ (> 0)';
     }
     final bounds = switch (_salaryType) {
-      'SHIFT' => (50000, 5000000, '50.000 - 5.000.000đ / ca'),
-      'DAILY' => (100000, 10000000, '100.000 - 10.000.000đ / ngày'),
-      'MONTHLY' => (1000000, 50000000, '1.000.000 - 50.000.000đ / tháng'),
-      'PROJECT' => (50000, 100000000, '50.000 - 100.000.000đ / dự án'),
-      _ => (10000, 1000000, '10.000 - 1.000.000đ / giờ'),
+      'SHIFT' => (50000, 5000000, '50.000 - 5.000.000 VNĐ/ca'),
+      'DAILY' => (100000, 10000000, '100.000 - 10.000.000 VNĐ/ngày'),
+      'MONTHLY' => (1000000, 50000000, '1.000.000 - 50.000.000 VNĐ/tháng'),
+      'PROJECT' => (50000, 100000000, '50.000 - 100.000.000 VNĐ/dự án'),
+      _ => (10000, 1000000, '10.000 - 1.000.000 VNĐ/giờ'),
     };
     if (salary < bounds.$1 || salary > bounds.$2) {
       return 'Mức hợp lệ: ${bounds.$3}';
@@ -2929,7 +2929,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               runSpacing: 8,
                               children: [
                                 ChoiceChip(
-                                  label: const Text('Ca lẻ cụ thể'),
+                                  label: const Text('Theo ca cụ thể'),
                                   selected: _jobType == 1,
                                   onSelected: _isOpenEditing
                                       ? null
@@ -2942,7 +2942,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                           }),
                                 ),
                                 ChoiceChip(
-                                  label: const Text('Lịch lặp hàng tuần'),
+                                  label: const Text('Part-time định kỳ'),
                                   selected: _jobType == 2,
                                   onSelected: _isOpenEditing
                                       ? null
@@ -2955,7 +2955,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                           }),
                                 ),
                                 ChoiceChip(
-                                  label: const Text('Theo dự án / Deadline'),
+                                  label: const Text('Dự án / Freelance'),
                                   selected: _jobType == 3,
                                   onSelected: _isOpenEditing
                                       ? null

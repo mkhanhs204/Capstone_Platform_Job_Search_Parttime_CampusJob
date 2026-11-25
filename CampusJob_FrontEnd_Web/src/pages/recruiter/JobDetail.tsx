@@ -331,9 +331,9 @@ export default function RJobDetail({ id }: { id: number }) {
   const aiBadge = getAiModerationBadge(job.aiModerationStatus)
   const mgrBadge = getManagerModerationBadge(job.managerModerationStatus)
   const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
-  const isMgrApproved = mgrBadge[0] === "Quản trị đã duyệt"
-  const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
-  const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
+  const isMgrApproved = mgrBadge[0] === "Quản lý đã duyệt"
+  const isMgrRejected = mgrBadge[0] === "Quản lý từ chối"
+  const isMgrPending = mgrBadge[0] === "Chờ Quản lý duyệt"
   const isAiScanning = aiBadge[0] === "AI: Đang quét"
   const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
   const isAiFlaggedPending = isAiFlagged && !isMgrApproved
@@ -1215,7 +1215,7 @@ export default function RJobDetail({ id }: { id: number }) {
             <div className="space-y-5">
               <div>
                 <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  Mô tả nhiệm vụ
+                  Mô tả công việc
                 </span>
                 <p className="whitespace-pre-line text-sm leading-relaxed text-ink">
                   {job.description || "Chưa có mô tả."}
@@ -1225,7 +1225,7 @@ export default function RJobDetail({ id }: { id: number }) {
               {job.requirements && (
                 <div className="border-t border-rule pt-4">
                   <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                    Yêu cầu đối với ứng viên
+                    Yêu cầu ứng viên
                   </span>
                   <p className="whitespace-pre-line text-sm leading-relaxed text-ink">
                     {job.requirements}
@@ -1265,10 +1265,10 @@ export default function RJobDetail({ id }: { id: number }) {
                 <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
                   <div className="flex items-center gap-2 font-bold text-amber-900">
                     <span>⚠️</span>
-                    <span>Quản trị viên yêu cầu chỉnh sửa lại tin tuyển dụng</span>
+                    <span>Quản lý yêu cầu chỉnh sửa tin tuyển dụng</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản trị viên yêu cầu điều chỉnh lại nội dung.
+                    Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản lý yêu cầu điều chỉnh lại nội dung.
                   </p>
                   {job.moderationReason && (
                     <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
@@ -1559,7 +1559,7 @@ export default function RJobDetail({ id }: { id: number }) {
                       </span>
                     ) : isMgrPending || isAiFlaggedPending ? (
                       <span className="rounded-full bg-butter px-2.5 py-0.5 text-xs font-bold text-[#8a6a00]">
-                        Chờ Quản trị duyệt
+                        Chờ Quản lý duyệt
                       </span>
                     ) : isAiScanning ? (
                       <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-900">

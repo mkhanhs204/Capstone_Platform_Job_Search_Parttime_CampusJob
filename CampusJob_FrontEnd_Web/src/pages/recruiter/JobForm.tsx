@@ -653,7 +653,7 @@ export default function JobForm({ id }: { id?: number }) {
     ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
     : false
   const isModerationRejected = existingJob
-    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản trị từ chối" ||
+    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản lý từ chối" ||
       getAiModerationBadge(existingJob.aiModerationStatus)[0] === "AI: Từ chối"
     : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
@@ -1286,10 +1286,10 @@ export default function JobForm({ id }: { id?: number }) {
       return "Việc làm theo ca cụ thể không hỗ trợ mức lương theo tháng hoặc theo dự án."
     }
     if (sMode === "RECURRING" && sType === "PROJECT") {
-      return "Việc làm Part-time cố định không hỗ trợ mức lương theo dự án."
+      return "Việc làm Part-time định kỳ không hỗ trợ mức lương theo dự án."
     }
     if (sMode === "DEADLINE" && sType !== "PROJECT") {
-      return "Công việc theo dự án / Deadline chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
+      return "Công việc Dự án / Freelance chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
     }
     return undefined
   }
