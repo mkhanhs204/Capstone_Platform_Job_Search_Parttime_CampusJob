@@ -460,13 +460,31 @@ export function formatShiftSalaryVi(
   const title = String(jobTitle ?? "").toUpperCase()
 
   let unit = "đ/giờ"
-  if (st === "PROJECT" || st === "4" || title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
+  const hasExplicitType =
+    st === "HOURLY" ||
+    st === "0" ||
+    st === "SHIFT" ||
+    st === "1" ||
+    st === "DAILY" ||
+    st === "2" ||
+    st === "MONTHLY" ||
+    st === "3" ||
+    st === "PROJECT" ||
+    st === "4"
+
+  if (hasExplicitType) {
+    if (st === "PROJECT" || st === "4") unit = "đ/dự án"
+    else if (st === "MONTHLY" || st === "3") unit = "đ/tháng"
+    else if (st === "DAILY" || st === "2") unit = "đ/ngày"
+    else if (st === "SHIFT" || st === "1") unit = "đ/ca"
+    else unit = "đ/giờ"
+  } else if (title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
     unit = "đ/dự án"
-  } else if (st === "MONTHLY" || st === "3" || title.includes("THÁNG") || (num >= 2000000 && !st)) {
+  } else if (title.includes("THÁNG") || num >= 2000000) {
     unit = "đ/tháng"
-  } else if (st === "DAILY" || st === "2" || title.includes("NGÀY")) {
+  } else if (title.includes("NGÀY")) {
     unit = "đ/ngày"
-  } else if (st === "SHIFT" || st === "1" || (num >= 80000 && num <= 500000 && !st) || title.includes("CA ")) {
+  } else if ((num >= 80000 && num <= 500000) || title.includes("CA ")) {
     unit = "đ/ca"
   }
 

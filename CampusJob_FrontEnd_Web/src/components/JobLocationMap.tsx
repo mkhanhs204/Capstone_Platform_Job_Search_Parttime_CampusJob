@@ -47,9 +47,13 @@ export class MapErrorBoundary extends Component<
   }
 }
 
-// API Key TrackAsia Maps chính thức của dự án CampusJob (đồng bộ với LocationPickerModal)
-const TRACKASIA_KEY = "your-trackasia-api-key"
-const TRACKASIA_VECTOR_STYLE = `https://maps.track-asia.com/styles/v1/streets.json?key=${TRACKASIA_KEY}`
+import { getTrackAsiaRasterTileUrl, getTrackAsiaVectorStyleUrl } from "../config/mapConfig"
+
+// Cấu hình URL Style & Raster TrackAsia thông qua biến môi trường VITE_TRACKASIA_API_KEY
+const TRACKASIA_VECTOR_STYLE = getTrackAsiaVectorStyleUrl()
+export const TRACKASIA_RASTER_TILE_URL = getTrackAsiaRasterTileUrl()
+export const GOOGLE_MAPS_TILE_URL = "https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}"
+export const GOOGLE_MAPS_TILE_SUBDOMAINS = "0123"
 
 // Cấu hình Google Maps Raster Tiles cho MapLibre
 const GOOGLE_MAPS_STYLE: maplibregl.StyleSpecification = {
@@ -57,12 +61,7 @@ const GOOGLE_MAPS_STYLE: maplibregl.StyleSpecification = {
   sources: {
     "google-tiles": {
       type: "raster",
-      tiles: [
-        "https://mt0.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-        "https://mt1.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-        "https://mt2.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-        "https://mt3.google.com/vt/lyrs=m&x={x}&y={y}&z={z}",
-      ],
+      tiles: [...GOOGLE_MAPS_TILE_SUBDOMAINS].map((subdomain) => GOOGLE_MAPS_TILE_URL.replace("{s}", subdomain)),
       tileSize: 256,
       attribution: "&copy; Google Maps",
     },
@@ -76,6 +75,12 @@ const GOOGLE_MAPS_STYLE: maplibregl.StyleSpecification = {
       maxzoom: 22,
     },
   ],
+}
+
+export type MapProvider = "trackasia" | "google"
+
+function getMapStyle(provider: MapProvider) {
+  return provider === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE
 }
 
 // Tạo phần tử ghim đỏ 📍 SVG tương tác kèm nhãn tooltip và sóng radar (chuẩn từ LocationPickerModal)
@@ -180,7 +185,7 @@ export function JobLocationMap(props: JobLocationMapProps) {
   const mapContainerRef = useRef<HTMLDivElement>(null)
   const mapInstanceRef = useRef<maplibregl.Map | null>(null)
   const markerRef = useRef<maplibregl.Marker | null>(null)
-  const [mapProvider, setMapProvider] = useState<"trackasia" | "google">("trackasia")
+  const [mapProvider, setMapProvider] = useState<MapProvider>("trackasia")
   const [webGlSupported, setWebGlSupported] = useState<boolean>(() => isWebGL2Supported())
 
   useEffect(() => {
@@ -203,12 +208,9 @@ export function JobLocationMap(props: JobLocationMapProps) {
     let map: maplibregl.Map | null = null
     try {
       const initialCenter: [number, number] = [longitude, latitude]
-      const initialStyle =
-        mapProvider === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE
-
       map = new maplibregl.Map({
         container: mapContainerRef.current,
-        style: initialStyle,
+        style: getMapStyle(mapProvider),
         center: initialCenter,
         zoom: 15.5,
         attributionControl: false,
@@ -286,9 +288,7 @@ export function JobLocationMap(props: JobLocationMapProps) {
     setMapProvider(next)
     if (mapInstanceRef.current) {
       try {
-        mapInstanceRef.current.setStyle(
-          next === "trackasia" ? TRACKASIA_VECTOR_STYLE : GOOGLE_MAPS_STYLE,
-        )
+        mapInstanceRef.current.setStyle(getMapStyle(next))
       } catch (err) {
         console.warn("Lỗi khi chuyển đổi style bản đồ:", err)
       }
