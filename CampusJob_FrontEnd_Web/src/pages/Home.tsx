@@ -880,24 +880,32 @@ export default function Home() {
                     setJobTrackIndex(tabPages.length)
                   }
                 }}
-                className={`flex ${jobTransition ? "transition-transform duration-700 ease-out" : ""}`}
+                className={`flex items-start ${jobTransition ? "transition-transform duration-700 ease-out" : ""}`}
                 style={{ transform: `translateX(-${effectiveTrackIndex * 100}%)` }}
               >
-                {tabSlides.map((pageJobs, slideIdx) => (
-                  <div key={`${activeTab}-slide-${slideIdx}`} className="w-full shrink-0 px-0.5">
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                      {pageJobs.map((job) => (
-                        <HomeStyleJobCard
-                          key={`${activeTab}-${slideIdx}-${job.id}`}
-                          job={job}
-                          onHoverStart={handleCardHoverStart}
-                          onHoverEnd={scheduleClosePreview}
-                          isPreviewActive={previewState?.job.id === job.id}
-                        />
-                      ))}
+                {tabSlides.map((pageJobs, slideIdx) => {
+                  const isClone = tabPages.length > 1 && (slideIdx === 0 || slideIdx === tabSlides.length - 1)
+                  return (
+                    <div
+                      key={`${activeTab}-slide-${slideIdx}`}
+                      aria-hidden={isClone || undefined}
+                      {...(isClone ? { inert: true } : {})}
+                      className={`w-full shrink-0 px-0.5 ${isClone ? "pointer-events-none select-none" : ""}`}
+                    >
+                      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        {pageJobs.map((job) => (
+                          <HomeStyleJobCard
+                            key={`${activeTab}-${slideIdx}-${job.id}`}
+                            job={job}
+                            onHoverStart={isClone ? undefined : handleCardHoverStart}
+                            onHoverEnd={isClone ? undefined : scheduleClosePreview}
+                            isPreviewActive={!isClone && previewState?.job.id === job.id}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
 

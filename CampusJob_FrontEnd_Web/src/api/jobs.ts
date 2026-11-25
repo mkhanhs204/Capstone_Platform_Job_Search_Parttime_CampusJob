@@ -83,6 +83,9 @@ export interface ScoreExplanationDto {
   categoryScore: number
   scheduleScore: number
   highlights: string[]
+  isDistanceApplicable?: boolean
+  isScheduleApplicable?: boolean
+  isSalaryApplicable?: boolean
 }
 
 export interface MatchingJobDto {

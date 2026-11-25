@@ -272,6 +272,8 @@ class JobCard extends StatelessWidget {
                       ),
                     ),
                   if (job.scoreExplanation != null &&
+                      job.scoreExplanation!.isScheduleApplicable &&
+                      job.jobType != 3 &&
                       job.scoreExplanation!.scheduleScore < 1.0)
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -293,42 +295,73 @@ class JobCard extends StatelessWidget {
               ),
               if (job.scoreExplanation != null) ...[
                 const SizedBox(height: 6),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final item in [
+                Builder(
+                  builder: (_) {
+                    final exp = job.scoreExplanation!;
+                    final isDistApplicable =
+                        exp.isDistanceApplicable && !job.isRemote;
+                    final isSchedApplicable =
+                        exp.isScheduleApplicable && job.jobType != 3;
+                    final isSalApplicable = exp.isSalaryApplicable;
+                    final items = <(String, bool)>[
                       (
-                        '📍 Khoảng cách ${(job.scoreExplanation!.distanceScore * 100).round()}%',
+                        isDistApplicable
+                            ? '📍 Khoảng cách ${(exp.distanceScore * 100).round()}%'
+                            : (job.isRemote ? '📍 Online' : '📍 Khoảng cách —'),
+                        isDistApplicable,
                       ),
                       (
-                        '💰 Lương ${(job.scoreExplanation!.salaryScore * 100).round()}%',
+                        isSalApplicable
+                            ? '💰 Lương ${(exp.salaryScore * 100).round()}%'
+                            : '💰 Lương linh hoạt',
+                        isSalApplicable,
                       ),
                       (
-                        '🏷️ Ngành ${(job.scoreExplanation!.categoryScore * 100).round()}%',
+                        '🏷️ Ngành ${(exp.categoryScore * 100).round()}%',
+                        true,
                       ),
                       (
-                        '⏰ Lịch ${(job.scoreExplanation!.scheduleScore * 100).round()}%',
+                        isSchedApplicable
+                            ? '⏰ Lịch ${(exp.scheduleScore * 100).round()}%'
+                            : '⏰ Linh hoạt',
+                        isSchedApplicable,
                       ),
-                    ])
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.snow,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: AppColors.divider),
-                        ),
-                        child: Text(
-                          item.$1,
-                          style: const TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textSecondary,
+                    ];
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      children: [
+                        for (final item in items)
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: item.$2
+                                  ? AppColors.snow
+                                  : const Color(0xFFF8FAFC),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: item.$2
+                                    ? AppColors.divider
+                                    : const Color(0xFFE2E8F0),
+                              ),
+                            ),
+                            child: Text(
+                              item.$1,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: item.$2
+                                    ? FontWeight.w600
+                                    : FontWeight.w500,
+                                color: item.$2
+                                    ? AppColors.textSecondary
+                                    : AppColors.textMuted,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-                  ],
+                      ],
+                    );
+                  },
                 ),
               ],
               if (job.matchHighlights.isNotEmpty) ...[

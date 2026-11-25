@@ -669,7 +669,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     page,
   ])
 
-  // Xử lý chuyển tab
+  // Xử lý chuyển tab và đồng bộ ?tab= trên hash URL
   const switchTab = (nextTab: "all" | "urgent" | "featured" | "matching" | "saved") => {
     setActiveTab(nextTab)
     setPage(1)
@@ -685,6 +685,23 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     } else {
       setOnlyUrgent(false)
       if (sort === "match") setSort("new")
+    }
+
+    const rawHash = window.location.hash || "#/jobs"
+    const qIdx = rawHash.indexOf("?")
+    const baseHash = qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash
+    const nextParams = new URLSearchParams(qIdx >= 0 ? rawHash.slice(qIdx + 1) : "")
+    if (nextTab === "all") {
+      nextParams.delete("tab")
+      nextParams.delete("urgent")
+    } else {
+      nextParams.set("tab", nextTab)
+      if (nextTab !== "urgent") nextParams.delete("urgent")
+    }
+    const qs = nextParams.toString()
+    const nextHash = `${baseHash}${qs ? `?${qs}` : ""}`
+    if (window.location.hash !== nextHash) {
+      window.history.replaceState(null, "", nextHash)
     }
   }
 
