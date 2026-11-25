@@ -647,15 +647,15 @@ export default function RJobs() {
                 } else if (normStatus === "Closed") {
                   primaryBadge = ["Đã đóng", "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80"]
                   statusDotClass = "bg-slate-400"
+                } else if (isMgrRejected || isAiRejected) {
+                  primaryBadge = ["Bị từ chối", "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80"]
+                  statusDotClass = "bg-rose-500"
                 } else if (isExpired) {
                   primaryBadge = ["Đã hết hạn", "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80"]
                   statusDotClass = "bg-slate-400"
                 } else if (isChangesRequested) {
                   primaryBadge = ["Cần chỉnh sửa", "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80"]
                   statusDotClass = "bg-amber-500"
-                } else if (isMgrRejected || isAiRejected) {
-                  primaryBadge = ["Bị từ chối", "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80"]
-                  statusDotClass = "bg-rose-500"
                 } else if (isMgrPending) {
                   primaryBadge = ["Chờ duyệt", "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80"]
                   statusDotClass = "bg-amber-500"

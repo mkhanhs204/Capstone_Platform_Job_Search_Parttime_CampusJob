@@ -1170,9 +1170,9 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                   ),
                                 )
                               else
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
+                                Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: job.candidateCriteria.map((c) {
                                     Map<String, dynamic>? stat;
                                     final rawList = _criteriaMeta?['criteria'];
@@ -1199,12 +1199,93 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                             0;
                                     final hasStats =
                                         matched + noMatch + unknown > 0;
-                                    return Chip(
-                                      label: Text(
-                                        '${c.criterionName}: ${c.criterionValue}${c.isRequired ? ' (*)' : ''}${hasStats ? '  [✓$matched · ✗$noMatch · ?$unknown]' : ''}',
-                                        style: const TextStyle(fontSize: 12),
+                                    return Container(
+                                      margin: const EdgeInsets.only(bottom: 8),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 12, vertical: 10),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.sky,
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: const Color(0xFFD6E4FF),
+                                        ),
                                       ),
-                                      backgroundColor: AppColors.sky,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Expanded(
+                                                child: Text(
+                                                  c.criterionName,
+                                                  style: const TextStyle(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: AppColors.navy,
+                                                  ),
+                                                ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 7,
+                                                        vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: c.isRequired
+                                                      ? const Color(0xFFFEE2E2)
+                                                      : Colors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                ),
+                                                child: Text(
+                                                  c.isRequired
+                                                      ? 'Bắt buộc'
+                                                      : 'Ưu tiên',
+                                                  style: TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: c.isRequired
+                                                        ? const Color(
+                                                            0xFFB91C1C)
+                                                        : AppColors
+                                                            .textSecondary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          if (c.criterionValue
+                                              .trim()
+                                              .isNotEmpty) ...[
+                                            const SizedBox(height: 4),
+                                            Text(
+                                              c.criterionValue.trim(),
+                                              softWrap: true,
+                                              style: const TextStyle(
+                                                fontSize: 12.2,
+                                                height: 1.35,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ],
+                                          if (hasStats) ...[
+                                            const SizedBox(height: 6),
+                                            Text(
+                                              '✓ $matched đạt · ✗ $noMatch chưa đạt · ? $unknown chưa rõ',
+                                              style: const TextStyle(
+                                                fontSize: 11.2,
+                                                fontWeight: FontWeight.w600,
+                                                color: RecruiterPalette.brand,
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
                                     );
                                   }).toList(),
                                 ),

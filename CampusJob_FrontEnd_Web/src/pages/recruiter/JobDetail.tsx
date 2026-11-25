@@ -1541,6 +1541,10 @@ export default function RJobDetail({ id }: { id: number }) {
                       <span className="rounded-full bg-pink px-2.5 py-0.5 text-xs font-bold text-[#b4235a]">
                         Đã đóng
                       </span>
+                    ) : isMgrRejected || isAiRejected ? (
+                      <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-bold text-white">
+                        Bị từ chối
+                      </span>
                     ) : isExpired ? (
                       <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-bold text-danger">
                         Đã hết hạn
@@ -1548,10 +1552,6 @@ export default function RJobDetail({ id }: { id: number }) {
                     ) : isChangesRequested ? (
                       <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 border border-amber-300">
                         Tạm giữ: Cần chỉnh sửa
-                      </span>
-                    ) : isMgrRejected || isAiRejected ? (
-                      <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-bold text-white">
-                        Bị từ chối
                       </span>
                     ) : job.isHidden ? (
                       <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
