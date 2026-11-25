@@ -483,7 +483,7 @@ export default function Dashboard() {
       </div>
       <a
         href="#/r/new"
-        className="rounded-full bg-sun px-5 py-2.5 text-sm font-bold text-navy shadow-sm transition hover:bg-sun/90"
+        className="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
       >
         + Đăng tin mới
       </a>
