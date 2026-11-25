@@ -216,7 +216,11 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
   List<RecruiterJobSummaryDto> _filteredJobs(List<RecruiterJobSummaryDto> all) {
     final list = all.where((j) {
       if (_statusFilter == 'HIDDEN' && !j.isHidden) return false;
-      if (_statusFilter == 'OPEN' && (j.status != 'OPEN' || j.isExpired)) {
+      if (_statusFilter == 'OPEN' &&
+          (j.status != 'OPEN' ||
+              j.isExpired ||
+              j.aiModerationStatus == 'REJECTED' ||
+              j.managerModerationStatus == 'REJECTED')) {
         return false;
       }
       if (_statusFilter == 'DRAFT' && j.status != 'DRAFT') return false;

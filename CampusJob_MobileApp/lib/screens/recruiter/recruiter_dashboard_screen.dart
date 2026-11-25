@@ -447,9 +447,12 @@ class _RecruiterDashboardScreenState extends State<RecruiterDashboardScreen> {
                         RecruiterVerificationStrip(
                           accentColor: RecruiterPalette.warning,
                           icon: CupertinoIcons.exclamationmark_triangle,
-                          title: 'Sắp hết hạn mức đăng tin',
-                          subtitle:
-                              'Còn ${quota.normalPostsRemaining} tin thường khả dụng.',
+                          title: quota.normalPostsRemaining <= 0
+                              ? 'Đã hết hạn mức đăng tin'
+                              : 'Sắp hết hạn mức đăng tin',
+                          subtitle: quota.normalPostsRemaining <= 0
+                              ? 'Bạn đã hết lượt đăng tin thường (0 lượt). Mua gói để tiếp tục đăng tin.'
+                              : 'Còn ${quota.normalPostsRemaining} tin thường khả dụng.',
                           ctaLabel: 'Mua gói',
                           onAction: () => Navigator.push(
                             context,
