@@ -7,16 +7,33 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/job_card.dart';
 import 'job_detail_screen.dart';
 
-class SavedJobsScreen extends StatefulWidget {
+class SavedJobsScreen extends StatelessWidget {
   final VoidCallback? onExploreJobs;
 
   const SavedJobsScreen({super.key, this.onExploreJobs});
 
   @override
-  State<SavedJobsScreen> createState() => _SavedJobsScreenState();
+  Widget build(BuildContext context) {
+    final savedCount = context.watch<JobProvider>().savedJobs.length;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Đã lưu ($savedCount)'),
+      ),
+      body: SavedJobsBody(onExploreJobs: onExploreJobs),
+    );
+  }
 }
 
-class _SavedJobsScreenState extends State<SavedJobsScreen> {
+class SavedJobsBody extends StatefulWidget {
+  final VoidCallback? onExploreJobs;
+
+  const SavedJobsBody({super.key, this.onExploreJobs});
+
+  @override
+  State<SavedJobsBody> createState() => _SavedJobsBodyState();
+}
+
+class _SavedJobsBodyState extends State<SavedJobsBody> {
   final _searchCtrl = TextEditingController();
   String _searchQuery = '';
   String _selectedCategory = 'ALL';
@@ -82,36 +99,32 @@ class _SavedJobsScreenState extends State<SavedJobsScreen> {
     final visible = _filteredJobs(allSaved);
     final hasFilter = _searchQuery.trim().isNotEmpty || _selectedCategory != 'ALL';
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Việc làm đã lưu (${allSaved.length})'),
-      ),
-      body: RefreshIndicator(
-        onRefresh: () => jobProvider.fetchSavedJobs(),
-        child: jobProvider.isLoadingSaved && allSaved.isEmpty
-            ? const Center(child: CircularProgressIndicator())
-            : allSaved.isEmpty
-                ? ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(vertical: 48),
-                    children: [
-                      EmptyState(
-                        icon: Icons.bookmark_border,
-                        title: 'Chưa có việc làm nào được lưu',
-                        description:
-                            'Nhấn vào biểu tượng bookmark trên thẻ việc làm để lưu lại và ứng tuyển sau.',
-                        buttonText: 'Khám phá ngay',
-                        onButtonPressed: () {
-                          if (widget.onExploreJobs != null) {
-                            widget.onExploreJobs!();
-                          } else if (Navigator.canPop(context)) {
-                            Navigator.pop(context);
-                          }
-                        },
-                      ),
-                    ],
-                  )
-                : Column(
+    return RefreshIndicator(
+      onRefresh: () => jobProvider.fetchSavedJobs(),
+      child: jobProvider.isLoadingSaved && allSaved.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : allSaved.isEmpty
+              ? ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  children: [
+                    EmptyState(
+                      icon: Icons.bookmark_border,
+                      title: 'Chưa có tin nào được lưu',
+                      description:
+                          'Nhấn vào biểu tượng bookmark trên thẻ việc làm để lưu lại và xem lại sau.',
+                      buttonText: 'Khám phá ngay',
+                      onButtonPressed: () {
+                        if (widget.onExploreJobs != null) {
+                          widget.onExploreJobs!();
+                        } else if (Navigator.canPop(context)) {
+                          Navigator.pop(context);
+                        }
+                      },
+                    ),
+                  ],
+                )
+              : Column(
                     children: [
                       // Search & Filter Bar (đồng bộ Web Saved Tab)
                       Padding(
@@ -292,7 +305,6 @@ class _SavedJobsScreenState extends State<SavedJobsScreen> {
                       ),
                     ],
                   ),
-      ),
     );
   }
 }

@@ -678,11 +678,11 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
       length: 2,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Lịch rảnh & Ca làm'),
+          title: const Text('Lịch cá nhân'),
           actions: [
             IconButton(
               icon: const Icon(Icons.event_busy_outlined),
-              tooltip: 'Ngày bận đột xuất',
+              tooltip: 'Báo nghỉ đột xuất',
               onPressed: () {
                 Navigator.push(
                   context,
@@ -706,8 +706,8 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.primary,
             tabs: [
-              Tab(text: 'Lịch rảnh tuần'),
-              Tab(text: 'Lịch làm việc'),
+              Tab(text: 'Lịch nhận ca'),
+              Tab(text: 'Ca làm đã nhận'),
             ],
           ),
         ),
