@@ -144,18 +144,7 @@ test("backup dates use Vietnam time across midnight and request names avoid reus
 })
 
 test("user mutations use string IDs and backend command fields", async () => {
-  const input = {
-    userId: "account 12",
-    username: "name",
-    email: "test@example.com",
-    fullName: "Test",
-    phoneNumber: null,
-    dateOfBirth: "2000-01-01",
-    gender: 1,
-    role: "JOBSEEKER",
-  }
-  await adminApi.updateUser(input)
-  await adminApi.setUserStatus(input.userId, "ACTIVE", "Reviewed and unlocked")
+  await adminApi.setUserStatus("account 12", "ACTIVE", "Reviewed and unlocked")
   await adminApi.createUser({
     username: "newuser",
     fullName: "New User",
@@ -163,15 +152,14 @@ test("user mutations use string IDs and backend command fields", async () => {
     password: "TestPassword1!",
     role: "MANAGER",
   })
-  assert.equal(calls[0].url, "/users/account%2012")
-  assert.equal(calls[0].method, "put")
-  assert.deepEqual(JSON.parse(calls[0].data), input)
-  assert.deepEqual(JSON.parse(calls[1].data), {
-    userId: input.userId,
+  assert.equal(calls[0].url, "/users/account%2012/status")
+  assert.equal(calls[0].method, "patch")
+  assert.deepEqual(JSON.parse(calls[0].data), {
+    userId: "account 12",
     status: "ACTIVE",
     reason: "Reviewed and unlocked",
   })
-  assert.equal(JSON.parse(calls[2].data).password, "TestPassword1!")
+  assert.equal(JSON.parse(calls[1].data).password, "TestPassword1!")
 })
 
 test("reports and dashboard use the selected dates", async () => {

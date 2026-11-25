@@ -6,6 +6,8 @@ import { Button, Field } from "../../components/ui"
 import { TimeInput24h } from "../../components/TimeInput24h"
 import LocationPickerModal from "../../components/LocationPickerModal"
 import CoverImageCropModal from "../../components/CoverImageCropModal"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
+import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 import { AiAssistantIllustration, CategorySticker } from "../../components/recruiter/JobFormIllustrations"
 import { categories as defaultCategories } from "../../data"
 import {
@@ -111,6 +113,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [categoriesList, setCategoriesList] = useState<CategoryDto[]>([])
   const [loading, setLoading] = useState(Boolean(id))
   const [submitting, setSubmitting] = useState(false)
+  const [confirmPublishModal, setConfirmPublishModal] = useState(false)
   const [existingJob, setExistingJob] = useState<RecruiterJobDetailDto | null>(null)
   const [activeStep, setActiveStep] = useState<"INFO" | "SCHEDULE" | "CRITERIA">("INFO")
 
@@ -699,6 +702,8 @@ export default function JobForm({ id }: { id?: number }) {
   const isRestrictedChangesRequested = isExistingOpenJob && jobHasApplications && isChangesRequested
   const isFormReadOnly = isExistingClosedOrExpired || isLockedByApplications || isModerationRejected
   const isCoreTermsLocked = isFormReadOnly || isRestrictedChangesRequested
+
+  useUnsavedChangesGuard(!loading && !submitting && !isFormReadOnly && Boolean(title.trim() || desc.trim()))
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -1474,7 +1479,7 @@ export default function JobForm({ id }: { id?: number }) {
     }
   }
 
-  const submit = async (publish: boolean) => {
+  const submit = async (publish: boolean, skipPublishConfirm = false) => {
     if (submitting) return
     const n: Record<string, string> = {}
     const titleErr = validateTitleField(title)
@@ -1589,6 +1594,12 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
 
+    if (publish && (!id || normStatus === "Draft") && !skipPublishConfirm) {
+      setConfirmPublishModal(true)
+      return
+    }
+
+    setConfirmPublishModal(false)
     setSubmitting(true)
     setMsg("")
 
@@ -1787,14 +1798,14 @@ export default function JobForm({ id }: { id?: number }) {
           !isRestrictedChangesRequested && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-1.5">
             <p className="font-bold text-amber-900 text-sm">
-              Tin tuyển dụng đang được Quản trị viên yêu cầu chỉnh sửa
+              Tin tuyển dụng đang được Quản lý yêu cầu chỉnh sửa
             </p>
             <p className="text-amber-900 leading-relaxed">
-              Vui lòng rà soát lại tiêu đề, mô tả, mức lương hoặc yêu cầu công việc theo quy chuẩn rồi bấm <b>Lưu cập nhật tin</b> để gửi duyệt lại.
+              Vui lòng cập nhật lại nội dung tin theo ghi chú bên dưới rồi bấm <b>Lưu cập nhật tin</b> để gửi duyệt lại. <b>Lượt đăng tin (quota) của bạn vẫn được giữ nguyên</b> — bạn sẽ không bị trừ thêm lượt khi sửa tin này.
             </p>
             {existingJob.moderationReason && (
               <div className="rounded-xl border border-amber-300/80 bg-white/85 px-3 py-2 text-ink leading-relaxed">
-                <span className="font-bold text-amber-900">Ghi chú từ Quản trị viên: </span>
+                <span className="font-bold text-amber-900">Ghi chú từ Quản lý: </span>
                 <span>{existingJob.moderationReason}</span>
               </div>
             )}
@@ -1814,7 +1825,7 @@ export default function JobForm({ id }: { id?: number }) {
               </div>
             )}
             <p className="text-ink leading-relaxed">
-              Tin tuyển dụng này đã bị từ chối kiểm duyệt nên không thể chỉnh sửa lại. Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
+              Tin tuyển dụng này đã bị từ chối thẳng nên không thể chỉnh sửa lại. Lượt đăng tin đã được hoàn lại vào số dư của bạn (nếu tin bị từ chối khi đang chờ duyệt) và hệ thống đã ghi nhận 1 lần cảnh cáo vi phạm (đủ 5 lần tài khoản sẽ bị tự động khóa). Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
             </p>
           </div>
         )}
@@ -4126,6 +4137,43 @@ export default function JobForm({ id }: { id?: number }) {
           setCropRemoteUrl(null)
         }}
         onApply={handleApplyCroppedCover}
+      />
+
+      {/* Modal Xác nhận xuất bản tin & trừ Quota */}
+      <ConfirmDialog
+        open={confirmPublishModal}
+        title="Xác nhận đăng tin tuyển dụng?"
+        description={
+          <>
+            Tin <strong>"{title.trim() || "Chưa đặt tiêu đề"}"</strong> sẽ được xuất bản và đưa vào hệ thống kiểm duyệt AI.
+          </>
+        }
+        details={
+          <ul className="list-disc pl-4 space-y-1">
+            <li>
+              Hạn mức sử dụng:{" "}
+              <strong>{urgent ? "1 lượt Tin tuyển gấp (Urgent)" : "1 lượt Tin thường (Normal)"}</strong>.
+            </li>
+            <li>
+              Số dư còn lại sau khi đăng:{" "}
+              <strong>
+                {urgent
+                  ? `${Math.max(0, (r?.quota?.urgent ?? 0) - 1)} lượt gấp`
+                  : `${Math.max(0, (r?.quota?.normal ?? 0) - 1)} lượt thường`}
+              </strong>
+              .
+            </li>
+            <li>
+              Sau khi có ứng viên đầu tiên nộp đơn, nội dung chính và bộ tiêu chí sàng lọc AI sẽ bị khóa để đảm bảo công bằng.
+            </li>
+          </ul>
+        }
+        confirmLabel="Xác nhận đăng tin"
+        cancelLabel="Xem lại"
+        tone="primary"
+        busy={submitting}
+        onClose={() => setConfirmPublishModal(false)}
+        onConfirm={() => void submit(true, true)}
       />
     </RecruiterShell>
   )

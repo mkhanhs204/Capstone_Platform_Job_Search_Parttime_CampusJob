@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { ManagerShell } from "../../components/manager"
 import { Card } from "../../components/seeker"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button, PasswordField } from "../../components/ui"
 import { authApi, getErrorMessage, getValidationErrors } from "../../api"
 import { actions } from "../../store"
@@ -11,12 +12,13 @@ export default function Account() {
   const [e, setE] = useState<Record<string, string>>({})
   const [ok, setOk] = useState("")
   const [saving, setSaving] = useState(false)
+  const [confirmPwLogoutOpen, setConfirmPwLogoutOpen] = useState(false)
 
   const isStrongPassword = (p: string) =>
     p.length >= 8 && p.length <= 128 && /\d/.test(p) && /[^\p{L}\p{Nd}]/u.test(p)
 
-  const save = async (ev: React.FormEvent) => {
-    ev.preventDefault()
+  const save = async (ev?: React.FormEvent, skipConfirm = false) => {
+    if (ev) ev.preventDefault()
     setOk("")
     const n: Record<string, string> = {}
     if (!pw.cur) n.cur = "Vui lòng nhập mật khẩu hiện tại."
@@ -30,6 +32,11 @@ export default function Account() {
     setE(n)
     if (Object.keys(n).length || saving) return
 
+    if (!staySignedIn && !skipConfirm) {
+      setConfirmPwLogoutOpen(true)
+      return
+    }
+    setConfirmPwLogoutOpen(false)
     setSaving(true)
     try {
       const res = await authApi.changePassword({
@@ -90,8 +97,19 @@ export default function Account() {
             <div><Button type="submit" disabled={saving}>{saving ? "Đang cập nhật..." : "Cập nhật mật khẩu"}</Button></div>
           </form>
         </Card>
-        <Card><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">Đăng xuất</p><p className="text-sm text-ink-soft">Kết thúc phiên làm việc trên thiết bị này.</p></div><Button variant="ghost" onClick={() => { void actions.logout("/#/home") }}>Đăng xuất</Button></div></Card>
+        <Card><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="font-semibold">Đăng xuất</p><p className="text-sm text-ink-soft">Kết thúc phiên làm việc trên thiết bị này.</p></div><Button variant="ghost" onClick={() => { actions.requestLogout("/#/home") }}>Đăng xuất</Button></div></Card>
       </div>
+      <ConfirmDialog
+        open={confirmPwLogoutOpen}
+        title="Đổi mật khẩu & đăng xuất toàn bộ thiết bị?"
+        description="Bạn đang tắt tùy chọn 'Duy trì đăng nhập trên thiết bị này'. Sau khi đổi mật khẩu, tất cả phiên đăng nhập (bao gồm thiết bị hiện tại) sẽ bị đăng xuất ngay lập tức."
+        confirmLabel="Xác nhận đổi mật khẩu"
+        cancelLabel="Hủy"
+        tone="warning"
+        busy={saving}
+        onClose={() => setConfirmPwLogoutOpen(false)}
+        onConfirm={() => void save(undefined, true)}
+      />
     </ManagerShell>
   )
 }

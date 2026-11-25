@@ -147,7 +147,7 @@ export function AdminShell({
   const sectionLabel = eyebrow[active] ?? "Tổng quan hệ thống"
 
   const logout = () => {
-    void actions.logout("/#/login")
+    actions.requestLogout("/#/login")
   }
 
   return (

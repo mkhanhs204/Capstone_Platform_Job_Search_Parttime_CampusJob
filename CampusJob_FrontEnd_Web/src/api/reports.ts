@@ -26,6 +26,45 @@ export type BackendReportStatus =
   | 3
   | 4
 
+export interface ReportApplicationHistoryDto {
+  oldStatus?: string | null
+  newStatus: string
+  reasonCode?: string | null
+  details?: string | null
+  createdAtUtc: string
+}
+
+export interface ReportApplicationDetailDto {
+  applicationId: number
+  jobId: number
+  jobTitle: string
+  jobAddress?: string | null
+  recruiterCompanyName?: string | null
+  applicationStatus: string
+  statusReason?: string | null
+  appliedAtUtc: string
+  confirmedAtUtc?: string | null
+  completedAtUtc?: string | null
+  shiftSummary?: string | null
+  coverLetter?: string | null
+  hasCv: boolean
+  cvAccessUrl?: string | null
+  cvFileName?: string | null
+  candidateId: string
+  candidateName: string
+  candidateEmail?: string | null
+  candidatePhone?: string | null
+  candidateAvatarUrl?: string | null
+  candidateAccountStatus: string
+  candidateAddress?: string | null
+  selfIntroduction?: string | null
+  skills: string[]
+  completedJobsCount: number
+  noShowCount: number
+  relatedReportsCount: number
+  statusHistories: ReportApplicationHistoryDto[]
+}
+
 export interface ReportItemDto {
   id: number
   reporterId: string
@@ -35,12 +74,14 @@ export interface ReportItemDto {
   targetId: string
   targetTitle?: string | null
   reason: string
+  evidenceImageUrls?: string[]
   status: BackendReportStatus
   createdAtUtc: string
   resolutionAction?: string | null
   resolutionNote?: string | null
   resolvedBy?: string | null
   resolvedAtUtc?: string | null
+  applicationDetail?: ReportApplicationDetailDto | null
 }
 
 export interface ReportsListResponse {
@@ -121,6 +162,20 @@ export const reportsApi = {
     const { data } = await apiClient.post<{ id: number }>(
       `/reports/${id}/moderation-actions`,
       payload,
+    )
+    return data
+  },
+
+  async uploadEvidenceImage(file: File): Promise<{ imageUrl: string }> {
+    const formData = new FormData()
+    formData.append("file", file)
+    const { data } = await apiClient.post<{ imageUrl: string }>(
+      "/reports/evidence-images",
+      formData,
+      {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 30000,
+      },
     )
     return data
   },

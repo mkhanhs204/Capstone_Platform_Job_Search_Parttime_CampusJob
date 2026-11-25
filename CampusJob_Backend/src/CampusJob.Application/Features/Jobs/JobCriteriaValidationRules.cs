@@ -33,6 +33,11 @@ public static class JobCriteriaValidationRules
         for (int i = 0; i < criteria.Count; i++)
         {
             var item = criteria[i];
+            if (item is null)
+            {
+                itemErrors.Add($"Criterion #{i + 1}: Criterion item cannot be null.");
+                continue;
+            }
             var name = item.CriterionName?.Trim() ?? string.Empty;
             var value = item.CriterionValue?.Trim() ?? string.Empty;
 

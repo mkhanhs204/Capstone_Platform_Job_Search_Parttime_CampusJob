@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../models/schedule_model.dart';
+import '../../providers/job_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/custom_text_field.dart';
@@ -265,6 +266,7 @@ class _BusyDatesScreenState extends State<BusyDatesScreen> {
 
                         if (!mounted || !ctx.mounted) return;
                         if (success) {
+                          context.read<JobProvider>().fetchMatchingJobs();
                           _noteController.clear();
                           Navigator.pop(ctx);
                           ScaffoldMessenger.of(context).showSnackBar(
@@ -325,6 +327,9 @@ class _BusyDatesScreenState extends State<BusyDatesScreen> {
     final scheduleProvider = context.read<ScheduleProvider>();
     final ok = await scheduleProvider.deleteSpecificBusyDate(date.id);
     if (!mounted) return;
+    if (ok) {
+      context.read<JobProvider>().fetchMatchingJobs();
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(

@@ -4,6 +4,7 @@ import {
   initialsOf,
   JobQuickPreviewPopover,
   useJobQuickPreview,
+  type HomeStyleJobItem,
 } from "../components/HomeStyleJobCard"
 import { JobSearchBox } from "../components/JobSearchBox"
 import { JobSearchMapDialog } from "../components/JobSearchMapDialog"
@@ -459,22 +460,33 @@ export default function Home() {
     }
   }, [setTabLoading])
 
+  const [matchingError, setMatchingError] = useState("")
+  const [matchingRetryKey, setMatchingRetryKey] = useState(0)
+
   useEffect(() => {
     let alive = true
     if (!user || (user.role && user.role !== "seeker")) {
       setMatchingJobs([])
+      setMatchingError("")
       return
     }
     setTabLoading("matching", true)
+    setMatchingError("")
     jobsApi
       .getMatchingJobs(24)
       .then((data) => alive && Array.isArray(data) && setMatchingJobs(data))
-      .catch((err) => console.warn("Không thể tải việc làm phù hợp:", err))
+      .catch((err) => {
+        console.warn("Không thể tải việc làm phù hợp:", err)
+        if (alive) {
+          setMatchingJobs([])
+          setMatchingError("Không thể tải danh sách việc làm phù hợp lúc này.")
+        }
+      })
       .finally(() => alive && setTabLoading("matching", false))
     return () => {
       alive = false
     }
-  }, [user?.id, user?.role, setTabLoading])
+  }, [user?.id, user?.role, matchingRetryKey, setTabLoading])
 
   // Nếu chưa có tin tuyển gấp thì tự chuyển sang tab có dữ liệu
   useEffect(() => {
@@ -506,7 +518,7 @@ export default function Home() {
 
   const visibleCategories = showAllCategories ? displayCategories : displayCategories.slice(0, 8)
 
-  const matchingAsSummary: JobSummaryDto[] = useMemo(
+  const matchingAsSummary: HomeStyleJobItem[] = useMemo(
     () =>
       matchingJobs.map((m) => ({
         id: m.jobId,
@@ -524,17 +536,21 @@ export default function Home() {
         salaryDisplay: m.salaryDisplay,
         urgent: Boolean(m.urgent),
         distanceKm: m.distanceKm,
+        jobType: m.jobType,
+        isRemote: Boolean(m.isRemote),
+        deadline: m.deadline ?? null,
         nextStartTime: m.nextStartTime,
         nextEndTime: m.nextEndTime,
         availableShiftsCount: m.availableShiftsCount ?? 1,
         matchScore: m.matchScore,
+        explanation: m.explanation ?? null,
         highlights: m.explanation?.highlights ?? [],
         isSaved: false,
         isCompanyVerified: Boolean(m.isCompanyVerified),
         verifiedEmployerType: m.verifiedEmployerType ?? null,
         verificationBadgeLabel: m.verificationBadgeLabel ?? null,
         createdAtUtc: new Date().toISOString(),
-      }) as JobSummaryDto),
+      }) as HomeStyleJobItem),
     [matchingJobs],
   )
 
@@ -547,7 +563,7 @@ export default function Home() {
       : []),
   ]
 
-  const jobsByTab: Record<JobTab, JobSummaryDto[]> = {
+  const jobsByTab: Record<JobTab, HomeStyleJobItem[]> = {
     urgent: urgentJobs,
     featured: featuredJobs,
     newest: newestJobs,
@@ -555,13 +571,11 @@ export default function Home() {
   }
 
   const isTabLoading = loading[activeTab]
-  const anyLoaded = !loading.urgent && !loading.featured && !loading.newest
-  const noData = anyLoaded && urgentJobs.length === 0 && featuredJobs.length === 0 && newestJobs.length === 0
-  const tabJobs = noData ? fallbackJobs : jobsByTab[activeTab]
+  const tabJobs = jobsByTab[activeTab]
   const activeTabHref = tabs.find((t) => t.key === activeTab)?.href ?? "#/jobs"
 
   const tabPages = useMemo(() => {
-    const pages: JobSummaryDto[][] = []
+    const pages: HomeStyleJobItem[][] = []
     for (let i = 0; i < tabJobs.length; i += 6) {
       pages.push(tabJobs.slice(i, i + 6))
     }
@@ -843,6 +857,18 @@ export default function Home() {
             {[1, 2, 3].map((i) => (
               <div key={i} className="h-[150px] animate-pulse rounded-[20px] border border-[#e3e9f6] bg-[#f6f8fd]" />
             ))}
+          </div>
+        ) : activeTab === "matching" && matchingError ? (
+          <div className="rounded-[20px] border border-rose-200 bg-rose-50/70 p-8 text-center">
+            <p className="font-display text-lg font-bold text-rose-800">{matchingError}</p>
+            <p className="mt-1 text-sm text-rose-700/80">Vui lòng kiểm tra kết nối mạng và thử tải lại.</p>
+            <button
+              type="button"
+              onClick={() => setMatchingRetryKey((k) => k + 1)}
+              className="mt-4 rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1741b8] cursor-pointer"
+            >
+              Thử lại
+            </button>
           </div>
         ) : tabJobs.length === 0 ? (
           <div className="rounded-[20px] border border-dashed border-brand/30 bg-[#f8faff] p-8 text-center">

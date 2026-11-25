@@ -184,7 +184,7 @@ function FilterCheck({
 }
 
 export default function Jobs({ params }: { params: URLSearchParams }) {
-  const { user, saved } = useStore()
+  const { user, saved, removedSavedIds = [] } = useStore()
   const userKey = user?.id || user?.email || "guest"
 
   const initialTab =
@@ -273,6 +273,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [categoriesList, setCategoriesList] = useState<CategoryDto[]>([])
   const [jobItems, setJobItems] = useState<JobSummaryDto[]>([])
   const [matchingJobs, setMatchingJobs] = useState<MatchingJobDto[]>([])
+  const [loadingMatching, setLoadingMatching] = useState(false)
+  const [matchingError, setMatchingError] = useState("")
+  const [matchingReloadKey, setMatchingReloadKey] = useState(0)
   const [urgentJobs, setUrgentJobs] = useState<JobSummaryDto[]>([])
   const [loadingUrgent, setLoadingUrgent] = useState(true)
   const [featuredJobs, setFeaturedJobs] = useState<JobSummaryDto[]>([])
@@ -512,8 +515,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     let isMounted = true
     if (!user || (user.role && user.role !== "seeker")) {
       setMatchingJobs([])
+      setLoadingMatching(false)
+      setMatchingError("")
       return
     }
+
+    setLoadingMatching(true)
+    setMatchingError("")
 
     jobsApi
       .getMatchingJobs(50)
@@ -523,13 +531,18 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         }
       })
       .catch((err) => {
+        if (!isMounted) return
         console.warn("Không thể tải danh sách AI Matching:", err)
+        setMatchingError("Không thể tải danh sách việc làm gợi ý phù hợp. Vui lòng thử lại.")
+      })
+      .finally(() => {
+        if (isMounted) setLoadingMatching(false)
       })
 
     return () => {
       isMounted = false
     }
-  }, [user?.id, user?.role])
+  }, [user?.id, user?.role, matchingReloadKey])
 
   // Map tra cứu AI Matching theo jobId
   const matchingMap = useMemo(() => {
@@ -647,6 +660,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     setLoading(false)
   }
 
+  useEffect(() => {
+    jobsQueryCacheRef.current.clear()
+  }, [user?.id, saved.length, removedSavedIds.length])
+
   // Tải danh sách việc làm chính (chế độ Danh sách thường; ở chế độ Bản đồ do JobMapExplorer đồng bộ 1 nguồn duy nhất)
   useEffect(() => {
     if (activeTab === "matching" || activeTab === "saved" || isMapActive) {
@@ -685,7 +702,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       pageSize: PER,
     }
 
-    const cacheKey = JSON.stringify(query)
+    const cacheKey = `${user?.id ?? "guest"}:${JSON.stringify(query)}`
     const cached = jobsQueryCacheRef.current.get(cacheKey)
     if (cached) {
       setJobItems(cached.items)
@@ -979,16 +996,23 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       return true
     })
 
-    if (alertJobIdSet.size === 0) return filtered
-
-    // Ưu tiên đẩy các công việc mới từ đợt thông báo lên đầu, sau đó sắp xếp theo Match Score giảm dần
+    // Ưu tiên đẩy các công việc mới từ đợt thông báo lên đầu (nếu có), sau đó áp dụng tiêu chí sắp xếp người dùng chọn
     return [...filtered].sort((a, b) => {
-      const aAlert = alertJobIdSet.has(Number(a.jobId)) ? 1 : 0
-      const bAlert = alertJobIdSet.has(Number(b.jobId)) ? 1 : 0
-      if (aAlert !== bAlert) return bAlert - aAlert
+      if (alertJobIdSet.size > 0) {
+        const aAlert = alertJobIdSet.has(Number(a.jobId)) ? 1 : 0
+        const bAlert = alertJobIdSet.has(Number(b.jobId)) ? 1 : 0
+        if (aAlert !== bAlert) return bAlert - aAlert
+      }
+      if (sort === "pay") {
+        const diff = Number(b.salaryPerHour ?? 0) - Number(a.salaryPerHour ?? 0)
+        if (diff !== 0) return diff
+      } else if (sort === "new") {
+        const diff = Number(b.jobId ?? 0) - Number(a.jobId ?? 0)
+        if (diff !== 0) return diff
+      }
       return Number(b.matchScore ?? 0) - Number(a.matchScore ?? 0)
     })
-  }, [matchingJobs, minMatchScore, alertJobIdSet, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, jobKind, remoteFilter, selectedProvinceName, selectedDistrictName])
+  }, [matchingJobs, minMatchScore, alertJobIdSet, sort, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, jobKind, remoteFilter, selectedProvinceName, selectedDistrictName])
 
   // Lọc danh sách việc làm đã theo dõi (saved)
   const filteredSavedJobs = useMemo(() => {
@@ -1044,7 +1068,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     }
     const unique = Array.from(map.values())
 
-    return unique.filter((j) => {
+    const filtered = unique.filter((j) => {
       if (debouncedQ.trim()) {
         const hay = fold(`${j.title} ${j.companyName} ${j.categoryName || ""} ${j.address || ""}`)
         if (!fold(debouncedQ).split(" ").every((w) => hay.includes(w))) return false
@@ -1064,7 +1088,15 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (pay === "high" && s <= 40000) return false
       return true
     })
-  }, [savedJobs, saved, jobItems, featuredJobs, urgentJobs, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, selectedProvinceName, selectedDistrictName])
+
+    return [...filtered].sort((a, b) => {
+      if (sort === "pay") {
+        const diff = Number(b.salaryPerHour ?? 0) - Number(a.salaryPerHour ?? 0)
+        if (diff !== 0) return diff
+      }
+      return Number(b.id) - Number(a.id)
+    })
+  }, [savedJobs, saved, jobItems, featuredJobs, urgentJobs, sort, debouncedQ, selectedCatIds, categoriesList, onlyUrgent, pay, selectedProvinceName, selectedDistrictName])
 
   // Danh sách công việc hiển thị ở Catalog theo tab hiện tại
   const currentCatalogItems = useMemo(() => {
@@ -1083,6 +1115,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         urgent: Boolean(m.urgent),
         matchScore: m.matchScore,
         distanceKm: m.distanceKm,
+        jobType: m.jobType,
+        isRemote: m.isRemote,
+        deadline: m.deadline,
+        explanation: m.explanation ?? null,
         highlights: alertJobIdSet.has(Number(m.jobId))
           ? ["🔥 Mới phù hợp", ...(m.explanation?.highlights || [])]
           : m.explanation?.highlights || [],
@@ -1136,6 +1172,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       urgent: Boolean(j.urgent),
       matchScore: j.matchScore,
       distanceKm: j.distanceKm,
+      jobType: j.jobType,
+      isRemote: j.isRemote,
+      deadline: j.deadline,
+      explanation: matchingMap.get(Number(j.id))?.explanation ?? null,
       highlights: matchingMap.get(Number(j.id))?.explanation?.highlights || [],
       nextStartTime: j.nextStartTime,
       nextEndTime: j.nextEndTime,
@@ -2025,7 +2065,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                   >
                                     {title}
                                   </span>
-                                  {matchScore && (
+                                  {matchScore != null && matchScore > 0 && (
                                     <span className="inline-flex shrink-0 items-center rounded-full bg-purple-100 px-1.5 py-0.2 text-[10px] font-bold text-purple-700">
                                       {Math.round(matchScore)}%
                                     </span>
@@ -2321,6 +2361,27 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   >
                     <span>Khám phá việc làm ngay</span>
                     <span>→</span>
+                  </button>
+                </div>
+              ) : activeTab === "matching" && user && loadingMatching ? (
+                <div className="grid gap-4 sm:grid-cols-2" aria-busy="true">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-44 rounded-3xl border border-[#e3e9f6] bg-white p-5 animate-pulse">
+                      <div className="h-5 w-3/4 rounded bg-slate-200" />
+                      <div className="mt-3 h-4 w-1/2 rounded bg-slate-100" />
+                      <div className="mt-6 h-4 w-1/3 rounded bg-slate-100" />
+                    </div>
+                  ))}
+                </div>
+              ) : activeTab === "matching" && user && matchingError ? (
+                <div role="alert" className="rounded-3xl border border-rose-200 bg-rose-50/70 p-10 text-center shadow-xs">
+                  <h3 className="text-base font-bold text-rose-800">{matchingError}</h3>
+                  <button
+                    type="button"
+                    onClick={() => setMatchingReloadKey((k) => k + 1)}
+                    className="mt-4 inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2 text-xs font-bold text-white hover:bg-rose-700 transition cursor-pointer"
+                  >
+                    Thử lại
                   </button>
                 </div>
               ) : activeTab === "matching" && user && currentCatalogItems.length === 0 ? (

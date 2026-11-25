@@ -58,6 +58,9 @@ class DateFormatter {
   }
 
   static String formatShiftDuration(String? startTime, String? endTime) {
+    final hasStart = startTime != null && startTime.trim().isNotEmpty;
+    final hasEnd = endTime != null && endTime.trim().isNotEmpty;
+    if (!hasStart && !hasEnd) return '';
     final start = formatTime(startTime);
     final end = formatTime(endTime);
     return '$start - $end';

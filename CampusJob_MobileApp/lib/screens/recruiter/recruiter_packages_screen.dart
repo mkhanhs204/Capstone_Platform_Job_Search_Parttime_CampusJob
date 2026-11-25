@@ -9,6 +9,7 @@ import '../../core/utils/external_url_opener.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import '../../widgets/status_badge.dart';
 
@@ -91,6 +92,20 @@ class _RecruiterPackagesScreenState extends State<RecruiterPackagesScreen> {
     int orderCode, {
     BuildContext? dialogCtx,
   }) async {
+    final targetCtx = (dialogCtx != null && dialogCtx.mounted) ? dialogCtx : context;
+    final confirmed = await showConfirmDialog(
+      targetCtx,
+      title: 'Xác nhận hủy đơn thanh toán?',
+      message: 'Bạn có chắc chắn muốn hủy đơn hàng #$orderCode?',
+      bullets: const [
+        'Nếu bạn vừa chuyển khoản VietQR PayOS, hãy bấm "Kiểm tra kết quả" thay vì hủy đơn để đồng bộ lượt đăng tin.',
+      ],
+      confirmLabel: 'Xác nhận hủy đơn',
+      cancelLabel: 'Quay lại',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+
     final rec = context.read<RecruiterProvider>();
     final ok = await rec.cancelPayment(orderCode);
     if (!mounted) return;

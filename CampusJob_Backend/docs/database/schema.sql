@@ -160,6 +160,8 @@ CREATE TABLE recruiter (
 
    privacy_consent_at DATETIME NULL,
 
+   job_rejection_warning_count INT NOT NULL DEFAULT 0,
+
    UNIQUE KEY uq_recruiter_citizen_id_hash (citizen_id_hash),
 
    CONSTRAINT fk_recruiter_user FOREIGN KEY (id) REFERENCES users(id) ON DELETE CASCADE,
@@ -755,7 +757,7 @@ CREATE TABLE recruiter_quota_ledger (
 
    quantity_change INT NOT NULL,
 
-   reason ENUM('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED') NOT NULL,
+   reason ENUM('PACKAGE_PURCHASE','JOB_POSTED','JOB_REJECTED_REFUND') NOT NULL,
 
    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -835,6 +837,7 @@ CREATE TABLE report (
     target_type ENUM('USER','JOB','APPLICATION','REVIEW','POST','COMMENT') NOT NULL,  
     target_id VARCHAR(50) NOT NULL COMMENT 'Polymorphic ID; .NET must validate target_type+ID',  
     reason TEXT NOT NULL,  
+    evidence_images_json JSON NULL COMMENT 'JSON array of evidence image URLs uploaded by reporter',
     status ENUM('PENDING','IN_REVIEW','ACCEPTED','REJECTED','RESOLVED') NOT NULL DEFAULT 'PENDING',  
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE RESTRICT,  

@@ -58,7 +58,7 @@ public class GetTransactionHistoryHandler
             p.Status.ToString().ToUpperInvariant(),
             p.Package?.NormalPostLimit,
             p.Package?.UrgentPostLimit,
-            p.PurchasedAtUtc
+            DateTime.SpecifyKind(p.PurchasedAtUtc, DateTimeKind.Utc)
         )).ToList();
 
         var paginatedResult = new PaginatedResult<TransactionHistoryItemDto>(

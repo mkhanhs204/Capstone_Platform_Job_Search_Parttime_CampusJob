@@ -50,13 +50,30 @@ public static class JobSearchSchedule
 
     public static bool HoursMatch(TimeSpan start, TimeSpan end, JobSearchCriteriaDto criteria)
     {
+        var oneDay = TimeSpan.FromDays(1);
+        var shiftEnd = end < start ? end.Add(oneDay) : end;
+
         if (criteria.StartTime is { } lower && criteria.EndTime is { } upper)
         {
-            var queryEnd = upper <= lower ? upper.Add(TimeSpan.FromDays(1)) : upper;
-            var shiftEnd = end < start ? end.Add(TimeSpan.FromDays(1)) : end;
-            return start >= lower && shiftEnd <= queryEnd;
+            if (upper <= lower)
+            {
+                // Khung lọc qua đêm (vd: 21:00 -> 07:00 = [21:00, 31:00])
+                var queryEnd = upper.Add(oneDay);
+                var fitsSameDay = start >= lower && shiftEnd <= queryEnd;
+                var fitsNextMorning = start.Add(oneDay) >= lower && shiftEnd.Add(oneDay) <= queryEnd;
+                return fitsSameDay || fitsNextMorning;
+            }
+
+            return start >= lower && shiftEnd <= upper;
         }
-        return (!criteria.StartTime.HasValue || start >= criteria.StartTime) &&
-            (!criteria.EndTime.HasValue || end <= criteria.EndTime);
+
+        if (criteria.StartTime is { } minStart && start < minStart)
+            return false;
+
+        // EndTime-only: dùng shiftEnd (đã +24h với ca qua đêm) để ca 22:00-06:00 không lọt bộ lọc "kết thúc trước 12:00"
+        if (criteria.EndTime is { } maxEnd && shiftEnd > maxEnd)
+            return false;
+
+        return true;
     }
 }

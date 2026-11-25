@@ -771,6 +771,7 @@ export interface CreateReportDto {
   targetType: "JOB" | "APPLICATION" | "USER" | "REVIEW" | "POST" | "COMMENT" | number
   targetId: string
   reason: string
+  evidenceImageUrls: string[]
 }
 
 export interface CreateReportResultDto {
@@ -1255,6 +1256,7 @@ export const recruitersApi = {
       targetType: numericType,
       targetId: String(dto.targetId),
       reason: dto.reason,
+      evidenceImageUrls: dto.evidenceImageUrls,
     })
     return data
   },

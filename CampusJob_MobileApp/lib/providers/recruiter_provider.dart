@@ -592,6 +592,7 @@ class RecruiterProvider extends ChangeNotifier {
       );
       if (res.statusCode == 200) {
         await fetchMyJobs(preserveLastFilter: true);
+        await fetchDashboard();
         _isSubmitting = false;
         notifyListeners();
         return true;
@@ -1393,6 +1394,19 @@ class RecruiterProvider extends ChangeNotifier {
       _isLoadingPackages = false;
       notifyListeners();
     }
+  }
+
+  /// Lấy trạng thái khóa & thống kê AI của bộ tiêu chí (GET /api/jobs/{jobId}/criteria)
+  Future<Map<String, dynamic>?> fetchJobCriteriaManagement(int jobId) async {
+    try {
+      final res = await _dio.get(ApiEndpoints.recruiterJobCriteria(jobId));
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        return res.data as Map<String, dynamic>;
+      }
+    } catch (_) {
+      // Giữ graceful fallback khi endpoint không khả dụng
+    }
+    return null;
   }
 
   /// Cập nhật danh sách tiêu chí sàng lọc AI cho tin tuyển dụng (PUT /api/jobs/{jobId}/criteria)

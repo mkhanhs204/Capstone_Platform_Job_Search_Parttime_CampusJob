@@ -4,7 +4,7 @@ public record GetMatchingJobsQuery(
     string? JobSeekerId = null,
     double? Latitude = null,
     double? Longitude = null,
-    decimal PreferredSalary = 25000m,
+    decimal? PreferredSalary = null,
     string? PreferredCategory = null,
     int Limit = 10
 );

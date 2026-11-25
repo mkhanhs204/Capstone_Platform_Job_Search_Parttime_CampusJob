@@ -12,6 +12,7 @@ import '../../models/recruiter_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/status_badge.dart';
 
@@ -409,6 +410,21 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
     final isHousehold = _employerType == 'HOUSEHOLD_STORE';
     final isEnterprise = _employerType == 'ENTERPRISE';
 
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xác nhận gửi hồ sơ xác minh?',
+      message:
+          'Bạn sắp gửi hồ sơ xác minh theo mô hình ${_typeLabel(_employerType)} lên Quản lý thẩm định.',
+      bullets: [
+        'Số tệp minh chứng đính kèm mới: ${_pickedDocs.length} tệp.',
+        'Người liên hệ: ${_contactNameCtrl.text.trim()} (${_contactPhoneCtrl.text.trim()}).',
+        'Sau khi gửi, hồ sơ sẽ chuyển sang Chờ duyệt (PENDING_REVIEW) và tạm khóa chỉnh sửa cho tới khi có kết quả thẩm định.',
+      ],
+      confirmLabel: 'Xác nhận gửi hồ sơ',
+      cancelLabel: 'Kiểm tra lại',
+    );
+    if (!confirmed || !mounted) return;
+
     final ok = await rec.submitRecruiterVerification(
       employerType: _employerType,
       agreePrivacyPolicy: _agreePrivacy,
@@ -507,8 +523,31 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
     final existingMasked =
         summary?.citizenIdMasked ?? profile?.citizenIdMasked;
     final showForm = !isPending && (!isVerified || _isEditingWhenVerified);
+    final hasUnsavedInput = showForm &&
+        !rec.isSubmitting &&
+        (_pickedDocs.isNotEmpty ||
+            _citizenIdCtrl.text.trim().isNotEmpty ||
+            _householdTaxCtrl.text.trim().isNotEmpty ||
+            _enterpriseTaxCtrl.text.trim().isNotEmpty);
 
-    return Scaffold(
+    return PopScope(
+      canPop: !hasUnsavedInput,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showConfirmDialog(
+          context,
+          title: 'Rời khỏi hồ sơ xác minh?',
+          message:
+              'Thông tin và chứng từ bạn đã chọn chưa được gửi sẽ bị mất nếu rời trang lúc này.',
+          confirmLabel: 'Rời trang',
+          cancelLabel: 'Ở lại',
+          isDanger: true,
+        );
+        if (discard && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
         backgroundColor: RecruiterPalette.surface,
@@ -1384,6 +1423,7 @@ class _RecruiterEkycScreenState extends State<RecruiterEkycScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

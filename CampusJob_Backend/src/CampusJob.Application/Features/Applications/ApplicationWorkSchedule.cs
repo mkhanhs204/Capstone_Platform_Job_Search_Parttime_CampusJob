@@ -55,6 +55,54 @@ public static class ApplicationWorkSchedule
         return false;
     }
 
+    /// <summary>
+    /// Kiểm tra một ca làm việc (SpecificShift hoặc RecurringParttime) có trùng với ngày bận đột xuất hay không.
+    /// Không áp dụng giới hạn thời lượng 1–10h của ShiftTimeRules vì ngày bận hợp lệ có thể ngắn hơn 1h hoặc cả ngày (00:00–23:59).
+    /// </summary>
+    public static bool OverlapsBusyDate(JobApplication target, DateOnly busyDate, TimeSpan busyStart, TimeSpan busyEnd)
+    {
+        var pattern = Pattern(target);
+        if (pattern is null) return false;
+        if (busyDate == DateOnly.MinValue || busyDate == DateOnly.MaxValue) return false;
+        if (busyStart < TimeSpan.Zero || busyStart >= TimeSpan.FromHours(24)) return false;
+        if (busyEnd < TimeSpan.Zero || busyEnd > TimeSpan.FromHours(24)) return false;
+        if (busyStart == busyEnd) return false;
+
+        var busyStartLocal = busyDate.ToDateTime(TimeOnly.FromTimeSpan(busyStart));
+        DateTime busyEndLocal;
+        if (busyEnd == TimeSpan.FromHours(24))
+        {
+            busyEndLocal = busyDate.ToDateTime(TimeOnly.MinValue).AddDays(1);
+        }
+        else if (busyEnd > busyStart)
+        {
+            busyEndLocal = busyDate.ToDateTime(TimeOnly.FromTimeSpan(busyEnd));
+        }
+        else
+        {
+            // Hỗ trợ cả khoảng bận qua đêm nếu có
+            busyEndLocal = busyDate.AddDays(1).ToDateTime(TimeOnly.FromTimeSpan(busyEnd));
+        }
+
+        // Kiểm tra ngày trước, cùng ngày và ngày sau để bao phủ ca làm việc qua đêm (cross-midnight)
+        for (var offset = -1; offset <= 1; offset++)
+        {
+            var candidateDayNumber = busyDate.DayNumber + offset;
+            if (candidateDayNumber < pattern.From.DayNumber || candidateDayNumber > pattern.To.DayNumber)
+                continue;
+
+            var candidateDate = DateOnly.FromDayNumber(candidateDayNumber);
+            if (!pattern.Days.Contains(candidateDate.DayOfWeek))
+                continue;
+
+            var (shiftStartLocal, shiftEndLocal) = ShiftTimeRules.GetLocalShiftInterval(candidateDate, pattern.Start, pattern.End);
+            if (shiftStartLocal < busyEndLocal && busyStartLocal < shiftEndLocal)
+                return true;
+        }
+
+        return false;
+    }
+
     public static IReadOnlyList<int> GetRecurringDays(JobApplication application)
     {
         var pattern = Pattern(application);

@@ -49,12 +49,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility
                 throw new AppException(ErrorCode.CannotUnhideRejectedJob);
             }
 
-            // Chi cho phep an/hien tin dang OPEN, chua het han va khong dang cho duyet/can sua
+            // Chi cho phep an/hien tin dang OPEN, chua het han va khong dang cho duyet/can sua/bi tu choi
             if (job.Status != JobStatus.Open
                 || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow)
                 || job.ManagerModerationStatus is JobManagerModerationStatus.Pending
                     or JobManagerModerationStatus.ChangesRequested
-                || job.AiModerationStatus == JobAiModerationStatus.Pending)
+                    or JobManagerModerationStatus.Rejected
+                || job.AiModerationStatus is JobAiModerationStatus.Pending
+                    or JobAiModerationStatus.Rejected)
             {
                 throw new AppException(ErrorCode.JobStatusNotEditable);
             }

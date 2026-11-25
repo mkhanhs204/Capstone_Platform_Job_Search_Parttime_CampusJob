@@ -238,6 +238,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         {
             return await _context.Users
                 .AsTracking()
+                .Include(user => user.Recruiter)
                 .Where(user =>
                     user.Id == userId &&
                     allowedRoles.Contains(user.Role.Name))

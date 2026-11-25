@@ -43,7 +43,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
         public static JobCriteriaManagementDto MapToDto(Job job)
         {
             var totalApps = job.Applications.Count;
-            var isStatusClosedOrExpired = job.Status is JobStatus.Closed or JobStatus.Expired;
+            var isStatusClosedOrExpired = job.Status is JobStatus.Closed or JobStatus.Expired
+                || (job.Status == JobStatus.Open && job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow);
             var isModerationRejected = job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
                 || job.AiModerationStatus == JobAiModerationStatus.Rejected;
             var isLocked = totalApps > 0 || isStatusClosedOrExpired || isModerationRejected;

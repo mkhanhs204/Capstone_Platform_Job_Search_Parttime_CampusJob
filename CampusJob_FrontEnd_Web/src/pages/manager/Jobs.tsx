@@ -10,7 +10,7 @@ import {
   getJobTypeBadge,
   formatDaysOfWeekVi,
 } from "../../api/recruiters"
-import { ManagerShell, ReasonModal } from "../../components/manager"
+import { ConfirmModal, ManagerShell, ReasonModal } from "../../components/manager"
 import AdminDropdown, {
   type DropdownOption,
 } from "../../components/AdminDropdown"
@@ -70,6 +70,10 @@ export interface ModerationJobDto {
   createdAtUtc: string
   expiredAtUtc?: string | null
   modNote?: string | null
+  recruiterWarningCount?: number
+  maxJobRejectionWarnings?: number
+  quotaRefunded?: boolean
+  recruiterAccountStatus?: string
 }
 
 // Kiểu dữ liệu bài viết cộng đồng từ database backend qua API /api/community/posts
@@ -102,7 +106,7 @@ interface CommentDto {
   createdAtUtc: string
 }
 
-type JobStatusFilter = "PENDING" | "APPROVED" | "AUTO" | "REJECTED" | ""
+type JobStatusFilter = "PENDING" | "CHANGES_REQUESTED" | "APPROVED" | "AUTO" | "REJECTED" | ""
 type JobTypeFilter = "" | "1" | "2" | "3"
 type PostStatusFilter = "PENDING" | "APPROVED" | "HIDDEN" | ""
 
@@ -283,7 +287,7 @@ function getJobStatusInfo(
   if (norm === "CHANGESREQUESTED" || norm === "CHANGES") {
     return {
       key: "CHANGES_REQUESTED",
-      label: "Cần chỉnh sửa (cũ)",
+      label: "Yêu cầu chỉnh sửa",
       badgeCls: "bg-sky-50 text-sky-700 border-sky-200/90 font-semibold",
       dotCls: "bg-sky-500",
       stripeCls: "bg-sky-500",
@@ -734,8 +738,12 @@ function isPolicyRiskAlert(
   evidence?: string | null,
 ): boolean {
   const s = (status || "").toUpperCase()
-  if (s === "FLAGGED") return true
+  if (s === "FLAGGED" || s === "REJECTED") return true
+  if (s === "APPROVED" && !evidence?.trim()) return false
   const hay = `${reason || ""} ${evidence || ""}`.toLowerCase()
+  if (hay.includes("không phát hiện") || hay.includes("hoàn toàn hợp lệ")) {
+    return false
+  }
   return (
     hay.includes("vi phạm") ||
     hay.includes("giữ chỗ") ||
@@ -879,13 +887,16 @@ function JobModerationCard({
   onApprove: (jobId: number) => void
   onAskDecision: (
     job: ModerationJobDto,
-    type: "REJECTED",
+    type: "REJECTED" | "CHANGES_REQUESTED",
   ) => void
 }) {
   const [imgFailed, setImgFailed] = useState(false)
   const statusInfo = getJobStatusInfo(job)
   const lifecycle = getJobLifecycleState(job)
   const isPending = statusInfo.key === "PENDING"
+  const warningCount = job.recruiterWarningCount ?? 0
+  const maxWarnings = job.maxJobRejectionWarnings ?? 5
+  const isRecruiterBlocked = (job.recruiterAccountStatus || "").toUpperCase() === "BLOCKED"
   const [jobTypeLabel, jobTypeBadgeCls] = getJobTypeBadge(job.jobType)
   const scheduleSummary = getScheduleSummary(job)
   const parsedTitle = splitJobTitleTag(job.title)
@@ -1186,6 +1197,29 @@ function JobModerationCard({
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-slate-500">
             <span>NTD {job.recruiterId}</span>
+            {warningCount > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold ${
+                  warningCount >= maxWarnings - 1
+                    ? "border-rose-200 bg-rose-50 text-rose-700"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+                title="Số lần tin tuyển dụng của nhà tuyển dụng này bị từ chối thẳng (đủ 5 lần hệ thống tự động khóa tài khoản)"
+              >
+                <span>⚠️</span>
+                <span>Cảnh cáo: {warningCount}/{maxWarnings}</span>
+              </span>
+            )}
+            {isRecruiterBlocked && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-100 px-2 py-0.5 text-[11px] font-bold text-rose-800">
+                🔒 Tài khoản NTD đã khóa
+              </span>
+            )}
+            {statusInfo.key === "REJECTED" && job.quotaRefunded && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                ✓ Đã hoàn quota
+              </span>
+            )}
             {job.expiredAtUtc && (
               <>
                 <span aria-hidden="true" className="text-slate-300">
@@ -1215,6 +1249,19 @@ function JobModerationCard({
                   <button
                     type="button"
                     disabled={processing}
+                    onClick={() => onAskDecision(job, "CHANGES_REQUESTED")}
+                    className="inline-flex items-center gap-1 rounded-xl border border-sky-200/90 bg-sky-50/80 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100/80 cursor-pointer disabled:opacity-50"
+                    title="Yêu cầu NTD chỉnh sửa lại tin (không hoàn quota, không ghi cảnh cáo)"
+                  >
+                    <SvgIcon className="size-3.5" strokeWidth={2}>
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </SvgIcon>
+                    <span>Yêu cầu chỉnh sửa</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={processing}
                     onClick={() => onAskDecision(job, "REJECTED")}
                     className="inline-flex items-center rounded-xl border border-rose-200/80 bg-rose-50/70 px-3.5 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-100/80 cursor-pointer disabled:opacity-50"
                   >
@@ -1237,17 +1284,34 @@ function JobModerationCard({
             {!lifecycle.isInactive &&
               (statusInfo.key === "APPROVED" ||
                 statusInfo.key === "AUTO_APPROVED") && (
-                <button
-                  type="button"
-                  disabled={processing}
-                  onClick={() => onAskDecision(job, "REJECTED")}
-                  className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
-                >
-                  Gỡ tin
-                </button>
+                <>
+                  {statusInfo.key === "AUTO_APPROVED" && (
+                    <button
+                      type="button"
+                      disabled={processing}
+                      onClick={() => onAskDecision(job, "CHANGES_REQUESTED")}
+                      className="inline-flex items-center gap-1 rounded-xl border border-sky-200/90 bg-sky-50/80 px-3 py-1.5 text-xs font-semibold text-sky-700 transition hover:bg-sky-100/80 cursor-pointer disabled:opacity-50"
+                      title="Yêu cầu NTD chỉnh sửa lại tin (sau khi sửa sẽ chuyển thẳng cho Manager duyệt)"
+                    >
+                      <SvgIcon className="size-3.5" strokeWidth={2}>
+                        <path d="M12 20h9" />
+                        <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                      </SvgIcon>
+                      <span>Yêu cầu chỉnh sửa</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={processing}
+                    onClick={() => onAskDecision(job, "REJECTED")}
+                    className="inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold text-rose-600 transition hover:bg-rose-50 cursor-pointer disabled:opacity-50"
+                  >
+                    Gỡ tin
+                  </button>
+                </>
               )}
 
-            {!lifecycle.isInactive && statusInfo.key === "REJECTED" && (
+            {!lifecycle.isInactive && statusInfo.key === "REJECTED" && !job.quotaRefunded && (
               <button
                 type="button"
                 disabled={processing}
@@ -1513,12 +1577,15 @@ function JobDetailModal({
   onApprove: (jobId: number) => void
   onAskDecision: (
     job: ModerationJobDto,
-    type: "REJECTED",
+    type: "REJECTED" | "CHANGES_REQUESTED",
   ) => void
 }) {
   const [imgFailed, setImgFailed] = useState(false)
   const statusInfo = getJobStatusInfo(job)
   const lifecycle = getJobLifecycleState(job)
+  const warningCount = job.recruiterWarningCount ?? 0
+  const maxWarnings = job.maxJobRejectionWarnings ?? 5
+  const isRecruiterBlocked = (job.recruiterAccountStatus || "").toUpperCase() === "BLOCKED"
   const [jobTypeLabel, jobTypeBadgeCls] = getJobTypeBadge(job.jobType)
   const normType = normalizeJobType(job.jobType)
   const isFlagged = Boolean(
@@ -1580,6 +1647,22 @@ function JobDetailModal({
                     className={`size-1.5 rounded-full ${lifecycle.hiddenBadge.dotCls}`}
                   />
                   {lifecycle.hiddenBadge.label}
+                </span>
+              )}
+              {warningCount > 0 && (
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                    warningCount >= maxWarnings - 1
+                      ? "border-rose-200 bg-rose-50 text-rose-700"
+                      : "border-amber-200 bg-amber-50 text-amber-800"
+                  }`}
+                >
+                  ⚠️ Cảnh cáo NTD: {warningCount}/{maxWarnings}
+                </span>
+              )}
+              {isRecruiterBlocked && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-rose-300 bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-800">
+                  🔒 Tài khoản NTD đã khóa
                 </span>
               )}
             </div>
@@ -1795,6 +1878,18 @@ function JobDetailModal({
             <>
               {(statusInfo.key === "PENDING" ||
                 statusInfo.key === "CHANGES_REQUESTED" ||
+                statusInfo.key === "AUTO_APPROVED") && (
+                <Button
+                  variant="ghost"
+                  disabled={processing}
+                  className="!border !border-sky-200 !bg-sky-50/80 !text-sky-700 hover:!bg-sky-100"
+                  onClick={() => onAskDecision(job, "CHANGES_REQUESTED")}
+                >
+                  Yêu cầu chỉnh sửa
+                </Button>
+              )}
+              {(statusInfo.key === "PENDING" ||
+                statusInfo.key === "CHANGES_REQUESTED" ||
                 statusInfo.key === "APPROVED" ||
                 statusInfo.key === "AUTO_APPROVED") && (
                 <Button
@@ -1811,7 +1906,7 @@ function JobDetailModal({
               )}
               {(statusInfo.key === "PENDING" ||
                 statusInfo.key === "CHANGES_REQUESTED" ||
-                statusInfo.key === "REJECTED") && (
+                (statusInfo.key === "REJECTED" && !job.quotaRefunded)) && (
                 <Button disabled={processing} onClick={() => onApprove(job.id)}>
                   {processing
                     ? "Đang xử lý..."
@@ -1819,6 +1914,11 @@ function JobDetailModal({
                       ? "Duyệt lại tin"
                       : "Phê duyệt tin"}
                 </Button>
+              )}
+              {statusInfo.key === "REJECTED" && job.quotaRefunded && (
+                <span className="mr-auto text-xs font-medium text-slate-500">
+                  Tin đã bị từ chối thẳng và đã hoàn quota cho NTD — không thể duyệt lại.
+                </span>
               )}
             </>
           )}
@@ -2195,8 +2295,9 @@ export default function Jobs() {
   const [viewingJob, setViewingJob] = useState<ModerationJobDto | null>(null)
   const [askJob, setAskJob] = useState<null | {
     job: ModerationJobDto
-    type: "REJECTED"
+    type: "REJECTED" | "CHANGES_REQUESTED"
   }>(null)
+  const [confirmApproveJob, setConfirmApproveJob] = useState<ModerationJobDto | null>(null)
   const [processingJobId, setProcessingJobId] = useState<number | null>(null)
 
   // Phần 2: Bài viết cộng đồng
@@ -2211,6 +2312,10 @@ export default function Jobs() {
   const [postComments, setPostComments] = useState<CommentDto[]>([])
   const [loadingComments, setLoadingComments] = useState(false)
   const [hidingPost, setHidingPost] = useState<PostItemDto | null>(null)
+  const [confirmPostAction, setConfirmPostAction] = useState<null | {
+    post: PostItemDto
+    mode: "approve" | "restore"
+  }>(null)
   const [togglingPostId, setTogglingPostId] = useState<number | null>(null)
 
   // Toast thông báo nổi
@@ -2285,26 +2390,57 @@ export default function Jobs() {
 
   const handleDecideJob = async (
     jobId: number,
-    decision: "APPROVED" | "REJECTED",
+    decision: "APPROVED" | "REJECTED" | "CHANGES_REQUESTED",
     note = "",
   ) => {
     setProcessingJobId(jobId)
     try {
-      await apiClient.patch(`/moderation/jobs/${jobId}/decision`, {
+      const { data } = await apiClient.patch<{
+        message?: string
+        quotaRefunded?: boolean
+        refundedQuotaType?: string | null
+        warningIssued?: boolean
+        warningCount?: number
+        maxWarnings?: number
+        accountLocked?: boolean
+      }>(`/moderation/jobs/${jobId}/decision`, {
         decision,
         note: note.trim() || undefined,
       })
 
-      setToast({
-        type: decision === "APPROVED" ? "success" : "reject",
-        title:
-          decision === "APPROVED"
-            ? "Đã phê duyệt tin tuyển dụng"
-            : "Đã từ chối tin tuyển dụng",
-        detail: note
-          ? `Ghi chú: ${note}`
-          : "Trạng thái tin đã được cập nhật và gửi thông báo tới nhà tuyển dụng.",
-      })
+      if (decision === "APPROVED") {
+        setToast({
+          type: "success",
+          title: "Đã phê duyệt tin tuyển dụng",
+          detail:
+            data?.message ||
+            "Trạng thái tin đã được cập nhật và gửi thông báo tới nhà tuyển dụng.",
+        })
+      } else if (decision === "CHANGES_REQUESTED") {
+        setToast({
+          type: "success",
+          title: "Đã gửi yêu cầu chỉnh sửa tin tuyển dụng",
+          detail:
+            data?.message ||
+            "Không hoàn quota — nhà tuyển dụng đã nhận thông báo để chỉnh sửa và gửi duyệt lại.",
+        })
+      } else {
+        const w = data?.warningCount
+        const maxW = data?.maxWarnings ?? 5
+        setToast({
+          type: "reject",
+          title: data?.accountLocked
+            ? `Đã từ chối thẳng & KHÓA tài khoản NTD (${w ?? maxW}/${maxW})`
+            : data?.warningIssued
+              ? `Đã từ chối thẳng & Cảnh cáo lần ${w}/${maxW}`
+              : "Đã gỡ / từ chối tin tuyển dụng",
+          detail:
+            data?.message ||
+            (note
+              ? `Lý do: ${note}`
+              : "Trạng thái tin đã được cập nhật và gửi thông báo tới nhà tuyển dụng."),
+        })
+      }
       void actions.fetchNotifications()
 
       setViewingJob(null)
@@ -2884,6 +3020,14 @@ export default function Jobs() {
                     "bg-amber-50 text-amber-800 ring-1 ring-amber-200/80",
                 },
                 {
+                  key: "CHANGES_REQUESTED",
+                  label: "Yêu cầu sửa",
+                  count: dbJobCounts.changes,
+                  dotCls: "bg-sky-500",
+                  activeBadgeCls:
+                    "bg-sky-50 text-sky-800 ring-1 ring-sky-200/80",
+                },
+                {
                   key: "APPROVED",
                   label: "Đã duyệt",
                   count: dbJobCounts.approved,
@@ -3001,7 +3145,7 @@ export default function Jobs() {
                   job={j}
                   processing={processingJobId === j.id}
                   onView={setViewingJob}
-                  onApprove={(id) => handleDecideJob(id, "APPROVED")}
+                  onApprove={() => setConfirmApproveJob(j)}
                   onAskDecision={(job, type) => setAskJob({ job, type })}
                 />
               ))}
@@ -3013,21 +3157,102 @@ export default function Jobs() {
               job={viewingJob}
               processing={processingJobId === viewingJob.id}
               onClose={() => setViewingJob(null)}
-              onApprove={(id) => handleDecideJob(id, "APPROVED")}
+              onApprove={() => setConfirmApproveJob(viewingJob)}
               onAskDecision={(job, type) => setAskJob({ job, type })}
             />
           )}
 
-          {askJob && (
-            <ReasonModal
-              title={`Từ chối tin tuyển dụng #${askJob.job.id}`}
-              danger
-              onClose={() => setAskJob(null)}
-              onSubmit={(note) =>
-                handleDecideJob(askJob.job.id, askJob.type, note)
-              }
-            />
-          )}
+          {confirmApproveJob && (() => {
+            const isReapprove = getJobStatusInfo(confirmApproveJob).key === "REJECTED"
+            return (
+              <ConfirmModal
+                title={
+                  isReapprove
+                    ? `Xác nhận duyệt lại tin #${confirmApproveJob.id}`
+                    : `Xác nhận phê duyệt tin #${confirmApproveJob.id}`
+                }
+                subtitle={`${confirmApproveJob.title} · ${confirmApproveJob.companyName}`}
+                description={
+                  isReapprove
+                    ? "Tin tuyển dụng sẽ được khôi phục trạng thái đã duyệt và hiển thị công khai trở lại cho ứng viên."
+                    : "Tin tuyển dụng sẽ được phê duyệt và hiển thị công khai trên hệ thống. Bạn chắc chắn muốn tiếp tục?"
+                }
+                confirm={isReapprove ? "Duyệt lại tin" : "Phê duyệt tin"}
+                tone="success"
+                loading={processingJobId === confirmApproveJob.id}
+                onClose={() => setConfirmApproveJob(null)}
+                onConfirm={async () => {
+                  await handleDecideJob(confirmApproveJob.id, "APPROVED")
+                  setConfirmApproveJob(null)
+                }}
+              />
+            )
+          })()}
+
+          {askJob && (() => {
+            const askStatus = getJobStatusInfo(askJob.job).key
+            const isChangeRequest = askJob.type === "CHANGES_REQUESTED"
+            const isDirectRejectFromReview =
+              askJob.type === "REJECTED" &&
+              (askStatus === "PENDING" || askStatus === "CHANGES_REQUESTED")
+
+            return (
+              <ReasonModal
+                title={
+                  isChangeRequest
+                    ? `Yêu cầu chỉnh sửa tin #${askJob.job.id}`
+                    : isDirectRejectFromReview
+                      ? `Từ chối tin #${askJob.job.id}`
+                      : `Gỡ tin #${askJob.job.id}`
+                }
+                subtitle={`${askJob.job.title} · ${askJob.job.companyName}`}
+                label={
+                  isChangeRequest
+                    ? "Nội dung cần chỉnh sửa"
+                    : isDirectRejectFromReview
+                      ? "Lý do từ chối"
+                      : "Lý do gỡ tin"
+                }
+                placeholder={
+                  isChangeRequest
+                    ? "Ví dụ: Vui lòng bổ sung mô tả công việc cụ thể, yêu cầu ứng viên và mức lương rõ ràng..."
+                    : isDirectRejectFromReview
+                      ? "Ví dụ: Nội dung spam ký tự vô nghĩa / có dấu hiệu thu phí đặt cọc..."
+                      : "Nhập lý do gỡ tin tuyển dụng khỏi hệ thống..."
+                }
+                quickReasons={
+                  isChangeRequest
+                    ? [
+                        "Mô tả công việc chưa rõ ràng",
+                        "Cần bổ sung yêu cầu ứng viên",
+                        "Thông tin ca làm / địa điểm chưa cụ thể",
+                      ]
+                    : isDirectRejectFromReview
+                      ? [
+                          "Nội dung spam / ký tự vô nghĩa",
+                          "Có dấu hiệu thu phí / đặt cọc",
+                          "Vi phạm quy chuẩn tuyển dụng",
+                        ]
+                      : [
+                          "Vi phạm chính sách hệ thống",
+                          "Thông tin tuyển dụng sai sự thật",
+                        ]
+                }
+                confirm={
+                  isChangeRequest
+                    ? "Gửi yêu cầu"
+                    : isDirectRejectFromReview
+                      ? "Từ chối tin"
+                      : "Xác nhận gỡ tin"
+                }
+                danger={!isChangeRequest}
+                onClose={() => setAskJob(null)}
+                onSubmit={(note) =>
+                  handleDecideJob(askJob.job.id, askJob.type, note)
+                }
+              />
+            )
+          })()}
         </div>
       )}
 
@@ -3213,9 +3438,9 @@ export default function Jobs() {
                   post={p}
                   toggling={togglingPostId === p.id}
                   onViewDetail={handleOpenPostDetail}
-                  onApprove={handleApprovePost}
+                  onApprove={(post) => setConfirmPostAction({ post, mode: "approve" })}
                   onAskHide={setHidingPost}
-                  onRestore={handleRestorePost}
+                  onRestore={(post) => setConfirmPostAction({ post, mode: "restore" })}
                 />
               ))}
             </div>
@@ -3228,9 +3453,37 @@ export default function Jobs() {
               loadingComments={loadingComments}
               toggling={togglingPostId === viewingPost.id}
               onClose={() => setViewingPost(null)}
-              onApprove={handleApprovePost}
+              onApprove={(post) => setConfirmPostAction({ post, mode: "approve" })}
               onAskHide={setHidingPost}
-              onRestore={handleRestorePost}
+              onRestore={(post) => setConfirmPostAction({ post, mode: "restore" })}
+            />
+          )}
+
+          {confirmPostAction && (
+            <ConfirmModal
+              title={
+                confirmPostAction.mode === "approve"
+                  ? `Xác nhận phê duyệt bài viết #${confirmPostAction.post.id}`
+                  : `Xác nhận hiện lại bài viết #${confirmPostAction.post.id}`
+              }
+              subtitle={`Tác giả: ${confirmPostAction.post.authorName}`}
+              description={
+                confirmPostAction.mode === "approve"
+                  ? "Bài viết sẽ được phê duyệt và hiển thị công khai trên bảng tin cộng đồng. Bạn chắc chắn muốn tiếp tục?"
+                  : "Bài viết sẽ được bỏ ẩn và hiển thị công khai trở lại trên cộng đồng."
+              }
+              confirm={confirmPostAction.mode === "approve" ? "Phê duyệt bài" : "Hiện lại bài"}
+              tone="success"
+              loading={togglingPostId === confirmPostAction.post.id}
+              onClose={() => setConfirmPostAction(null)}
+              onConfirm={async () => {
+                if (confirmPostAction.mode === "approve") {
+                  await handleApprovePost(confirmPostAction.post)
+                } else {
+                  await handleRestorePost(confirmPostAction.post)
+                }
+                setConfirmPostAction(null)
+              }}
             />
           )}
 

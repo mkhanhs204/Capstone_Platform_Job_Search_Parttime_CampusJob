@@ -62,7 +62,11 @@ public class UpdateJobCriteriaHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
+        var isExpiredByTime = job.Status == JobStatus.Open
+            && job.ExpiredAtUtc.HasValue
+            && job.ExpiredAtUtc.Value <= DateTime.UtcNow;
         if (job.Status is JobStatus.Closed or JobStatus.Expired
+            || isExpiredByTime
             || job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
             || job.AiModerationStatus == JobAiModerationStatus.Rejected)
             throw new AppException(ErrorCode.JobStatusNotEditable);
@@ -91,45 +95,92 @@ public class UpdateJobCriteriaHandler
             return Result<JobCriteriaManagementDto>.Success(GetJobCriteriaHandler.MapToDto(job));
         }
 
-        // Cap nhat danh sach tieu chi moi
-        job.JobCandidateCriteria.Clear();
-        foreach (var item in incomingCriteria)
-        {
-            job.JobCandidateCriteria.Add(new JobCandidateCriterion
+        var proposedCriteria = incomingCriteria
+            .Select(item => new JobCandidateCriterion
             {
                 JobId = job.Id,
                 CriterionName = item.CriterionName.Trim(),
                 CriterionValue = item.CriterionValue.Trim(),
                 IsRequired = item.IsRequired
-            });
-        }
+            })
+            .ToList();
 
-        // Neu Job dang OPEN va tieu chi thay doi, chay lai AI Moderation truoc khi luu DB
-        if (job.Status == JobStatus.Open)
+        // Neu Job dang OPEN (va khong o trang thai Manager yeu cau chinh sua) va tieu chi thay doi,
+        // chay lai AI Moderation tren ban nhap truoc khi mo transaction ghi DB
+        // (khong giu row lock trong luc cho Gemini API tra ve, va khong mutate entity som neu co ung vien nop don xen ngang).
+        // Neu tin dang o ChangesRequested, dong bo voi UpdateJobPostingHandler: bo qua AI va chuyen thang ve Pending cho Manager duyet.
+        CampusJob.Application.Features.Moderation.DTOs.AiModerationResult? moderationDecision = null;
+        bool bypassAiForChangesRequested = job.Status == JobStatus.Open
+            && previousModerationStatus == JobManagerModerationStatus.ChangesRequested;
+        if (job.Status == JobStatus.Open && !bypassAiForChangesRequested)
         {
+            var moderationDraft = new Job
+            {
+                Id = job.Id,
+                RecruiterId = job.RecruiterId,
+                CategoryId = job.CategoryId,
+                Title = job.Title,
+                Description = job.Description,
+                Requirements = job.Requirements,
+                Address = job.Address,
+                Salary = job.Salary,
+                SalaryType = job.SalaryType,
+                JobType = job.JobType,
+                Status = job.Status,
+                JobCandidateCriteria = proposedCriteria
+            };
             var moderationResult = await _analyzeJobHandler.HandleAsync(
-                JobAiModeration.CreateCommand(job),
+                JobAiModeration.CreateCommand(moderationDraft),
                 recruiterId,
                 cancellationToken);
-            await JobAiModeration.ApplyResultAsync(job, moderationResult.Value, _moderationPolicies, cancellationToken);
+            moderationDecision = moderationResult.Value;
+        }
 
-            // Khong cho phep sua tieu chi de bo qua trang thai cho Manager duyet / yeu cau chinh sua
-            if (previousModerationStatus is JobManagerModerationStatus.Pending or JobManagerModerationStatus.ChangesRequested
-                && job.AiModerationStatus != JobAiModerationStatus.Rejected
-                && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+        // Khoa dong job va kiem tra lai tinh toan ven BR-23 ngay truoc khi ghi de tieu chi trong transaction
+        await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
+        try
+        {
+            if (await _jobRepository.HasApplicationsForJobForUpdateAsync(job.Id, cancellationToken))
+                throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
+
+            job.JobCandidateCriteria.Clear();
+            foreach (var criterion in proposedCriteria)
+            {
+                job.JobCandidateCriteria.Add(criterion);
+            }
+
+            if (bypassAiForChangesRequested)
             {
                 job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
             }
-        }
-        else if (job.Status == JobStatus.Draft)
-        {
-            job.AiModerationStatus = JobAiModerationStatus.Pending;
-            job.AiConfidenceScore = null;
-            job.AiModerationResultJson = null;
-            job.ManagerModerationStatus = JobManagerModerationStatus.NotRequired;
-        }
+            else if (job.Status == JobStatus.Open && moderationDecision is not null)
+            {
+                await JobAiModeration.ApplyResultAsync(job, moderationDecision, _moderationPolicies, cancellationToken);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+                // Khong cho phep sua tieu chi de bo qua trang thai cho Manager duyet
+                if (previousModerationStatus == JobManagerModerationStatus.Pending
+                    && job.AiModerationStatus != JobAiModerationStatus.Rejected
+                    && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+                {
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                }
+            }
+            else if (job.Status == JobStatus.Draft)
+            {
+                job.AiModerationStatus = JobAiModerationStatus.Pending;
+                job.AiConfidenceScore = null;
+                job.AiModerationResultJson = null;
+                job.ManagerModerationStatus = JobManagerModerationStatus.NotRequired;
+            }
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            await _unitOfWork.CommitTransactionAsync(cancellationToken);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            throw;
+        }
 
         if (_moderationNotifications is not null && job.Status == JobStatus.Open)
         {
@@ -141,16 +192,11 @@ public class UpdateJobCriteriaHandler
                 {
                     await _moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
                         job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousModerationStatus, cancellationToken);
-                    if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
-                    {
-                        await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
-                    }
                 }
                 else if (previousModerationStatus != JobManagerModerationStatus.Pending
                     && job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
                 {
                     await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                    await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
                 }
             }
             catch

@@ -30,7 +30,8 @@ public sealed class CreateReportHandler(
             ReporterId = currentUserId,
             TargetType = input.Type,
             TargetId = input.TargetId,
-            Reason = input.Reason
+            Reason = input.Reason,
+            EvidenceImagesJson = ReportEvidenceSerializer.Serialize(input.EvidenceImageUrls)
         };
         await reports.CreateReportAsync(report, cancellationToken);
         var managerIds = await reports.NotifyManagersNewReportAsync(report, cancellationToken);

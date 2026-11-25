@@ -6,6 +6,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/services/camera_service.dart';
 import '../../providers/community_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 
 class _TopicOption {
   final String key;
@@ -184,7 +185,28 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final selectedTopic = _selectedTopic;
     final currentLen = _contentController.text.length;
 
-    return Scaffold(
+    final hasDraft = !busy &&
+        (_contentController.text.trim().isNotEmpty ||
+            _selectedImages.isNotEmpty);
+
+    return PopScope(
+      canPop: !hasDraft,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showConfirmDialog(
+          context,
+          title: 'Hủy bài viết đang soạn?',
+          message:
+              'Nội dung và hình ảnh bạn vừa chọn chưa được đăng sẽ bị mất nếu rời trang lúc này.',
+          confirmLabel: 'Hủy bài viết',
+          cancelLabel: 'Tiếp tục viết',
+          isDanger: true,
+        );
+        if (discard && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(title: const Text('Tạo bài viết mới')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -393,6 +415,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
           ),
         ),
+      ),
       ),
     );
   }

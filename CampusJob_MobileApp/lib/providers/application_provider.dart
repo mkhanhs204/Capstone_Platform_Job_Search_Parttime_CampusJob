@@ -22,6 +22,7 @@ class ApplicationProvider extends ChangeNotifier {
   bool _isLoadingOfferDetail = false;
   bool _isSubmitting = false;
   String? _errorMessage;
+  int _sessionEpoch = 0;
 
   List<ApplicationSummaryDto> get applications => _applications;
   List<ApplicationSummaryDto> get confirmedApplications =>
@@ -37,6 +38,7 @@ class ApplicationProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   void clearState() {
+    _sessionEpoch++;
     _applications = [];
     _confirmedApplications = [];
     _offers = [];
@@ -53,6 +55,7 @@ class ApplicationProvider extends ChangeNotifier {
 
   /// Lấy riêng danh sách đơn CONFIRMED cho Lịch làm việc (không ghi đè _applications / huy hiệu Offer)
   Future<void> fetchConfirmedApplications() async {
+    final epoch = _sessionEpoch;
     _isLoadingConfirmed = true;
     notifyListeners();
 
@@ -69,6 +72,7 @@ class ApplicationProvider extends ChangeNotifier {
             'pageSize': pageSize,
           },
         );
+        if (epoch != _sessionEpoch) return;
         if (response.statusCode != 200 || response.data == null) break;
         final raw = response.data;
         final items = raw is List<dynamic>
@@ -87,17 +91,22 @@ class ApplicationProvider extends ChangeNotifier {
         if (!hasNext || items.length < pageSize) break;
         page++;
       }
+      if (epoch != _sessionEpoch) return;
       _confirmedApplications = collected;
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoadingConfirmed = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoadingConfirmed = false;
+        notifyListeners();
+      }
     }
   }
 
   /// Lấy danh sách đơn ứng tuyển của Sinh viên
   Future<void> fetchMyApplications({String? statusFilter}) async {
+    final epoch = _sessionEpoch;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -117,6 +126,7 @@ class ApplicationProvider extends ChangeNotifier {
         ApiEndpoints.myApplications,
         queryParameters: params,
       );
+      if (epoch != _sessionEpoch) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final raw = response.data;
@@ -131,16 +141,20 @@ class ApplicationProvider extends ChangeNotifier {
             .toList();
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _errorMessage = ApiClient.extractErrorMessage(e);
       _applications = [];
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   /// Lấy danh sách Hộp thư Offer (/api/offers/my-offers)
   Future<void> fetchMyOffers({String? statusFilter}) async {
+    final epoch = _sessionEpoch;
     _isLoadingOffers = true;
     _errorMessage = null;
     notifyListeners();
@@ -160,6 +174,7 @@ class ApplicationProvider extends ChangeNotifier {
         ApiEndpoints.myOffers,
         queryParameters: params,
       );
+      if (epoch != _sessionEpoch) return;
 
       if (response.statusCode == 200 && response.data != null) {
         final raw = response.data;
@@ -173,11 +188,14 @@ class ApplicationProvider extends ChangeNotifier {
             .toList();
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _errorMessage = ApiClient.extractErrorMessage(e);
       _offers = [];
     } finally {
-      _isLoadingOffers = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoadingOffers = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -405,11 +423,41 @@ class ApplicationProvider extends ChangeNotifier {
     }
   }
 
+  /// Tải 1 ảnh làm bằng chứng báo cáo vi phạm (/api/reports/evidence-images)
+  Future<String?> uploadReportEvidenceImage({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+      final response = await _dio.post(
+        ApiEndpoints.reportEvidenceImages,
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = response.data;
+        if (data is Map) {
+          final url = (data['imageUrl'] ?? data['ImageUrl'])?.toString();
+          if (url != null && url.isNotEmpty) {
+            return url;
+          }
+        }
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    return null;
+  }
+
   /// Gửi báo cáo vi phạm (/api/reports) cho USER / JOB / APPLICATION / REVIEW / POST / COMMENT
   Future<bool> submitReport({
     required String targetType,
     required String targetId,
     required String reason,
+    required List<String> evidenceImageUrls,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -422,6 +470,7 @@ class ApplicationProvider extends ChangeNotifier {
           'targetType': _reportTargetTypeToInt(targetType),
           'targetId': targetId.trim(),
           'reason': reason.trim(),
+          'evidenceImageUrls': evidenceImageUrls,
         },
       );
       if (response.statusCode == 200 || response.statusCode == 201) {

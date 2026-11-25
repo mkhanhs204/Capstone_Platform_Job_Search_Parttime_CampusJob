@@ -10,6 +10,7 @@ import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/status_badge.dart';
 import 'recruiter_candidates_screen.dart';
 import 'recruiter_create_job_screen.dart';
@@ -26,6 +27,7 @@ class RecruiterJobDetailScreen extends StatefulWidget {
 
 class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
   bool _expandDescription = false;
+  Map<String, dynamic>? _criteriaMeta;
 
   static String _formatDaysOfWeekVi(String raw) {
     const names = <int, String>{
@@ -57,12 +59,17 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<RecruiterProvider>().fetchJobManageDetail(widget.jobId);
+      _reload();
     });
   }
 
   Future<void> _reload() async {
-    await context.read<RecruiterProvider>().fetchJobManageDetail(widget.jobId);
+    final rec = context.read<RecruiterProvider>();
+    await rec.fetchJobManageDetail(widget.jobId);
+    final meta = await rec.fetchJobCriteriaManagement(widget.jobId);
+    if (mounted) {
+      setState(() => _criteriaMeta = meta);
+    }
   }
 
   bool _isExpired(RecruiterJobDetailDto job) {
@@ -224,9 +231,12 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
     final nameCtrl = TextEditingController();
     final valCtrl = TextEditingController();
     bool isRequired = true;
+    bool isSubmitting = false;
+    String? modalError;
 
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) => AlertDialog(
           title: const Text('Quản lý tiêu chí sàng lọc AI'),
@@ -237,6 +247,27 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (modalError != null) ...[
+                    Container(
+                      width: double.infinity,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppColors.errorLight,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                            color: AppColors.error.withValues(alpha: 0.4)),
+                      ),
+                      child: Text(
+                        modalError!,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.error,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
                   if (items.isEmpty)
                     const Text(
                       'Chưa có tiêu chí nào. Bạn có thể thêm tối đa 5 tiêu chí.',
@@ -263,14 +294,19 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                         trailing: IconButton(
                           icon: const Icon(Icons.delete_outline,
                               size: 18, color: AppColors.error),
-                          onPressed: () =>
-                              setModalState(() => items.removeAt(e.key)),
+                          onPressed: isSubmitting
+                              ? null
+                              : () => setModalState(() {
+                                    modalError = null;
+                                    items.removeAt(e.key);
+                                  }),
                         ),
                       );
                     }),
                   const Divider(height: 20),
                   TextField(
                     controller: nameCtrl,
+                    enabled: !isSubmitting,
                     decoration: const InputDecoration(
                       labelText: 'Tên tiêu chí (VD: Tiếng Anh)',
                       isDense: true,
@@ -279,6 +315,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                   const SizedBox(height: 8),
                   TextField(
                     controller: valCtrl,
+                    enabled: !isSubmitting,
                     decoration: const InputDecoration(
                       labelText: 'Mức yêu cầu (VD: Giao tiếp cơ bản)',
                       isDense: true,
@@ -290,33 +327,26 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                     value: isRequired,
                     title: const Text('Tiêu chí bắt buộc (*)',
                         style: TextStyle(fontSize: 13)),
-                    onChanged: (v) =>
-                        setModalState(() => isRequired = v ?? true),
+                    onChanged: isSubmitting
+                        ? null
+                        : (v) => setModalState(() => isRequired = v ?? true),
                   ),
                   Align(
                     alignment: Alignment.centerRight,
                     child: OutlinedButton.icon(
-                      onPressed: items.length >= 5
+                      onPressed: (isSubmitting || items.length >= 5)
                           ? null
                           : () {
                               final n = nameCtrl.text.trim();
                               final v = valCtrl.text.trim();
                               if (n.length < 2 || n.length > 150) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Tên tiêu chí phải từ 2 đến 150 ký tự.'),
-                                    backgroundColor: AppColors.warning,
-                                  ),
-                                );
+                                setModalState(() => modalError =
+                                    'Tên tiêu chí phải từ 2 đến 150 ký tự.');
                                 return;
                               }
                               if (v.length < 2 || v.length > 500) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Mô tả tiêu chí phải từ 2 đến 500 ký tự.'),
-                                    backgroundColor: AppColors.warning,
-                                  ),
-                                );
+                                setModalState(() => modalError =
+                                    'Mô tả tiêu chí phải từ 2 đến 500 ký tự.');
                                 return;
                               }
                               final isDup = items.any((it) =>
@@ -326,15 +356,12 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                       .toLowerCase() ==
                                   n.toLowerCase());
                               if (isDup) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Tiêu chí "$n" đã tồn tại.'),
-                                    backgroundColor: AppColors.warning,
-                                  ),
-                                );
+                                setModalState(() => modalError =
+                                    'Tiêu chí "$n" đã tồn tại.');
                                 return;
                               }
                               setModalState(() {
+                                modalError = null;
                                 items.add({
                                   'criterionName': n,
                                   'criterionValue': v,
@@ -354,30 +381,67 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(ctx),
+              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
               child: const Text('Hủy'),
             ),
             ElevatedButton(
-              onPressed: () async {
-                final ok = await context
-                    .read<RecruiterProvider>()
-                    .updateJobCriteria(job.id, items);
-                if (!ctx.mounted) return;
-                Navigator.pop(ctx);
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      ok
-                          ? 'Đã cập nhật tiêu chí sàng lọc AI.'
-                          : (context.read<RecruiterProvider>().errorMessage ??
-                              'Không thể cập nhật tiêu chí.'),
-                    ),
-                    backgroundColor: ok ? AppColors.success : AppColors.error,
-                  ),
-                );
-              },
-              child: const Text('Lưu thay đổi'),
+              onPressed: isSubmitting
+                  ? null
+                  : () async {
+                      final rec = context.read<RecruiterProvider>();
+                      final requiredCount =
+                          items.where((e) => e['isRequired'] == true).length;
+                      final confirmed = await showConfirmDialog(
+                        ctx,
+                        title: 'Xác nhận lưu tiêu chí AI?',
+                        message:
+                            'Bạn sắp cập nhật bộ tiêu chí sàng lọc AI gồm ${items.length} tiêu chí cho tin "${job.title}".',
+                        bullets: [
+                          'Số tiêu chí bắt buộc: $requiredCount.',
+                          'Quy tắc công bằng (BR-29): Ngay khi có ứng viên đầu tiên nộp đơn, bộ tiêu chí này sẽ bị khóa cứng và không thể chỉnh sửa nữa.',
+                        ],
+                        confirmLabel: 'Xác nhận lưu',
+                        cancelLabel: 'Xem lại',
+                      );
+                      if (!confirmed || !ctx.mounted) return;
+                      setModalState(() {
+                        isSubmitting = true;
+                        modalError = null;
+                      });
+                      final ok = await rec.updateJobCriteria(job.id, items);
+                      if (!ctx.mounted) return;
+                      if (ok) {
+                        Navigator.pop(ctx);
+                        if (!mounted) return;
+                        final meta = await rec.fetchJobCriteriaManagement(job.id);
+                        if (mounted) {
+                          setState(() => _criteriaMeta = meta);
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content:
+                                  Text('Đã cập nhật tiêu chí sàng lọc AI.'),
+                              backgroundColor: AppColors.success,
+                            ),
+                          );
+                        }
+                      } else {
+                        setModalState(() {
+                          isSubmitting = false;
+                          modalError = rec.errorMessage ??
+                              'Không thể cập nhật tiêu chí. Vui lòng thử lại.';
+                        });
+                      }
+                    },
+              child: isSubmitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Lưu thay đổi'),
             ),
           ],
         ),
@@ -552,15 +616,39 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                 runSpacing: 6,
                                 crossAxisAlignment: WrapCrossAlignment.center,
                                 children: [
-                                  StatusBadge(
-                                    status: job.status == 'DRAFT'
-                                        ? 'DRAFT'
-                                        : job.status == 'CLOSED'
-                                            ? 'CLOSED'
-                                            : (_isExpired(job)
-                                                ? 'EXPIRED'
-                                                : job.status),
-                                  ),
+                                  if (job.status == 'DRAFT')
+                                    const StatusBadge(status: 'DRAFT')
+                                  else if (job.status == 'CLOSED')
+                                    const StatusBadge(status: 'CLOSED')
+                                  else if (job.status == 'EXPIRED' ||
+                                      _isExpired(job))
+                                    const StatusBadge(status: 'EXPIRED')
+                                  else if (job.managerModerationStatus ==
+                                          'REJECTED' ||
+                                      job.aiModerationStatus == 'REJECTED')
+                                    const _SmallTag(
+                                      label: 'Bị từ chối',
+                                      bg: AppColors.errorLight,
+                                      fg: AppColors.error,
+                                    )
+                                  else if (job.managerModerationStatus ==
+                                      'CHANGES_REQUESTED')
+                                    const StatusBadge(
+                                        status: 'CHANGES_REQUESTED')
+                                  else if (job.managerModerationStatus ==
+                                          'PENDING' ||
+                                      (job.aiModerationStatus == 'FLAGGED' &&
+                                          job.managerModerationStatus !=
+                                              'APPROVED'))
+                                    const StatusBadge(status: 'PENDING_REVIEW')
+                                  else if (job.isHidden)
+                                    const _SmallTag(
+                                      label: 'Đang ẩn',
+                                      bg: AppColors.mist,
+                                      fg: AppColors.textSecondary,
+                                    )
+                                  else
+                                    StatusBadge(status: job.status),
                                   _SmallTag(
                                     label: jobTypeBadgeLabel(job.jobType),
                                     bg: AppColors.sky,
@@ -571,31 +659,6 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                       label: 'Tuyển gấp',
                                       bg: AppColors.urgentLight,
                                       fg: AppColors.urgent,
-                                    ),
-                                  if (job.isHidden)
-                                    const _SmallTag(
-                                      label: 'Đang ẩn',
-                                      bg: AppColors.mist,
-                                      fg: AppColors.textSecondary,
-                                    ),
-                                  if (job.managerModerationStatus ==
-                                          'REJECTED' ||
-                                      job.aiModerationStatus == 'REJECTED')
-                                    const _SmallTag(
-                                      label: 'Bị từ chối',
-                                      bg: AppColors.errorLight,
-                                      fg: AppColors.error,
-                                    )
-                                  else if (job.managerModerationStatus !=
-                                      'NOT_REQUIRED')
-                                    StatusBadge(
-                                        status: job.managerModerationStatus),
-                                  if (job.aiModerationStatus == 'FLAGGED' &&
-                                      job.managerModerationStatus != 'APPROVED')
-                                    const _SmallTag(
-                                      label: 'AI cảnh báo',
-                                      bg: AppColors.warningLight,
-                                      fg: AppColors.warning,
                                     ),
                                 ],
                               ),
@@ -671,7 +734,149 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                   ),
                                 ),
                               ],
-                              if (job.moderationReason != null &&
+                              if (job.managerModerationStatus ==
+                                  'CHANGES_REQUESTED') ...[
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.warningLight,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: AppColors.warning
+                                          .withValues(alpha: 0.45),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Row(
+                                        children: [
+                                          Icon(Icons.warning_amber_rounded,
+                                              size: 18,
+                                              color: AppColors.warning),
+                                          SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'Quản lý yêu cầu chỉnh sửa tin tuyển dụng',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.navy,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 6),
+                                      const Text(
+                                        'Lượt đăng tin (quota) của bạn vẫn được giữ nguyên. Hãy chỉnh sửa theo ghi chú và lưu lại để gửi Quản lý duyệt tiếp mà không tốn thêm quota.',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.navy,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                      if (job.moderationReason != null &&
+                                          job.moderationReason!
+                                              .trim()
+                                              .isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.9),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'Ghi chú từ Quản lý: ${job.moderationReason}',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.navy,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ] else if (job.managerModerationStatus ==
+                                      'REJECTED' ||
+                                  job.aiModerationStatus == 'REJECTED') ...[
+                                const SizedBox(height: 12),
+                                Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.errorLight,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: AppColors.error
+                                          .withValues(alpha: 0.35),
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Row(
+                                        children: [
+                                          Icon(Icons.block_rounded,
+                                              size: 18, color: AppColors.error),
+                                          SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'Tin tuyển dụng đã bị từ chối kiểm duyệt',
+                                              style: TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: AppColors.error,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      if (job.moderationReason != null &&
+                                          job.moderationReason!
+                                              .trim()
+                                              .isNotEmpty) ...[
+                                        const SizedBox(height: 8),
+                                        Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.all(8),
+                                          decoration: BoxDecoration(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.9),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'Lý do từ chối: ${job.moderationReason}',
+                                            style: const TextStyle(
+                                              fontSize: 12.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: AppColors.navy,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                      const SizedBox(height: 6),
+                                      const Text(
+                                        'Tin tuyển dụng này đã bị từ chối thẳng và ẩn khỏi hệ thống. Lượt đăng tin đã được hoàn lại vào số dư của bạn (nếu bị từ chối khi đang chờ duyệt) và hệ thống đã ghi nhận cảnh cáo vi phạm (đủ 5 lần tài khoản sẽ tự động bị khóa).',
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.navy,
+                                          height: 1.4,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ] else if (job.moderationReason != null &&
                                   job.moderationReason!.trim().isNotEmpty) ...[
                                 const SizedBox(height: 12),
                                 Container(
@@ -921,6 +1126,41 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                 ],
                               ),
                               const SizedBox(height: 8),
+                              if (_criteriaMeta?['isLocked'] == true &&
+                                  (_criteriaMeta?['lockReason']
+                                          ?.toString()
+                                          .isNotEmpty ??
+                                      false)) ...[
+                                Container(
+                                  width: double.infinity,
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.warningLight,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      const Icon(Icons.lock_outline_rounded,
+                                          size: 16, color: AppColors.sunDeep),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          _criteriaMeta!['lockReason']
+                                              .toString(),
+                                          style: const TextStyle(
+                                            fontSize: 12,
+                                            color: AppColors.sunDeep,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                               if (job.candidateCriteria.isEmpty)
                                 const Text(
                                   'Chưa thiết lập tiêu chí sàng lọc AI cho tin này.',
@@ -933,18 +1173,40 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                 Wrap(
                                   spacing: 8,
                                   runSpacing: 6,
-                                  children: job.candidateCriteria
-                                      .map(
-                                        (c) => Chip(
-                                          label: Text(
-                                            '${c.criterionName}: ${c.criterionValue}${c.isRequired ? ' (*)' : ''}',
-                                            style:
-                                                const TextStyle(fontSize: 12),
-                                          ),
-                                          backgroundColor: AppColors.sky,
-                                        ),
-                                      )
-                                      .toList(),
+                                  children: job.candidateCriteria.map((c) {
+                                    Map<String, dynamic>? stat;
+                                    final rawList = _criteriaMeta?['criteria'];
+                                    if (rawList is List) {
+                                      for (final item in rawList) {
+                                        if (item is Map<String, dynamic> &&
+                                            item['id'] == c.id) {
+                                          stat = item;
+                                          break;
+                                        }
+                                      }
+                                    }
+                                    final matched =
+                                        (stat?['matchedCount'] as num?)
+                                                ?.toInt() ??
+                                            0;
+                                    final noMatch =
+                                        (stat?['noMatchCount'] as num?)
+                                                ?.toInt() ??
+                                            0;
+                                    final unknown =
+                                        (stat?['unknownCount'] as num?)
+                                                ?.toInt() ??
+                                            0;
+                                    final hasStats =
+                                        matched + noMatch + unknown > 0;
+                                    return Chip(
+                                      label: Text(
+                                        '${c.criterionName}: ${c.criterionValue}${c.isRequired ? ' (*)' : ''}${hasStats ? '  [✓$matched · ✗$noMatch · ?$unknown]' : ''}',
+                                        style: const TextStyle(fontSize: 12),
+                                      ),
+                                      backgroundColor: AppColors.sky,
+                                    );
+                                  }).toList(),
                                 ),
                             ],
                           ),

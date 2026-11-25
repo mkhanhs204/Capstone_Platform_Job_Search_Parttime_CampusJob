@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
-import { ManagerShell, ReasonModal } from "../../components/manager"
+import { ConfirmModal, ManagerShell, ReasonModal } from "../../components/manager"
 import { Stars } from "../../components/recruiter"
 import { initials } from "../../components/seeker"
 import {
@@ -188,8 +188,9 @@ export default function Reviews() {
   const [starFilter, setStarFilter] = useState<number | null>(null)
   const [q, setQ] = useState("")
 
-  // Trạng thái modal ẩn đánh giá & xử lý
+  // Trạng thái modal ẩn / hiện đánh giá & xử lý
   const [hidingReview, setHidingReview] = useState<ReviewDto | null>(null)
+  const [unhidingReview, setUnhidingReview] = useState<ReviewDto | null>(null)
   const [togglingId, setTogglingId] = useState<number | null>(null)
 
   // Toast thông báo nổi trên đầu
@@ -788,7 +789,7 @@ export default function Reviews() {
                         <button
                           type="button"
                           disabled={togglingId === r.id}
-                          onClick={() => handleUnhideReview(r)}
+                          onClick={() => setUnhidingReview(r)}
                           className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 px-3.5 py-1.5 text-xs font-semibold text-emerald-700 transition disabled:opacity-50 cursor-pointer"
                         >
                           <SvgIcon name="eye" className="size-3.5" />
@@ -812,6 +813,23 @@ export default function Reviews() {
             )
           })}
         </div>
+      )}
+
+      {/* Popup xác nhận hiện lại đánh giá */}
+      {unhidingReview && (
+        <ConfirmModal
+          title={`Xác nhận hiện lại đánh giá #${unhidingReview.id}`}
+          subtitle={`${unhidingReview.companyName || unhidingReview.recruiterName || "Nhà tuyển dụng"} → ${unhidingReview.jobSeekerName || "Ứng viên"}`}
+          description="Đánh giá này sẽ được hiển thị công khai trở lại trên hồ sơ ứng viên. Bạn chắc chắn muốn tiếp tục?"
+          confirm="Hiện lại đánh giá"
+          tone="success"
+          loading={togglingId === unhidingReview.id}
+          onClose={() => setUnhidingReview(null)}
+          onConfirm={async () => {
+            await handleUnhideReview(unhidingReview)
+            setUnhidingReview(null)
+          }}
+        />
       )}
 
       {/* Modal nhập lý do khi ẩn đánh giá vi phạm */}

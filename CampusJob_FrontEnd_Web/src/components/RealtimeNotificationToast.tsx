@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { onRealtimeNotification, type RealtimeNotificationEvent } from "../services/realtimeNotifications"
 import { navigate } from "../routing"
-import { useStore } from "../store"
+import { ractions, useStore } from "../store"
 
 export function RealtimeNotificationToast() {
   const { user } = useStore()
@@ -12,6 +12,9 @@ export function RealtimeNotificationToast() {
     const unsubscribe = onRealtimeNotification((event) => {
       setCurrentToast({ ...event, ownerId: user?.id })
       setVisible(true)
+      if (user?.role === "recruiter" && event.payload?.quotaRefunded === true) {
+        void ractions.fetchQuota?.()
+      }
     })
     const reset = () => { setVisible(false); setCurrentToast(null) }
     window.addEventListener("cjs-notification-session-reset", reset)
@@ -20,7 +23,7 @@ export function RealtimeNotificationToast() {
       unsubscribe()
       window.removeEventListener("cjs-notification-session-reset", reset)
     }
-  }, [user?.id])
+  }, [user?.id, user?.role])
 
   useEffect(() => {
     if (!currentToast) return
@@ -47,7 +50,15 @@ export function RealtimeNotificationToast() {
         const ids = Array.isArray(p.jobIds) ? p.jobIds.join(",") : ""
         return `#/jobs?tab=matching&minScore=${p.minScore}${ids ? `&alertJobs=${ids}` : ""}`
       }
-      if (p.jobId != null) return `#/job/${p.jobId}`
+      if (p.jobId != null) {
+        if (user?.role === "recruiter" && event.notificationType === "JOB_MODERATION") {
+          const decision = String(p.decision ?? p.status ?? "").toUpperCase()
+          return decision === "CHANGES_REQUESTED"
+            ? `#/r/edit/${p.jobId}`
+            : `#/r/job/${p.jobId}`
+        }
+        return `#/job/${p.jobId}`
+      }
     }
     return "#/notifications"
   }

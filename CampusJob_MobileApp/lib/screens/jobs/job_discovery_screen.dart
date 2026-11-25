@@ -31,10 +31,12 @@ class JobDiscoveryScreen extends StatefulWidget {
     super.key,
     this.initialMatchingMinScore,
     this.initialAlertJobIds,
+    this.initialShowMatching = false,
   });
 
   final double? initialMatchingMinScore;
   final List<int>? initialAlertJobIds;
+  final bool initialShowMatching;
 
   @override
   State<JobDiscoveryScreen> createState() => _JobDiscoveryScreenState();
@@ -59,7 +61,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.initialMatchingMinScore != null) {
+    if (widget.initialMatchingMinScore != null || widget.initialShowMatching) {
       _activeTab = _JobsTab.matching;
       _matchingMinScore = widget.initialMatchingMinScore;
     }
@@ -687,7 +689,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                             ),
                           ),
                           Text(
-                            'Tìm thấy ${visibleJobs.length} việc làm phù hợp',
+                            'Tìm thấy ${(_activeTab == _JobsTab.matching || _activeTab == _JobsTab.saved) ? visibleJobs.length : jobProvider.totalCount} việc làm phù hợp',
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textSecondary,
@@ -800,6 +802,38 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                     padding: EdgeInsets.symmetric(vertical: 48),
                     child: Center(child: CircularProgressIndicator()),
                   )
+                else if ((_activeTab == _JobsTab.matching &&
+                        jobProvider.matchingError != null &&
+                        visibleJobs.isEmpty) ||
+                    (_activeTab == _JobsTab.saved &&
+                        jobProvider.savedError != null &&
+                        visibleJobs.isEmpty) ||
+                    (_activeTab != _JobsTab.matching &&
+                        _activeTab != _JobsTab.saved &&
+                        jobProvider.errorMessage != null &&
+                        visibleJobs.isEmpty))
+                  EmptyState(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Không thể tải danh sách việc làm',
+                    description: _activeTab == _JobsTab.matching
+                        ? (jobProvider.matchingError ??
+                            'Đã xảy ra lỗi khi tải gợi ý việc làm.')
+                        : _activeTab == _JobsTab.saved
+                            ? (jobProvider.savedError ??
+                                'Đã xảy ra lỗi khi tải việc làm đã lưu.')
+                            : (jobProvider.errorMessage ??
+                                'Vui lòng kiểm tra kết nối mạng và thử lại.'),
+                    buttonText: 'Thử lại',
+                    onButtonPressed: () {
+                      if (_activeTab == _JobsTab.matching) {
+                        jobProvider.fetchMatchingJobs();
+                      } else if (_activeTab == _JobsTab.saved) {
+                        jobProvider.fetchSavedJobs();
+                      } else {
+                        jobProvider.searchJobs();
+                      }
+                    },
+                  )
                 else if (visibleJobs.isEmpty)
                   EmptyState(
                     icon: Icons.work_off_outlined,
@@ -808,13 +842,23 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                         : 'Không tìm thấy công việc phù hợp',
                     description: _activeTab == _JobsTab.saved
                         ? 'Nhấn biểu tượng lưu trên thẻ việc làm để theo dõi tại đây.'
-                        : 'Thử xóa bớt bộ lọc hoặc thay đổi từ khóa tìm kiếm.',
+                        : _activeTab == _JobsTab.matching
+                            ? 'Thử tải lại gợi ý hoặc điều chỉnh lịch rảnh / tiêu chí tìm việc.'
+                            : 'Thử xóa bớt bộ lọc hoặc thay đổi từ khóa tìm kiếm.',
                     buttonText: _activeTab == _JobsTab.saved
                         ? 'Khám phá việc làm'
-                        : 'Đặt lại bộ lọc',
+                        : _activeTab == _JobsTab.matching
+                            ? 'Tải lại gợi ý'
+                            : 'Đặt lại bộ lọc',
                     onButtonPressed: () {
                       if (_activeTab == _JobsTab.saved) {
                         _switchTab(_JobsTab.all);
+                      } else if (_activeTab == _JobsTab.matching) {
+                        setState(() {
+                          _matchingMinScore = null;
+                          _alertJobIds = <int>{};
+                        });
+                        jobProvider.fetchMatchingJobs();
                       } else {
                         _clearAllFilters();
                       }

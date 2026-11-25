@@ -119,6 +119,15 @@ public class UpdateUserAccountStatusHandler
         user.AccountStatus = newStatus;
         user.UpdatedAtUtc = now;
 
+        // Khi Admin mở khóa tài khoản Nhà tuyển dụng bị khóa, đặt lại bộ đếm cảnh cáo từ chối tin về 0
+        if (previousStatus == AccountStatus.Blocked
+            && newStatus == AccountStatus.Active
+            && user.Recruiter is not null
+            && user.Recruiter.JobRejectionWarningCount > 0)
+        {
+            user.Recruiter.JobRejectionWarningCount = 0;
+        }
+
         // 9. Tạo bản ghi lịch sử
         var moderationAction = new ModerationAction
         {

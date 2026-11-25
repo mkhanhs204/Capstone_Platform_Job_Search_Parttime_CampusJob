@@ -64,44 +64,15 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
                 or PostModerationStatus.Hidden
                 || post.IsHidden;
 
-            if (_moderationNotificationService is not null)
+            if (_moderationNotificationService is not null && (wasUnderModeration || nowNeedsModeration))
             {
-                if (wasUnderModeration)
-                {
-                    await _moderationNotificationService.NotifyManagersPostUpdatedByAuthorAsync(
-                        post.Id,
-                        post.Content,
-                        decision.Status,
-                        post.ModerationStatus,
-                        post.IsHidden,
-                        cancellationToken);
-
-                    if (decision.Status is PostModerationStatus.PendingReview
-                        or PostModerationStatus.Flagged
-                        or PostModerationStatus.Hidden)
-                    {
-                        await _moderationNotificationService.NotifyAuthorPostPendingReviewAsync(
-                            post.UserId,
-                            post.Id,
-                            post.Content,
-                            cancellationToken);
-                    }
-                }
-                else if (nowNeedsModeration)
-                {
-                    await _moderationNotificationService.NotifyManagersPostUpdatedByAuthorAsync(
-                        post.Id,
-                        post.Content,
-                        decision.Status,
-                        post.ModerationStatus,
-                        post.IsHidden,
-                        cancellationToken);
-                    await _moderationNotificationService.NotifyAuthorPostPendingReviewAsync(
-                        post.UserId,
-                        post.Id,
-                        post.Content,
-                        cancellationToken);
-                }
+                await _moderationNotificationService.NotifyManagersPostUpdatedByAuthorAsync(
+                    post.Id,
+                    post.Content,
+                    decision.Status,
+                    post.ModerationStatus,
+                    post.IsHidden,
+                    cancellationToken);
             }
 
             return Result.Success();

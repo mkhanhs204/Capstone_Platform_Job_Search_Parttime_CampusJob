@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
+import AdminDropdown from "../../components/AdminDropdown"
 import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
 import { Card } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
@@ -345,16 +346,16 @@ export default function RJobs() {
       title="Tin tuyển dụng"
       intro="Quản lý danh sách tin đăng, theo dõi số lượng hồ sơ ứng tuyển và điều chỉnh trạng thái hiển thị."
       action={
-        <a href="#/r/new" className={`${linkBtn("accent")} shrink-0`}>
+        <a href="#/r/new" className={`${linkBtn("primary")} shrink-0`}>
           + Đăng tin mới
         </a>
       }
     >
       {/* KHỐI BỘ LỌC & TÌM KIẾM GỌN GÀNG */}
-      <div className="mb-6 rounded-2xl border border-rule bg-white p-3.5 shadow-sm space-y-3">
+      <div className="mb-6 rounded-2xl border border-rule bg-white p-4 shadow-xs space-y-3">
         {/* Hàng 1: Tìm kiếm rộng + Sắp xếp + Nút mở bộ lọc */}
         <div className="flex flex-wrap items-center gap-2.5">
-          <form onSubmit={handleSearch} className="relative flex-1 min-w-[240px]">
+          <form onSubmit={handleSearch} className="relative flex-1 min-w-[220px]">
             <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft">
               <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
                 <circle cx="11" cy="11" r="6" />
@@ -366,7 +367,7 @@ export default function RJobs() {
               placeholder="Tìm theo tiêu đề tin tuyển dụng..."
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
-              className="h-9 w-full rounded-xl border border-rule bg-snow pl-9 pr-8 text-xs text-navy outline-none focus:border-brand focus:bg-white transition-colors"
+              className="h-10 w-full rounded-xl border border-rule bg-snow pl-9 pr-8 text-[13px] text-navy outline-none focus:border-brand focus:bg-white transition-colors"
             />
             {keyword && (
               <button
@@ -385,17 +386,18 @@ export default function RJobs() {
             )}
           </form>
 
-          <select
+          <AdminDropdown
             value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as "NEWEST" | "DEADLINE_ASC" | "MOST_CANDIDATES" | "LOWEST_FILL")}
-            aria-label="Sắp xếp tin tuyển dụng"
-            className="h-9 rounded-xl border border-rule bg-snow px-3 py-0 text-xs font-semibold leading-9 text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
-          >
-            <option value="NEWEST">Sắp xếp: Mới nhất</option>
-            <option value="DEADLINE_ASC">Sắp hết hạn nộp</option>
-            <option value="MOST_CANDIDATES">Nhiều ứng viên nhất</option>
-            <option value="LOWEST_FILL">Thiếu người nhiều nhất</option>
-          </select>
+            onChange={(val) => setSortBy(val as "NEWEST" | "DEADLINE_ASC" | "MOST_CANDIDATES" | "LOWEST_FILL")}
+            ariaLabel="Sắp xếp tin tuyển dụng"
+            align="right"
+            options={[
+              { value: "NEWEST", label: "Sắp xếp: Mới nhất" },
+              { value: "DEADLINE_ASC", label: "Sắp hết hạn nộp" },
+              { value: "MOST_CANDIDATES", label: "Nhiều ứng viên nhất" },
+              { value: "LOWEST_FILL", label: "Thiếu người nhiều nhất" },
+            ]}
+          />
 
           {(() => {
             const advCount =
@@ -406,9 +408,9 @@ export default function RJobs() {
               <button
                 type="button"
                 onClick={() => setShowAdvancedFilters((v) => !v)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-xl border px-3.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`inline-flex h-10 items-center gap-1.5 rounded-xl border px-3.5 text-[13px] font-medium transition-colors cursor-pointer ${
                   showAdvancedFilters || advCount > 0
-                    ? "border-brand bg-sky/40 text-brand"
+                    ? "border-brand bg-sky/60 text-brand"
                     : "border-rule bg-white text-ink-soft hover:border-brand hover:text-navy"
                 }`}
               >
@@ -421,9 +423,9 @@ export default function RJobs() {
           })()}
         </div>
 
-        {/* Hàng 2: Tabs trạng thái & Thống kê số lượng */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-rule/70 pt-2.5">
-          <div className="flex flex-wrap gap-1.5">
+        {/* Hàng 2: Tabs trạng thái dạng segmented bar & Thống kê số lượng */}
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-rule/70 pt-3">
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1">
             {[
               ["ALL", "Tất cả"],
               ["Open", "Đang tuyển"],
@@ -439,10 +441,10 @@ export default function RJobs() {
                   setFilter(k)
                   setPage(1)
                 }}
-                className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                   filter === k
-                    ? "bg-navy text-white shadow-xs"
-                    : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
+                    ? "bg-white text-navy shadow-xs ring-1 ring-slate-200/80"
+                    : "text-ink-soft hover:text-navy"
                 }`}
               >
                 {l}
@@ -636,44 +638,54 @@ export default function RJobs() {
                   isAiRejected,
                 })
 
-                // Xác định Badge trạng thái cốt lõi duy nhất (tránh nhạt nhòa, không mâu thuẫn)
+                // Xác định Badge trạng thái cốt lõi duy nhất (soft badge + status dot, tiết chế màu sắc)
                 let primaryBadge: [string, string] = badge
+                let statusDotClass = "bg-slate-400"
                 if (normStatus === "Draft") {
-                  primaryBadge = ["Bản nháp", "bg-mist text-ink-soft"]
+                  primaryBadge = ["Bản nháp", "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80"]
+                  statusDotClass = "bg-slate-400"
                 } else if (normStatus === "Closed") {
-                  primaryBadge = ["Đã đóng", "bg-pink text-[#b4235a]"]
+                  primaryBadge = ["Đã đóng", "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80"]
+                  statusDotClass = "bg-slate-400"
                 } else if (isExpired) {
-                  primaryBadge = ["Đã hết hạn", "bg-danger/10 text-danger border border-danger/20 font-semibold"]
+                  primaryBadge = ["Đã hết hạn", "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80"]
+                  statusDotClass = "bg-slate-400"
                 } else if (isChangesRequested) {
-                  primaryBadge = ["⚠️ Tạm giữ: Cần chỉnh sửa", "bg-amber-100 text-amber-900 border border-amber-300 font-bold"]
+                  primaryBadge = ["Cần chỉnh sửa", "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80"]
+                  statusDotClass = "bg-amber-500"
                 } else if (isMgrRejected || isAiRejected) {
-                  primaryBadge = ["⛔ Bị từ chối", "bg-danger text-white font-bold"]
+                  primaryBadge = ["Bị từ chối", "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80"]
+                  statusDotClass = "bg-rose-500"
                 } else if (isMgrPending) {
-                  primaryBadge = ["⏳ Tạm giữ: Chờ duyệt", "bg-butter text-[#8a6a00] font-semibold"]
+                  primaryBadge = ["Chờ duyệt", "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80"]
+                  statusDotClass = "bg-amber-500"
                 } else if (isAiFlaggedPending) {
-                  primaryBadge = ["⚠️ AI cảnh báo", "bg-pink text-[#b4235a] font-semibold"]
+                  primaryBadge = ["AI cảnh báo", "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80"]
+                  statusDotClass = "bg-rose-500"
                 } else if (isAiScanning) {
-                  primaryBadge = ["🤖 Đang quét AI", "bg-butter text-[#8a6a00] font-semibold"]
+                  primaryBadge = ["Đang quét AI", "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80"]
+                  statusDotClass = "bg-amber-500"
                 } else if (normStatus === "Open") {
-                  primaryBadge = ["Đang tuyển", "bg-mint text-[#12793a] font-bold"]
+                  primaryBadge = ["Đang tuyển", "bg-emerald-50 text-emerald-700 ring-1 ring-inset ring-emerald-200/80"]
+                  statusDotClass = "bg-emerald-500"
                 }
 
-              // Nhận diện đường viền & nền card phân biệt trực quan
+              // Nhận diện đường viền & nền card phân biệt trực quan (viền rõ + viền trái theo trạng thái)
               const cardBorderClass = isChangesRequested
-                ? "border-l-4 !border-l-amber-500 bg-amber-50/15"
+                ? "!border-slate-300/85 border-l-4 !border-l-amber-500 bg-amber-50/15"
                 : isMgrRejected
-                ? "border-l-4 !border-l-danger bg-danger/5"
+                ? "!border-slate-300/85 border-l-4 !border-l-danger bg-danger/5"
                 : normStatus === "Draft"
-                ? "border-dashed border-rule bg-snow/25"
+                ? "border-dashed !border-slate-300 bg-snow/25"
                 : isExpired || normStatus === "Closed"
-                ? "border-rule bg-white opacity-85"
+                ? "!border-slate-300/80 bg-white opacity-85"
                 : p.urgent
-                ? "border-l-4 !border-l-sun border-rule bg-white"
-                : "border-rule bg-white"
+                ? "!border-slate-300/85 border-l-4 !border-l-sun bg-white"
+                : "!border-slate-300/85 bg-white"
 
               return (
                 <li key={p.id}>
-                  <Card className={`!p-5 transition-shadow hover:shadow-md ${cardBorderClass}`}>
+                  <Card className={`!p-5 !shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.06)] transition-shadow hover:!shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)] ${cardBorderClass}`}>
                     <div className="flex flex-wrap items-start justify-between gap-4">
                       {p.coverImageUrl && (
                         <img
@@ -681,53 +693,73 @@ export default function RJobs() {
                           src={p.coverImageUrl}
                           alt={`Ảnh bìa tin ${p.title}`}
                           loading="lazy"
-                          className="h-20 w-32 shrink-0 rounded-2xl border border-rule object-cover"
+                          className="h-20 w-32 shrink-0 rounded-xl border border-slate-200 object-cover"
                           onError={(event) => {
                             event.currentTarget.style.display = "none"
                           }}
                         />
                       )}
-                      <div className="min-w-0 flex-1 space-y-2">
+                      <div className="min-w-0 flex-1 space-y-2.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <a
                             href={`#/r/job/${p.id}`}
-                            className="font-display text-lg font-bold text-navy hover:text-brand hover:underline transition-colors"
+                            className="font-display text-[17px] font-semibold text-navy hover:text-brand hover:underline transition-colors"
                           >
                             {p.title}
                           </a>
                           {p.urgent && (
-                            <span className="rounded-full bg-sun px-2.5 py-0.5 text-[11px] font-bold text-navy">
+                            <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200/80">
                               Tuyển gấp
                             </span>
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-soft">
-                          <span className="font-semibold text-navy">{p.categoryName}</span>
-                          <span>·</span>
-                          <span className="font-bold text-[#12793a]">
-                            {formatSalary(p.salary, p.salaryType, jobType === JobType.ProjectDeadline)}
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[13px] tabular-nums text-ink-soft">
+                          <span className="inline-flex items-center gap-1.5 whitespace-nowrap text-slate-600">
+                            <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+                            </svg>
+                            <span>{p.categoryName}</span>
                           </span>
-                          <span>·</span>
+                          <span className="inline-flex items-center gap-1.5 font-semibold text-slate-900 whitespace-nowrap">
+                            <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="2" y="6" width="20" height="12" rx="2" />
+                              <circle cx="12" cy="12" r="2" />
+                            </svg>
+                            <span>{formatSalary(p.salary, p.salaryType, jobType === JobType.ProjectDeadline)}</span>
+                          </span>
                           {p.isRemote ? (
-                            <span className="rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold">
-                              Online / Từ xa
+                            <span className="inline-flex items-center gap-1.5 text-slate-600 whitespace-nowrap">
+                              <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <circle cx="12" cy="12" r="9" />
+                                <path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18" />
+                              </svg>
+                              <span>Online / Từ xa</span>
                             </span>
                           ) : (
-                            <span className="truncate max-w-xs">{p.address}</span>
+                            <span className="inline-flex items-center gap-1.5 min-w-0 max-w-xs text-slate-600">
+                              <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z" />
+                                <circle cx="12" cy="10" r="3" />
+                              </svg>
+                              <span className="truncate">{p.address}</span>
+                            </span>
                           )}
                           {p.expiredAtUtc && (
-                            <>
-                              <span>·</span>
-                              <span
-                                className={
-                                  isExpired
-                                    ? "font-semibold text-danger"
-                                    : isNearDeadline
-                                    ? "font-semibold text-amber-800"
-                                    : "text-ink-soft"
-                                }
-                              >
+                            <span
+                              className={`inline-flex items-center gap-1.5 whitespace-nowrap ${
+                                isExpired
+                                  ? "font-medium text-rose-600"
+                                  : isNearDeadline
+                                  ? "font-medium text-amber-700"
+                                  : "text-slate-500"
+                              }`}
+                            >
+                              <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 opacity-75" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                                <rect x="3" y="4" width="18" height="18" rx="2" />
+                                <path d="M16 2v4M8 2v4M3 10h18" />
+                              </svg>
+                              <span>
                                 Hạn nộp:{" "}
                                 {new Date(p.expiredAtUtc).toLocaleDateString("vi-VN", {
                                   day: "2-digit",
@@ -736,60 +768,73 @@ export default function RJobs() {
                                 })}
                                 {isNearDeadline && " (Sắp hết hạn)"}
                               </span>
-                            </>
+                            </span>
                           )}
                         </div>
 
                         {/* Thông điệp cảnh báo rõ ràng khi tin gặp sự cố */}
                         {isChangesRequested && (
-                          <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-100/60 px-3.5 py-2 text-xs font-medium text-amber-900">
-                            <span className="text-sm">⚠️</span>
+                          <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs font-medium text-amber-900">
+                            <svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" />
+                              <path d="M12 9v4M12 17h.01" />
+                            </svg>
                             <div>
                               <span>Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản trị viên yêu cầu điều chỉnh lại nội dung. Vui lòng bấm <b>"Sửa tin ngay"</b> để hoàn tất.</span>
                             </div>
                           </div>
                         )}
                         {isMgrPending && normStatus === "Open" && (
-                          <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-800">
-                            <span className="text-sm">⏳</span>
+                          <div className="mt-2 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2 text-xs font-medium text-amber-800">
+                            <svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <circle cx="12" cy="12" r="9" />
+                              <path d="M12 7v5l3 2" />
+                            </svg>
                             <div>
                               <span>Tin đã xuất bản nhưng <b>đang chờ Quản trị viên phê duyệt</b> trước khi hiển thị công khai tới ứng viên.</span>
                             </div>
                           </div>
                         )}
                         {isMgrRejected && (
-                          <div className="mt-2 flex items-center gap-2 rounded-xl border border-danger/20 bg-danger/10 px-3 py-1.5 text-xs font-medium text-danger">
-                            <span>⛔</span>
+                          <div className="mt-2 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50/80 px-3 py-2 text-xs font-medium text-rose-700">
+                            <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-rose-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <circle cx="12" cy="12" r="9" />
+                              <path d="m9 9 6 6M15 9l-6 6" />
+                            </svg>
                             <span>Tin tuyển dụng đã bị Quản trị viên từ chối phê duyệt và không được hiển thị tới ứng viên.</span>
                           </div>
                         )}
                       </div>
 
-                      {/* Góc phải: Loại hình + Trạng thái chính */}
+                      {/* Góc phải: Loại hình trung tính + Trạng thái chính có status dot */}
                       <div className="flex flex-wrap items-center gap-2">
-                        <Pill t={getJobTypeBadge(p.jobType)} />
-                        <Pill t={primaryBadge} />
+                        <span className="inline-flex items-center whitespace-nowrap rounded-full border border-slate-200/80 bg-slate-100/80 px-2.5 py-0.5 text-xs font-medium text-slate-700">
+                          {getJobTypeBadge(p.jobType)[0]}
+                        </span>
+                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${primaryBadge[1]}`}>
+                          <span className={`size-1.5 rounded-full ${statusDotClass}`} aria-hidden="true" />
+                          <span>{primaryBadge[0]}</span>
+                        </span>
                         {p.isHidden && !isChangesRequested && !isMgrPending && !isMgrRejected && (
-                          <span className="rounded-full bg-amber-50 text-amber-800 border border-amber-200 px-3 py-1 text-xs font-bold">
+                          <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
                             Đang ẩn
                           </span>
                         )}
                       </div>
                     </div>
 
-                    {/* Hàng dưới: Thống kê ca làm, Tiến độ tuyển & Các nút thao tác phân cấp rõ ràng */}
+                    {/* Hàng dưới: Thông số gọn & Các nút thao tác phân cấp rõ ràng */}
                     <div className="mt-4 flex flex-wrap items-center justify-between gap-4 border-t border-rule pt-4">
                       {(() => {
                         const vac = (p.totalVacancies && p.totalVacancies > 0) ? p.totalVacancies : (p.vacancies || 1)
                         const confirmed = p.totalConfirmed ?? 0
 
                         return (
-                          <div className="flex flex-wrap items-center gap-2 sm:gap-3 text-xs text-ink-soft">
-                            <span>
-                              Đã tuyển: <b className="text-navy">{confirmed}/{vac}</b>
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] tabular-nums text-slate-600">
+                            <span className="whitespace-nowrap">
+                              Đã tuyển: <b className="font-semibold text-slate-900">{confirmed}/{vac}</b>
                             </span>
-
-                            <span>·</span>
+                            <span className="text-slate-300" aria-hidden="true">·</span>
 
                             {jobType === JobType.ProjectDeadline ? (
                               p.deadline ? (
@@ -798,18 +843,18 @@ export default function RJobs() {
                                     (new Date(p.deadline).getTime() - Date.now()) / (1000 * 60 * 60 * 24)
                                   )
                                   return (
-                                    <span className="inline-flex items-center gap-1.5">
+                                    <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                                       <span>Bàn giao:</span>
-                                      <b className="text-navy">
+                                      <b className="font-semibold text-slate-900">
                                         {new Date(p.deadline).toLocaleDateString("vi-VN")}
                                       </b>
                                       <span
-                                        className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium ring-1 ring-inset ${
                                           diffDays < 0
-                                            ? "bg-danger/10 text-danger"
+                                            ? "bg-rose-50 text-rose-700 ring-rose-200/80"
                                             : diffDays <= 3
-                                            ? "bg-amber-100 text-amber-800"
-                                            : "bg-indigo-50 text-indigo-700"
+                                            ? "bg-amber-50 text-amber-800 ring-amber-200/80"
+                                            : "bg-white text-slate-600 ring-slate-200"
                                         }`}
                                       >
                                         {diffDays > 0
@@ -826,11 +871,11 @@ export default function RJobs() {
                               )
                             ) : jobType === JobType.RecurringParttime ? (
                               <span>
-                                <b className="text-navy">{p.totalRecurringShifts ?? p.totalShifts}</b> nhóm ca định kỳ
+                                <b className="font-semibold text-slate-900">{p.totalRecurringShifts ?? p.totalShifts}</b> nhóm ca định kỳ
                               </span>
                             ) : (
                               <span>
-                                <b className="text-navy">{p.totalShifts}</b> ca làm việc
+                                <b className="font-semibold text-slate-900">{p.totalShifts}</b> ca làm việc
                               </span>
                             )}
                           </div>
@@ -856,7 +901,7 @@ export default function RJobs() {
                           )
                         )}
 
-                        {isChangesRequested ? (
+                        {isChangesRequested && !isExpired ? (
                           <a
                             href={`#/r/edit/${p.id}`}
                             className="rounded-full bg-amber-500 hover:bg-amber-600 text-white px-4 py-1.5 text-xs font-bold shadow-sm transition-colors"
@@ -891,9 +936,12 @@ export default function RJobs() {
                             type="button"
                             disabled
                             title="Tin đã quá hạn nhận hồ sơ, không thể chỉnh sửa."
-                            className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-400 cursor-not-allowed inline-flex items-center gap-1 opacity-70"
+                            className="rounded-full border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-500 cursor-not-allowed inline-flex items-center gap-1.5"
                           >
-                            <span>🔒</span>
+                            <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="3" y="11" width="18" height="11" rx="2" />
+                              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                            </svg>
                             <span>Đã hết hạn nộp</span>
                           </button>
                         ) : null}

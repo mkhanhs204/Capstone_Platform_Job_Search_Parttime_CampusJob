@@ -15,6 +15,7 @@ import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/campusjob_logo.dart';
 import '../jobs/job_detail_screen.dart';
+import '../jobs/job_discovery_screen.dart';
 import '../jobs/job_filter_sheet.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/profile_workspace_screen.dart';
@@ -62,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
       if (authProvider.isAuthenticated &&
           (authProvider.currentUser?.isJobSeeker ?? false)) ...[
         jobProvider.fetchMatchingJobs(),
+        jobProvider.fetchSavedJobs(),
         context.read<NotificationProvider>().fetchNotifications(),
       ],
     ]);
@@ -327,7 +329,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     _SectionHeading(
                       title: 'Việc làm gợi ý cho bạn',
                       badgeText: 'Được gợi ý cho bạn',
-                      onSeeAll: widget.onOpenSearch,
+                      onSeeAll: () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const JobDiscoveryScreen(
+                            initialShowMatching: true,
+                          ),
+                        ),
+                      ),
                     ),
                     const SizedBox(height: 12),
                     _buildJobsList(
@@ -336,12 +345,18 @@ class _HomeScreenState extends State<HomeScreen> {
                       isLoading: jobProvider.isLoadingMatching,
                       isGuest: isGuest,
                       jobProvider: jobProvider,
-                      emptyWidget: _EmptyJobsPlaceholder(
-                        message:
-                            'Chưa có gợi ý khớp với lịch rảnh hiện tại. Hãy cập nhật lịch rảnh của bạn!',
-                        actionLabel: 'Cập nhật lịch rảnh',
-                        onRetry: widget.onOpenSchedule,
-                      ),
+                      emptyWidget: jobProvider.matchingError != null
+                          ? _EmptyJobsPlaceholder(
+                              message: jobProvider.matchingError!,
+                              actionLabel: 'Thử lại',
+                              onRetry: () => jobProvider.fetchMatchingJobs(),
+                            )
+                          : _EmptyJobsPlaceholder(
+                              message:
+                                  'Chưa có gợi ý khớp với lịch rảnh hiện tại. Hãy cập nhật lịch rảnh của bạn!',
+                              actionLabel: 'Cập nhật lịch rảnh',
+                              onRetry: widget.onOpenSchedule,
+                            ),
                     ),
                   ],
                   const SizedBox(height: 8),
@@ -1388,7 +1403,7 @@ class _HomeJobCard extends StatelessWidget {
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
-                              'Phù hợp ${(job.matchScore! <= 1.0 ? job.matchScore! * 100 : job.matchScore!).round().clamp(0, 100)}%',
+                              'Phù hợp ${job.matchScore!.round().clamp(0, 100)}%',
                               style: const TextStyle(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w700,

@@ -1,6 +1,6 @@
 import { normalizeJobType, getJobTypeBadge } from "../api/recruiters"
 import { payText, type Job } from "../data"
-import type { JobSummaryDto, MatchingJobDto } from "../api/jobs"
+import type { JobSummaryDto, MatchingJobDto, ScoreExplanationDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
 import { formatShiftSalaryVi } from "../api/applications"
 import { actions, useStore } from "../store"
@@ -31,7 +31,7 @@ function formatPosted(dateStr: string): string {
 
 export type JobCardInput =
   | Job
-  | (JobSummaryDto & { highlights?: string[] })
+  | (JobSummaryDto & { highlights?: string[]; explanation?: ScoreExplanationDto | null })
   | SavedJobDto
   | MatchingJobDto
 
@@ -67,12 +67,18 @@ export function JobCard({ j }: { j: JobCardInput }) {
     "matchScore" in j && j.matchScore != null ? Number(j.matchScore) : null
   const matchPercent =
     rawMatchScore != null && rawMatchScore > 0
-      ? Math.round(rawMatchScore > 1 ? rawMatchScore : rawMatchScore * 100)
+      ? Math.round(rawMatchScore)
       : null
 
   const distanceKm =
     "distanceKm" in j && j.distanceKm != null && Number(j.distanceKm) > 0
       ? Number(j.distanceKm)
+      : null
+
+  const explanation: ScoreExplanationDto | null = isMatchingDto
+    ? j.explanation ?? null
+    : "explanation" in j && j.explanation
+      ? j.explanation
       : null
 
   const highlights: string[] = isMatchingDto
@@ -113,13 +119,19 @@ export function JobCard({ j }: { j: JobCardInput }) {
     : isMatchingDto
       ? j.availableShiftsCount != null
         ? j.availableShiftsCount > 0
-          ? `${j.availableShiftsCount} ca còn chỗ`
+          ? isProject
+            ? `${j.availableShiftsCount} vị trí còn trống`
+            : `${j.availableShiftsCount} ca còn chỗ`
           : null
         : null
       : dto
         ? j.availableShiftsCount > 0
-          ? `${j.availableShiftsCount} ca còn chỗ`
-          : "Hết ca"
+          ? isProject
+            ? `${j.availableShiftsCount} vị trí còn trống`
+            : `${j.availableShiftsCount} ca còn chỗ`
+          : isProject
+            ? "Đủ số lượng"
+            : "Hết ca"
         : "shiftType" in j
           ? j.shiftType
           : null
@@ -303,6 +315,15 @@ export function JobCard({ j }: { j: JobCardInput }) {
             </span>
           )}
         </div>
+
+        {explanation && (
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-600">
+            <span className="rounded-md bg-slate-100 px-2 py-0.5">📍 Khoảng cách {Math.round((explanation.distanceScore ?? 0) * 100)}%</span>
+            <span className="rounded-md bg-slate-100 px-2 py-0.5">💰 Lương {Math.round((explanation.salaryScore ?? 0) * 100)}%</span>
+            <span className="rounded-md bg-slate-100 px-2 py-0.5">🏷️ Ngành {Math.round((explanation.categoryScore ?? 0) * 100)}%</span>
+            <span className="rounded-md bg-slate-100 px-2 py-0.5">⏰ Lịch {Math.round((explanation.scheduleScore ?? 0) * 100)}%</span>
+          </div>
+        )}
 
         {highlights.length > 0 && (
           <div className="mt-3 flex flex-wrap gap-1.5 border-t border-rule/60 pt-3">
