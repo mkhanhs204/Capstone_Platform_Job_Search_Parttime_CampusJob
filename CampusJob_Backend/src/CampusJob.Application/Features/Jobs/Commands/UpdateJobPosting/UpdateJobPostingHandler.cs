@@ -77,8 +77,12 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
 
             var previousModerationStatus = job.ManagerModerationStatus;
 
-            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN (va khong bi tu choi kiem duyet)
+            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN (chua qua han va khong bi tu choi kiem duyet)
+            var isExpiredByTime = job.Status == JobStatus.Open
+                && job.ExpiredAtUtc.HasValue
+                && job.ExpiredAtUtc.Value <= DateTime.UtcNow;
             if (job.Status is JobStatus.Closed or JobStatus.Expired
+                || isExpiredByTime
                 || job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
                 || job.AiModerationStatus == JobAiModerationStatus.Rejected)
                 throw new AppException(ErrorCode.JobStatusNotEditable);
@@ -399,6 +403,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             try
             {
+                if (job.Status == JobStatus.Open
+                    && !jobHasApplications
+                    && previousModerationStatus != JobManagerModerationStatus.ChangesRequested
+                    && await _jobRepository.HasApplicationsForJobForUpdateAsync(job.Id, cancellationToken))
+                {
+                    throw new AppException(ErrorCode.AppliedJobCannotBeModified);
+                }
+
                 await _jobRepository.ValidateShiftChangesForUpdateAsync(job, nowUtc, cancellationToken);
                 if (publishingFromDraft)
                 {

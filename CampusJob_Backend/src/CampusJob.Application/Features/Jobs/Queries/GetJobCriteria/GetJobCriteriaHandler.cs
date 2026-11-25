@@ -44,7 +44,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
         {
             var totalApps = job.Applications.Count;
             var isStatusClosedOrExpired = job.Status is JobStatus.Closed or JobStatus.Expired
-                || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow);
+                || (job.Status == JobStatus.Open && job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow);
             var isModerationRejected = job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
                 || job.AiModerationStatus == JobAiModerationStatus.Rejected;
             var isLocked = totalApps > 0 || isStatusClosedOrExpired || isModerationRejected;

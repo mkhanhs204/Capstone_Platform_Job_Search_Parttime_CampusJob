@@ -125,13 +125,17 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 WorkEndsAtUtc = workWindow?.EndUtc,
                 FirstShiftEndsAtUtc = app.JobRecurringShift is { } firstRec
                     ? VietnamTimeHelper.GetRecurringFirstShiftEndUtc(firstRec)
-                    : null,
+                    : app.JobTimeSlot is not null
+                        ? workWindow?.EndUtc
+                        : null,
                 JobType = (app.Job ?? job).JobType,
                 Deadline = (app.Job ?? job).Deadline,
                 IsRemote = (app.Job ?? job).IsRemote,
                 WorkDate = app.JobRecurringShift?.StartDate
                     ?? app.JobTimeSlot?.WorkDate
-                    ?? ((app.Job ?? job).JobType == JobType.ProjectDeadline && (app.Job ?? job).Deadline.HasValue ? DateOnly.FromDateTime((app.Job ?? job).Deadline!.Value) : DateOnly.MinValue),
+                    ?? ((app.Job ?? job).JobType == JobType.ProjectDeadline && (app.Job ?? job).Deadline.HasValue
+                        ? DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime((app.Job ?? job).Deadline!.Value))
+                        : DateOnly.MinValue),
                 StartTime = app.JobRecurringShift?.StartTime ?? app.JobTimeSlot?.StartTime ?? TimeSpan.Zero,
                 EndTime = app.JobRecurringShift?.EndTime ?? app.JobTimeSlot?.EndTime ?? TimeSpan.Zero,
                 ShiftVacancies = app.JobRecurringShift?.Vacancies

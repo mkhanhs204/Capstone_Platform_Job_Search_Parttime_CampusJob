@@ -275,6 +275,20 @@ public class GetJobCriteriaHandlerTests
         Assert.Equal("PENDING", result.Value.ManagerModerationStatus);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldNotLockCriteria_WhenDraftJobHasPastExpiredAtUtc()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.ExpiredAtUtc = DateTime.UtcNow.AddDays(-5);
+        _jobRepo.JobToReturn = job;
+
+        var result = await CreateHandler().HandleAsync(new GetJobCriteriaQuery(100));
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.IsLocked);
+        Assert.Null(result.Value.LockReason);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES
     // =========================================================================

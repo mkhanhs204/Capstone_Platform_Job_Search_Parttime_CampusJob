@@ -1101,10 +1101,7 @@ class _PendingCandidateRow extends StatelessWidget {
         ),
       ),
       subtitle: Text(
-        (c.aiScreeningStatus?.toUpperCase() == 'COMPLETED' &&
-                c.totalCriteriaCount > 0)
-            ? '${c.jobTitle} • AI ${c.matchedCriteriaCount}/${c.totalCriteriaCount}'
-            : c.jobTitle,
+        c.jobTitle,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(

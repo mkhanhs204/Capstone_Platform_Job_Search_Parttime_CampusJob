@@ -483,7 +483,6 @@ export interface JobCandidateItemDto {
   workDate?: string | null
   startTime?: string | null
   endTime?: string | null
-  deadline?: string | null
   workStartsAtUtc?: string | null
   workEndsAtUtc?: string | null
   firstShiftEndsAtUtc?: string | null

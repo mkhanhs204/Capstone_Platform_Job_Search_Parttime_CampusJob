@@ -152,6 +152,33 @@ public class CloseJobPostingHandlerTests
         Assert.Equal(ErrorCode.CannotCloseModeratedJob, ex.ErrorCode);
     }
 
+    [Theory]
+    [InlineData(JobAiModerationStatus.Pending)]
+    [InlineData(JobAiModerationStatus.Rejected)]
+    public async Task HandleAsync_ShouldThrowCannotCloseModeratedJob_WhenAiModerationPendingOrRejected(JobAiModerationStatus aiStatus)
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        var job = CreateSampleJob(jobId: 100, recruiterId: "recruiter_test_1", status: JobStatus.Open);
+        job.AiModerationStatus = aiStatus;
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(new CloseJobPostingCommand(JobId: 100)));
+        Assert.Equal(ErrorCode.CannotCloseModeratedJob, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOnlyOpenJobCanBeClosed_WhenOpenJobExpiredByTime()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        var job = CreateSampleJob(jobId: 100, recruiterId: "recruiter_test_1", status: JobStatus.Open);
+        job.ExpiredAtUtc = DateTime.UtcNow.AddMinutes(-5);
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(new CloseJobPostingCommand(JobId: 100)));
+        Assert.Equal(ErrorCode.OnlyOpenJobCanBeClosed, ex.ErrorCode);
+        Assert.Equal(0, _jobRepo.UpdateCallCount);
+    }
+
     // =========================================================================
     // 6. KIEM THU DONG TIN THANH CONG (SUCCESSFUL CLOSE)
     // =========================================================================
