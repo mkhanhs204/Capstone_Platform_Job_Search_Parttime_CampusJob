@@ -423,8 +423,8 @@ void main() {
 
       expect(find.text('Trang chủ'), findsWidgets);
       expect(find.text('Tìm việc'), findsWidgets);
-      expect(find.text('Lịch rảnh'), findsWidgets);
-      expect(find.text('Đã lưu'), findsWidgets);
+      expect(find.text('Lịch cá nhân'), findsWidgets);
+      expect(find.text('Việc của tôi'), findsWidgets);
       expect(find.text('Cá nhân'), findsWidgets);
 
       expect(find.text('Tổng quan'), findsNothing);
@@ -443,7 +443,7 @@ void main() {
       expect(find.text('Tài khoản'), findsWidgets);
 
       expect(find.text('Trang chủ'), findsNothing);
-      expect(find.text('Lịch rảnh'), findsNothing);
+      expect(find.text('Lịch cá nhân'), findsNothing);
     });
 
     testWidgets('RegisterScreen toggles CompanyName field when selecting Nhà tuyển dụng',

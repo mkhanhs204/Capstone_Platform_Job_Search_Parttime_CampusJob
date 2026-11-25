@@ -16,7 +16,6 @@ import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../applications/my_applications_screen.dart';
 import '../community/community_feed_screen.dart';
-import '../jobs/saved_jobs_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../schedule/preferences_screen.dart';
 import 'change_password_screen.dart';
@@ -400,9 +399,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ListTile(
                         leading: const Icon(Icons.work_history_outlined,
                             color: AppColors.primary),
-                        title: const Text('Ca làm & Đơn ứng tuyển'),
+                        title: const Text('Việc của tôi'),
                         subtitle: const Text(
-                          'Theo dõi ứng tuyển, Offer & check-in QR',
+                          'Đơn ứng tuyển, lời mời nhận ca & tin đã lưu',
                           style: TextStyle(fontSize: 12),
                         ),
                         trailing: const Icon(Icons.chevron_right),
@@ -474,12 +473,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ListTile(
                         leading: const Icon(Icons.bookmark_outline_rounded,
                             color: AppColors.primary),
-                        title: const Text('Việc làm đã lưu'),
+                        title: const Text('Đã lưu'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => const SavedJobsScreen()),
+                              builder: (_) => const MyApplicationsScreen(
+                                    initialTabIndex: 2,
+                                  )),
                         ),
                       ),
                       const Divider(height: 1),

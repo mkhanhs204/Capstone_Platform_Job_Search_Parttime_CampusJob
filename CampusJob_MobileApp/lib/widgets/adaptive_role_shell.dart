@@ -69,7 +69,7 @@ class AdaptiveRoleShell extends StatelessWidget {
               labelTextStyle: WidgetStateProperty.resolveWith((states) {
                 final selected = states.contains(WidgetState.selected);
                 return TextStyle(
-                  fontSize: 11.5,
+                  fontSize: 11,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
                   color: selected
                       ? accentColor
