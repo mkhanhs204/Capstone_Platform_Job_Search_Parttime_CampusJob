@@ -339,12 +339,6 @@ export default function RJobDetail({ id }: { id: number }) {
   const isAiFlaggedPending = isAiFlagged && !isMgrApproved
   const isAiRejected = aiBadge[0] === "AI: Từ chối"
 
-  const isEditable =
-    !isMgrRejected &&
-    !isAiRejected &&
-    (normStatus === "Draft" ||
-      (normStatus === "Open" && ((job.totalApplications ?? 0) === 0 || isChangesRequested)))
-
   const jobType = normalizeJobType(job.jobType)
   const isRecurring = jobType === JobType.RecurringParttime
   const isProject = jobType === JobType.ProjectDeadline
@@ -357,6 +351,12 @@ export default function RJobDetail({ id }: { id: number }) {
   const isExpired =
     normStatus !== "Draft" &&
     (normStatus === "Expired" || Boolean(effectiveExpiredAt && effectiveExpiredAt.getTime() < Date.now()))
+
+  const isEditable =
+    !isMgrRejected &&
+    !isAiRejected &&
+    (normStatus === "Draft" ||
+      (normStatus === "Open" && !isExpired && ((job.totalApplications ?? 0) === 0 || isChangesRequested)))
 
   const { canToggleVisibility, canCloseJob } = getJobActionPermissions({
     normStatus,

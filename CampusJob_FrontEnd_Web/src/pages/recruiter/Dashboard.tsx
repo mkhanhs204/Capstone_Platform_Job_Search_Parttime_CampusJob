@@ -811,11 +811,6 @@ export default function Dashboard() {
                             <p className="truncate font-display text-sm font-bold text-navy">
                               {c.fullName}
                             </p>
-                            {c.aiScreeningStatus === "COMPLETED" && (
-                              <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 border border-emerald-200">
-                                {c.matchedCriteriaCount}/{c.totalCriteriaCount} AI
-                              </span>
-                            )}
                           </div>
                           <p className="mt-0.5 truncate text-xs text-ink-soft">
                             {c.jobTitle} ·{" "}

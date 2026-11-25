@@ -1360,6 +1360,42 @@ public class UpdateJobPostingHandlerTests
         Assert.Equal(5, job.Vacancies);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldThrowJobStatusNotEditable_WhenOpenJobExpiredByTime()
+    {
+        // Arrange: Tin OPEN đã quá hạn ExpiredAtUtc nhưng background worker chưa kịp chuyển trạng thái Expired
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ExpiredAtUtc = DateTime.UtcNow.AddMinutes(-10);
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand() with
+        {
+            ExpiredAtUtc = DateTime.UtcNow.AddDays(5)
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
+        Assert.False(_unitOfWork.TransactionCommitted);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppliedJobCannotBeModified_WhenApplicationArrivesConcurrentlyDuringModeration()
+    {
+        // Arrange: Lúc đọc ban đầu chưa có đơn, nhưng trong lúc chờ AI moderation thì ứng viên vừa nộp đơn
+        var job = CreateSampleJob(status: JobStatus.Open);
+        _jobRepo.JobToReturn = job;
+        _jobRepo.HasApplicationsForUpdate = true;
+
+        var command = CreateValidCommand() with { Title = "Tiêu đề mới khi bị race condition" };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.True(_unitOfWork.TransactionRolledBack);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES (ĐẶT Ở CUỐI FILE)
     // =========================================================================
@@ -1375,6 +1411,8 @@ public class UpdateJobPostingHandlerTests
     private sealed class FakeJobRepository : IJobRepository
     {
         public Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public bool HasApplicationsForUpdate { get; set; }
+        public Task<bool> HasApplicationsForJobForUpdateAsync(long jobId, CancellationToken cancellationToken = default) => Task.FromResult(HasApplicationsForUpdate);
         public Job? JobToReturn { get; set; }
         public readonly HashSet<int> ExistingCategoryIds = new() { 1, 2, 3 };
 

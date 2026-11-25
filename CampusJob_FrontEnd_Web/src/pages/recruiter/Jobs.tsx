@@ -856,7 +856,7 @@ export default function RJobs() {
                           )
                         )}
 
-                        {isChangesRequested ? (
+                        {isChangesRequested && !isExpired ? (
                           <a
                             href={`#/r/edit/${p.id}`}
                             className="rounded-full bg-amber-500 hover:bg-amber-600 text-white px-4 py-1.5 text-xs font-bold shadow-sm transition-colors"

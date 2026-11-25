@@ -62,7 +62,9 @@ public class UpdateJobCriteriaHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        var isExpiredByTime = job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow;
+        var isExpiredByTime = job.Status == JobStatus.Open
+            && job.ExpiredAtUtc.HasValue
+            && job.ExpiredAtUtc.Value <= DateTime.UtcNow;
         if (job.Status is JobStatus.Closed or JobStatus.Expired
             || isExpiredByTime
             || job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
@@ -103,10 +105,14 @@ public class UpdateJobCriteriaHandler
             })
             .ToList();
 
-        // Neu Job dang OPEN va tieu chi thay doi, chay lai AI Moderation tren ban nhap truoc khi mo transaction ghi DB
-        // (khong giu row lock trong luc cho Gemini API tra ve, va khong mutate entity som neu co ung vien nop don xen ngang)
+        // Neu Job dang OPEN (va khong o trang thai Manager yeu cau chinh sua) va tieu chi thay doi,
+        // chay lai AI Moderation tren ban nhap truoc khi mo transaction ghi DB
+        // (khong giu row lock trong luc cho Gemini API tra ve, va khong mutate entity som neu co ung vien nop don xen ngang).
+        // Neu tin dang o ChangesRequested, dong bo voi UpdateJobPostingHandler: bo qua AI va chuyen thang ve Pending cho Manager duyet.
         CampusJob.Application.Features.Moderation.DTOs.AiModerationResult? moderationDecision = null;
-        if (job.Status == JobStatus.Open)
+        bool bypassAiForChangesRequested = job.Status == JobStatus.Open
+            && previousModerationStatus == JobManagerModerationStatus.ChangesRequested;
+        if (job.Status == JobStatus.Open && !bypassAiForChangesRequested)
         {
             var moderationDraft = new Job
             {
@@ -143,12 +149,16 @@ public class UpdateJobCriteriaHandler
                 job.JobCandidateCriteria.Add(criterion);
             }
 
-            if (job.Status == JobStatus.Open && moderationDecision is not null)
+            if (bypassAiForChangesRequested)
+            {
+                job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+            }
+            else if (job.Status == JobStatus.Open && moderationDecision is not null)
             {
                 await JobAiModeration.ApplyResultAsync(job, moderationDecision, _moderationPolicies, cancellationToken);
 
-                // Khong cho phep sua tieu chi de bo qua trang thai cho Manager duyet / yeu cau chinh sua
-                if (previousModerationStatus is JobManagerModerationStatus.Pending or JobManagerModerationStatus.ChangesRequested
+                // Khong cho phep sua tieu chi de bo qua trang thai cho Manager duyet
+                if (previousModerationStatus == JobManagerModerationStatus.Pending
                     && job.AiModerationStatus != JobAiModerationStatus.Rejected
                     && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
                 {

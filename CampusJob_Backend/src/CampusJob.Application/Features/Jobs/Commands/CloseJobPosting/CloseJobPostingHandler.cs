@@ -41,20 +41,24 @@ public class CloseJobPostingHandler
         if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
             throw new AppException(ErrorCode.JobForbidden);
 
-        if (job.Status != JobStatus.Open)
+        var nowUtc = _clock?.UtcNow ?? DateTime.UtcNow;
+
+        if (job.Status != JobStatus.Open
+            || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= nowUtc))
         {
             throw new AppException(ErrorCode.OnlyOpenJobCanBeClosed);
         }
 
-        // Chan dong tin khi tin dang bi tam giu kiem duyet hoac yeu cau chinh sua
+        // Chan dong tin khi tin dang bi tam giu kiem duyet hoac yeu cau chinh sua / bi tu choi
         if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
             job.ManagerModerationStatus == JobManagerModerationStatus.Pending ||
-            job.ManagerModerationStatus == JobManagerModerationStatus.Rejected)
+            job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
+            job.AiModerationStatus == JobAiModerationStatus.Pending ||
+            job.AiModerationStatus == JobAiModerationStatus.Rejected)
         {
             throw new AppException(ErrorCode.CannotCloseModeratedJob);
         }
 
-        var nowUtc = _clock?.UtcNow ?? DateTime.UtcNow;
         await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
         try
         {
