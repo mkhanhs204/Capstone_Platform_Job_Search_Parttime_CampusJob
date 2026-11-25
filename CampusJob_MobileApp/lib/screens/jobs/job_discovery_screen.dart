@@ -347,7 +347,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
           else ...[
             IconButton(
               icon: const Icon(Icons.bookmark_outline_rounded),
-              tooltip: 'Việc làm đã lưu',
+              tooltip: 'Đã lưu',
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const SavedJobsScreen()),
@@ -642,7 +642,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                                     builder: (_) =>
                                         const WeeklyScheduleScreen()),
                               ),
-                              child: const Text('Lịch rảnh',
+                              child: const Text('Lịch cá nhân',
                                   style: TextStyle(fontSize: 12)),
                             ),
                             OutlinedButton(
@@ -1335,9 +1335,9 @@ class _ActiveFilterChipsBar extends StatelessWidget {
   String _salaryChipLabel() {
     final minS = jobProvider.filterMinSalary;
     final maxS = jobProvider.filterMaxSalary;
-    if (minS == null && maxS == 25000) return 'Dưới 25.000đ/giờ';
-    if (minS == 25000 && maxS == 40000) return '25.000 – 40.000đ/giờ';
-    if (minS == 40000 && maxS == null) return 'Trên 40.000đ/giờ';
+    if (minS == null && maxS == 25000) return 'Dưới 25.000 VNĐ/giờ';
+    if (minS == 25000 && maxS == 40000) return '25.000 – 40.000 VNĐ/giờ';
+    if (minS == 40000 && maxS == null) return 'Trên 40.000 VNĐ/giờ';
     return 'Mức lương đã lọc';
   }
 
@@ -1777,6 +1777,19 @@ class _UrgentShowcaseCardState extends State<_UrgentShowcaseCard> {
   }
 }
 
+String _shortLocation(String address) {
+  if (address.trim().isEmpty) return 'Hà Nội';
+  final parts = address
+      .split(',')
+      .map((s) => s.trim())
+      .where((s) => s.isNotEmpty)
+      .toList();
+  if (parts.length >= 2) {
+    return '${parts[parts.length - 2]}, ${parts[parts.length - 1]}';
+  }
+  return parts.first;
+}
+
 class _UrgentMarqueeJobCard extends StatelessWidget {
   final JobSummaryDto job;
   final VoidCallback onTap;
@@ -1785,19 +1798,6 @@ class _UrgentMarqueeJobCard extends StatelessWidget {
     required this.job,
     required this.onTap,
   });
-
-  String _shortLocation(String address) {
-    if (address.trim().isEmpty) return 'Hà Nội';
-    final parts = address
-        .split(',')
-        .map((s) => s.trim())
-        .where((s) => s.isNotEmpty)
-        .toList();
-    if (parts.length >= 2) {
-      return '${parts[parts.length - 2]}, ${parts[parts.length - 1]}';
-    }
-    return parts.first;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -2059,92 +2059,144 @@ class _FeaturedCompactCard extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             const Divider(height: 1, color: AppColors.divider),
-            ...jobs.map((job) {
+            ...jobs.asMap().entries.map((entry) {
+              final index = entry.key;
+              final job = entry.value;
               final salary = CurrencyFormatter.formatSalaryDisplay(
                 salaryDisplay: job.salaryDisplay,
                 salaryType: job.salaryType,
                 salary: job.salary,
                 salaryPerHour: job.salaryPerHour,
               );
+              final rawLogoUrl = job.companyAvatarUrl;
+              final logoUrl = (rawLogoUrl != null && rawLogoUrl.isNotEmpty)
+                  ? ApiClient.resolveMediaUrl(rawLogoUrl)
+                  : null;
               final initial = job.companyName.trim().isNotEmpty
                   ? job.companyName.trim()[0].toUpperCase()
                   : 'C';
-              return InkWell(
-                onTap: () => onTapJob(job),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: AppColors.sky,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Center(
-                          child: Text(
-                            initial,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              job.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.navy,
-                              ),
-                            ),
-                            Text(
-                              job.companyName,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textSecondary,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.end,
+              final shortAddress = _shortLocation(job.address);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (index > 0)
+                    const Divider(height: 1, color: AppColors.divider),
+                  InkWell(
+                    onTap: () => onTapJob(job),
+                    borderRadius: BorderRadius.circular(12),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
                         children: [
-                          Text(
-                            salary,
-                            style: const TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF059669),
+                          Container(
+                            width: 40,
+                            height: 40,
+                            clipBehavior: Clip.antiAlias,
+                            decoration: BoxDecoration(
+                              color: AppColors.sky,
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: logoUrl != null
+                                ? Image.network(
+                                    logoUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => Center(
+                                      child: Text(
+                                        initial,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                          color: AppColors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                : Center(
+                                    child: Text(
+                                      initial,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w800,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  job.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.navy,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  job.companyName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
-                          Text(
-                            job.address.isNotEmpty ? job.address : 'Hà Nội',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              color: AppColors.textMuted,
+                          const SizedBox(width: 10),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 130),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  salary,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.right,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Color(0xFF059669),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.location_on_outlined,
+                                      size: 11,
+                                      color: AppColors.textMuted,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Flexible(
+                                      child: Text(
+                                        shortAddress,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.right,
+                                        style: const TextStyle(
+                                          fontSize: 10.5,
+                                          color: AppColors.textMuted,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               );
             }),
           ],

@@ -136,7 +136,7 @@ public sealed class PaymentExpirationWorkerTests
     [Theory]
     [InlineData(-2)]
     [InlineData(-10)]
-    public async Task SyncAndExpirePendingOrdersAsync_WaitsForPaidWebhook_AndSyncsCancelledStatus(int paidOrderAgeMinutes)
+    public async Task SyncAndExpirePendingOrdersAsync_SyncsPaidAndCancelledStatusFromPayOS_AndCreditsQuota(int paidOrderAgeMinutes)
     {
         var dbOptions = CreateInMemoryOptions();
         await using var seedDb = new TestDbContext(dbOptions);
@@ -187,15 +187,19 @@ public sealed class PaymentExpirationWorkerTests
             NullLogger<PaymentExpirationWorker>.Instance);
 
         var updated = await worker.SyncAndExpirePendingOrdersAsync();
-        Assert.Equal(1, updated);
+        Assert.Equal(2, updated);
 
         await using var verifyDb = new TestDbContext(dbOptions);
         var paidOrder = await verifyDb.RecruiterPackagePurchases.SingleAsync(p => p.OrderCode == 9101);
         var cancelledOrder = await verifyDb.RecruiterPackagePurchases.SingleAsync(p => p.OrderCode == 9102);
-        Assert.Equal(PaymentStatus.Pending, paidOrder.Status);
+        Assert.Equal(PaymentStatus.Paid, paidOrder.Status);
         Assert.Equal(PaymentStatus.Cancelled, cancelledOrder.Status);
 
-        Assert.Empty(await verifyDb.RecruiterQuotas.ToListAsync());
-        Assert.Empty(await verifyDb.RecruiterQuotaLedgers.ToListAsync());
+        var quota = await verifyDb.RecruiterQuotas.SingleAsync(q => q.RecruiterId == "rec-1");
+        Assert.Equal(10, quota.NormalPostsRemaining);
+        Assert.Equal(3, quota.UrgentPostsRemaining);
+
+        var ledgers = await verifyDb.RecruiterQuotaLedgers.Where(l => l.RecruiterId == "rec-1").ToListAsync();
+        Assert.Equal(2, ledgers.Count);
     }
 }

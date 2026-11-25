@@ -1766,9 +1766,9 @@ class _RecruiterCandidateDetailScreenState
                             children: [
                               Text(
                                 c.isProjectDeadline
-                                    ? 'Dự án / Deadline: ${formatShortShiftLabel(jobType: c.jobType, deadline: c.deadline)}'
+                                    ? 'Dự án / Freelance: ${formatShortShiftLabel(jobType: c.jobType, deadline: c.deadline)}'
                                     : c.isRecurringParttime
-                                        ? 'Ca định kỳ: ${formatShortShiftLabel(jobType: c.jobType, recurringShiftName: c.recurringShiftName, startTime: c.startTime, endTime: c.endTime)}'
+                                        ? 'Part-time định kỳ: ${formatShortShiftLabel(jobType: c.jobType, recurringShiftName: c.recurringShiftName, startTime: c.startTime, endTime: c.endTime)}'
                                         : 'Ca ứng tuyển: ${DateFormatter.formatDate(c.workDate)} (${DateFormatter.formatShiftDuration(c.startTime, c.endTime)})',
                                 style: const TextStyle(
                                   fontSize: 13,
@@ -1914,21 +1914,19 @@ class _RecruiterCandidateDetailScreenState
                         ),
                       ),
                       const SizedBox(height: 10),
-                      // 4 ô thông tin cá nhân
+                      // 4 ô thông tin cá nhân (Email & Địa chỉ full-width để không bẻ chữ)
+                      _profileTile(
+                        label: 'EMAIL LIÊN HỆ',
+                        value: isContactUnlocked
+                            ? (c.email?.isNotEmpty == true
+                                ? c.email!
+                                : 'Chưa cập nhật')
+                            : '🔒 Chưa mở',
+                        muted: !isContactUnlocked,
+                      ),
+                      const SizedBox(height: 8),
                       Row(
                         children: [
-                          Expanded(
-                            child: _profileTile(
-                              label: 'EMAIL LIÊN HỆ',
-                              value: isContactUnlocked
-                                  ? (c.email?.isNotEmpty == true
-                                      ? c.email!
-                                      : 'Chưa cập nhật')
-                                  : '🔒 Chưa mở',
-                              muted: !isContactUnlocked,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
                           Expanded(
                             child: _profileTile(
                               label: 'SỐ ĐIỆN THOẠI',
@@ -1940,27 +1938,21 @@ class _RecruiterCandidateDetailScreenState
                               muted: !isContactUnlocked,
                             ),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
+                          const SizedBox(width: 8),
                           Expanded(
                             child: _profileTile(
                               label: 'GIỚI TÍNH & NGÀY SINH',
                               value: genderDobText,
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: _profileTile(
-                              label: 'ĐỊA CHỈ HIỆN TẠI',
-                              value: c.address?.trim().isNotEmpty == true
-                                  ? c.address!.trim()
-                                  : 'Chưa cập nhật',
-                            ),
-                          ),
                         ],
+                      ),
+                      const SizedBox(height: 8),
+                      _profileTile(
+                        label: 'ĐỊA CHỈ HIỆN TẠI',
+                        value: c.address?.trim().isNotEmpty == true
+                            ? c.address!.trim()
+                            : 'Chưa cập nhật',
                       ),
                       if (!isContactUnlocked) ...[
                         const SizedBox(height: 8),
@@ -2048,12 +2040,18 @@ class _RecruiterCandidateDetailScreenState
                                   InkWell(
                                     onTap: () => _showHistoricalReviewsSheet(c),
                                     borderRadius: BorderRadius.circular(6),
-                                    child: const Text(
-                                      'Xem nhận xét →',
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: RecruiterPalette.brand,
+                                    child: const FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      alignment: Alignment.centerLeft,
+                                      child: Text(
+                                        'Xem nhận xét →',
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        style: TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                          color: RecruiterPalette.brand,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -3107,7 +3105,7 @@ class _RecruiterCandidateDetailScreenState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         const Text(
-                          'Thư giới thiệu ứng tuyển',
+                          'Lời nhắn từ ứng viên',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w800,
@@ -3425,36 +3423,46 @@ class _RecruiterCandidateDetailScreenState
                     ),
                   ],
                 ),
-                // 4 Tab cuộn ngang đồng bộ Website — không bao giờ cắt chữ
+                // 4 Tab vừa khít chiều ngang 390px — không bị cắt chữ ở tab Lịch sử
                 SliverPersistentHeader(
                   pinned: true,
                   delegate: _TabBarHeaderDelegate(
                     TabBar(
                       controller: _tabController,
-                      isScrollable: true,
-                      tabAlignment: TabAlignment.start,
-                      padding: const EdgeInsets.symmetric(horizontal: 8),
-                      labelPadding: const EdgeInsets.symmetric(horizontal: 12),
+                      isScrollable: false,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
                       labelColor: RecruiterPalette.brand,
                       unselectedLabelColor: AppColors.textSecondary,
                       indicatorColor: RecruiterPalette.brand,
                       indicatorWeight: 2.5,
                       labelStyle: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.2,
                         fontWeight: FontWeight.w700,
+                      ),
+                      unselectedLabelStyle: const TextStyle(
+                        fontSize: 12.2,
+                        fontWeight: FontWeight.w600,
                       ),
                       tabs: [
                         const Tab(text: 'Tổng quan'),
                         Tab(
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Text('Đánh giá AI'),
+                              const Flexible(
+                                child: Text(
+                                  'Đánh giá AI',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
                               if (totalCriteria > 0) ...[
-                                const SizedBox(width: 5),
+                                const SizedBox(width: 3),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 6, vertical: 1),
+                                      horizontal: 4.5, vertical: 1),
                                   decoration: BoxDecoration(
                                     color: const Color(0xFFE6F0FF),
                                     borderRadius: BorderRadius.circular(999),
@@ -3462,7 +3470,7 @@ class _RecruiterCandidateDetailScreenState
                                   child: Text(
                                     '$matchedCriteria/$totalCriteria',
                                     style: const TextStyle(
-                                      fontSize: 10.5,
+                                      fontSize: 9.5,
                                       fontWeight: FontWeight.w800,
                                       color: Color(0xFF1E50DC),
                                     ),
@@ -3472,7 +3480,7 @@ class _RecruiterCandidateDetailScreenState
                             ],
                           ),
                         ),
-                        const Tab(text: 'Kinh nghiệm & CV'),
+                        const Tab(text: 'CV & KN'),
                         Tab(
                           text: c.statusHistory.isNotEmpty
                               ? 'Lịch sử (${c.statusHistory.length})'

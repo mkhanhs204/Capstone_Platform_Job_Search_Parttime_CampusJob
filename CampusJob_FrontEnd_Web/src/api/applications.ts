@@ -459,7 +459,7 @@ export function formatShiftSalaryVi(
   const st = String(salaryType ?? "").toUpperCase()
   const title = String(jobTitle ?? "").toUpperCase()
 
-  let unit = "đ/giờ"
+  let unit = " VNĐ/giờ"
   const hasExplicitType =
     st === "HOURLY" ||
     st === "0" ||
@@ -473,19 +473,19 @@ export function formatShiftSalaryVi(
     st === "4"
 
   if (hasExplicitType) {
-    if (st === "PROJECT" || st === "4") unit = "đ/dự án"
-    else if (st === "MONTHLY" || st === "3") unit = "đ/tháng"
-    else if (st === "DAILY" || st === "2") unit = "đ/ngày"
-    else if (st === "SHIFT" || st === "1") unit = "đ/ca"
-    else unit = "đ/giờ"
+    if (st === "PROJECT" || st === "4") unit = " VNĐ/dự án"
+    else if (st === "MONTHLY" || st === "3") unit = " VNĐ/tháng"
+    else if (st === "DAILY" || st === "2") unit = " VNĐ/ngày"
+    else if (st === "SHIFT" || st === "1") unit = " VNĐ/ca"
+    else unit = " VNĐ/giờ"
   } else if (title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
-    unit = "đ/dự án"
+    unit = " VNĐ/dự án"
   } else if (title.includes("THÁNG") || num >= 2000000) {
-    unit = "đ/tháng"
+    unit = " VNĐ/tháng"
   } else if (title.includes("NGÀY")) {
-    unit = "đ/ngày"
+    unit = " VNĐ/ngày"
   } else if ((num >= 80000 && num <= 500000) || title.includes("CA ")) {
-    unit = "đ/ca"
+    unit = " VNĐ/ca"
   }
 
   return `${num.toLocaleString("vi-VN")}${unit}`

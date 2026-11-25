@@ -695,7 +695,7 @@ export default function JobForm({ id }: { id?: number }) {
     ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
     : false
   const isModerationRejected = existingJob
-    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản trị từ chối" ||
+    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản lý từ chối" ||
       getAiModerationBadge(existingJob.aiModerationStatus)[0] === "AI: Từ chối"
     : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
@@ -1329,10 +1329,10 @@ export default function JobForm({ id }: { id?: number }) {
       return "Việc làm theo ca cụ thể không hỗ trợ mức lương theo tháng hoặc theo dự án."
     }
     if (sMode === "RECURRING" && sType === "PROJECT") {
-      return "Việc làm Part-time cố định không hỗ trợ mức lương theo dự án."
+      return "Việc làm Part-time định kỳ không hỗ trợ mức lương theo dự án."
     }
     if (sMode === "DEADLINE" && sType !== "PROJECT") {
-      return "Công việc theo dự án / Deadline chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
+      return "Công việc Dự án / Freelance chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
     }
     return undefined
   }
@@ -2078,8 +2078,9 @@ export default function JobForm({ id }: { id?: number }) {
                           <div className="flex items-center gap-2 shrink-0">
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={handleOpenRecrop}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-sky/50 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-sky cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-sky/50 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-sky cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <path d="M6 2v14a2 2 0 0 0 2 2h14" />
@@ -2089,8 +2090,9 @@ export default function JobForm({ id }: { id?: number }) {
                             </button>
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={() => coverInputRef.current?.click()}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-snow px-3 py-1.5 text-xs font-bold text-navy transition hover:border-brand hover:bg-sky/50 hover:text-brand cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-snow px-3 py-1.5 text-xs font-bold text-navy transition hover:border-brand hover:bg-sky/50 hover:text-brand cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -2101,8 +2103,9 @@ export default function JobForm({ id }: { id?: number }) {
                             </button>
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={handleRemoveCover}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-danger transition hover:bg-rose-100 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-danger transition hover:bg-rose-100 cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <polyline points="3 6 5 6 21 6" />
@@ -2776,16 +2779,16 @@ export default function JobForm({ id }: { id?: number }) {
                               <div className="flex items-center gap-2 shrink-0">
                                 <button
                                   type="button"
-                                  disabled={isRestrictedChangesRequested}
+                                  disabled={isCoreTermsLocked}
                                   onClick={() => setIsMapModalOpen(true)}
-                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Đổi vị trí
                                 </button>
                                 <span className="text-emerald-300">·</span>
                                 <button
                                   type="button"
-                                  disabled={isRestrictedChangesRequested}
+                                  disabled={isCoreTermsLocked}
                                   onClick={() => {
                                     setLatitude("")
                                     setLongitude("")
@@ -2794,7 +2797,7 @@ export default function JobForm({ id }: { id?: number }) {
                                     setLocationOrigin("GeocodedAddress")
                                     setGeocodeNotice("")
                                   }}
-                                  className="font-semibold text-danger hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                                  className="font-semibold text-danger hover:underline cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Xóa
                                 </button>

@@ -210,7 +210,7 @@ class JobCard extends StatelessWidget {
                       ),
                       child: Text(
                         job.jobType == 2
-                            ? 'Định kỳ hàng tuần'
+                            ? 'Part-time định kỳ'
                             : 'Dự án / Freelance',
                         style: const TextStyle(
                           color: AppColors.primaryDark,

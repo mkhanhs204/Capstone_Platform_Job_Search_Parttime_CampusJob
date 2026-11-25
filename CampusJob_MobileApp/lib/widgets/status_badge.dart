@@ -161,7 +161,7 @@ class StatusBadge extends StatelessWidget {
       case 'VERIFIED':
         bg = AppColors.successLight;
         text = AppColors.success;
-        label = 'Đã xác thực';
+        label = 'Đã xác minh';
         break;
       case 'REVOKED':
         bg = AppColors.errorLight;

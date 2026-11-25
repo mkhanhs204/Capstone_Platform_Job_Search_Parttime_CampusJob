@@ -339,7 +339,7 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                   onSelected: (_) => setState(() => _jobType = 1),
                 ),
                 ChoiceChip(
-                  label: const Text('Part-time định kỳ theo tuần'),
+                  label: const Text('Part-time định kỳ'),
                   selected: _jobType == 2,
                   onSelected: (_) => setState(() => _jobType = 2),
                 ),
@@ -484,7 +484,7 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
             const _SectionLabel('Mức lương (theo giờ)'),
             const SizedBox(height: 2),
             const Text(
-              'Lọc theo mức quy đổi tương đương theo giờ (đ/giờ)',
+              'Lọc theo mức quy đổi tương đương theo giờ (VNĐ/giờ)',
               style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 8),
@@ -498,17 +498,17 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                   onSelected: (_) => _selectPayPreset('all'),
                 ),
                 ChoiceChip(
-                  label: const Text('Dưới 25.000đ/giờ'),
+                  label: const Text('Dưới 25.000 VNĐ/giờ'),
                   selected: _payPreset == 'low',
                   onSelected: (_) => _selectPayPreset('low'),
                 ),
                 ChoiceChip(
-                  label: const Text('25.000 – 40.000đ/giờ'),
+                  label: const Text('25.000 – 40.000 VNĐ/giờ'),
                   selected: _payPreset == 'mid',
                   onSelected: (_) => _selectPayPreset('mid'),
                 ),
                 ChoiceChip(
-                  label: const Text('Trên 40.000đ/giờ'),
+                  label: const Text('Trên 40.000 VNĐ/giờ'),
                   selected: _payPreset == 'high',
                   onSelected: (_) => _selectPayPreset('high'),
                 ),

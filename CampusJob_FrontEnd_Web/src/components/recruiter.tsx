@@ -334,16 +334,16 @@ export function RecruiterShell({
             </div>
           </div>
 
-          {/* Mobile / Tablet Navigation with right-edge scroll hint */}
+          {/* Mobile / Tablet Navigation */}
           <div className="relative lg:hidden">
-            <nav className="flex gap-1.5 overflow-x-auto px-4 pr-10 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Chức năng nhà tuyển dụng">
+            <nav className="flex gap-1.5 overflow-x-auto px-4 pb-3 md:flex-wrap md:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Chức năng nhà tuyển dụng">
               {recruiterNav.map((n) => (
                 <a
                   key={n.key}
                   href={n.href}
                   aria-current={active === n.key ? "page" : undefined}
-                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
-                    active === n.key ? "bg-brand text-white" : "bg-snow text-ink-soft"
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-medium ${
+                    active === n.key ? "bg-brand text-white" : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
                   }`}
                 >
                   <NavSvg k={n.key} c="size-4" />
@@ -353,7 +353,7 @@ export function RecruiterShell({
             </nav>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 bottom-3 w-12 bg-gradient-to-l from-white via-white/85 to-transparent"
+              className="pointer-events-none absolute inset-y-0 right-0 bottom-3 w-10 bg-gradient-to-l from-white via-white/85 to-transparent md:hidden"
             />
           </div>
         </header>

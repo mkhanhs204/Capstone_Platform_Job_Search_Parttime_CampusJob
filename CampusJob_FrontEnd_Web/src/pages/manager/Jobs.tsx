@@ -2340,7 +2340,7 @@ export default function Jobs() {
     () => [
       { value: "", label: "Mọi loại hình" },
       { value: "1", label: "Theo ca cụ thể" },
-      { value: "2", label: "Part-time cố định" },
+      { value: "2", label: "Part-time định kỳ" },
       { value: "3", label: "Dự án / Freelance" },
     ],
     [],

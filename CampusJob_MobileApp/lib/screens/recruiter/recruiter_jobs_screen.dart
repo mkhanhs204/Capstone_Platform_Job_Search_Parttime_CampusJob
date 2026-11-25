@@ -216,7 +216,11 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
   List<RecruiterJobSummaryDto> _filteredJobs(List<RecruiterJobSummaryDto> all) {
     final list = all.where((j) {
       if (_statusFilter == 'HIDDEN' && !j.isHidden) return false;
-      if (_statusFilter == 'OPEN' && (j.status != 'OPEN' || j.isExpired)) {
+      if (_statusFilter == 'OPEN' &&
+          (j.status != 'OPEN' ||
+              j.isExpired ||
+              j.aiModerationStatus == 'REJECTED' ||
+              j.managerModerationStatus == 'REJECTED')) {
         return false;
       }
       if (_statusFilter == 'DRAFT' && j.status != 'DRAFT') return false;
@@ -403,7 +407,7 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                           children: [
                             for (final entry in <(int?, String)>[
                               (null, 'Mọi loại'),
-                              (1, 'Ca lẻ'),
+                              (1, 'Theo ca'),
                               (2, 'Định kỳ'),
                               (3, 'Dự án'),
                             ])

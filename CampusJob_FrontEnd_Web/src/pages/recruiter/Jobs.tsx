@@ -602,9 +602,9 @@ export default function RJobs() {
                 const mgrBadge = getManagerModerationBadge(p.managerModerationStatus)
                 // Trạng thái kiểm duyệt
                 const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
-                const isMgrApproved = mgrBadge[0] === "Quản trị đã duyệt"
-                const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
-                const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
+                const isMgrApproved = mgrBadge[0] === "Quản lý đã duyệt"
+                const isMgrRejected = mgrBadge[0] === "Quản lý từ chối"
+                const isMgrPending = mgrBadge[0] === "Chờ Quản lý duyệt"
                 const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
                 const isAiFlaggedPending = isAiFlagged && !isMgrApproved
                 const isAiScanning = aiBadge[0] === "AI: Đang quét"
@@ -647,15 +647,15 @@ export default function RJobs() {
                 } else if (normStatus === "Closed") {
                   primaryBadge = ["Đã đóng", "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80"]
                   statusDotClass = "bg-slate-400"
+                } else if (isMgrRejected || isAiRejected) {
+                  primaryBadge = ["Bị từ chối", "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80"]
+                  statusDotClass = "bg-rose-500"
                 } else if (isExpired) {
                   primaryBadge = ["Đã hết hạn", "bg-slate-100 text-slate-600 ring-1 ring-inset ring-slate-200/80"]
                   statusDotClass = "bg-slate-400"
                 } else if (isChangesRequested) {
                   primaryBadge = ["Cần chỉnh sửa", "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80"]
                   statusDotClass = "bg-amber-500"
-                } else if (isMgrRejected || isAiRejected) {
-                  primaryBadge = ["Bị từ chối", "bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200/80"]
-                  statusDotClass = "bg-rose-500"
                 } else if (isMgrPending) {
                   primaryBadge = ["Chờ duyệt", "bg-amber-50 text-amber-700 ring-1 ring-inset ring-amber-200/80"]
                   statusDotClass = "bg-amber-500"
@@ -780,7 +780,7 @@ export default function RJobs() {
                               <path d="M12 9v4M12 17h.01" />
                             </svg>
                             <div>
-                              <span>Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản trị viên yêu cầu điều chỉnh lại nội dung. Vui lòng bấm <b>"Sửa tin ngay"</b> để hoàn tất.</span>
+                              <span>Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản lý yêu cầu điều chỉnh lại nội dung. Vui lòng bấm <b>"Sửa tin ngay"</b> để hoàn tất.</span>
                             </div>
                           </div>
                         )}

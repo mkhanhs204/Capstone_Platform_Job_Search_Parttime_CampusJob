@@ -301,7 +301,7 @@ public class PaymentStatusCancelAndQuotaHandlerTests
     }
 
     [Fact]
-    public async Task GetPaymentStatus_WhenProviderReportsPaid_WaitsForVerifiedWebhook()
+    public async Task GetPaymentStatus_WhenPendingInDbButPaidOnPayOS_SyncsToPaidAndCreditsQuota()
     {
         var purchaseRepo = new FakePackagePurchaseRepository();
         var pkg = new Package { Id = 3, Name = "Gói Chuẩn", Price = 200000m, NormalPostLimit = 5, UrgentPostLimit = 2, IsActive = true };
@@ -343,10 +343,9 @@ public class PaymentStatusCancelAndQuotaHandlerTests
         var result = await handler.HandleAsync(new GetPaymentStatusQuery(77702));
 
         Assert.True(result.IsSuccess);
-        Assert.Equal("PENDING", result.Value.Status);
-        Assert.Empty(recruiterRepo.Quotas);
-        Assert.Empty(recruiterRepo.Ledgers);
-        Assert.Equal(0, uow.SaveChangesCalls);
+        Assert.Equal("PAID", result.Value.Status);
+        Assert.Equal(5, recruiterRepo.Quotas["recruiter-1"].NormalPostsRemaining);
+        Assert.Equal(2, recruiterRepo.Quotas["recruiter-1"].UrgentPostsRemaining);
     }
 
     [Fact]

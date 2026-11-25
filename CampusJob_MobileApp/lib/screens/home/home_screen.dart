@@ -353,8 +353,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             )
                           : _EmptyJobsPlaceholder(
                               message:
-                                  'Chưa có gợi ý khớp với lịch rảnh hiện tại. Hãy cập nhật lịch rảnh của bạn!',
-                              actionLabel: 'Cập nhật lịch rảnh',
+                                  'Chưa có gợi ý khớp với lịch cá nhân hiện tại. Hãy cập nhật lịch cá nhân của bạn!',
+                              actionLabel: 'Cập nhật lịch cá nhân',
                               onRetry: widget.onOpenSchedule,
                             ),
                     ),
@@ -791,7 +791,7 @@ class _QuickActionsRow extends StatelessWidget {
       children: [
         Expanded(
           child: _QuickActionItem(
-            label: 'Lịch rảnh',
+            label: 'Lịch cá nhân',
             bgColor: const Color(0xFFF0F6FF),
             iconBgColor: const Color(0xFFDBEAFE),
             iconColor: const Color(0xFF2563EB),
@@ -825,7 +825,7 @@ class _QuickActionsRow extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _QuickActionItem(
-            label: 'Việc đã lưu',
+            label: 'Việc của tôi',
             bgColor: const Color(0xFFEEFBF3),
             iconBgColor: const Color(0xFFD1FAE5),
             iconColor: const Color(0xFF16A34A),

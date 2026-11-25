@@ -292,7 +292,7 @@ public class ModerationController : ControllerBase
                     "SHIFT" => "ca",
                     _ => "giờ"
                 };
-                salaryDisp = $"{sVal:N0}đ/{unit}";
+                salaryDisp = $"{sVal:N0} VNĐ/{unit}";
             }
 
             var vacancies = j.JobType == JobType.RecurringParttime

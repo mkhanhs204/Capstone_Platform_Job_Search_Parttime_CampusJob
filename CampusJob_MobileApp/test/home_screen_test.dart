@@ -245,7 +245,7 @@ void main() {
     expect(find.text('Linh hoạt thời gian'), findsOneWidget);
     expect(find.text('Gần bạn'), findsOneWidget);
     expect(find.text('Tuyển gấp'), findsWidgets);
-    expect(find.text('Việc đã lưu'), findsOneWidget);
+    expect(find.text('Việc của tôi'), findsWidgets);
     expect(find.text('Khám phá theo ngành nghề'), findsOneWidget);
     expect(find.text('Việc làm tuyển gấp'), findsOneWidget);
     expect(find.text('Việc làm nổi bật'), findsOneWidget);

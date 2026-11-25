@@ -1,5 +1,6 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.Payments.Commands.ProcessWebhook;
 using CampusJob.Domain.Enums;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -10,8 +11,7 @@ using CampusJob.Infrastructure.Logging;
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Đồng bộ trạng thái hủy và hủy đơn chờ quá hạn. Đơn đã thanh toán tại PayOS
-/// chờ webhook đã xác minh để cập nhật giao dịch và cộng lượt đăng.
+/// Đồng bộ trạng thái thanh toán từ PayOS (PAID/CANCELLED/EXPIRED) và tự động hủy các đơn chờ quá hạn.
 /// </summary>
 public class PaymentExpirationWorker : BackgroundService
 {
@@ -53,6 +53,7 @@ public class PaymentExpirationWorker : BackgroundService
         using var scope = _scopeFactory.CreateScope();
         var purchaseRepository = scope.ServiceProvider.GetRequiredService<IPackagePurchaseRepository>();
         var paymentGateway = scope.ServiceProvider.GetService<IPaymentGateway>();
+        var processWebhookHandler = scope.ServiceProvider.GetService<ProcessWebhookHandler>();
         var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
 
         var pendingPurchases = await purchaseRepository.GetPendingPurchasesAsync(cancellationToken);
@@ -73,6 +74,22 @@ public class PaymentExpirationWorker : BackgroundService
                 {
                     if (string.Equals(providerStatus.Status, "PAID", StringComparison.OrdinalIgnoreCase))
                     {
+                        if (processWebhookHandler is not null)
+                        {
+                            var syncResult = await processWebhookHandler.HandleAsync(new ProcessWebhookCommand(
+                                OrderCode: purchase.OrderCode,
+                                IsSuccess: true,
+                                ProviderEventId: providerStatus.ReferenceId,
+                                Payload: providerStatus.RawPayload,
+                                AmountPaid: providerStatus.AmountPaid
+                            ), cancellationToken);
+                            if (syncResult.IsSuccess)
+                            {
+                                _logger.LogInformation("Synced PAID status and credited quota for OrderCode={OrderCode} from PayOS.", purchase.OrderCode);
+                                updatedCount++;
+                            }
+                        }
+
                         // Paid orders must also be protected from the timeout cancellation below.
                         continue;
                     }
