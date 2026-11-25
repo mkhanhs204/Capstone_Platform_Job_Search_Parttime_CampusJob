@@ -29,6 +29,8 @@ public static class JobSearchLocation
         "dac khu ",
         "tp. ",
         "tp ",
+        "q. ",
+        "p. ",
     ];
 
     public static string? ResolveProvinceName(string? provinceCode, string? provinceName)
@@ -47,23 +49,91 @@ public static class JobSearchLocation
 
     public static bool Matches(Job job, JobSearchCriteriaDto criteria)
     {
-        var hasProvince = !string.IsNullOrWhiteSpace(criteria.ProvinceName);
-        var hasDistrict = !string.IsNullOrWhiteSpace(criteria.DistrictName);
-        if (!hasProvince && !hasDistrict) return true;
+        var hasProvinceCode = !string.IsNullOrWhiteSpace(criteria.ProvinceCode);
+        var hasProvinceName = !string.IsNullOrWhiteSpace(criteria.ProvinceName);
+        var hasWardCode = !string.IsNullOrWhiteSpace(criteria.WardCode);
+        var hasLegacyDistrictCode = !string.IsNullOrWhiteSpace(criteria.LegacyDistrictCode);
+        var hasDistrictName = !string.IsNullOrWhiteSpace(criteria.DistrictName);
+        var hasLegacyDistrictName = !string.IsNullOrWhiteSpace(criteria.LegacyDistrictName);
+
+        if (!hasProvinceCode && !hasProvinceName && !hasWardCode && !hasLegacyDistrictCode && !hasDistrictName && !hasLegacyDistrictName)
+            return true;
 
         var normalizedAddress = Normalize(job.Address);
-        if (string.IsNullOrEmpty(normalizedAddress)) return false;
 
-        if (hasProvince)
+        // 1. Kiểm tra Tỉnh / Thành phố (ưu tiên mã chuẩn trên tin, rơi về văn bản cho tin UNRESOLVED)
+        if (hasProvinceCode && !string.IsNullOrWhiteSpace(job.ProvinceCode))
         {
-            var prov = StripAdminPrefix(Normalize(criteria.ProvinceName!));
-            if (!MatchesProvince(normalizedAddress, prov))
+            if (!string.Equals(job.ProvinceCode.Trim(), criteria.ProvinceCode!.Trim(), StringComparison.OrdinalIgnoreCase))
                 return false;
         }
-
-        if (hasDistrict)
+        else if (hasProvinceName || hasProvinceCode)
         {
-            var dist = StripAdminPrefix(Normalize(criteria.DistrictName!));
+            var resolvedProv = ResolveProvinceName(criteria.ProvinceCode, criteria.ProvinceName);
+            if (!string.IsNullOrWhiteSpace(resolvedProv))
+            {
+                if (string.IsNullOrEmpty(normalizedAddress))
+                    return false;
+
+                var prov = StripAdminPrefix(Normalize(resolvedProv));
+                if (!MatchesProvince(normalizedAddress, prov))
+                    return false;
+            }
+        }
+
+        // 2. Kiểm tra Phường/Xã mới theo mã (ưu tiên mã chuẩn trên tin; khi WardCode trống chỉ khớp tên có tiền tố phường/xã/đặc khu rõ ràng để tránh nhầm tên quận cũ)
+        if (hasWardCode)
+        {
+            var targetWard = criteria.WardCode!.Trim();
+            if (!string.IsNullOrWhiteSpace(job.WardCode))
+            {
+                return string.Equals(job.WardCode.Trim(), targetWard, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (hasDistrictName)
+            {
+                if (string.IsNullOrEmpty(normalizedAddress))
+                    return false;
+                var bareWard = StripAdminPrefix(Normalize(criteria.DistrictName!));
+                return MatchesExplicitWard(normalizedAddress, bareWard);
+            }
+
+            return false;
+        }
+
+        // 3. Kiểm tra Quận/Huyện cũ quen thuộc (khớp trực tiếp legacy_district_code hoặc tập phường mới được ghép từ quận cũ)
+        if (hasLegacyDistrictCode)
+        {
+            var targetLegacy = criteria.LegacyDistrictCode!.Trim();
+            if (!string.IsNullOrWhiteSpace(job.LegacyDistrictCode))
+            {
+                return string.Equals(job.LegacyDistrictCode.Trim(), targetLegacy, StringComparison.OrdinalIgnoreCase);
+            }
+
+            if (!string.IsNullOrWhiteSpace(job.WardCode) && criteria.MappedWardCodes is { Count: > 0 })
+            {
+                return criteria.MappedWardCodes.Contains(job.WardCode.Trim());
+            }
+
+            var fallbackLegacyText = criteria.LegacyDistrictName ?? criteria.DistrictName;
+            if (!string.IsNullOrWhiteSpace(fallbackLegacyText))
+            {
+                if (string.IsNullOrEmpty(normalizedAddress))
+                    return false;
+                var dist = StripAdminPrefix(Normalize(fallbackLegacyText));
+                return MatchesDistrict(normalizedAddress, dist);
+            }
+
+            return false;
+        }
+
+        // 4. Khi chỉ truyền tên khu vực (tương thích ngược)
+        var textArea = criteria.DistrictName ?? criteria.LegacyDistrictName;
+        if (!string.IsNullOrWhiteSpace(textArea))
+        {
+            if (string.IsNullOrEmpty(normalizedAddress))
+                return false;
+            var dist = StripAdminPrefix(Normalize(textArea));
             if (!MatchesDistrict(normalizedAddress, dist))
                 return false;
         }
@@ -87,12 +157,21 @@ public static class JobSearchLocation
         return false;
     }
 
+    private static bool MatchesExplicitWard(string normalizedAddress, string bareWard)
+    {
+        if (string.IsNullOrEmpty(bareWard)) return false;
+        return normalizedAddress.Contains($"phuong {bareWard}", StringComparison.Ordinal)
+            || normalizedAddress.Contains($"xa {bareWard}", StringComparison.Ordinal)
+            || normalizedAddress.Contains($"dac khu {bareWard}", StringComparison.Ordinal)
+            || normalizedAddress.Contains($"p. {bareWard}", StringComparison.Ordinal)
+            || normalizedAddress.Contains($"p.{bareWard}", StringComparison.Ordinal);
+    }
+
     private static bool MatchesDistrict(string normalizedAddress, string dist)
     {
         if (string.IsNullOrEmpty(dist)) return true;
         if (normalizedAddress.Contains(dist, StringComparison.Ordinal)) return true;
 
-        // Handle merged administrative names like "van mieu - quoc tu giam"
         if (dist.Contains('-') || dist.Contains('/'))
         {
             var parts = dist.Split(['-', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

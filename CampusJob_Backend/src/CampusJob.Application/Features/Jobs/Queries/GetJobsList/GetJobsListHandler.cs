@@ -2,6 +2,7 @@ using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.JobDiscovery;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
@@ -54,6 +55,11 @@ public class GetJobsListHandler
 
         var resolvedProvinceName = JobSearchLocation.ResolveProvinceName(query.ProvinceCode, query.ProvinceName);
         var resolvedDistrictName = string.IsNullOrWhiteSpace(query.DistrictName) ? null : query.DistrictName.Trim();
+        var effectiveWardCode = !string.IsNullOrWhiteSpace(query.WardCode)
+            ? query.WardCode.Trim()
+            : (!string.IsNullOrWhiteSpace(query.DistrictCode) && string.IsNullOrWhiteSpace(query.LegacyDistrictCode)
+                ? query.DistrictCode.Trim()
+                : null);
 
         var criteria = new JobSearchCriteriaDto(
             Keyword: query.Keyword,
@@ -66,7 +72,11 @@ public class GetJobsListHandler
             StartTime: query.StartTime,
             EndTime: query.EndTime,
             ProvinceName: resolvedProvinceName,
-            DistrictName: resolvedDistrictName
+            DistrictName: resolvedDistrictName,
+            ProvinceCode: string.IsNullOrWhiteSpace(query.ProvinceCode) ? null : query.ProvinceCode.Trim(),
+            WardCode: effectiveWardCode,
+            LegacyDistrictCode: string.IsNullOrWhiteSpace(query.LegacyDistrictCode) ? null : query.LegacyDistrictCode.Trim(),
+            LegacyDistrictName: string.IsNullOrWhiteSpace(query.LegacyDistrictName) ? null : query.LegacyDistrictName.Trim()
         );
 
         var jobList = await _jobRepository.SearchActiveJobsAsync(criteria with { JobType=query.JobType, IsRemote=query.IsRemote }, cancellationToken);
@@ -102,24 +112,25 @@ public class GetJobsListHandler
             if (userLoc is not null && job.Location is not null)
             {
                 var jobLoc = new GeoLocation(job.Location.Y, job.Location.X);
-                distanceKm = Math.Round(userLoc.CalculateDistanceKm(jobLoc), 2);
+                var rawDistanceKm = userLoc.CalculateDistanceKm(jobLoc);
 
-                if (!job.IsRemote && query.RadiusKm.HasValue && query.RadiusKm.Value > 0 && distanceKm > query.RadiusKm.Value)
+                if (!job.IsRemote && query.RadiusKm.HasValue && query.RadiusKm.Value > 0 &&
+                    !JobDiscoveryLocationRules.IsWithinRadius(rawDistanceKm, query.RadiusKm.Value))
                 {
                     continue;
                 }
+
+                distanceKm = Math.Round(rawDistanceKm, 2);
             }
 
-            var nextShift = JobSearchSchedule.NextAvailableOccurrence(job, criteria, now);
-            if (JobSearchSchedule.HasScheduleFilter(criteria) && !nextShift.HasValue) continue;
-
-            var availableShiftsCount = JobAvailability.Count(job, now);
-
-            // Phương án 1: Tự động ẩn các tin tuyển dụng đã hết ca (không còn ca nào có chỗ trống)
-            if (availableShiftsCount <= 0)
+            var capacity = JobCapacityMetrics.Evaluate(job, criteria, now);
+            if (!capacity.HasOpenTarget)
             {
                 continue;
             }
+
+            var nextShift = capacity.NextOccurrence;
+            var availableShiftsCount = capacity.AvailableTargetCount;
 
             var equivalentHourlyRate = SalaryNormalizer.CalculateEquivalentHourlyRate(job);
 
@@ -158,16 +169,16 @@ public class GetJobsListHandler
         var items = (query.SortBy?.Trim().ToLowerInvariant()) switch
         {
             "salary" => isAsc
-                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.EquivalentHourlyRate).Select(x => x.Summary).ToList()
-                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.EquivalentHourlyRate).Select(x => x.Summary).ToList(),
+                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.EquivalentHourlyRate).ThenByDescending(x => x.Summary.Id).Select(x => x.Summary).ToList()
+                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.EquivalentHourlyRate).ThenByDescending(x => x.Summary.Id).Select(x => x.Summary).ToList(),
 
             "distance" when userLoc is not null => isAsc
-                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.Summary.DistanceKm ?? double.MaxValue).Select(x => x.Summary).ToList()
-                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.Summary.DistanceKm ?? 0d).Select(x => x.Summary).ToList(),
+                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.Summary.DistanceKm ?? double.MaxValue).ThenByDescending(x => x.Summary.Id).Select(x => x.Summary).ToList()
+                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.Summary.DistanceKm ?? 0d).ThenByDescending(x => x.Summary.Id).Select(x => x.Summary).ToList(),
 
             _ => isAsc
-                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.Summary.CreatedAtUtc).Select(x => x.Summary).ToList()
-                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.Summary.CreatedAtUtc).Select(x => x.Summary).ToList()
+                ? scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenBy(x => x.Summary.CreatedAtUtc).ThenByDescending(x => x.Summary.Id).Select(x => x.Summary).ToList()
+                : scoredItems.OrderByDescending(x => x.Summary.Urgent).ThenByDescending(x => x.Summary.CreatedAtUtc).ThenByDescending(x => x.Summary.Id).Select(x => x.Summary).ToList()
         };
 
         var totalCount = items.Count;
