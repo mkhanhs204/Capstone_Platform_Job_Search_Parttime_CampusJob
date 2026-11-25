@@ -2033,8 +2033,9 @@ export default function JobForm({ id }: { id?: number }) {
                           <div className="flex items-center gap-2 shrink-0">
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={handleOpenRecrop}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-sky/50 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-sky cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-sky/50 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-sky cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <path d="M6 2v14a2 2 0 0 0 2 2h14" />
@@ -2044,8 +2045,9 @@ export default function JobForm({ id }: { id?: number }) {
                             </button>
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={() => coverInputRef.current?.click()}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-snow px-3 py-1.5 text-xs font-bold text-navy transition hover:border-brand hover:bg-sky/50 hover:text-brand cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-snow px-3 py-1.5 text-xs font-bold text-navy transition hover:border-brand hover:bg-sky/50 hover:text-brand cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -2056,8 +2058,9 @@ export default function JobForm({ id }: { id?: number }) {
                             </button>
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={handleRemoveCover}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-danger transition hover:bg-rose-100 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-danger transition hover:bg-rose-100 cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <polyline points="3 6 5 6 21 6" />
@@ -2726,23 +2729,23 @@ export default function JobForm({ id }: { id?: number }) {
                               <div className="flex items-center gap-2 shrink-0">
                                 <button
                                   type="button"
-                                  disabled={isRestrictedChangesRequested}
+                                  disabled={isCoreTermsLocked}
                                   onClick={() => setIsMapModalOpen(true)}
-                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Đổi vị trí
                                 </button>
                                 <span className="text-emerald-300">·</span>
                                 <button
                                   type="button"
-                                  disabled={isRestrictedChangesRequested}
+                                  disabled={isCoreTermsLocked}
                                   onClick={() => {
                                     setLatitude("")
                                     setLongitude("")
                                     setIsMapVerified(false)
                                     setGeocodeNotice("")
                                   }}
-                                  className="font-semibold text-danger hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                                  className="font-semibold text-danger hover:underline cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Xóa
                                 </button>

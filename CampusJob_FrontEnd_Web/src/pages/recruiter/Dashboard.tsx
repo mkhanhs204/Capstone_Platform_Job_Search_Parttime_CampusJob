@@ -451,7 +451,7 @@ export default function Dashboard() {
     return () => cancelAnimationFrame(raf)
   }, [])
 
-  const userDisplayName = user?.name ? user.name.split(" ").pop() : "bạn"
+  const userDisplayName = user?.name?.trim() || "bạn"
 
   const headerActions = (
     <div className="flex flex-wrap items-center gap-2">
