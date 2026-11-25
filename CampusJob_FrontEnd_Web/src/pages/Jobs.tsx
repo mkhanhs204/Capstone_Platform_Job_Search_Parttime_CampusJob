@@ -22,6 +22,14 @@ import {
 } from "../api"
 import { actions, useStore } from "../store"
 import { saveSearchKeyword } from "../utils/jobSearchHelper"
+import {
+  buildDiscoveryFilterFromUi,
+  deriveTimeWindowFromLabels,
+  type SearchJobDiscoveryResponse,
+} from "../api/jobDiscovery"
+import { JobMapExplorer, type AdminAreaSelectionChange } from "../components/map/JobMapExplorer"
+import type { EvaluateJourneyResponse, JourneyJobEvaluationDto } from "../api/journeys"
+import { JourneyVerdictCard } from "../components/map/JourneyVerdictCard"
 
 const PER = 6
 const jobKinds = [
@@ -215,7 +223,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [provinceCode, setProvinceCode] = useState(
     params.get("province") ?? ""
   )
-  const [districtCode, setDistrictCode] = useState(params.get("district") ?? "")
+  const [districtCode, setDistrictCode] = useState(params.get("ward") ?? params.get("district") ?? "")
+  const [legacyDistrictCode, setLegacyDistrictCode] = useState(params.get("legacyDistrict") ?? "")
+  const [legacyDistrictName, setLegacyDistrictName] = useState(params.get("legacyDistrictName") ?? "")
   const parseCatParams = (sp: URLSearchParams) => {
     const rawIds = sp.get("categories") ?? sp.get("categoryIds") ?? sp.get("category") ?? sp.get("categoryId")
     const rawCatName = sp.get("cat") ?? ""
@@ -252,6 +262,11 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [sort, setSort] = useState(initialTab === "matching" ? "match" : "new")
   const [jobKind, setJobKind] = useState("")
   const [remoteFilter, setRemoteFilter] = useState("")
+  const [viewMode, setViewMode] = useState<"list" | "map">(() =>
+    params.get("view") === "map" ? "map" : "list"
+  )
+  const [hoveredMapJobId, setHoveredMapJobId] = useState<number | null>(null)
+  const [mapAppliedScopeLabel, setMapAppliedScopeLabel] = useState<string>("")
   const [page, setPage] = useState(1)
   const [more, setMore] = useState(false)
 
@@ -397,6 +412,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     if (t === "matching") setSort("match")
     setMinMatchScore(parseMinScoreParam(params))
     setAlertJobIds(parseAlertJobsParam(params))
+    if (params.has("view")) {
+      setViewMode(params.get("view") === "map" ? "map" : "list")
+    }
 
     const paramQ = params.get("q") ?? ""
     if (paramQ !== q) {
@@ -405,11 +423,15 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       setPage(1)
     }
 
-    if (params.has("province") || params.has("district")) {
+    if (params.has("province") || params.has("district") || params.has("ward") || params.has("legacyDistrict")) {
       const nextProv = params.get("province") ?? ""
-      const nextDist = params.get("district") ?? ""
+      const nextDist = params.get("ward") ?? params.get("district") ?? ""
+      const nextLeg = params.get("legacyDistrict") ?? ""
+      const nextLegName = params.get("legacyDistrictName") ?? ""
       setProvinceCode(nextProv)
       setDistrictCode(nextDist)
+      setLegacyDistrictCode(nextLeg)
+      setLegacyDistrictName(nextLegName)
       setPage(1)
     }
 
@@ -518,6 +540,16 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return map
   }, [matchingJobs])
 
+  // Kết quả đánh giá hành trình 1 chặng (Mốc 3) — chỉ giữ trong bộ nhớ phiên xem, không ghi vào URL
+  const [journeyEvaluation, setJourneyEvaluation] = useState<EvaluateJourneyResponse | null>(null)
+  const journeyEvaluationMap = useMemo(() => {
+    const map = new Map<number, JourneyJobEvaluationDto>()
+    for (const item of journeyEvaluation?.results ?? []) {
+      map.set(item.jobId, item)
+    }
+    return map
+  }, [journeyEvaluation])
+
   const selectedProvinceName = useMemo(() => {
     if (!provinceCode || provinceCode === "all") return ""
     const prov = getProvinceByCode(provinceCode)
@@ -558,10 +590,67 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return true
   }
 
-  // Tải danh sách việc làm chính
+  const isPublicDiscoveryTab = activeTab === "all" || activeTab === "urgent" || activeTab === "featured"
+  const isMapActive = isPublicDiscoveryTab && viewMode === "map"
+
+  const mapDiscoveryFilters = useMemo(
+    () =>
+      buildDiscoveryFilterFromUi({
+        keyword: debouncedQ,
+        provinceCode,
+        provinceName: selectedProvinceName,
+        districtCode,
+        districtName: selectedDistrictName,
+        legacyDistrictCode,
+        legacyDistrictName,
+        selectedCatIds,
+        onlyUrgent: onlyUrgent || activeTab === "urgent",
+        pay,
+        jobKind,
+        timeSlots: ts,
+      }),
+    [
+      debouncedQ,
+      provinceCode,
+      selectedProvinceName,
+      districtCode,
+      selectedDistrictName,
+      legacyDistrictCode,
+      legacyDistrictName,
+      selectedCatIds,
+      onlyUrgent,
+      activeTab,
+      pay,
+      jobKind,
+      ts,
+    ],
+  )
+
+  const mapSortBy = useMemo(() => {
+    if (sort === "pay") return "salary"
+    if (activeTab === "featured") return "featured"
+    return "createdAt"
+  }, [sort, activeTab])
+
+  const handleMapDiscoverySnapshot = (res: SearchJobDiscoveryResponse) => {
+    const nextTotalPages = Math.max(1, res.listPage.totalPages || Math.ceil(res.listPage.totalCount / PER))
+    setTotalCount(res.listPage.totalCount)
+    setTotalPages(nextTotalPages)
+    setMapAppliedScopeLabel(res.appliedScope.scopeLabel)
+    // P2-4: Nếu tập kết quả vừa co lại làm trang hiện tại rỗng (vd: đang ở trang 2 nhưng giờ chỉ còn 1 trang),
+    // tự động kéo về trang hợp lệ cuối cùng thay vì hiển thị màn hình rỗng mất nút Trang trước.
+    if (res.listPage.items.length === 0 && res.listPage.totalCount > 0 && page > nextTotalPages) {
+      setPage(nextTotalPages)
+      return
+    }
+    setJobItems(res.listPage.items)
+    setLoading(false)
+  }
+
+  // Tải danh sách việc làm chính (chế độ Danh sách thường; ở chế độ Bản đồ do JobMapExplorer đồng bộ 1 nguồn duy nhất)
   useEffect(() => {
-    if (activeTab === "matching" || activeTab === "saved") {
-      setLoading(false)
+    if (activeTab === "matching" || activeTab === "saved" || isMapActive) {
+      if (!isMapActive) setLoading(false)
       return
     }
 
@@ -569,20 +658,26 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
     const isFeaturedTab = activeTab === "featured"
     const isUrgentTab = onlyUrgent || activeTab === "urgent"
+    const scheduleWindow = deriveTimeWindowFromLabels(ts)
 
     const query: JobSearchQuery = {
       jobType: jobKind ? Number(jobKind) : undefined,
       isRemote: remoteFilter ? remoteFilter === "remote" : undefined,
       keyword: debouncedQ.trim() || undefined,
       provinceCode: provinceCode === "all" ? undefined : provinceCode || undefined,
-      districtCode: districtCode || undefined,
+      districtCode: legacyDistrictCode ? undefined : districtCode || undefined,
+      wardCode: legacyDistrictCode ? undefined : districtCode || undefined,
+      legacyDistrictCode: legacyDistrictCode || undefined,
+      legacyDistrictName: legacyDistrictName || undefined,
       provinceName: selectedProvinceName || undefined,
-      districtName: selectedDistrictName || undefined,
+      districtName: legacyDistrictCode ? undefined : selectedDistrictName || undefined,
       categoryId: selectedCatIds.length === 1 ? selectedCatIds[0] : undefined,
       categoryIds: selectedCatIds.length > 0 ? selectedCatIds : undefined,
       categories: selectedCatIds.length > 0 ? selectedCatIds.join(",") : undefined,
       minSalary: pay === "mid" ? 25000 : pay === "high" ? 40000 : undefined,
       maxSalary: pay === "low" ? 25000 : pay === "mid" ? 40000 : undefined,
+      startTime: scheduleWindow.startTime,
+      endTime: scheduleWindow.endTime,
       urgent: isUrgentTab ? true : undefined,
       sortBy: isFeaturedTab || sort === "pay" ? "salary" : "createdAt",
       sortOrder: "desc",
@@ -614,6 +709,12 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           })
           const nextTotalCount = res.totalCount ?? openJobs.length
           const nextTotalPages = Math.max(1, res.totalPages || Math.ceil(nextTotalCount / PER))
+          if (sortedItems.length === 0 && nextTotalCount > 0 && page > nextTotalPages) {
+            setTotalCount(nextTotalCount)
+            setTotalPages(nextTotalPages)
+            setPage(nextTotalPages)
+            return
+          }
           jobsQueryCacheRef.current.set(cacheKey, {
             items: sortedItems,
             totalCount: nextTotalCount,
@@ -642,14 +743,18 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     debouncedQ,
     provinceCode,
     districtCode,
+    legacyDistrictCode,
+    legacyDistrictName,
     selectedCatIds,
     onlyUrgent,
     activeTab,
     pay,
     jobKind,
     remoteFilter,
+    ts,
     sort,
     page,
+    isMapActive,
   ])
 
   // Xử lý chuyển tab
@@ -691,6 +796,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     setDebouncedQ("")
     setProvinceCode("")
     setDistrictCode("")
+    setLegacyDistrictCode("")
+    setLegacyDistrictName("")
     setSelectedCatIds([])
     setOnlyUrgent(false)
     if (activeTab === "urgent") setActiveTab("all")
@@ -756,28 +863,41 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           ] as [string, () => void],
         ]
       : []),
-    ...(districtCode
+    ...(legacyDistrictCode
       ? [
           [
-            `Khu vực: ${getDistrictByCode(provinceCode, districtCode)?.name ?? districtCode}`,
+            `Khu vực (tên quen): ${legacyDistrictName || legacyDistrictCode}`,
             () => {
-              setDistrictCode("")
+              setLegacyDistrictCode("")
+              setLegacyDistrictName("")
               setPage(1)
             },
           ] as [string, () => void],
         ]
-      : provinceCode && provinceCode !== "all"
+      : districtCode
         ? [
             [
-              `Tỉnh/Thành: ${getProvinceByCode(provinceCode)?.name ?? provinceCode}`,
+              `Khu vực: ${getDistrictByCode(provinceCode, districtCode)?.name ?? districtCode}`,
               () => {
-                setProvinceCode("")
                 setDistrictCode("")
                 setPage(1)
               },
             ] as [string, () => void],
           ]
-        : []),
+        : provinceCode && provinceCode !== "all"
+          ? [
+              [
+                `Tỉnh/Thành: ${getProvinceByCode(provinceCode)?.name ?? provinceCode}`,
+                () => {
+                  setProvinceCode("")
+                  setDistrictCode("")
+                  setLegacyDistrictCode("")
+                  setLegacyDistrictName("")
+                  setPage(1)
+                },
+              ] as [string, () => void],
+            ]
+          : []),
     ...selectedCatIds.map((cid) => {
       const cat = categoriesList.find((c) => c.id === cid)
       const name = cat?.name ?? `Ngành #${cid}`
@@ -1166,10 +1286,14 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               onProvinceChange={(p) => {
                 setProvinceCode(p)
                 setDistrictCode("")
+                setLegacyDistrictCode("")
+                setLegacyDistrictName("")
                 setPage(1)
               }}
               onDistrictChange={(d) => {
                 setDistrictCode(d)
+                setLegacyDistrictCode("")
+                setLegacyDistrictName("")
                 setPage(1)
               }}
               onSubmitSearch={(finalKeyword) => {
@@ -1684,9 +1808,9 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
             )}
 
             {/* ============================================================== */}
-            {/* KHỐI SHOWCASE: CHỈ HIỂN THỊ KHI Ở TAB "TẤT CẢ VIỆC LÀM"        */}
+            {/* KHỐI SHOWCASE: CHỈ HIỂN THỊ KHI Ở TAB "TẤT CẢ" CHẾ ĐỘ DANH SÁCH */}
             {/* ============================================================== */}
-            {activeTab === "all" && (
+            {activeTab === "all" && !isMapActive && (
               <>
                 {/* KHỐI 1: CÔNG VIỆC TUYỂN GẤP (MARQUEE RANDOM CHẠY PHẢI QUA TRÁI) */}
                 <section className="rounded-3xl border border-red-100 bg-[#fff5f5] p-5 sm:p-6 shadow-2xs overflow-hidden">
@@ -1956,14 +2080,32 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     {tabMeta.title}
                   </h2>
                   <p className="mt-0.5 text-xs sm:text-sm text-slate-500 font-medium">
-                    {tabMeta.countText}
-                    <span className="ml-2.5 rounded-lg bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-600">
+                    <span data-testid="jobs-active-count-text">
+                      {isMapActive && mapAppliedScopeLabel
+                        ? `${activeTotalCount} việc làm còn chỗ (${mapAppliedScopeLabel})`
+                        : tabMeta.countText}
+                    </span>
+                    <span
+                      data-testid="jobs-page-badge"
+                      className="ml-2.5 rounded-lg bg-slate-100 px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-600"
+                    >
                       Trang {page} / {activeTotalPages}
                     </span>
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {isMapActive && (
+                    <button
+                      type="button"
+                      data-testid="jobs-view-list"
+                      onClick={() => setViewMode("list")}
+                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#1847c6] shadow-2xs transition hover:bg-slate-50 cursor-pointer"
+                    >
+                      ☰ Quay lại danh sách
+                    </button>
+                  )}
+
                   <span className="text-xs text-slate-500">Sắp xếp:</span>
                   <select
                     value={sort}
@@ -1980,8 +2122,142 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
               </div>
 
-              {/* Xử lý các trường hợp đặc biệt: chưa đăng nhập hoặc danh sách rỗng */}
-              {activeTab === "matching" && !user ? (
+              {isMapActive ? (
+                <div
+                  data-testid="jobs-map-split-view"
+                  className="space-y-6"
+                >
+                  {/* BẢN ĐỒ TO RÕ TOÀN CHIỀU RỘNG PHÍA TRÊN */}
+                  <div>
+                    <JobMapExplorer
+                      filters={mapDiscoveryFilters}
+                      sortBy={mapSortBy}
+                      sortOrder="desc"
+                      page={page}
+                      pageSize={PER}
+                      onPageChange={setPage}
+                      hoveredJobId={hoveredMapJobId}
+                      visibleListJobIds={currentCatalogItems.map((j) => j.id)}
+                      onDiscoverySnapshot={handleMapDiscoverySnapshot}
+                      onJourneyEvaluationChange={setJourneyEvaluation}
+                      onAdminAreaSelect={(sel: AdminAreaSelectionChange) => {
+                        setProvinceCode(sel.provinceCode || "01")
+                        if (sel.legacyDistrictCode) {
+                          setLegacyDistrictCode(sel.legacyDistrictCode)
+                          setLegacyDistrictName(sel.legacyDistrictName || "")
+                          setDistrictCode("")
+                        } else {
+                          setLegacyDistrictCode("")
+                          setLegacyDistrictName("")
+                          setDistrictCode(sel.wardCode || "")
+                        }
+                        setPage(1)
+                      }}
+                      heightClassName="h-[580px] lg:h-[660px]"
+                    />
+                  </div>
+
+                  {/* DANH SÁCH VIỆC LÀM DẠNG LƯỚI RỘNG RÃI NGAY BÊN DƯỚI BẢN ĐỒ */}
+                  <div className="space-y-4">
+                    {currentCatalogItems.length === 0 ? (
+                      <div className="rounded-3xl border border-dashed border-slate-200 bg-white p-10 text-center shadow-xs">
+                        <h3 className="text-base font-bold text-slate-900">
+                          {page > 1
+                            ? `Trang ${page} hiện không còn việc làm phù hợp`
+                            : "Không có việc làm tại chỗ khớp điều kiện trong vùng đang chọn"}
+                        </h3>
+                        <p className="mt-1.5 text-xs text-slate-500">
+                          {page > 1
+                            ? "Danh sách kết quả có thể vừa thay đổi. Bạn có thể quay về trang trước để xem các tin còn tuyển."
+                            : "Bạn có thể kéo bản đồ sang khu vực khác rồi bấm “Tìm trong khung bản đồ này” hoặc nới bộ lọc."}
+                        </p>
+                        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                          {page > 1 && (
+                            <button
+                              type="button"
+                              data-testid="jobs-prev-page"
+                              aria-label="Trang trước"
+                              onClick={() => setPage((p) => Math.max(1, p - 1))}
+                              className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-50 transition cursor-pointer"
+                            >
+                              ← Trang trước
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={clear}
+                            className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2 text-xs font-bold text-white hover:bg-slate-800 transition cursor-pointer"
+                          >
+                            Đặt lại bộ lọc
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                          {currentCatalogItems.map((job) => {
+                            const journeyEval = journeyEvaluationMap.get(job.id)
+                            return (
+                              <div
+                                key={job.id}
+                                data-testid={`split-job-card-${job.id}`}
+                                onMouseEnter={() => setHoveredMapJobId(job.id)}
+                                onMouseLeave={() => setHoveredMapJobId(null)}
+                                className="flex flex-col gap-1.5"
+                              >
+                                <div className="shrink-0">
+                                  <HomeStyleJobCard
+                                    job={job}
+                                    onHoverStart={handleCardHoverStart}
+                                    onHoverEnd={scheduleClosePreview}
+                                    isPreviewActive={previewState?.job.id === job.id}
+                                  />
+                                </div>
+                                {journeyEval && journeyEvaluation && (
+                                  <JourneyVerdictCard
+                                    evaluation={journeyEval}
+                                    travelMode={journeyEvaluation.travelMode}
+                                    compact
+                                  />
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+
+                        <div className="flex items-center justify-between border-t border-slate-200/80 pt-3">
+                          <button
+                            type="button"
+                            data-testid="jobs-prev-page"
+                            aria-label="Trang trước"
+                            disabled={page <= 1}
+                            onClick={() => setPage((p) => Math.max(1, p - 1))}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            ← Trang trước
+                          </button>
+                          <div className="flex items-center gap-1 text-xs font-semibold text-slate-600">
+                            <span>Trang</span>
+                            <span className="font-bold text-slate-900">{page}</span>
+                            <span>/</span>
+                            <span>{activeTotalPages}</span>
+                          </div>
+                          <button
+                            type="button"
+                            data-testid="jobs-next-page"
+                            aria-label="Trang sau"
+                            disabled={page >= activeTotalPages}
+                            onClick={() => setPage((p) => Math.min(activeTotalPages, p + 1))}
+                            className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          >
+                            Trang sau →
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ) : activeTab === "matching" && !user ? (
                 <div className="rounded-3xl border border-dashed border-purple-200 bg-white p-10 text-center shadow-xs">
                   <div className="mx-auto size-12 rounded-2xl bg-purple-50 grid place-items-center text-purple-600 mb-4">
                     <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="2">
@@ -2093,18 +2369,33 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     </svg>
                   </div>
                   <h3 className="text-lg font-bold text-slate-900">
-                    Không tìm thấy việc làm phù hợp
+                    {page > 1 ? `Trang ${page} hiện không còn việc làm phù hợp` : "Không tìm thấy việc làm phù hợp"}
                   </h3>
                   <p className="mt-2 text-sm text-slate-500 max-w-md mx-auto">
-                    Hãy thử tìm kiếm với từ khóa khác hoặc điều chỉnh lại các tiêu chí trong bộ lọc.
+                    {page > 1
+                      ? "Danh sách kết quả có thể vừa thay đổi. Bạn có thể quay lại trang trước để xem các tin còn tuyển."
+                      : "Hãy thử tìm kiếm với từ khóa khác hoặc điều chỉnh lại các tiêu chí trong bộ lọc."}
                   </p>
-                  <button
-                    type="button"
-                    onClick={clear}
-                    className="mt-5 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-slate-800 transition cursor-pointer"
-                  >
-                    <span>Đặt lại bộ lọc</span>
-                  </button>
+                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                    {page > 1 && (
+                      <button
+                        type="button"
+                        data-testid="jobs-prev-page"
+                        aria-label="Trang trước"
+                        onClick={() => setPage((p) => Math.max(1, p - 1))}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-800 hover:bg-slate-50 transition cursor-pointer"
+                      >
+                        ← Trang trước
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={clear}
+                      className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-6 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-slate-800 transition cursor-pointer"
+                    >
+                      <span>Đặt lại bộ lọc</span>
+                    </button>
+                  </div>
                 </div>
               ) : (
                 <>

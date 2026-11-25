@@ -6,6 +6,7 @@ import {
   useJobQuickPreview,
 } from "../components/HomeStyleJobCard"
 import { JobSearchBox } from "../components/JobSearchBox"
+import { JobSearchMapDialog } from "../components/JobSearchMapDialog"
 import { jobsApi, type JobSummaryDto, type MatchingJobDto } from "../api/jobs"
 import { categoriesApi, type CategoryDto } from "../api/categories"
 import { useStore } from "../store"
@@ -381,6 +382,7 @@ export default function Home() {
   const [q, setQ] = useState("")
   const [provinceCode, setProvinceCode] = useState("")
   const [districtCode, setDistrictCode] = useState("")
+  const [showSearchMap, setShowSearchMap] = useState(false)
 
   const [totalJobsCount, setTotalJobsCount] = useState(0)
   const [apiCategories, setApiCategories] = useState<CategoryDto[]>([])
@@ -760,7 +762,27 @@ export default function Home() {
             submitLabel="Tìm kiếm"
             inputId="home-job-search"
           />
+          <div className="mt-3 flex justify-center">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setShowSearchMap(true)}
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#cbd9f1] bg-white px-4 py-2 text-sm font-semibold text-[#1847c6] shadow-sm transition-colors hover:bg-[#edf3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1847c6]"
+            >
+              <span aria-hidden="true"><Icon name="pin" className="size-4" /></span>
+              Xem bản đồ
+            </button>
+          </div>
         </div>
+        {showSearchMap && (
+          <JobSearchMapDialog
+            initialKeyword={q}
+            initialProvinceCode={provinceCode}
+            initialDistrictCode={districtCode}
+            categories={apiCategories}
+            onDismiss={() => setShowSearchMap(false)}
+          />
+        )}
       </section>
 
       {/* ================= STATS ================= */}
