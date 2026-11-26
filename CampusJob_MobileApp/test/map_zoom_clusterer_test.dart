@@ -1,7 +1,15 @@
+import 'dart:ui' show PointerDeviceKind;
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:campusjob_mobileapp/core/utils/map_zoom_clusterer.dart';
 import 'package:campusjob_mobileapp/models/job_discovery_models.dart';
 import 'package:campusjob_mobileapp/models/journey_models.dart';
+import 'package:campusjob_mobileapp/providers/job_map_discovery_provider.dart';
+import 'package:campusjob_mobileapp/providers/job_provider.dart';
+import 'package:campusjob_mobileapp/screens/map/job_map_explorer_screen.dart';
+import 'package:campusjob_mobileapp/widgets/job_location_map.dart';
+import 'package:campusjob_mobileapp/widgets/map/map_bottom_sheet.dart';
 
 MapLocationPinDto _pin(
   String key,
@@ -96,5 +104,132 @@ void main() {
       formatLegTravelSummary(leg, travelMode: 'moto'),
       '~15 phút xe máy · 7.2 km',
     );
+  });
+
+  testWidgets('JobLocationMap and JobMapExplorerScreen mount and toggle basemaps without errors', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: JobLocationMap(
+            latitude: 21.0131,
+            longitude: 105.5262,
+            address: 'ĐH FPT Hòa Lạc',
+            companyName: 'Campus Hub',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Toggle Google -> TrackAsia -> Google on JobLocationMap
+    await tester.tap(find.text('TrackAsia'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Google'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<JobProvider>(
+        create: (_) => JobProvider(),
+        child: const MaterialApp(
+          home: JobMapExplorerScreen(autoInitialize: false),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Toggle Google -> TrackAsia -> Google on JobMapExplorerScreen
+    await tester.tap(find.text('🗺'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('🗺'));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
+  testWidgets('MapJobsBottomSheet expands via mouse drag and tap on handle', (tester) async {
+    final sheetController = DraggableScrollableController();
+    final mapProvider = JobMapDiscoveryProvider();
+    addTearDown(() {
+      sheetController.dispose();
+      mapProvider.dispose();
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 900,
+            height: 600,
+            child: Stack(
+              children: [
+                MapJobsBottomSheet(
+                  controller: sheetController,
+                  provider: mapProvider,
+                  onOpenJob: (_) {},
+                  onCheckJourneyForJob: (_) {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final initialSize = sheetController.size;
+    expect(initialSize, lessThan(0.25));
+
+    // Drag upward with desktop mouse pointer on the handle (multi-step realistic drag)
+    final handleFinder = find.byKey(const ValueKey('map-bottom-sheet-handle'));
+    final start = tester.getCenter(handleFinder);
+    final gesture = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    for (int i = 0; i < 12; i++) {
+      await gesture.moveBy(const Offset(0, -20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(sheetController.size, greaterThan(0.35));
+
+    // Drag downward with mouse back to collapsed
+    final expandedStart = tester.getCenter(handleFinder);
+    final downGesture = await tester.startGesture(
+      expandedStart,
+      kind: PointerDeviceKind.mouse,
+    );
+    for (int i = 0; i < 12; i++) {
+      await downGesture.moveBy(const Offset(0, 20));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await downGesture.up();
+    await tester.pumpAndSettle();
+    expect(sheetController.size, closeTo(initialSize, 0.02));
+
+    // Tap header cycles collapsed -> mid -> max -> collapsed
+    await tester.tap(handleFinder);
+    await tester.pumpAndSettle();
+    expect(sheetController.size, greaterThan(0.35));
+
+    await tester.tap(handleFinder);
+    await tester.pumpAndSettle();
+    expect(sheetController.size, greaterThan(0.75));
+
+    await tester.tap(handleFinder);
+    await tester.pumpAndSettle();
+    expect(sheetController.size, closeTo(initialSize, 0.02));
+    expect(tester.takeException(), isNull);
   });
 }

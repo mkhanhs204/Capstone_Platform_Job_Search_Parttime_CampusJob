@@ -27,6 +27,7 @@ class JobMapExplorerScreen extends StatefulWidget {
   final bool initialUrgentOnly;
   final String? initialProvinceCode;
   final bool autoTriggerGps;
+  final bool autoInitialize;
 
   const JobMapExplorerScreen({
     super.key,
@@ -35,6 +36,7 @@ class JobMapExplorerScreen extends StatefulWidget {
     this.initialUrgentOnly = false,
     this.initialProvinceCode,
     this.autoTriggerGps = false,
+    this.autoInitialize = true,
   });
 
   @override
@@ -46,10 +48,16 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
       'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=vi';
   static const _trackAsiaTileUrl =
       'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key';
-  static const _tileHeaders = <String, String>{
-    'User-Agent':
-        'Mozilla/5.0 (Linux; Android 14; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
-  };
+  static const _mobileUserAgent =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+
+  NetworkTileProvider? _googleTileProvider;
+
+  NetworkTileProvider _obtainGoogleTileProvider() {
+    return _googleTileProvider ??= NetworkTileProvider(
+      headers: <String, String>{'User-Agent': _mobileUserAgent},
+    );
+  }
 
   late final JobMapDiscoveryProvider _provider;
   final MapController _mapController = MapController();
@@ -70,24 +78,29 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
     _provider = JobMapDiscoveryProvider();
     _provider.addListener(_onProviderUpdate);
 
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final jobProv = context.read<JobProvider>();
-      if (jobProv.categories.isEmpty) {
-        jobProv.fetchCategories();
-      }
-      _provider.initialize(
-        initialKeyword: widget.initialKeyword,
-        initialCategoryId: widget.initialCategoryId,
-        initialUrgentOnly: widget.initialUrgentOnly,
-        initialProvinceCode: widget.initialProvinceCode,
-        autoTriggerGps: widget.autoTriggerGps,
-      );
-    });
+    if (widget.autoInitialize) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final jobProv = context.read<JobProvider>();
+        if (jobProv.categories.isEmpty) {
+          jobProv.fetchCategories();
+        }
+        _provider.initialize(
+          initialKeyword: widget.initialKeyword,
+          initialCategoryId: widget.initialCategoryId,
+          initialUrgentOnly: widget.initialUrgentOnly,
+          initialProvinceCode: widget.initialProvinceCode,
+          autoTriggerGps: widget.autoTriggerGps,
+        );
+      });
+    }
   }
 
   void _onProviderUpdate() {
     if (!mounted) return;
+    if (_provider.mapProvider != 'google') {
+      _googleTileProvider = null;
+    }
     // Thực thi lệnh di chuyển camera từ provider (chọn trường, GPS, chọn khu vực, đường nối hành trình)
     final cmd = _provider.cameraCommand;
     if (_mapReady && cmd != null && cmd.nonce != _lastHandledCameraNonce) {
@@ -612,9 +625,7 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                               urlTemplate: _googleTileUrl,
                               subdomains: const ['0', '1', '2', '3'],
                               maxNativeZoom: 20,
-                              tileProvider: NetworkTileProvider(
-                                headers: _tileHeaders,
-                              ),
+                              tileProvider: _obtainGoogleTileProvider(),
                             )
                           else
                             TileLayer(
@@ -1178,7 +1189,10 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                               tooltip: p.mapProvider == 'google'
                                   ? 'Đang dùng Google Maps — Bấm đổi sang TrackAsia'
                                   : 'Đang dùng TrackAsia — Bấm đổi sang Google Maps',
-                              onTap: p.toggleMapProvider,
+                              onTap: () {
+                                _googleTileProvider = null;
+                                p.toggleMapProvider();
+                              },
                               child: const Text('🗺',
                                   style: TextStyle(fontSize: 17)),
                             ),
