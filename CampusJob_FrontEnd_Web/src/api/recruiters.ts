@@ -216,6 +216,12 @@ export interface CreateJobCriterionPayload {
   isRequired: boolean
 }
 
+export type JobLocationOriginPayload =
+  | "Unchanged"
+  | "RecruiterConfirmedPin"
+  | "GeocodedAddress"
+  | "FallbackCoordinate"
+
 export interface CreateJobPayload {
   jobType?: number
   vacancies?: number | null
@@ -229,6 +235,8 @@ export interface CreateJobPayload {
   address: string
   latitude?: number | null
   longitude?: number | null
+  locationOrigin?: JobLocationOriginPayload
+  isGeocodeFallback?: boolean
   salary?: number | null
   salaryType?: SalaryType
   expiredAtUtc?: string | null
@@ -277,6 +285,8 @@ export interface UpdateJobPayload {
   address: string
   latitude?: number | null
   longitude?: number | null
+  locationOrigin?: JobLocationOriginPayload
+  isGeocodeFallback?: boolean
   salary?: number | null
   salaryType?: SalaryType
   expiredAtUtc?: string | null
@@ -361,6 +371,11 @@ export interface RecruiterJobDetailDto {
   address: string
   latitude: number
   longitude: number
+  locationSource?: string
+  locationConfirmedAtUtc?: string | null
+  provinceCode?: string | null
+  wardCode?: string | null
+  legacyDistrictCode?: string | null
   salary?: number | null
   salaryType?: SalaryType | string
   status: "Draft" | "Open" | "Closed" | "Expired" | number | string
@@ -647,6 +662,7 @@ export interface GeocodeResultDto {
   inputAddress: string
   formattedAddress?: string | null
   oldFormattedAddress?: string | null
+  isFallback?: boolean
 }
 
 export interface CandidateHistoricalReviewsResponseDto {
