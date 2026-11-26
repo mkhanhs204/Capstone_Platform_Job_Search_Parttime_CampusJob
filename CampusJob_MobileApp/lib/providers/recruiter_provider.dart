@@ -545,6 +545,8 @@ class RecruiterProvider extends ChangeNotifier {
         candidateCriteria: candidateCriteria,
       );
       payload['hasPendingCoverImage'] = coverImageFile != null;
+      payload['hasPendingCoverRemoval'] =
+          coverImageFile == null && removeExistingCover;
 
       final res = await _dio.put(
         ApiEndpoints.recruiterJobUpdate(jobId),

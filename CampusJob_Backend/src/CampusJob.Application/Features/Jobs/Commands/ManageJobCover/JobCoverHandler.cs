@@ -74,10 +74,11 @@ public sealed class JobCoverHandler(
 
         string? moderationSummary = null;
         bool shouldNotifyManagerPending = false;
+        bool shouldNotifyManagerAutoApproved = false;
 
         if (job.Status == JobStatus.Open && analyzeJobHandler is not null)
         {
-            var wasPendingCoverHold = previousAiStatus == JobAiModerationStatus.Pending;
+            var wasAiHeld = previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged;
             var wasChangesRequested = previousManagerStatus == JobManagerModerationStatus.ChangesRequested;
 
             try
@@ -92,52 +93,30 @@ public sealed class JobCoverHandler(
                     analysisResult.Value,
                     moderationPolicies,
                     cancellationToken,
-                    clearPendingHoldOnClean: wasPendingCoverHold && !wasChangesRequested,
+                    clearPendingHoldOnClean: wasAiHeld && !wasChangesRequested,
                     convertBlockedToFlagged: true,
                     hideOnFindings: true);
 
-                // Bảo toàn luồng duyệt thủ công nếu Manager đã yêu cầu sửa hoặc đang chờ duyệt từ trước
-                if (wasChangesRequested || (!wasPendingCoverHold && previousManagerStatus == JobManagerModerationStatus.Pending))
+                // Bảo toàn luồng duyệt thủ công nếu Manager đã yêu cầu sửa hoặc đang chờ duyệt thủ công (không phải do AI giữ)
+                if (wasChangesRequested || (!wasAiHeld && previousManagerStatus == JobManagerModerationStatus.Pending))
                 {
                     job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
                 }
-                else if (!wasPendingCoverHold
+                else if (!wasAiHeld
                     && previousManagerStatus == JobManagerModerationStatus.Approved
                     && job.AiModerationStatus == JobAiModerationStatus.Approved)
                 {
                     job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
                 }
 
-                var nowUtc = DateTime.UtcNow;
-                if (job.FeaturedScore <= 0 && JobPublicationRules.IsPublic(job, nowUtc))
-                {
-                    var recruiterProfile = recruiterRepository is not null
-                        ? await recruiterRepository.GetByIdAsync(job.RecruiterId, cancellationToken)
-                        : null;
-                    var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
-                    job.FeaturedScore = FeaturedJobScoring.Compute(
-                        new FeaturedJobScoringInput(
-                            job.Urgent,
-                            job.CreatedAtUtc == default ? nowUtc : job.CreatedAtUtc,
-                            ValidApplicationCount: 0,
-                            SaveCount: 0,
-                            ViewCount: job.ViewCount,
-                            HasAvailableShift: job.JobType switch
-                            {
-                                JobType.RecurringParttime => job.RecurringShifts.Count > 0,
-                                JobType.ProjectDeadline => true,
-                                _ => job.JobTimeSlots.Count > 0
-                            },
-                            RecruiterIsVerified: isVerifiedRecruiter,
-                            ConfirmedReportCount: 0,
-                            PendingReportCount: 0),
-                        nowUtc,
-                        new FeaturedJobScoringWeights());
-                    job.FeaturedScoreUpdatedAtUtc = nowUtc;
-                }
+                await ComputeFeaturedScoreIfPublicAsync(job, cancellationToken);
 
                 moderationSummary = ExtractSummary(job.AiModerationResultJson) ?? analysisResult.Value.Summary;
                 shouldNotifyManagerPending = job.ManagerModerationStatus == JobManagerModerationStatus.Pending;
+                shouldNotifyManagerAutoApproved = previousAiStatus == JobAiModerationStatus.Flagged
+                    && previousManagerStatus == JobManagerModerationStatus.Pending
+                    && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
+                    && job.AiModerationStatus == JobAiModerationStatus.Approved;
             }
             catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
             {
@@ -169,16 +148,24 @@ public sealed class JobCoverHandler(
 
         await DeleteStoredCoverAsync(jobId, previousUrl);
 
-        if (shouldNotifyManagerPending && moderationNotifications is not null)
+        if (moderationNotifications is not null)
         {
             try
             {
-                await moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                await moderationNotifications.NotifyRecruiterJobPendingReviewAsync(job.RecruiterId, job.Id, job.Title, cancellationToken);
+                if (shouldNotifyManagerPending)
+                {
+                    await moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                    await moderationNotifications.NotifyRecruiterJobPendingReviewAsync(job.RecruiterId, job.Id, job.Title, cancellationToken);
+                }
+                else if (shouldNotifyManagerAutoApproved)
+                {
+                    await moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
+                        job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousManagerStatus, cancellationToken);
+                }
             }
             catch (Exception ex)
             {
-                logger.LogWarning(ex, "Failed to notify managers for pending cover moderation on job {JobId}.", jobId);
+                logger.LogWarning(ex, "Failed to notify managers for cover moderation update on job {JobId}.", jobId);
             }
         }
 
@@ -224,7 +211,69 @@ public sealed class JobCoverHandler(
         if (previousUrl is null)
             return;
 
+        var previousAiStatus = job.AiModerationStatus;
+        var previousManagerStatus = job.ManagerModerationStatus;
+        var previousConfidence = job.AiConfidenceScore;
+        var previousResultJson = job.AiModerationResultJson;
+        var previousIsHidden = job.IsHidden;
+        var previousFeaturedScore = job.FeaturedScore;
+        var previousFeaturedUpdatedAt = job.FeaturedScoreUpdatedAtUtc;
+
         job.CoverImageUrl = null;
+
+        bool shouldNotifyManagerPending = false;
+        bool shouldNotifyManagerAutoApproved = false;
+
+        if (job.Status == JobStatus.Open
+            && analyzeJobHandler is not null
+            && previousManagerStatus != JobManagerModerationStatus.ChangesRequested)
+        {
+            var wasAiHeld = previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged;
+            try
+            {
+                var analysisResult = await analyzeJobHandler.HandleAsync(
+                    JobAiModeration.CreateCommand(job),
+                    job.RecruiterId,
+                    cancellationToken);
+
+                await JobAiModeration.ApplyResultAsync(
+                    job,
+                    analysisResult.Value,
+                    moderationPolicies,
+                    cancellationToken,
+                    clearPendingHoldOnClean: wasAiHeld,
+                    convertBlockedToFlagged: true,
+                    hideOnFindings: true);
+
+                if (!wasAiHeld && previousManagerStatus == JobManagerModerationStatus.Pending)
+                {
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                }
+                else if (!wasAiHeld
+                    && previousManagerStatus == JobManagerModerationStatus.Approved
+                    && job.AiModerationStatus == JobAiModerationStatus.Approved)
+                {
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+                }
+
+                await ComputeFeaturedScoreIfPublicAsync(job, cancellationToken);
+
+                shouldNotifyManagerPending = job.ManagerModerationStatus == JobManagerModerationStatus.Pending;
+                shouldNotifyManagerAutoApproved = previousAiStatus == JobAiModerationStatus.Flagged
+                    && previousManagerStatus == JobManagerModerationStatus.Pending
+                    && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
+                    && job.AiModerationStatus == JobAiModerationStatus.Approved;
+            }
+            catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
+            {
+                logger.LogWarning(ex, "AI moderation unavailable after removing cover image for job {JobId}; holding job for manager review.", jobId);
+                JobAiModeration.HoldModerationUnavailableForManager(
+                    job,
+                    "AI kiểm duyệt tạm thời gián đoạn sau khi xóa ảnh bìa — tin được giữ lại để Quản lý duyệt thủ công.");
+                shouldNotifyManagerPending = true;
+            }
+        }
+
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -232,10 +281,69 @@ public sealed class JobCoverHandler(
         catch
         {
             job.CoverImageUrl = previousUrl;
+            job.AiModerationStatus = previousAiStatus;
+            job.ManagerModerationStatus = previousManagerStatus;
+            job.AiConfidenceScore = previousConfidence;
+            job.AiModerationResultJson = previousResultJson;
+            job.IsHidden = previousIsHidden;
+            job.FeaturedScore = previousFeaturedScore;
+            job.FeaturedScoreUpdatedAtUtc = previousFeaturedUpdatedAt;
             throw;
         }
 
         await DeleteStoredCoverAsync(jobId, previousUrl);
+
+        if (moderationNotifications is not null)
+        {
+            try
+            {
+                if (shouldNotifyManagerPending)
+                {
+                    await moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                    await moderationNotifications.NotifyRecruiterJobPendingReviewAsync(job.RecruiterId, job.Id, job.Title, cancellationToken);
+                }
+                else if (shouldNotifyManagerAutoApproved)
+                {
+                    await moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
+                        job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousManagerStatus, cancellationToken);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to notify managers after cover image removal on job {JobId}.", jobId);
+            }
+        }
+    }
+
+    private async Task ComputeFeaturedScoreIfPublicAsync(Job job, CancellationToken cancellationToken)
+    {
+        var nowUtc = DateTime.UtcNow;
+        if (job.FeaturedScore > 0 || !JobPublicationRules.IsPublic(job, nowUtc))
+            return;
+
+        var recruiterProfile = recruiterRepository is not null
+            ? await recruiterRepository.GetByIdAsync(job.RecruiterId, cancellationToken)
+            : null;
+        var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
+        job.FeaturedScore = FeaturedJobScoring.Compute(
+            new FeaturedJobScoringInput(
+                job.Urgent,
+                job.CreatedAtUtc == default ? nowUtc : job.CreatedAtUtc,
+                ValidApplicationCount: 0,
+                SaveCount: 0,
+                ViewCount: job.ViewCount,
+                HasAvailableShift: job.JobType switch
+                {
+                    JobType.RecurringParttime => job.RecurringShifts.Count > 0,
+                    JobType.ProjectDeadline => true,
+                    _ => job.JobTimeSlots.Count > 0
+                },
+                RecruiterIsVerified: isVerifiedRecruiter,
+                ConfirmedReportCount: 0,
+                PendingReportCount: 0),
+            nowUtc,
+            new FeaturedJobScoringWeights());
+        job.FeaturedScoreUpdatedAtUtc = nowUtc;
     }
 
     private async Task<Job> GetEditableJobAsync(long jobId, CancellationToken cancellationToken)
