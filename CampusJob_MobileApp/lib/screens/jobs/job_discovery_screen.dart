@@ -18,6 +18,7 @@ import '../../widgets/campusjob_logo.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/job_card.dart';
 import '../../widgets/jobs_map_view.dart';
+import '../map/job_map_explorer_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../schedule/preferences_screen.dart';
 import '../schedule/weekly_schedule_screen.dart';
@@ -775,8 +776,27 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                           backgroundColor:
                               _showMapView ? AppColors.sky : Colors.white,
                         ),
-                        onPressed: () =>
-                            setState(() => _showMapView = !_showMapView),
+                        onPressed: () {
+                          final jp = context.read<JobProvider>();
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => JobMapExplorerScreen(
+                                initialKeyword: jp.searchKeyword.trim().isNotEmpty
+                                    ? jp.searchKeyword.trim()
+                                    : null,
+                                initialCategoryId: jp.selectedCategoryIds.isNotEmpty
+                                    ? jp.selectedCategoryIds.first
+                                    : null,
+                                initialUrgentOnly: jp.filterUrgentOnly ||
+                                    _activeTab == _JobsTab.urgent,
+                                initialProvinceCode: jp.provinceCode.isNotEmpty
+                                    ? jp.provinceCode
+                                    : null,
+                              ),
+                            ),
+                          );
+                        },
                         icon: Icon(
                           _showMapView
                               ? Icons.list_alt_rounded
@@ -2210,8 +2230,8 @@ class _FeaturedCompactCard extends StatelessWidget {
                                 ),
                               ],
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
