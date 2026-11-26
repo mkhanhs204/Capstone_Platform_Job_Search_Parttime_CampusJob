@@ -86,7 +86,8 @@ public class TrackAsiaLocationService : ILocationService
                 Longitude: 106.68111,
                 InputAddress: trimmedAddress,
                 FormattedAddress: "86 Đường Cao Thắng, Phường Bàn Cờ, Thành phố Hồ Chí Minh",
-                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh"
+                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh",
+                IsFallback: true
             );
         }
 
@@ -107,7 +108,8 @@ public class TrackAsiaLocationService : ILocationService
                     Longitude: loc.Lng,
                     InputAddress: trimmedAddress,
                     FormattedAddress: string.IsNullOrWhiteSpace(first.FormattedAddress) ? trimmedAddress : first.FormattedAddress,
-                    OldFormattedAddress: string.IsNullOrWhiteSpace(first.OldFormattedAddress) ? null : first.OldFormattedAddress
+                    OldFormattedAddress: string.IsNullOrWhiteSpace(first.OldFormattedAddress) ? null : first.OldFormattedAddress,
+                    IsFallback: false
                 );
             }
 
@@ -205,7 +207,8 @@ public class TrackAsiaLocationService : ILocationService
                 Longitude: longitude,
                 InputAddress: inputCoords,
                 FormattedAddress: "86 Đường Cao Thắng, Phường Bàn Cờ, Thành phố Hồ Chí Minh",
-                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh"
+                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh",
+                IsFallback: true
             );
         }
 
@@ -227,7 +230,8 @@ public class TrackAsiaLocationService : ILocationService
                         Longitude: longitude,
                         InputAddress: inputCoords,
                         FormattedAddress: first.FormattedAddress.Trim(),
-                        OldFormattedAddress: string.IsNullOrWhiteSpace(first.OldFormattedAddress) ? null : first.OldFormattedAddress.Trim()
+                        OldFormattedAddress: string.IsNullOrWhiteSpace(first.OldFormattedAddress) ? null : first.OldFormattedAddress.Trim(),
+                        IsFallback: false
                     );
                 }
             }

@@ -303,6 +303,12 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Address).HasColumnName("address").HasColumnType("varchar(255)").IsRequired().HasMaxLength(255);
             builder.Property(e => e.Location).HasColumnName("location").HasColumnType("point").IsRequired().HasSpatialReferenceSystem(4326);
             builder.HasIndex(e => e.Location).IsSpatial();
+            builder.Property(e => e.ProvinceCode).HasColumnName("province_code").HasColumnType("varchar(4)").HasMaxLength(4);
+            builder.Property(e => e.WardCode).HasColumnName("ward_code").HasColumnType("varchar(8)").HasMaxLength(8);
+            builder.Property(e => e.LegacyDistrictCode).HasColumnName("legacy_district_code").HasColumnType("varchar(8)").HasMaxLength(8);
+            builder.Property(e => e.AreaResolvedBy).HasColumnName("area_resolved_by").HasColumnType("enum('UNRESOLVED','POLYGON','REVERSE_GEOCODE','TEXT_MATCH','MANUAL')").IsRequired().HasConversion(new DatabaseEnumConverter<JobAreaResolutionSource>()).HasDefaultValue(JobAreaResolutionSource.Unresolved);
+            builder.Property(e => e.LocationSource).HasColumnName("location_source").HasColumnType("enum('LEGACY_UNVERIFIED','RECRUITER_CONFIRMED_PIN','GEOCODED_ADDRESS','FALLBACK_COORDINATE')").IsRequired().HasConversion(new DatabaseEnumConverter<JobLocationSource>()).HasDefaultValue(JobLocationSource.LegacyUnverified);
+            builder.Property(e => e.LocationConfirmedAtUtc).HasColumnName("location_confirmed_at_utc").HasColumnType("datetime");
             builder.Property(e => e.JobType).HasColumnName("job_type").HasColumnType("varchar(30)").IsRequired().HasConversion(new DatabaseEnumConverter<JobType>()).HasDefaultValue(JobType.SpecificShift);
             builder.Property(e => e.Vacancies).HasColumnName("vacancies").HasColumnType("int").IsRequired().HasDefaultValue(1);
             builder.Property(e => e.Deadline).HasColumnName("deadline").HasColumnType("datetime");
@@ -322,6 +328,10 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.ExpiredAtUtc).HasColumnName("expired_at").HasColumnType("datetime");
             builder.HasIndex(e => e.Location).HasDatabaseName("idx_jobs_location");
+            builder.HasIndex(e => e.ProvinceCode).HasDatabaseName("idx_jobs_province_code");
+            builder.HasIndex(e => e.WardCode).HasDatabaseName("idx_jobs_ward_code");
+            builder.HasIndex(e => e.LegacyDistrictCode).HasDatabaseName("idx_jobs_legacy_district_code");
+            builder.HasIndex(e => e.LocationSource).HasDatabaseName("idx_jobs_location_source");
             builder.HasIndex(e => e.CreatedAtUtc).HasDatabaseName("idx_jobs_created_at");
             builder.HasIndex(e => e.FeaturedScore).HasDatabaseName("idx_jobs_featured_score");
             builder.HasIndex(e => new { e.Status, e.ExpiredAtUtc }).HasDatabaseName("idx_jobs_status_expired");

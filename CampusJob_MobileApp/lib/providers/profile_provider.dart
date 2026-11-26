@@ -115,7 +115,7 @@ class ProfileProvider extends ChangeNotifier {
 
   /// Geocode địa chỉ text thành tọa độ qua TrackAsia (/api/locations/geocode)
   Future<({double latitude, double longitude, String formattedAddress})?>
-      geocodeAddress(String address) async {
+  geocodeAddress(String address) async {
     try {
       final response = await _dio.post(
         ApiEndpoints.geocodeAddress,
@@ -129,8 +129,8 @@ class ProfileProvider extends ChangeNotifier {
           return (
             latitude: lat,
             longitude: lng,
-            formattedAddress:
-                (data['formattedAddress'] ?? address.trim()).toString(),
+            formattedAddress: (data['formattedAddress'] ?? address.trim())
+                .toString(),
           );
         }
       }
@@ -256,7 +256,9 @@ class ProfileProvider extends ChangeNotifier {
           ApiEndpoints.profileSkills,
           data: {
             'skills': skillIds
-                .map((id) => {'skillId': id, 'proficiencyLevel': 'INTERMEDIATE'})
+                .map(
+                  (id) => {'skillId': id, 'proficiencyLevel': 'INTERMEDIATE'},
+                )
                 .toList(),
           },
         );
@@ -274,7 +276,9 @@ class ProfileProvider extends ChangeNotifier {
   }
 
   static DioMediaType? _imageMediaTypeFor(String fileName) {
-    final ext = fileName.contains('.') ? fileName.split('.').last.toLowerCase() : '';
+    final ext = fileName.contains('.')
+        ? fileName.split('.').last.toLowerCase()
+        : '';
     switch (ext) {
       case 'jpg':
       case 'jpeg':
@@ -337,15 +341,14 @@ class ProfileProvider extends ChangeNotifier {
   }
 
   /// Upload CV PDF (tối đa 5MB) lên PUT /api/job-seekers/me/profile/cv
-  Future<bool> uploadCv(File pdfFile) async {
+  Future<bool> uploadCv(String fileName, Uint8List bytes) async {
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
     try {
-      final fileName = pdfFile.path.split(Platform.pathSeparator).last;
       final formData = FormData.fromMap({
-        'File': await MultipartFile.fromFile(
-          pdfFile.path,
+        'File': MultipartFile.fromBytes(
+          bytes,
           filename: fileName,
           contentType: DioMediaType('application', 'pdf'),
         ),
@@ -424,13 +427,16 @@ class ProfileProvider extends ChangeNotifier {
           'organization': organization.trim(),
           'employmentType': employmentType,
           'startDate': startDate,
-          'endDate': isCurrent ? null : (endDate?.isEmpty == true ? null : endDate),
+          'endDate': isCurrent
+              ? null
+              : (endDate?.isEmpty == true ? null : endDate),
           'isCurrent': isCurrent,
           'recurringShift': recurringShift?.trim().isEmpty == true
               ? null
               : recurringShift?.trim(),
-          'description':
-              description?.trim().isEmpty == true ? null : description?.trim(),
+          'description': description?.trim().isEmpty == true
+              ? null
+              : description?.trim(),
         },
       );
       if (response.statusCode == 201 || response.statusCode == 200) {
@@ -471,13 +477,16 @@ class ProfileProvider extends ChangeNotifier {
           'organization': organization.trim(),
           'employmentType': employmentType,
           'startDate': startDate,
-          'endDate': isCurrent ? null : (endDate?.isEmpty == true ? null : endDate),
+          'endDate': isCurrent
+              ? null
+              : (endDate?.isEmpty == true ? null : endDate),
           'isCurrent': isCurrent,
           'recurringShift': recurringShift?.trim().isEmpty == true
               ? null
               : recurringShift?.trim(),
-          'description':
-              description?.trim().isEmpty == true ? null : description?.trim(),
+          'description': description?.trim().isEmpty == true
+              ? null
+              : description?.trim(),
         },
       );
       if (response.statusCode == 200) {
@@ -572,10 +581,7 @@ class ProfileProvider extends ChangeNotifier {
   }
 
   /// Thêm liên kết Portfolio ngoài
-  Future<bool> addPortfolioLink({
-    required String url,
-    String? caption,
-  }) async {
+  Future<bool> addPortfolioLink({required String url, String? caption}) async {
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
@@ -583,7 +589,7 @@ class ProfileProvider extends ChangeNotifier {
       final response = await _dio.post(
         ApiEndpoints.portfolioMediaLinks,
         data: {
-          'mediaUrl': url.trim(),
+          'url': url.trim(),
           'caption': caption?.trim().isEmpty == true ? null : caption?.trim(),
         },
       );
@@ -639,8 +645,9 @@ class ProfileProvider extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
     try {
-      final response =
-          await _dio.delete(ApiEndpoints.deletePortfolioMedia(mediaId));
+      final response = await _dio.delete(
+        ApiEndpoints.deletePortfolioMedia(mediaId),
+      );
       if (response.statusCode == 204 || response.statusCode == 200) {
         await fetchProfile();
         return true;

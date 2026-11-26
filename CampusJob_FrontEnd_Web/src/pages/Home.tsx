@@ -7,6 +7,7 @@ import {
   type HomeStyleJobItem,
 } from "../components/HomeStyleJobCard"
 import { JobSearchBox } from "../components/JobSearchBox"
+import { JobSearchMapDialog } from "../components/JobSearchMapDialog"
 import { jobsApi, type JobSummaryDto, type MatchingJobDto } from "../api/jobs"
 import { categoriesApi, type CategoryDto } from "../api/categories"
 import { useStore } from "../store"
@@ -382,6 +383,7 @@ export default function Home() {
   const [q, setQ] = useState("")
   const [provinceCode, setProvinceCode] = useState("")
   const [districtCode, setDistrictCode] = useState("")
+  const [showSearchMap, setShowSearchMap] = useState(false)
 
   const [totalJobsCount, setTotalJobsCount] = useState(0)
   const [apiCategories, setApiCategories] = useState<CategoryDto[]>([])
@@ -573,7 +575,7 @@ export default function Home() {
   const activeTabHref = tabs.find((t) => t.key === activeTab)?.href ?? "#/jobs"
 
   const tabPages = useMemo(() => {
-    const pages: JobSummaryDto[][] = []
+    const pages: HomeStyleJobItem[][] = []
     for (let i = 0; i < tabJobs.length; i += 6) {
       pages.push(tabJobs.slice(i, i + 6))
     }
@@ -774,7 +776,27 @@ export default function Home() {
             submitLabel="Tìm kiếm"
             inputId="home-job-search"
           />
+          <div className="mt-3 flex justify-center">
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setShowSearchMap(true)}
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#cbd9f1] bg-white px-4 py-2 text-sm font-semibold text-[#1847c6] shadow-sm transition-colors hover:bg-[#edf3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1847c6]"
+            >
+              <span aria-hidden="true"><Icon name="pin" className="size-4" /></span>
+              Xem bản đồ
+            </button>
+          </div>
         </div>
+        {showSearchMap && (
+          <JobSearchMapDialog
+            initialKeyword={q}
+            initialProvinceCode={provinceCode}
+            initialDistrictCode={districtCode}
+            categories={apiCategories}
+            onDismiss={() => setShowSearchMap(false)}
+          />
+        )}
       </section>
 
       {/* ================= STATS ================= */}
@@ -880,24 +902,32 @@ export default function Home() {
                     setJobTrackIndex(tabPages.length)
                   }
                 }}
-                className={`flex ${jobTransition ? "transition-transform duration-700 ease-out" : ""}`}
+                className={`flex items-start ${jobTransition ? "transition-transform duration-700 ease-out" : ""}`}
                 style={{ transform: `translateX(-${effectiveTrackIndex * 100}%)` }}
               >
-                {tabSlides.map((pageJobs, slideIdx) => (
-                  <div key={`${activeTab}-slide-${slideIdx}`} className="w-full shrink-0 px-0.5">
-                    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                      {pageJobs.map((job) => (
-                        <HomeStyleJobCard
-                          key={`${activeTab}-${slideIdx}-${job.id}`}
-                          job={job}
-                          onHoverStart={handleCardHoverStart}
-                          onHoverEnd={scheduleClosePreview}
-                          isPreviewActive={previewState?.job.id === job.id}
-                        />
-                      ))}
+                {tabSlides.map((pageJobs, slideIdx) => {
+                  const isClone = tabPages.length > 1 && (slideIdx === 0 || slideIdx === tabSlides.length - 1)
+                  return (
+                    <div
+                      key={`${activeTab}-slide-${slideIdx}`}
+                      aria-hidden={isClone || undefined}
+                      {...(isClone ? { inert: true } : {})}
+                      className={`w-full shrink-0 px-0.5 ${isClone ? "pointer-events-none select-none" : ""}`}
+                    >
+                      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                        {pageJobs.map((job) => (
+                          <HomeStyleJobCard
+                            key={`${activeTab}-${slideIdx}-${job.id}`}
+                            job={job}
+                            onHoverStart={isClone ? undefined : handleCardHoverStart}
+                            onHoverEnd={isClone ? undefined : scheduleClosePreview}
+                            isPreviewActive={!isClone && previewState?.job.id === job.id}
+                          />
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </div>
 

@@ -210,9 +210,25 @@ public class ProcessWebhookHandler
 
             return Result<bool>.Success(true);
         }
+        catch (AppException ex) when (ex.ErrorCode == ErrorCode.ConcurrencyConflict)
+        {
+            await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            await RecordAsync("PAYMENT_WEBHOOK_DUPLICATE", "already_processed_concurrent", command, purchase.Id);
+            return Result<bool>.Success(true);
+        }
         catch (Exception exception)
         {
             await _unitOfWork.RollbackTransactionAsync(cancellationToken);
+            if (!string.IsNullOrWhiteSpace(command.ProviderEventId))
+            {
+                var committedEvent = await _recruiterRepository.GetPaymentEventByProviderIdAsync(command.ProviderEventId, cancellationToken);
+                if (committedEvent is not null && committedEvent.Processed)
+                {
+                    await RecordAsync("PAYMENT_WEBHOOK_DUPLICATE", "already_processed_concurrent", command, purchase.Id);
+                    return Result<bool>.Success(true);
+                }
+            }
+
             await RecordAsync("PAYMENT_WEBHOOK_FAILED", "rolled_back", command, purchase.Id, SystemLogLevel.Error, exception: exception);
             throw;
         }

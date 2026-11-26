@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -6,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/location_service.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/job_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/custom_text_field.dart';
@@ -32,6 +34,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
   bool _locating = false;
   bool _geocoding = false;
   String _lastAddressTrimmed = '';
+  bool _preserveCoordsWhileTyping = false;
 
   @override
   void initState() {
@@ -56,11 +59,19 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     _lng = profile?.longitude;
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      await context.read<AuthProvider>().refreshAccountProfile();
+      final authProv = context.read<AuthProvider>();
+      final profileProv = context.read<ProfileProvider>();
+      final jobProv = context.read<JobProvider>();
+      await Future.wait([
+        authProv.refreshAccountProfile(),
+        if (authProv.currentUser?.isJobSeeker ?? true)
+          profileProv.fetchProfile(),
+      ]);
       if (!mounted) return;
-      final refreshed = context.read<AuthProvider>().currentUser;
-      if (refreshed != null) {
-        setState(() {
+      final refreshed = authProv.currentUser;
+      final refreshedProfile = profileProv.profile;
+      setState(() {
+        if (refreshed != null) {
           if (refreshed.fullName != null) _nameCtrl.text = refreshed.fullName!;
           if (refreshed.phoneNumber != null) {
             _phoneCtrl.text = refreshed.phoneNumber!;
@@ -76,7 +87,26 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
               _gender = upper;
             }
           }
-        });
+        }
+        if (refreshedProfile != null) {
+          if (refreshedProfile.address != null &&
+              refreshedProfile.address!.trim().isNotEmpty) {
+            _addressCtrl.text = refreshedProfile.address!;
+            _lastAddressTrimmed = refreshedProfile.address!.trim();
+            _preserveCoordsWhileTyping = false;
+          }
+          if (refreshedProfile.latitude != null &&
+              refreshedProfile.longitude != null) {
+            _lat = refreshedProfile.latitude;
+            _lng = refreshedProfile.longitude;
+          }
+        }
+      });
+      if (refreshedProfile != null) {
+        jobProv.syncProfileLocation(
+          refreshedProfile.latitude,
+          refreshedProfile.longitude,
+        );
       }
     });
   }
@@ -158,6 +188,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     final result = await showModalBottomSheet<({LatLng point, String? address})>(
       context: context,
       isScrollControlled: true,
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -346,13 +377,18 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
         if (result.address != null && result.address!.isNotEmpty) {
           _addressCtrl.text = result.address!;
           _lastAddressTrimmed = result.address!.trim();
+          _preserveCoordsWhileTyping = false;
+        } else if (_addressCtrl.text.trim().isEmpty) {
+          _preserveCoordsWhileTyping = true;
         }
       });
-      _showSnack(
-        (result.address != null && result.address!.isNotEmpty)
-            ? 'Đã cập nhật địa chỉ & tọa độ từ bản đồ!'
-            : 'Đã cập nhật tọa độ từ bản đồ!',
-      );
+      // Tự động lưu lên máy chủ ngay sau khi xác nhận ghim bản đồ (đồng bộ hành vi trên Web)
+      if (_addressCtrl.text.trim().length >= 5) {
+        await _saveAddress();
+      } else {
+        _showSnack(
+            'Đã chọn tọa độ từ bản đồ! Nhập địa chỉ (≥ 5 ký tự) rồi bấm "Lưu địa chỉ & Tọa độ".');
+      }
     }
   }
 
@@ -377,6 +413,9 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
       if (addr != null && addr.isNotEmpty) {
         _addressCtrl.text = addr;
         _lastAddressTrimmed = addr.trim();
+        _preserveCoordsWhileTyping = false;
+      } else if (_addressCtrl.text.trim().isEmpty) {
+        _preserveCoordsWhileTyping = true;
       }
     });
     _showSnack(
@@ -408,6 +447,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     setState(() {
       _addressCtrl.text = res.formattedAddress;
       _lastAddressTrimmed = res.formattedAddress.trim();
+      _preserveCoordsWhileTyping = false;
       _lat = res.latitude;
       _lng = res.longitude;
     });
@@ -427,17 +467,41 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     }
     if (!mounted) return;
     final finalAddr = _addressCtrl.text.trim();
-    final ok = await context.read<ProfileProvider>().updateAddress(
-          address: finalAddr.length >= 5 ? finalAddr : initialAddr,
-          latitude: _lat!,
-          longitude: _lng!,
-        );
+    final savedLat = _lat!;
+    final savedLng = _lng!;
+    final profileProv = context.read<ProfileProvider>();
+    final jobProv = context.read<JobProvider>();
+    final ok = await profileProv.updateAddress(
+      address: finalAddr.length >= 5 ? finalAddr : initialAddr,
+      latitude: savedLat,
+      longitude: savedLng,
+    );
     if (!mounted) return;
+    if (ok) {
+      final latestProfile = profileProv.profile;
+      final effectiveLat = latestProfile?.latitude ?? savedLat;
+      final effectiveLng = latestProfile?.longitude ?? savedLng;
+      setState(() {
+        _lat = effectiveLat;
+        _lng = effectiveLng;
+        _preserveCoordsWhileTyping = false;
+        if (latestProfile?.address != null &&
+            latestProfile!.address!.trim().isNotEmpty) {
+          _addressCtrl.text = latestProfile.address!;
+          _lastAddressTrimmed = latestProfile.address!.trim();
+        } else {
+          _lastAddressTrimmed = _addressCtrl.text.trim();
+        }
+      });
+      // Đồng bộ ngay tọa độ mới sang JobProvider để lọc bán kính & Matching cập nhật tức thì
+      jobProv.updateUserLocation(effectiveLat, effectiveLng, source: 'profile');
+      unawaited(jobProv.searchJobs());
+      unawaited(jobProv.fetchMatchingJobs());
+    }
     _showSnack(
       ok
-          ? 'Đã lưu địa chỉ & tọa độ định vị cho thuật toán Matching!'
-          : (context.read<ProfileProvider>().errorMessage ??
-              'Lưu địa chỉ thất bại.'),
+          ? 'Đã lưu địa chỉ & tọa độ (${savedLat.toStringAsFixed(5)}, ${savedLng.toStringAsFixed(5)})!'
+          : (profileProv.errorMessage ?? 'Lưu địa chỉ thất bại.'),
       isError: !ok,
     );
   }
@@ -787,7 +851,8 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
                             final trimmed = val.trim();
                             if (trimmed != _lastAddressTrimmed) {
                               _lastAddressTrimmed = trimmed;
-                              if (_lat != null || _lng != null) {
+                              if (!_preserveCoordsWhileTyping &&
+                                  (_lat != null || _lng != null)) {
                                 setState(() {
                                   _lat = null;
                                   _lng = null;

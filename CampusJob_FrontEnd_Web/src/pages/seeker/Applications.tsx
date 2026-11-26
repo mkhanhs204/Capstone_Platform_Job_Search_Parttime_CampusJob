@@ -894,7 +894,7 @@ export default function Applications({
                           <span>Ứng tuyển lúc: {formatUtcDateTimeVi(item.appliedAtUtc)}</span>
 
                           <div className="ml-auto flex flex-wrap items-center gap-3 text-sm">
-                            {item.status === "OFFERED" && (
+                            {item.status === "OFFERED" && !offerCountdown && (
                               <button
                                 type="button"
                                 onClick={() => openOfferModal(item.id)}

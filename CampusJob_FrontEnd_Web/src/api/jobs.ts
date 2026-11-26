@@ -83,6 +83,9 @@ export interface ScoreExplanationDto {
   categoryScore: number
   scheduleScore: number
   highlights: string[]
+  isDistanceApplicable?: boolean
+  isScheduleApplicable?: boolean
+  isSalaryApplicable?: boolean
 }
 
 export interface MatchingJobDto {
@@ -118,6 +121,9 @@ export interface JobSearchQuery {
   keyword?: string
   provinceCode?: string
   districtCode?: string
+  wardCode?: string
+  legacyDistrictCode?: string
+  legacyDistrictName?: string
   provinceName?: string
   districtName?: string
   categoryId?: number

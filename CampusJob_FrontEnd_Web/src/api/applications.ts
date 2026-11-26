@@ -302,8 +302,8 @@ export const APPLICATION_STATUS_META: Record<ApplicationStatus, ApplicationStatu
     description: "Nhà tuyển dụng đang xem xét hồ sơ của bạn cho ca làm việc này.",
   },
   OFFERED: {
-    label: "Đã nhận lời mời",
-    shortLabel: "Nhận lời mời",
+    label: "Chờ phản hồi lời mời",
+    shortLabel: "Chờ phản hồi",
     badgeClass: "bg-butter text-[#8a6a00]",
     description: "Nhà tuyển dụng đã gửi lời mời nhận ca. Vui lòng phản hồi trước thời hạn.",
   },
@@ -363,7 +363,7 @@ export const APPLICATION_STATUS_FILTER_OPTIONS: ReadonlyArray<{
 }> = [
   { value: "", label: "Tất cả trạng thái" },
   { value: "PENDING", label: "Đang chờ duyệt" },
-  { value: "OFFERED", label: "Đã nhận lời mời" },
+  { value: "OFFERED", label: "Chờ phản hồi lời mời" },
   { value: "CONFIRMED", label: "Đã chốt ca" },
   { value: "COMPLETED", label: "Hoàn thành" },
   { value: "WITHDRAWN", label: "Đã rút hồ sơ" },
@@ -460,13 +460,31 @@ export function formatShiftSalaryVi(
   const title = String(jobTitle ?? "").toUpperCase()
 
   let unit = " VNĐ/giờ"
-  if (st === "PROJECT" || st === "4" || title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
+  const hasExplicitType =
+    st === "HOURLY" ||
+    st === "0" ||
+    st === "SHIFT" ||
+    st === "1" ||
+    st === "DAILY" ||
+    st === "2" ||
+    st === "MONTHLY" ||
+    st === "3" ||
+    st === "PROJECT" ||
+    st === "4"
+
+  if (hasExplicitType) {
+    if (st === "PROJECT" || st === "4") unit = " VNĐ/dự án"
+    else if (st === "MONTHLY" || st === "3") unit = " VNĐ/tháng"
+    else if (st === "DAILY" || st === "2") unit = " VNĐ/ngày"
+    else if (st === "SHIFT" || st === "1") unit = " VNĐ/ca"
+    else unit = " VNĐ/giờ"
+  } else if (title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
     unit = " VNĐ/dự án"
-  } else if (st === "MONTHLY" || st === "3" || title.includes("THÁNG") || (num >= 2000000 && !st)) {
+  } else if (title.includes("THÁNG") || num >= 2000000) {
     unit = " VNĐ/tháng"
-  } else if (st === "DAILY" || st === "2" || title.includes("NGÀY")) {
+  } else if (title.includes("NGÀY")) {
     unit = " VNĐ/ngày"
-  } else if (st === "SHIFT" || st === "1" || (num >= 80000 && num <= 500000 && !st) || title.includes("CA ")) {
+  } else if ((num >= 80000 && num <= 500000) || title.includes("CA ")) {
     unit = " VNĐ/ca"
   }
 

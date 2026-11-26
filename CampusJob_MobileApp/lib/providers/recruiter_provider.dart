@@ -287,7 +287,7 @@ class RecruiterProvider extends ChangeNotifier {
   }
 
   /// Định vị tọa độ (lat, lng) từ địa chỉ text thông qua Backend Geocode API
-  Future<({double latitude, double longitude, String? formattedAddress})?>
+  Future<({double latitude, double longitude, String? formattedAddress, bool isFallback})?>
       geocodeAddress(String address) async {
     final trimmed = address.trim();
     if (trimmed.length < 3) return null;
@@ -305,6 +305,7 @@ class RecruiterProvider extends ChangeNotifier {
             latitude: lat,
             longitude: lng,
             formattedAddress: data['formattedAddress'] as String?,
+            isFallback: data['isFallback'] == true,
           );
         }
       }
@@ -342,6 +343,8 @@ class RecruiterProvider extends ChangeNotifier {
     required String address,
     double? latitude,
     double? longitude,
+    String? locationOrigin,
+    bool isGeocodeFallback = false,
     required num salary,
     required String salaryType,
     required int jobType,
@@ -356,6 +359,8 @@ class RecruiterProvider extends ChangeNotifier {
   }) async {
     double? resolvedLat = latitude;
     double? resolvedLng = longitude;
+    String? resolvedOrigin = locationOrigin;
+    bool resolvedFallback = isGeocodeFallback;
     if (!isRemote &&
         (resolvedLat == null || resolvedLng == null) &&
         address.trim().isNotEmpty) {
@@ -367,6 +372,9 @@ class RecruiterProvider extends ChangeNotifier {
         if (geo.statusCode == 200 && geo.data is Map<String, dynamic>) {
           resolvedLat = (geo.data['latitude'] as num?)?.toDouble();
           resolvedLng = (geo.data['longitude'] as num?)?.toDouble();
+          final fallback = geo.data['isFallback'] == true;
+          resolvedFallback = fallback;
+          resolvedOrigin = fallback ? 'FallbackCoordinate' : 'GeocodedAddress';
         }
       } catch (_) {}
     }
@@ -381,6 +389,8 @@ class RecruiterProvider extends ChangeNotifier {
       'address': address.trim(),
       'latitude': ?resolvedLat,
       'longitude': ?resolvedLng,
+      'locationOrigin': ?resolvedOrigin,
+      if (resolvedFallback) 'isGeocodeFallback': true,
       'salary': salary,
       'salaryType': salaryType,
       'jobType': jobType,
@@ -405,6 +415,8 @@ class RecruiterProvider extends ChangeNotifier {
     required String address,
     double? latitude,
     double? longitude,
+    String? locationOrigin,
+    bool isGeocodeFallback = false,
     required num salary,
     String salaryType = 'HOURLY',
     int jobType = 1,
@@ -433,6 +445,8 @@ class RecruiterProvider extends ChangeNotifier {
         address: address,
         latitude: latitude,
         longitude: longitude,
+        locationOrigin: locationOrigin,
+        isGeocodeFallback: isGeocodeFallback,
         salary: salary,
         salaryType: salaryType,
         jobType: jobType,
@@ -484,6 +498,8 @@ class RecruiterProvider extends ChangeNotifier {
     required String address,
     double? latitude,
     double? longitude,
+    String? locationOrigin,
+    bool isGeocodeFallback = false,
     required num salary,
     String salaryType = 'HOURLY',
     required int jobType,
@@ -513,6 +529,8 @@ class RecruiterProvider extends ChangeNotifier {
         address: address,
         latitude: latitude,
         longitude: longitude,
+        locationOrigin: locationOrigin,
+        isGeocodeFallback: isGeocodeFallback,
         salary: salary,
         salaryType: salaryType,
         jobType: jobType,

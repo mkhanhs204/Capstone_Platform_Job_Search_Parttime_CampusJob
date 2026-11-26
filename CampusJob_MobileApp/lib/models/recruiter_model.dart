@@ -503,6 +503,7 @@ class RecruiterJobSummaryDto {
   final String address;
   final double? latitude;
   final double? longitude;
+  final String? locationSource;
   final num? salary;
   final String? salaryType;
   final String status;
@@ -530,6 +531,7 @@ class RecruiterJobSummaryDto {
     required this.address,
     this.latitude,
     this.longitude,
+    this.locationSource,
     this.salary,
     this.salaryType,
     required this.status,
@@ -559,6 +561,7 @@ class RecruiterJobSummaryDto {
       address: (json['address'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      locationSource: json['locationSource']?.toString(),
       salary: json['salary'] as num?,
       salaryType: parseSalaryTypeValue(json['salaryType']),
       status: _normalizeJobStatus(json['status']),
@@ -672,6 +675,7 @@ class RecruiterJobDetailDto {
   final String address;
   final double? latitude;
   final double? longitude;
+  final String? locationSource;
   final num? salary;
   final String? salaryType;
   final String status;
@@ -713,6 +717,7 @@ class RecruiterJobDetailDto {
     required this.address,
     this.latitude,
     this.longitude,
+    this.locationSource,
     this.salary,
     this.salaryType,
     required this.status,
@@ -746,6 +751,7 @@ class RecruiterJobDetailDto {
       address: (json['address'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      locationSource: json['locationSource']?.toString(),
       salary: json['salary'] as num?,
       salaryType: parseSalaryTypeValue(json['salaryType']),
       status: _normalizeJobStatus(json['status']),

@@ -341,19 +341,31 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   // ---- CV PDF Upload ----
   Future<void> _pickAndUploadCv() async {
     final provider = context.read<ProfileProvider>();
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
-    if (picked == null || picked.path == null) return;
-    final file = File(picked.path!);
-    final bytes = await file.length();
-    if (!mounted) return;
-    if (bytes > 5 * 1024 * 1024) {
-      _snack('File CV PDF không được vượt quá 5 MB.', error: true);
+    const maxBytes = 5 * 1024 * 1024;
+    final bool ok;
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+      );
+      if (picked == null || !mounted) return;
+      final length = await picked.length();
+      if (!mounted) return;
+      if (length != null && length > maxBytes) {
+        _snack('File CV PDF không được vượt quá 5 MB.', error: true);
+        return;
+      }
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > maxBytes) {
+        _snack('File CV PDF không được vượt quá 5 MB.', error: true);
+        return;
+      }
+      ok = await provider.uploadCv(picked.name, bytes);
+    } catch (_) {
+      if (mounted) _snack('Không thể đọc tệp PDF. Vui lòng chọn lại.', error: true);
       return;
     }
-    final ok = await provider.uploadCv(file);
     if (!mounted) return;
     _snack(
       ok
@@ -391,60 +403,85 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   Future<void> _addPortfolioLinkDialog() async {
     final urlCtrl = TextEditingController();
     final captionCtrl = TextEditingController();
+    bool submitting = false;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Thêm liên kết Portfolio'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: urlCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Đường dẫn URL *',
-                hintText: 'https://github.com/... hoặc Behance/Drive',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Thêm liên kết Portfolio'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: urlCtrl,
+                enabled: !submitting,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Đường dẫn URL *',
+                  hintText: 'https://github.com/... hoặc Behance/Drive',
+                ),
               ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: captionCtrl,
+                enabled: !submitting,
+                decoration: const InputDecoration(labelText: 'Mô tả ngắn'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: captionCtrl,
-              decoration: const InputDecoration(labelText: 'Mô tả ngắn'),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final url = urlCtrl.text.trim();
+                      final uri = Uri.tryParse(url);
+                      if (uri == null ||
+                          !(uri.scheme == 'http' || uri.scheme == 'https') ||
+                          uri.host.trim().isEmpty) {
+                        _snack(
+                          'URL không hợp lệ (cần bắt đầu bằng http:// hoặc https:// và có tên miền).',
+                          error: true,
+                        );
+                        return;
+                      }
+                      setDialogState(() => submitting = true);
+                      final provider = context.read<ProfileProvider>();
+                      final ok = await provider.addPortfolioLink(
+                        url: url,
+                        caption: captionCtrl.text,
+                      );
+                      if (!ctx.mounted) return;
+                      if (ok) {
+                        Navigator.pop(ctx);
+                      } else {
+                        setDialogState(() => submitting = false);
+                      }
+                      if (!mounted) return;
+                      _snack(
+                        ok
+                            ? 'Đã thêm liên kết Portfolio.'
+                            : (provider.errorMessage ?? 'Không thể thêm.'),
+                        error: !ok,
+                      );
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Thêm'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final url = urlCtrl.text.trim();
-              final uri = Uri.tryParse(url);
-              if (uri == null ||
-                  !(uri.scheme == 'http' || uri.scheme == 'https')) {
-                _snack('URL phải bắt đầu bằng http:// hoặc https://',
-                    error: true);
-                return;
-              }
-              final provider = context.read<ProfileProvider>();
-              final ok = await provider.addPortfolioLink(
-                url: url,
-                caption: captionCtrl.text,
-              );
-              if (!ctx.mounted) return;
-              if (ok) Navigator.pop(ctx);
-              if (!mounted) return;
-              _snack(
-                ok
-                    ? 'Đã thêm liên kết Portfolio.'
-                    : (provider.errorMessage ?? 'Không thể thêm.'),
-                error: !ok,
-              );
-            },
-            child: const Text('Thêm'),
-          ),
-        ],
       ),
     );
     urlCtrl.dispose();

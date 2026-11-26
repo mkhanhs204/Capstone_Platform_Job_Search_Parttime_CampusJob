@@ -29,10 +29,20 @@ class _JobLocationMapState extends State<JobLocationMap> {
   static const _trackAsiaTileUrl =
       'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key';
   static const _googleTileUrl =
-      'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
+      'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=vi';
+  static const _mobileUserAgent =
+      'Mozilla/5.0 (Linux; Android 14; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
+
+  NetworkTileProvider? _googleTileProvider;
+
+  NetworkTileProvider _obtainGoogleTileProvider() {
+    return _googleTileProvider ??= NetworkTileProvider(
+      headers: <String, String>{'User-Agent': _mobileUserAgent},
+    );
+  }
 
   final MapController _mapController = MapController();
-  bool _useTrackAsia = true;
+  bool _useTrackAsia = false;
   double _zoom = 15.5;
 
   bool get _hasValidCoords =>
@@ -131,8 +141,10 @@ class _JobLocationMapState extends State<JobLocationMap> {
                   children: [
                     if (_hasValidCoords) ...[
                       InkWell(
-                        onTap: () =>
-                            setState(() => _useTrackAsia = !_useTrackAsia),
+                        onTap: () => setState(() {
+                          _googleTileProvider = null;
+                          _useTrackAsia = !_useTrackAsia;
+                        }),
                         borderRadius: BorderRadius.circular(14),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -275,6 +287,7 @@ class _JobLocationMapState extends State<JobLocationMap> {
                     children: [
                       if (_useTrackAsia)
                         TileLayer(
+                          key: const ValueKey('trackasia-tiles'),
                           urlTemplate: _trackAsiaTileUrl,
                           tileDimension: 512,
                           zoomOffset: -1,
@@ -284,9 +297,11 @@ class _JobLocationMapState extends State<JobLocationMap> {
                         )
                       else
                         TileLayer(
+                          key: const ValueKey('google-tiles'),
                           urlTemplate: _googleTileUrl,
                           subdomains: const ['0', '1', '2', '3'],
-                          userAgentPackageName: 'vn.campusjob.mobileapp',
+                          maxNativeZoom: 20,
+                          tileProvider: _obtainGoogleTileProvider(),
                         ),
                       MarkerLayer(
                         markers: [
