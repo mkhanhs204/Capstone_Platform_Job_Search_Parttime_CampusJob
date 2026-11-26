@@ -241,6 +241,41 @@ public class GetRecruiterJobDetailHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_ShouldMapLocationSourceAndDualAdminMetadataCorrectly()
+    {
+        _currentUser.UserId = "recruiter_1";
+        var confirmedAt = new DateTime(2026, 11, 25, 10, 30, 0, DateTimeKind.Unspecified);
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 505,
+            RecruiterId = "recruiter_1",
+            CategoryId = 1,
+            Category = new Category { Id = 1, Name = "F&B" },
+            Title = "Pha chế Hòa Lạc",
+            Address = "Đại học FPT Hòa Lạc, Hà Nội",
+            Location = new Point(105.5253, 21.0134) { SRID = 4326 },
+            LocationSource = JobLocationSource.RecruiterConfirmedPin,
+            LocationConfirmedAtUtc = confirmedAt,
+            ProvinceCode = "01",
+            WardCode = "00493",
+            LegacyDistrictCode = "276",
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 505 });
+
+        Assert.True(result.IsSuccess);
+        var dto = result.Value;
+        Assert.Equal(JobLocationSource.RecruiterConfirmedPin, dto.LocationSource);
+        Assert.NotNull(dto.LocationConfirmedAtUtc);
+        Assert.Equal(DateTimeKind.Utc, dto.LocationConfirmedAtUtc!.Value.Kind);
+        Assert.Equal("01", dto.ProvinceCode);
+        Assert.Equal("00493", dto.WardCode);
+        Assert.Equal("276", dto.LegacyDistrictCode);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldHandleNullLocationAndNullCategory_WithoutThrowing()
     {
         // Arrange
