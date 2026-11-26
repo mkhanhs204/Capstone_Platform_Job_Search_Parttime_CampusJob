@@ -302,8 +302,8 @@ export const APPLICATION_STATUS_META: Record<ApplicationStatus, ApplicationStatu
     description: "Nhà tuyển dụng đang xem xét hồ sơ của bạn cho ca làm việc này.",
   },
   OFFERED: {
-    label: "Đã nhận lời mời",
-    shortLabel: "Nhận lời mời",
+    label: "Chờ phản hồi lời mời",
+    shortLabel: "Chờ phản hồi",
     badgeClass: "bg-butter text-[#8a6a00]",
     description: "Nhà tuyển dụng đã gửi lời mời nhận ca. Vui lòng phản hồi trước thời hạn.",
   },
@@ -363,7 +363,7 @@ export const APPLICATION_STATUS_FILTER_OPTIONS: ReadonlyArray<{
 }> = [
   { value: "", label: "Tất cả trạng thái" },
   { value: "PENDING", label: "Đang chờ duyệt" },
-  { value: "OFFERED", label: "Đã nhận lời mời" },
+  { value: "OFFERED", label: "Chờ phản hồi lời mời" },
   { value: "CONFIRMED", label: "Đã chốt ca" },
   { value: "COMPLETED", label: "Hoàn thành" },
   { value: "WITHDRAWN", label: "Đã rút hồ sơ" },
