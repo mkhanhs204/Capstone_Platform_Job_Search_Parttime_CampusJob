@@ -87,9 +87,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
     }
     if (isSeeker) {
       final profileProvider = context.read<ProfileProvider>();
-      if (profileProvider.profile == null) {
-        await profileProvider.fetchProfile();
-      }
+      await profileProvider.fetchProfile();
       if (!mounted) return;
       final prof = profileProvider.profile;
       if (prof != null) {
