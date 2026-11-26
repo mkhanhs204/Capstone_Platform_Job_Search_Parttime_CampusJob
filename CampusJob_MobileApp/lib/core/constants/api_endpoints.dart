@@ -47,6 +47,13 @@ class ApiEndpoints {
   static const String matchingJobs = '/job-seekers/me/matching-jobs';
   static String jobDetail(int id) => '/jobs/$id';
 
+  // --- Map Job Discovery & Journey Evaluation ---
+  static const String jobDiscoverySearch = '/job-discovery/search';
+  static const String jobDiscoveryLocationJobs = '/job-discovery/location-jobs';
+  static const String jobDiscoveryAreaCounts = '/job-discovery/area-counts';
+  static const String jobDiscoveryReferenceAreas = '/job-discovery/reference-areas';
+  static const String journeysEvaluate = '/journeys/evaluate';
+
   // --- Saved Jobs (JobSeeker) ---
   static const String savedJobs = '/job-seekers/me/saved-jobs';
   static String toggleSaveJob(int id) => '/job-seekers/me/saved-jobs/$id';

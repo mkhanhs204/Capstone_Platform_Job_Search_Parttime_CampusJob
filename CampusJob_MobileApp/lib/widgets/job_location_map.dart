@@ -29,10 +29,14 @@ class _JobLocationMapState extends State<JobLocationMap> {
   static const _trackAsiaTileUrl =
       'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key';
   static const _googleTileUrl =
-      'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}';
+      'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=vi';
+  static const _googleHeaders = <String, String>{
+    'User-Agent':
+        'Mozilla/5.0 (Linux; Android 14; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36',
+  };
 
   final MapController _mapController = MapController();
-  bool _useTrackAsia = true;
+  bool _useTrackAsia = false;
   double _zoom = 15.5;
 
   bool get _hasValidCoords =>
@@ -286,7 +290,10 @@ class _JobLocationMapState extends State<JobLocationMap> {
                         TileLayer(
                           urlTemplate: _googleTileUrl,
                           subdomains: const ['0', '1', '2', '3'],
-                          userAgentPackageName: 'vn.campusjob.mobileapp',
+                          maxNativeZoom: 20,
+                          tileProvider: NetworkTileProvider(
+                            headers: _googleHeaders,
+                          ),
                         ),
                       MarkerLayer(
                         markers: [
