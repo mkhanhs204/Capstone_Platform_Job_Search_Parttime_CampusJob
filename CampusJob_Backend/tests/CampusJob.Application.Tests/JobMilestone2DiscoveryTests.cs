@@ -77,7 +77,7 @@ public sealed class JobMilestone2DiscoveryTests
         Assert.Equal(gridRes.Totals.OpenVacancies, gridRes.Grid!.Sum(g => g.OpenVacancies));
 
         // 3. Đối chiếu đồng bộ với GetJobsListHandler
-        var listHandler = new GetJobsListHandler(new StubJobListRepo(allJobs), new AnonUser());
+        var listHandler = new GetJobsListHandler(new StubJobListRepo(allJobs), new AnonUser(), new FixedClock(FixedNowUtc));
         var listRes = (await listHandler.HandleAsync(new GetJobsListQuery(
             Latitude: centerLat,
             Longitude: centerLng,

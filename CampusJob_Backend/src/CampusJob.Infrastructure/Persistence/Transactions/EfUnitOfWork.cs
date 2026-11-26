@@ -85,6 +85,17 @@ public class EfUnitOfWork : IUnitOfWork
         {
             throw new AppException(ErrorCode.BackupNameAlreadyExists);
         }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1062 } &&
+            ex.Entries.Any(entry => entry.Entity is SavedJob || entry.Entity is PaymentEvent))
+        {
+            throw new AppException(ErrorCode.ConcurrencyConflict);
+        }
+        catch (DbUpdateException ex) when (
+            ex.InnerException is MySqlException { Number: 1213 })
+        {
+            throw new AppException(ErrorCode.ConcurrencyConflict);
+        }
     }
 
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)

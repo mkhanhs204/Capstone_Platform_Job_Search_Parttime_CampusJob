@@ -504,6 +504,83 @@ public class UserAccountHandlerTests
         Assert.Equal("Vi phạm quy định đăng tin lừa đảo", sent.Reason);
     }
 
+    [Fact]
+    public async Task UpdateUserAccountStatus_ManagerCaller_CanBlockAndUnblockRecruiterAndJobSeeker()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        repo.Users.Add(new User
+        {
+            Id = "manager_user_id",
+            Username = "manager1",
+            Email = "manager1@campusjob.vn",
+            RoleId = 2,
+            AccountStatus = AccountStatus.Active,
+            EmailVerifiedAtUtc = DateTime.UtcNow
+        });
+        currentUser.UserId = "manager_user_id";
+        currentUser.Role = "MANAGER";
+
+        var sessions = new FakeAuthSessions();
+        var handler = new UpdateUserAccountStatusHandler(
+            repo, uow, currentUser, new UpdateUserAccountStatusValidator(), sessions);
+
+        var blockResult = await handler.HandleAsync(new UpdateUserAccountStatusCommand(
+            UserId: "target_recruiter_id",
+            Status: "BLOCKED",
+            Reason: "Manager khóa tài khoản vi phạm theo UC-75"
+        ));
+        Assert.True(blockResult.IsSuccess);
+        Assert.Equal(AccountStatus.Blocked, repo.Users.Single(u => u.Id == "target_recruiter_id").AccountStatus);
+
+        var unblockResult = await handler.HandleAsync(new UpdateUserAccountStatusCommand(
+            UserId: "target_recruiter_id",
+            Status: "ACTIVE",
+            Reason: "Manager mở khóa tài khoản sau khi khắc phục"
+        ));
+        Assert.True(unblockResult.IsSuccess);
+        Assert.Equal(AccountStatus.Active, repo.Users.Single(u => u.Id == "target_recruiter_id").AccountStatus);
+        Assert.Equal(2, repo.ModerationActions.Count);
+    }
+
+    [Fact]
+    public async Task UpdateUserAccountStatus_ManagerCaller_CannotModifyAdminOrManager()
+    {
+        var (repo, currentUser, uow) = SetupContext();
+        repo.Users.Add(new User
+        {
+            Id = "manager_user_id",
+            Username = "manager1",
+            Email = "manager1@campusjob.vn",
+            RoleId = 2,
+            AccountStatus = AccountStatus.Active,
+            EmailVerifiedAtUtc = DateTime.UtcNow
+        });
+        repo.Users.Add(new User
+        {
+            Id = "other_manager_id",
+            Username = "manager2",
+            Email = "manager2@campusjob.vn",
+            RoleId = 2,
+            AccountStatus = AccountStatus.Active,
+            EmailVerifiedAtUtc = DateTime.UtcNow
+        });
+        currentUser.UserId = "manager_user_id";
+        currentUser.Role = "MANAGER";
+
+        var handler = new UpdateUserAccountStatusHandler(
+            repo, uow, currentUser, new UpdateUserAccountStatusValidator(), new FakeAuthSessions());
+
+        var adminEx = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(
+            new UpdateUserAccountStatusCommand("admin_user_id", "BLOCKED", "Thử khóa Admin")));
+        Assert.Equal(ErrorCode.CannotModifyAdminAccount, adminEx.ErrorCode);
+
+        var managerEx = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(
+            new UpdateUserAccountStatusCommand("other_manager_id", "BLOCKED", "Thử khóa Manager khác")));
+        Assert.Equal(ErrorCode.CannotModifyAdminAccount, managerEx.ErrorCode);
+
+        Assert.Equal(0, uow.SaveChangesCalls);
+    }
+
     private sealed class FakeModerationNotificationService : IModerationNotificationService
     {
         public List<(string UserId, string? Email, string? Name, AccountStatus Status, string Reason)> AccountStatusNotifications { get; } = new();
