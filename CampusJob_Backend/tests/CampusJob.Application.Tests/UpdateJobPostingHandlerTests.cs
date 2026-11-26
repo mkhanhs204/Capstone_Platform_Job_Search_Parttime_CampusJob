@@ -904,6 +904,51 @@ public class UpdateJobPostingHandlerTests
         Assert.NotNull(job.AiModerationResultJson);
     }
 
+    [Fact]
+    public async Task HandleAsync_ClearsAiFlaggedHoldAndUnhidesJob_WhenEditedJobPassesAiCleanly()
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.AiModerationStatus = JobAiModerationStatus.Flagged;
+        job.AiConfidenceScore = 95m;
+        job.AiModerationResultJson = """{"Summary":"Ảnh bìa vi phạm cờ bạc."}""";
+        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        job.IsHidden = true;
+        job.FeaturedScore = 0;
+        _jobRepo.JobToReturn = job;
+
+        // Even saving without changing text re-runs AI on an already AI-flagged job (e.g. after cover was cleared)
+        var result = await CreateHandler().HandleAsync(CreateValidCommand());
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _aiClient.Calls);
+        Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Null(job.AiConfidenceScore);
+        Assert.False(job.IsHidden);
+        Assert.True(job.FeaturedScore > 0);
+        Assert.DoesNotContain("cờ bạc", job.AiModerationResultJson ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task HandleAsync_HoldsModerationWithoutScanningStaleCover_WhenHasPendingCoverRemovalIsTrue()
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.CoverImageUrl = "https://images.example.test/stale-gambling-cover.png";
+        job.AiModerationStatus = JobAiModerationStatus.Flagged;
+        job.AiConfidenceScore = 95m;
+        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        job.IsHidden = true;
+        _jobRepo.JobToReturn = job;
+
+        var result = await CreateHandler().HandleAsync(CreateValidCommand() with { HasPendingCoverRemoval = true });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, _aiClient.Calls);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.True(job.IsHidden);
+    }
+
     [Theory]
     [InlineData(AiAnalysisStatus.Blocked)]
     [InlineData(AiAnalysisStatus.Failed)]

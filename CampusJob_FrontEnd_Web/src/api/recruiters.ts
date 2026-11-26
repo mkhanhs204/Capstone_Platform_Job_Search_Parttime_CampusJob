@@ -293,6 +293,7 @@ export interface UpdateJobPayload {
   expiredAtUtc?: string | null
   publishNow: boolean
   hasPendingCoverImage?: boolean
+  hasPendingCoverRemoval?: boolean
   shifts?: UpdateJobShiftPayload[]
   recurringShifts?: UpdateRecurringShiftPayload[]
   candidateCriteria: UpdateJobCriterionPayload[]
@@ -1124,7 +1125,7 @@ export const recruitersApi = {
   },
 
   async removeJobCover(id: number): Promise<void> {
-    await apiClient.delete(`/jobs/${id}/cover-image`)
+    await apiClient.delete(`/jobs/${id}/cover-image`, { timeout: 65000 })
   },
 
   async toggleJobVisibility(id: number, isHidden: boolean): Promise<JobVisibilityResultDto> {

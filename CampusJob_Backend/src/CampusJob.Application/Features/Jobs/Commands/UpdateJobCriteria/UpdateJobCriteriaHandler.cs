@@ -72,6 +72,7 @@ public class UpdateJobCriteriaHandler
             throw new AppException(ErrorCode.JobStatusNotEditable);
 
         var previousModerationStatus = job.ManagerModerationStatus;
+        var previousAiStatus = job.AiModerationStatus;
 
         var incomingCriteria = command.Criteria ?? Array.Empty<JobCriterionInputDto>();
 
@@ -127,6 +128,7 @@ public class UpdateJobCriteriaHandler
                 SalaryType = job.SalaryType,
                 JobType = job.JobType,
                 Status = job.Status,
+                CoverImageUrl = job.CoverImageUrl,
                 JobCandidateCriteria = proposedCriteria
             };
             var moderationResult = await _analyzeJobHandler.HandleAsync(
@@ -155,10 +157,19 @@ public class UpdateJobCriteriaHandler
             }
             else if (job.Status == JobStatus.Open && moderationDecision is not null)
             {
-                await JobAiModeration.ApplyResultAsync(job, moderationDecision, _moderationPolicies, cancellationToken);
+                bool wasAiHeld = previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged;
+                await JobAiModeration.ApplyResultAsync(
+                    job,
+                    moderationDecision,
+                    _moderationPolicies,
+                    cancellationToken,
+                    clearPendingHoldOnClean: wasAiHeld && previousModerationStatus != JobManagerModerationStatus.ChangesRequested,
+                    convertBlockedToFlagged: true,
+                    hideOnFindings: true);
 
-                // Khong cho phep sua tieu chi de bo qua trang thai cho Manager duyet
-                if (previousModerationStatus == JobManagerModerationStatus.Pending
+                // Chỉ giữ lại hàng đợi Pending nếu tin đang chờ duyệt thủ công (không phải do AI gắn cờ/tạm giữ)
+                if (!wasAiHeld
+                    && previousModerationStatus == JobManagerModerationStatus.Pending
                     && job.AiModerationStatus != JobAiModerationStatus.Rejected
                     && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
                 {

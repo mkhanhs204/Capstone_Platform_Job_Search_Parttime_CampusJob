@@ -32,6 +32,7 @@ public record UpdateJobPostingCommand
     public DateTime? ExpiredAtUtc { get; init; }
     public bool PublishNow { get; init; }
     public bool HasPendingCoverImage { get; init; } = false;
+    public bool HasPendingCoverRemoval { get; init; } = false;
     public List<UpdateJobShiftInput> Shifts { get; init; } = new();
     public List<UpdateRecurringShiftInput> RecurringShifts { get; init; } = new();
     public List<UpdateJobCriterionInput> CandidateCriteria { get; init; } = new();
