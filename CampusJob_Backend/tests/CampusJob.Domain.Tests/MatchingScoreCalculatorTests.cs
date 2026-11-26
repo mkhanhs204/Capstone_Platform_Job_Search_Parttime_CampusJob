@@ -279,5 +279,36 @@ public class MatchingScoreCalculatorTests
 
         // Assert
         Assert.Equal(0.5, explanation.TotalScore);
+        Assert.False(explanation.IsDistanceApplicable);
+        Assert.False(explanation.IsScheduleApplicable);
+        Assert.True(explanation.IsSalaryApplicable);
+    }
+
+    [Fact]
+    public void Calculate_SubOneKmDistance_ShouldFormatHighlightInRoundedMeters()
+    {
+        // Arrange: ~150m apart
+        var calculator = new MatchingScoreCalculator();
+        var seeker = new GeoLocation(21.0124, 105.5253);
+        var job = new GeoLocation(21.01375, 105.5253);
+
+        // Act
+        var explanation = calculator.Calculate(
+            seekerLocation: seeker,
+            jobLocation: job,
+            actualSalaryPerHour: 45000m,
+            expectedSalaryMin: 30000m,
+            isMatchingCategory: true,
+            availabilityRatio: 1.0
+        );
+
+        // Assert
+        Assert.True(explanation.IsDistanceApplicable);
+        Assert.True(explanation.IsScheduleApplicable);
+        Assert.True(explanation.IsSalaryApplicable);
+        Assert.Contains(explanation.Highlights, h => h == "Gần bạn (150 m)");
+        Assert.Equal("150 m", MatchingScoreCalculator.FormatDistanceVi(0.15));
+        Assert.Equal("30 m", MatchingScoreCalculator.FormatDistanceVi(0.03));
+        Assert.Equal("1.9 km", MatchingScoreCalculator.FormatDistanceVi(1.9));
     }
 }

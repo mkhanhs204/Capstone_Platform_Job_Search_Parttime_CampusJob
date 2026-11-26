@@ -193,6 +193,12 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
   )
 }
 
+const guestNav = [
+  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
+  { label: "Nhà tuyển dụng", href: "#/for-recruiters", match: ["for-recruiters"], icon: "building" },
+]
+
 const seekerNav = [
   { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
   { label: "Lịch cá nhân", href: "#/schedule", match: ["schedule"], icon: "calendar" },
@@ -490,7 +496,15 @@ export function Header({ route }: { route: string }) {
   const roleKey = user?.role ?? "seeker"
   const isAdmin = roleKey === "admin"
   const unread = unreadNotificationCount
-  const activeNav = roleKey === "recruiter" ? publicPortalNav : roleKey === "manager" ? managerHeaderNav : seekerNav
+  const activeNav = !user
+    ? guestNav
+    : roleKey === "recruiter"
+      ? publicPortalNav
+      : roleKey === "manager"
+        ? managerHeaderNav
+        : roleKey === "seeker"
+          ? seekerNav
+          : guestNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
   const consoleCta =
     roleKey === "admin" || roleKey === "manager" || roleKey === "recruiter"

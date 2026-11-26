@@ -4,6 +4,7 @@ import '../../core/constants/app_colors.dart';
 import '../../core/services/administrative_service.dart';
 import '../../core/services/location_service.dart';
 import '../../providers/job_provider.dart';
+import '../../providers/profile_provider.dart';
 
 class JobFilterSheet extends StatefulWidget {
   const JobFilterSheet({super.key});
@@ -68,12 +69,50 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
     if (!mounted) return;
     setState(() => _locating = false);
     if (pos != null) {
-      context.read<JobProvider>().updateUserLocation(pos.latitude, pos.longitude);
+      context
+          .read<JobProvider>()
+          .updateUserLocation(pos.latitude, pos.longitude, source: 'gps');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã cập nhật GPS máy (${pos.latitude.toStringAsFixed(4)}, ${pos.longitude.toStringAsFixed(4)})',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Không thể lấy GPS. Vui lòng bật quyền vị trí.'),
           backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  void _useProfileLocation() {
+    final profile = context.read<ProfileProvider>().profile;
+    final lat = profile?.latitude;
+    final lng = profile?.longitude;
+    if (lat != null && lng != null && (lat != 0 || lng != 0)) {
+      context
+          .read<JobProvider>()
+          .updateUserLocation(lat, lng, source: 'profile');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Đã chọn vị trí hồ sơ (${lat.toStringAsFixed(4)}, ${lng.toStringAsFixed(4)})',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Hồ sơ chưa có tọa độ. Hãy cập nhật địa chỉ trong mục Cá nhân.',
+          ),
+          backgroundColor: AppColors.warning,
         ),
       );
     }
@@ -518,10 +557,18 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
             const SizedBox(height: 12),
             const Divider(),
 
-            // 7. Bán kính GPS (tùy chọn nâng cao trên Mobile)
+            // 7. Bán kính vị trí (hỗ trợ cả Vị trí hồ sơ đã ghim & GPS thiết bị)
             Builder(builder: (context) {
               final jp = context.watch<JobProvider>();
-              final hasGps = jp.userLatitude != null && jp.userLongitude != null;
+              final profile = context.watch<ProfileProvider>().profile;
+              final hasProfileLoc = profile?.latitude != null &&
+                  profile?.longitude != null &&
+                  (profile!.latitude != 0 || profile.longitude != 0);
+              final hasLoc =
+                  jp.userLatitude != null && jp.userLongitude != null;
+              final sourceLabel = jp.userLocationSource == 'profile'
+                  ? 'Vị trí hồ sơ'
+                  : 'GPS máy';
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -530,18 +577,26 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                     value: _enableRadius,
                     onChanged: (v) async {
                       setState(() => _enableRadius = v);
-                      if (v && !hasGps) {
-                        await _detectGps();
+                      if (v && !hasLoc) {
+                        if (hasProfileLoc) {
+                          jp.updateUserLocation(
+                            profile.latitude!,
+                            profile.longitude!,
+                            source: 'profile',
+                          );
+                        } else {
+                          await _detectGps();
+                        }
                       }
                     },
                     title: const Text(
-                      'Lọc theo bán kính GPS',
+                      'Lọc theo bán kính vị trí',
                       style:
                           TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
                     ),
                     subtitle: Text(
                       _enableRadius
-                          ? 'Trong vòng ${_radiusKm.round()} km${hasGps ? "" : " (cần bật GPS)"}'
+                          ? 'Trong vòng ${_radiusKm.round()} km${hasLoc ? " · $sourceLabel" : " (chưa có tọa độ)"}'
                           : 'Không giới hạn khoảng cách',
                       style: const TextStyle(
                         fontSize: 12,
@@ -550,17 +605,37 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                     ),
                   ),
                   if (_enableRadius) ...[
-                    if (!hasGps)
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: TextButton.icon(
+                    if (hasLoc)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: Text(
+                          'Tâm lọc hiện tại ($sourceLabel): ${jp.userLatitude!.toStringAsFixed(4)}, ${jp.userLongitude!.toStringAsFixed(4)}',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        if (hasProfileLoc)
+                          OutlinedButton.icon(
+                            onPressed: _useProfileLocation,
+                            icon: const Icon(Icons.home_outlined, size: 16),
+                            label: const Text('Dùng vị trí hồ sơ'),
+                          ),
+                        OutlinedButton.icon(
                           onPressed: _locating ? null : _detectGps,
                           icon: const Icon(Icons.my_location_rounded, size: 16),
                           label: Text(_locating
                               ? 'Đang lấy GPS...'
-                              : 'Bật GPS để áp dụng bán kính'),
+                              : 'Cập nhật GPS máy'),
                         ),
-                      ),
+                      ],
+                    ),
                     Slider(
                       value: _radiusKm,
                       min: 1,
