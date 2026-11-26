@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { Card, SeekerShell } from "../../components/seeker"
+import { Card, SafeAvatar, SeekerShell } from "../../components/seeker"
 import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button, Field, PasswordField } from "../../components/ui"
 import LocationPickerModal from "../../components/LocationPickerModal"
@@ -269,17 +269,16 @@ export default function Account() {
         <Card title="Hồ sơ định danh & Liên hệ">
           <div className="mb-6 flex flex-wrap items-center gap-5 rounded-2xl border border-rule bg-snow/70 p-4">
             <div className="relative group size-20 shrink-0">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={f.name || "Ảnh đại diện"}
-                  className="size-20 rounded-3xl object-cover border-2 border-white shadow-sm"
-                />
-              ) : (
-                <div className="grid size-20 place-items-center rounded-3xl bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
-                  {initials}
-                </div>
-              )}
+              <SafeAvatar
+                src={avatarUrl}
+                alt={f.name || "Ảnh đại diện"}
+                className="size-20 rounded-3xl object-cover border-2 border-white shadow-sm"
+                fallback={
+                  <div className="grid size-20 place-items-center rounded-3xl bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
+                    {initials}
+                  </div>
+                }
+              />
               {uploadingAvatar && (
                 <div className="absolute inset-0 grid place-items-center rounded-3xl bg-black/40 text-white text-xs font-semibold">
                   Đang tải...

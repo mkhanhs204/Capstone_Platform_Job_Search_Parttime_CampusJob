@@ -424,6 +424,7 @@ class RecruiterProvider extends ChangeNotifier {
         recurringShifts: recurringShifts,
         candidateCriteria: candidateCriteria,
       );
+      payload['hasPendingCoverImage'] = publishNow && coverImageFile != null;
 
       final res = await _dio.post(ApiEndpoints.jobs, data: payload);
       if (res.statusCode == 200 || res.statusCode == 201) {
@@ -504,6 +505,7 @@ class RecruiterProvider extends ChangeNotifier {
         recurringShifts: recurringShifts,
         candidateCriteria: candidateCriteria,
       );
+      payload['hasPendingCoverImage'] = coverImageFile != null;
 
       final res = await _dio.put(
         ApiEndpoints.recruiterJobUpdate(jobId),

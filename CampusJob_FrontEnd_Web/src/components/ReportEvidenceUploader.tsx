@@ -94,7 +94,8 @@ export default function ReportEvidenceUploader({
   return (
     <div className="space-y-2">
       <label className="block text-xs font-bold text-slate-800">
-        Ảnh làm bằng chứng <span className="text-rose-600">*</span>
+        Ảnh làm bằng chứng{" "}
+        <span className="font-normal text-slate-400">(không bắt buộc)</span>
       </label>
 
       {/* Vùng chọn / kéo thả ảnh */}
@@ -156,8 +157,8 @@ export default function ReportEvidenceUploader({
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
                 {maxImages === 1
-                  ? "Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (bắt buộc 1 ảnh)"
-                  : "Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (bắt buộc ít nhất 1 ảnh)"}
+                  ? "Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (không bắt buộc, tối đa 1 ảnh)"
+                  : `Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (không bắt buộc, tối đa ${maxImages} ảnh)`}
               </p>
             </>
           )}

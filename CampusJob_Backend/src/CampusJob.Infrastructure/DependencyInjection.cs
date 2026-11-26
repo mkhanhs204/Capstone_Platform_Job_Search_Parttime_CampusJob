@@ -172,6 +172,11 @@ public static class DependencyInjection
                     settings.TimeoutSeconds);
             });
 
+        services.AddHttpClient<IModerationImageFetcher, HttpModerationImageFetcher>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+        });
+
         services.AddHttpClient<ICandidateEvaluationClient, GeminiCandidateEvaluationClient>(
            (serviceProvider, client) =>
            {
@@ -187,6 +192,7 @@ public static class DependencyInjection
            });
 
         services.Configure<FirebaseOptions>(configuration.GetSection(FirebaseOptions.SectionName));
+        services.AddSingleton<FirebaseAppProvider>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));

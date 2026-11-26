@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { RecruiterShell } from "../../components/recruiter"
-import { Card } from "../../components/seeker"
+import { Card, SafeAvatar } from "../../components/seeker"
 import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button, Field, PasswordField } from "../../components/ui"
 import { actions, useStore } from "../../store"
@@ -222,17 +222,16 @@ export default function RAccount() {
         <Card title="Ảnh đại diện người phụ trách">
           <div className="flex flex-wrap items-center gap-6">
             <div className="relative group size-20 shrink-0">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={f.name || "Ảnh đại diện"}
-                  className="size-20 rounded-full object-cover border-2 border-brand/30 shadow-sm"
-                />
-              ) : (
-                <div className="grid size-20 place-items-center rounded-full bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
-                  {initials}
-                </div>
-              )}
+              <SafeAvatar
+                src={avatarUrl}
+                alt={f.name || "Ảnh đại diện"}
+                className="size-20 rounded-full object-cover border-2 border-brand/30 shadow-sm"
+                fallback={
+                  <div className="grid size-20 place-items-center rounded-full bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
+                    {initials}
+                  </div>
+                }
+              />
               {uploadingAvatar && (
                 <div className="absolute inset-0 grid place-items-center rounded-full bg-black/40 text-white text-xs font-semibold">
                   Đang tải...

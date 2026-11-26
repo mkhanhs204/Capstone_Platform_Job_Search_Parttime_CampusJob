@@ -601,9 +601,6 @@ export default function JobDetail({ id }: { id: number }) {
     if (uploadingReportEvidence) {
       return setErr("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
     }
-    if (reportEvidenceUrls.length === 0) {
-      return setErr("Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.")
-    }
 
     setErr("")
     setSubmittingReport(true)
@@ -1878,8 +1875,7 @@ export default function JobDetail({ id }: { id: number }) {
                     submittingReport ||
                     uploadingReportEvidence ||
                     !reason ||
-                    (reason === "Lý do khác" && !detail.trim()) ||
-                    reportEvidenceUrls.length === 0
+                    (reason === "Lý do khác" && !detail.trim())
                   }
                   onClick={() => void submitReport()}
                   className="!rounded-xl !px-5 !py-2 text-xs !bg-brand hover:!bg-[#1741b8] text-white font-semibold disabled:opacity-40 shadow-xs transition"

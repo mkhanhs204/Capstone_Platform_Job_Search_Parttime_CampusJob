@@ -133,6 +133,7 @@ public class CreateJobPostingHandler(
 
         // Pre-check quota before invoking external AI moderation to avoid wasting AI calls when out of quota.
         // Quota is still re-checked and decremented inside the transaction below to guard against races.
+        bool heldForPendingCoverImage = command.PublishNow && command.HasPendingCoverImage;
         if (command.PublishNow)
         {
             var preCheckQuota = await recruiterRepository.GetQuotaByRecruiterIdAsync(recruiterId, cancellationToken);
@@ -147,9 +148,17 @@ public class CreateJobPostingHandler(
                     throw new AppException(ErrorCode.InsufficientNormalQuota);
             }
 
-            var result = await analyzeJobHandler.HandleAsync(
-                JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-            await JobAiModeration.ApplyResultAsync(job, result.Value, moderationPolicies, cancellationToken);
+            if (heldForPendingCoverImage)
+            {
+                // Giữ tin lại (chưa công khai) chờ bước tải ảnh bìa để AI kiểm duyệt đồng thời cả văn bản lẫn ảnh.
+                JobAiModeration.HoldPendingCoverModeration(job);
+            }
+            else
+            {
+                var result = await analyzeJobHandler.HandleAsync(
+                    JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
+                await JobAiModeration.ApplyResultAsync(job, result.Value, moderationPolicies, cancellationToken);
+            }
         }
 
         job.CreatedAtUtc = DateTime.UtcNow;
@@ -217,7 +226,9 @@ public class CreateJobPostingHandler(
 
             await unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending && moderationNotificationService is not null)
+            if (!heldForPendingCoverImage
+                && job.ManagerModerationStatus == JobManagerModerationStatus.Pending
+                && moderationNotificationService is not null)
             {
                 await moderationNotificationService.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
             }

@@ -4,6 +4,7 @@ import { Card } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
   notificationsApi,
+  formatUtcDateTimeVi,
   getErrorMessage,
   type BroadcastNotificationItem,
 } from "../../api"
@@ -213,13 +214,7 @@ export default function AdminNotifications() {
               <tbody className="divide-y divide-[#E2E8F0]">
                 {items.map((item) => {
                   const typeObj = NOTIF_TYPES.find((t) => t.key === item.notificationType) || NOTIF_TYPES[0]
-                  const createdDate = new Date(item.createdAtUtc).toLocaleString("vi-VN", {
-                    day: "2-digit",
-                    month: "2-digit",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })
+                  const createdDate = formatUtcDateTimeVi(item.createdAtUtc)
 
                   return (
                     <tr key={item.id} className="transition-colors hover:bg-[#F8FAFC]">
@@ -410,7 +405,7 @@ export default function AdminNotifications() {
                           {content}
                         </p>
                         <div className="mt-3 flex items-center gap-3 text-[11px] text-ink-soft">
-                          <span>Vừa xong</span>
+                          <span className="tabular-nums font-medium">{formatUtcDateTimeVi(new Date().toISOString())}</span>
                           <span className="font-semibold text-brand">Xem chi tiết</span>
                         </div>
                       </div>

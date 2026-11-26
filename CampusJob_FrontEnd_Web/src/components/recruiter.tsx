@@ -1,6 +1,6 @@
 ﻿import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "./ui"
-import { initials } from "./seeker"
+import { SafeAvatar, initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
 import {
   ractions,
@@ -229,13 +229,16 @@ export function RecruiterShell({
             <circle cx="122" cy="18" r="4" fill="currentColor" />
           </svg>
           <div className="relative flex items-center gap-3">
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt={companyName} className="size-10 shrink-0 rounded-full object-cover shadow-xs" />
-            ) : (
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
-                {initials(companyName)}
-              </span>
-            )}
+            <SafeAvatar
+              src={user?.avatarUrl}
+              alt={companyName}
+              className="size-10 shrink-0 rounded-full object-cover shadow-xs"
+              fallback={
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
+                  {initials(companyName)}
+                </span>
+              }
+            />
             <div className="min-w-0">
               <b className="block truncate text-sm text-navy">{companyName}</b>
               <small className="flex items-center gap-1 text-xs text-ink-soft">

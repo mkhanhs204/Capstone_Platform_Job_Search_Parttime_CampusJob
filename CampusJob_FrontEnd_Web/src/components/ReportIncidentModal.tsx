@@ -153,8 +153,7 @@ export default function ReportIncidentModal({
     !uploadingEvidence &&
     !successMsg &&
     Boolean(selectedReason) &&
-    (!isOtherSelected || Boolean(otherDetail.trim())) &&
-    evidenceUrls.length > 0
+    (!isOtherSelected || Boolean(otherDetail.trim()))
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -178,11 +177,6 @@ export default function ReportIncidentModal({
 
     if (uploadingEvidence) {
       setErrorMsg("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
-      return
-    }
-
-    if (evidenceUrls.length === 0) {
-      setErrorMsg("Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.")
       return
     }
 

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ConfirmModal, ManagerShell } from "../../components/manager"
-import { Empty, Modal, initials } from "../../components/seeker"
+import { Empty, Modal, SafeAvatar, initials } from "../../components/seeker"
 import {
   apiClient,
   reportsApi,
@@ -1541,7 +1541,7 @@ export default function Reports() {
                 </div>
               ) : (
                 <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-400">
-                  Báo cáo này được gửi trước khi áp dụng quy định bắt buộc ảnh bằng chứng.
+                  Người báo cáo không đính kèm ảnh bằng chứng.
                 </div>
               )}
             </div>
@@ -1564,19 +1564,18 @@ export default function Reports() {
                   <div className="rounded-xl border border-slate-200/85 bg-white divide-y divide-slate-100 overflow-hidden">
                     <div className="p-4 space-y-3.5">
                       <div className="flex items-center gap-3 min-w-0">
-                        {applicationDetail.candidateAvatarUrl ? (
-                          <img
-                            src={applicationDetail.candidateAvatarUrl}
-                            alt={applicationDetail.candidateName}
-                            className="size-11 rounded-xl object-cover border border-slate-200 shrink-0"
-                          />
-                        ) : (
-                          <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700 border border-blue-100">
-                            {initials(
-                              applicationDetail.candidateName || applicationDetail.candidateId,
-                            )}
-                          </span>
-                        )}
+                        <SafeAvatar
+                          src={applicationDetail.candidateAvatarUrl}
+                          alt={applicationDetail.candidateName}
+                          className="size-11 rounded-xl object-cover border border-slate-200 shrink-0"
+                          fallback={
+                            <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-sm font-bold text-blue-700 border border-blue-100">
+                              {initials(
+                                applicationDetail.candidateName || applicationDetail.candidateId,
+                              )}
+                            </span>
+                          }
+                        />
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <p className="text-sm font-bold text-navy truncate">

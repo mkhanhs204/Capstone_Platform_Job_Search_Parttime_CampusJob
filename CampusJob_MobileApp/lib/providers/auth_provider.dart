@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
+import '../core/services/firebase_google_auth_service.dart';
 import '../core/storage/secure_storage.dart';
 import '../core/utils/external_url_opener.dart';
 import '../models/user_model.dart';
@@ -16,13 +17,25 @@ class AuthProvider extends ChangeNotifier {
   AuthProvider({
     Dio? dio,
     SecureStorage? storage,
+    Future<FirebaseGoogleSignInOutcome> Function()? firebaseGoogleTokenProvider,
+    bool? nativeGoogleSignInOverride,
   })  : _dioOverride = dio,
-        _storage = storage ?? SecureStorage();
+        _storage = storage ?? SecureStorage(),
+        _firebaseGoogleTokenProvider = firebaseGoogleTokenProvider ??
+            FirebaseGoogleAuthService.instance.signInAndGetFirebaseIdToken,
+        _nativeGoogleSignInOverride = nativeGoogleSignInOverride;
 
   final Dio? _dioOverride;
   final SecureStorage _storage;
+  final Future<FirebaseGoogleSignInOutcome> Function()
+      _firebaseGoogleTokenProvider;
+  final bool? _nativeGoogleSignInOverride;
 
   Dio get _dio => _dioOverride ?? ApiClient().dio;
+
+  bool get supportsNativeGoogleSignIn =>
+      _nativeGoogleSignInOverride ??
+      FirebaseGoogleAuthService.isSupportedPlatform;
 
   UserAuthDto? _currentUser;
   bool _isGuest = false;
@@ -264,20 +277,35 @@ class AuthProvider extends ChangeNotifier {
     return null;
   }
 
-  /// Gửi Google ID Token trực tiếp lên /api/auth/google/login (dùng cho Native Mobile / Test)
-  Future<({String status, String? ticket, String? email, String? fullName, String? message})>
-      authenticateWithGoogleIdToken({
+  /// Gửi Google / Firebase ID Token trực tiếp lên /api/auth/google/login (dùng cho Native Mobile / Test)
+  Future<({
+    String status,
+    String? ticket,
+    String? bindingToken,
+    String? email,
+    String? fullName,
+    String? message,
+  })> authenticateWithGoogleIdToken({
     required String idToken,
     String? challengeCookie,
+    String? authProvider,
   }) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
+      final payload = <String, dynamic>{
+        'idToken': idToken,
+        'clientType': 'MOBILE',
+      };
+      if (authProvider != null && authProvider.isNotEmpty) {
+        payload['authProvider'] = authProvider;
+      }
+
       final response = await _dio.post(
         ApiEndpoints.googleLogin,
-        data: {'idToken': idToken, 'clientType': 'MOBILE'},
+        data: payload,
         options: challengeCookie != null
             ? Options(headers: {'Cookie': challengeCookie})
             : null,
@@ -293,6 +321,7 @@ class AuthProvider extends ChangeNotifier {
         return (
           status: ok ? 'AUTHENTICATED' : 'ROLE_DENIED',
           ticket: null,
+          bindingToken: null,
           email: null,
           fullName: null,
           message: ok ? null : _errorMessage,
@@ -303,6 +332,7 @@ class AuthProvider extends ChangeNotifier {
       return (
         status: status,
         ticket: data['ticket'] as String?,
+        bindingToken: data['bindingToken'] as String?,
         email: data['email'] as String?,
         fullName: data['fullName'] as String?,
         message: null,
@@ -314,6 +344,7 @@ class AuthProvider extends ChangeNotifier {
       return (
         status: 'ERROR',
         ticket: null,
+        bindingToken: null,
         email: null,
         fullName: null,
         message: _errorMessage,
@@ -321,9 +352,59 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  /// Hoàn tất đăng ký / liên kết Google (/api/auth/google/complete)
-  Future<bool> completeGoogleSignIn({
+  /// Đăng nhập Google native bằng Google Sign-In + Firebase Auth trên Android/iOS
+  Future<({
+    String status,
+    String? ticket,
+    String? bindingToken,
+    String? email,
+    String? fullName,
+    String? message,
+  })> signInWithGoogleNativeFirebase() async {
+    _isLoading = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    final outcome = await _firebaseGoogleTokenProvider();
+    if (outcome.cancelled) {
+      _isLoading = false;
+      notifyListeners();
+      return (
+        status: 'CANCELLED',
+        ticket: null,
+        bindingToken: null,
+        email: null,
+        fullName: null,
+        message: null,
+      );
+    }
+
+    if (!outcome.isSuccess) {
+      _errorMessage = outcome.errorMessage ??
+          'Không thể đăng nhập bằng Google qua Firebase.';
+      _isLoading = false;
+      notifyListeners();
+      return (
+        status: 'ERROR',
+        ticket: null,
+        bindingToken: null,
+        email: null,
+        fullName: null,
+        message: _errorMessage,
+      );
+    }
+
+    return authenticateWithGoogleIdToken(
+      idToken: outcome.firebaseIdToken!,
+      authProvider: 'FIREBASE',
+    );
+  }
+
+  /// Hoàn tất đăng ký / liên kết Google (/api/auth/google/complete) và trả về trạng thái chi tiết
+  Future<({String status, String? email, String? message})>
+      completeGoogleSignInWithResult({
     required String ticket,
+    String? bindingToken,
     String? fullName,
     bool agreeTerms = true,
     String? password,
@@ -334,15 +415,20 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final payload = <String, dynamic>{
+        'ticket': ticket,
+        'fullName': fullName?.trim(),
+        'agreeTerms': agreeTerms,
+        'password': password,
+        'clientType': 'MOBILE',
+      };
+      if (bindingToken != null && bindingToken.isNotEmpty) {
+        payload['bindingToken'] = bindingToken;
+      }
+
       final response = await _dio.post(
         ApiEndpoints.googleComplete,
-        data: {
-          'ticket': ticket,
-          'fullName': fullName?.trim(),
-          'agreeTerms': agreeTerms,
-          'password': password,
-          'clientType': 'MOBILE',
-        },
+        data: payload,
         options: challengeCookie != null
             ? Options(headers: {'Cookie': challengeCookie})
             : null,
@@ -350,22 +436,55 @@ class AuthProvider extends ChangeNotifier {
       if (response.statusCode == 200 &&
           response.data is Map<String, dynamic>) {
         final data = response.data as Map<String, dynamic>;
+        final status = (data['status'] ?? '').toString().toUpperCase();
         if (data['session'] is Map<String, dynamic>) {
           final ok = await loginWithGoogleSessionData(
             data['session'] as Map<String, dynamic>,
           );
           _isLoading = false;
           notifyListeners();
-          return ok;
+          return (
+            status: ok ? 'AUTHENTICATED' : 'ROLE_DENIED',
+            email: null,
+            message: ok ? null : _errorMessage,
+          );
         }
+        _isLoading = false;
+        notifyListeners();
+        return (
+          status: status.isEmpty ? 'ERROR' : status,
+          email: data['email'] as String?,
+          message: null,
+        );
       }
+      _errorMessage = 'Không thể hoàn tất đăng nhập Google.';
     } catch (e) {
       _errorMessage = ApiClient.extractErrorMessage(e);
     }
 
     _isLoading = false;
     notifyListeners();
-    return false;
+    return (status: 'ERROR', email: null, message: _errorMessage);
+  }
+
+  /// Hoàn tất đăng ký / liên kết Google (/api/auth/google/complete)
+  Future<bool> completeGoogleSignIn({
+    required String ticket,
+    String? bindingToken,
+    String? fullName,
+    bool agreeTerms = true,
+    String? password,
+    String? challengeCookie,
+  }) async {
+    final result = await completeGoogleSignInWithResult(
+      ticket: ticket,
+      bindingToken: bindingToken,
+      fullName: fullName,
+      agreeTerms: agreeTerms,
+      password: password,
+      challengeCookie: challengeCookie,
+    );
+    return result.status == 'AUTHENTICATED';
   }
 
   /// Đăng nhập Google qua trình duyệt (Windows Desktop / Loopback Bridge)
@@ -953,6 +1072,9 @@ class AuthProvider extends ChangeNotifier {
     } catch (_) {
       // Bỏ qua lỗi mạng khi đăng xuất cục bộ
     }
+    try {
+      await FirebaseGoogleAuthService.instance.signOut();
+    } catch (_) {}
     await _storage.clearAuthSession();
     _currentUser = null;
     _isGuest = false;

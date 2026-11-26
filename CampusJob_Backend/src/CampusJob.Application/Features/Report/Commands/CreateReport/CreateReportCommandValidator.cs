@@ -30,7 +30,8 @@ public sealed class CreateReportCommandValidator
             throw new AppException(ErrorCode.ReportReasonTooLong);
 
         if (command.EvidenceImageUrls is null || command.EvidenceImageUrls.Count == 0)
-            throw new AppException(ErrorCode.ReportEvidenceRequired);
+            return (command.TargetType.Value, targetId, reason, Array.Empty<string>());
+
         if (command.EvidenceImageUrls.Count > ReportEvidenceSerializer.MaxEvidenceImages)
             throw new AppException(ErrorCode.ReportEvidenceInvalid);
 
@@ -52,9 +53,6 @@ public sealed class CreateReportCommandValidator
             if (seen.Add(trimmed))
                 normalizedUrls.Add(trimmed);
         }
-
-        if (normalizedUrls.Count == 0)
-            throw new AppException(ErrorCode.ReportEvidenceRequired);
 
         return (command.TargetType.Value, targetId, reason, normalizedUrls);
     }

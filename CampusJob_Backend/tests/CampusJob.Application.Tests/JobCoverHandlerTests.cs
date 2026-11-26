@@ -3,8 +3,11 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Jobs.Commands.ManageJobCover;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace CampusJob.Application.Tests;
@@ -163,9 +166,158 @@ public sealed class JobCoverHandlerTests
         Assert.Equal(NewUrl, _job.CoverImageUrl);
     }
 
+    [Fact]
+    public async Task UploadWithModeration_PublishesHeldOpenJobWhenTextAndImageAreClean()
+    {
+        _job.Title = "Nhân viên phục vụ quán cà phê";
+        _job.Description = "Pha chế và phục vụ khách hàng theo ca linh hoạt gần trường.";
+        _job.Address = "Hòa Lạc, Hà Nội";
+        _job.Status = JobStatus.Open;
+        _job.AiModerationStatus = JobAiModerationStatus.Pending;
+        _job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        _job.IsHidden = true;
+
+        var aiClient = new JobAiClientStub();
+        var notifier = new ModerationNotifierStub();
+        var handler = CreateModeratedHandler(aiClient, notifier);
+        using var image = new MemoryStream(PngHeader);
+
+        var result = await handler.UploadWithModerationAsync(_job.Id, image, "image/png", image.Length);
+
+        Assert.Equal(NewUrl, result.CoverImageUrl);
+        Assert.Equal(1, aiClient.Calls);
+        Assert.NotNull(aiClient.LastImages);
+        var sentImg = Assert.Single(aiClient.LastImages!);
+        Assert.Equal("image/png", sentImg.MimeType);
+        Assert.Equal(PngHeader, sentImg.Content);
+        Assert.Equal(JobAiModerationStatus.Approved, _job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, _job.ManagerModerationStatus);
+        Assert.False(_job.IsHidden);
+        Assert.True(JobPublicationRules.IsPublic(_job, DateTime.UtcNow));
+        Assert.Equal("APPROVED", result.AiModerationStatus);
+        Assert.Equal("NOT_REQUIRED", result.ManagerModerationStatus);
+        Assert.False(result.IsHidden);
+        Assert.Empty(notifier.PendingJobIds);
+    }
+
+    [Fact]
+    public async Task UploadWithModeration_HoldsJobForManagerWhenImageViolatesPolicy()
+    {
+        _job.Title = "Tuyển nhân viên bán hàng";
+        _job.Description = "Làm việc theo ca linh hoạt tại cửa hàng.";
+        _job.Address = "Hòa Lạc, Hà Nội";
+        _job.Status = JobStatus.Open;
+        _job.AiModerationStatus = JobAiModerationStatus.Pending;
+        _job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        _job.IsHidden = true;
+
+        var aiClient = new JobAiClientStub
+        {
+            Response = new AiModerationResult(
+                AiAnalysisStatus.Success,
+                [new AiFinding("SCAM_DEPOSIT", 94m, "Ảnh bìa chứa mã QR yêu cầu chuyển khoản đặt cọc.")],
+                "Ảnh bìa có dấu hiệu thu phí đặt cọc.")
+        };
+        var notifier = new ModerationNotifierStub();
+        var handler = CreateModeratedHandler(aiClient, notifier);
+        using var image = new MemoryStream(PngHeader);
+
+        var result = await handler.UploadWithModerationAsync(_job.Id, image, "image/png", image.Length);
+
+        Assert.Equal(JobAiModerationStatus.Flagged, _job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, _job.ManagerModerationStatus);
+        Assert.True(_job.IsHidden);
+        Assert.False(JobPublicationRules.IsPublic(_job, DateTime.UtcNow));
+        Assert.Equal("FLAGGED", result.AiModerationStatus);
+        Assert.Equal("PENDING", result.ManagerModerationStatus);
+        Assert.True(result.IsHidden);
+        Assert.Contains(_job.Id, notifier.PendingJobIds);
+    }
+
+    [Fact]
+    public async Task UploadWithModeration_ConvertsSafetyBlockedImageIntoManagerPendingHold()
+    {
+        _job.Title = "Tuyển nhân viên sự kiện";
+        _job.Description = "Hỗ trợ tổ chức sự kiện cuối tuần.";
+        _job.Address = "Hòa Lạc, Hà Nội";
+        _job.Status = JobStatus.Open;
+        _job.AiModerationStatus = JobAiModerationStatus.Pending;
+        _job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        _job.IsHidden = true;
+
+        var aiClient = new JobAiClientStub
+        {
+            Response = new AiModerationResult(AiAnalysisStatus.Blocked, [], "The provider blocked the analysis: SAFETY.")
+        };
+        var notifier = new ModerationNotifierStub();
+        var handler = CreateModeratedHandler(aiClient, notifier);
+        using var image = new MemoryStream(PngHeader);
+
+        var result = await handler.UploadWithModerationAsync(_job.Id, image, "image/png", image.Length);
+
+        Assert.Equal(JobAiModerationStatus.Flagged, _job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, _job.ManagerModerationStatus);
+        Assert.True(_job.IsHidden);
+        Assert.False(JobPublicationRules.IsPublic(_job, DateTime.UtcNow));
+        Assert.Contains(_job.Id, notifier.PendingJobIds);
+    }
+
+    [Fact]
+    public async Task UploadWithModeration_FailsClosedToManagerPendingWhenAiUnavailable()
+    {
+        _job.Title = "Tuyển gia sư toán";
+        _job.Description = "Dạy kèm học sinh lớp 9 buổi tối.";
+        _job.Address = "Hòa Lạc, Hà Nội";
+        _job.Status = JobStatus.Open;
+        _job.AiModerationStatus = JobAiModerationStatus.Pending;
+        _job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        _job.IsHidden = true;
+
+        var aiClient = new JobAiClientStub { Failure = new HttpRequestException("Gemini unreachable") };
+        var notifier = new ModerationNotifierStub();
+        var handler = CreateModeratedHandler(aiClient, notifier);
+        using var image = new MemoryStream(PngHeader);
+
+        var result = await handler.UploadWithModerationAsync(_job.Id, image, "image/png", image.Length);
+
+        Assert.Equal(JobAiModerationStatus.Pending, _job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, _job.ManagerModerationStatus);
+        Assert.True(_job.IsHidden);
+        Assert.False(JobPublicationRules.IsPublic(_job, DateTime.UtcNow));
+        Assert.Equal("PENDING", result.ManagerModerationStatus);
+        Assert.Contains(_job.Id, notifier.PendingJobIds);
+    }
+
     private JobCoverHandler CreateHandler(string recruiterId = "owner", bool failSave = false) =>
         new(new RecruiterUser(recruiterId), new JobRepositoryStub(_job), new UnitOfWorkStub(_operations, failSave),
             new StorageStub(_operations), NullLogger<JobCoverHandler>.Instance);
+
+    private JobCoverHandler CreateModeratedHandler(JobAiClientStub aiClient, ModerationNotifierStub notifier) =>
+        new(new RecruiterUser("owner"), new JobRepositoryStub(_job), new UnitOfWorkStub(_operations, false),
+            new StorageStub(_operations), NullLogger<JobCoverHandler>.Instance,
+            new AnalyzeJobHandler(aiClient, new AnalyzeJobValidator()),
+            moderationPolicies: null,
+            moderationNotifications: notifier);
+
+    private sealed class ModerationNotifierStub : IModerationNotificationService
+    {
+        public List<long> PendingJobIds { get; } = [];
+        public List<long> RecruiterPendingJobIds { get; } = [];
+        public Task NotifyManagersPendingJobAsync(long jobId, string jobTitle, CancellationToken cancellationToken = default)
+        {
+            PendingJobIds.Add(jobId);
+            return Task.CompletedTask;
+        }
+        public Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default)
+        {
+            RecruiterPendingJobIds.Add(jobId);
+            return Task.CompletedTask;
+        }
+        public Task NotifyRecruiterJobModeratedAsync(string recruiterId, long jobId, string jobTitle, string decision, string? note, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostModeratedAsync(string authorId, long postId, string contentSnippet, bool isHidden, string? reason, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
 
     private sealed record RecruiterUser(string UserId) : ICurrentUser
     {

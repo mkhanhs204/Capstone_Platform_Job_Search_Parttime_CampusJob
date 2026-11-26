@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
@@ -10,25 +11,71 @@ namespace CampusJob.Application.Features.Jobs;
 
 internal static class JobAiModeration
 {
-    public static AnalyzeJobCommand CreateCommand(Job job) => new()
+    public static AnalyzeJobCommand CreateCommand(
+        Job job,
+        IReadOnlyList<AiModerationImage>? images = null) => new()
     {
         Title = job.Title,
         Description = job.Description,
         Requirements = job.Requirements,
         Address = job.Address,
         Salary = job.Salary,
+        CoverImageUrl = job.CoverImageUrl,
+        Images = images,
         CandidateCriteria = job.JobCandidateCriteria.Select(criterion => new AnalyzeJobCriterionInput(
             criterion.CriterionName,
             criterion.CriterionValue,
             criterion.IsRequired)).ToArray()
     };
 
+    public static void HoldPendingCoverModeration(Job job)
+    {
+        job.AiModerationStatus = JobAiModerationStatus.Pending;
+        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        job.AiConfidenceScore = null;
+        job.IsHidden = true;
+        job.AiModerationResultJson = JsonSerializer.Serialize(new
+        {
+            Status = AiAnalysisStatus.Success,
+            Findings = Array.Empty<AiFinding>(),
+            Summary = "Tin đang được giữ lại để AI kiểm duyệt đồng thời nội dung và ảnh bìa trước khi hiển thị công khai."
+        });
+    }
+
+    public static void HoldModerationUnavailableForManager(Job job, string reason)
+    {
+        job.AiModerationStatus = JobAiModerationStatus.Pending;
+        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        job.AiConfidenceScore = null;
+        job.IsHidden = true;
+        job.AiModerationResultJson = JsonSerializer.Serialize(new
+        {
+            Status = AiAnalysisStatus.Failed,
+            Findings = Array.Empty<AiFinding>(),
+            Summary = reason
+        });
+    }
+
     public static async Task ApplyResultAsync(
         Job job,
         AiModerationResult analysis,
         IContentModerationPolicyRepository? policies,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool clearPendingHoldOnClean = false,
+        bool convertBlockedToFlagged = false,
+        bool hideOnFindings = false)
     {
+        if (convertBlockedToFlagged && analysis.Status == AiAnalysisStatus.Blocked)
+        {
+            var blockedReason = string.IsNullOrWhiteSpace(analysis.Summary)
+                ? "Bộ lọc an toàn AI đã chặn nội dung hoặc ảnh bìa."
+                : $"Bộ lọc an toàn AI đã chặn nội dung hoặc ảnh bìa ({analysis.Summary}).";
+            analysis = new AiModerationResult(
+                AiAnalysisStatus.Success,
+                [new AiFinding("DANGEROUS", 95m, blockedReason)],
+                "Nội dung hoặc ảnh bìa bị AI gắn cờ không an toàn — tin được giữ lại để Quản lý duyệt hoặc từ chối.");
+        }
+
         if (analysis.Status != AiAnalysisStatus.Success)
             throw new AppException(ErrorCode.AiModerationUnavailable);
 
@@ -50,7 +97,16 @@ internal static class JobAiModeration
         job.AiConfidenceScore = hasFindings
             ? analysis.Findings.Max(finding => finding.Confidence)
             : null;
-        job.IsHidden = job.IsHidden || matchedRules.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide);
+
+        if (hasFindings)
+        {
+            job.IsHidden = job.IsHidden || hideOnFindings || matchedRules.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide);
+        }
+        else if (clearPendingHoldOnClean)
+        {
+            job.IsHidden = false;
+        }
+
         job.AiModerationResultJson = JsonSerializer.Serialize(new
         {
             analysis.Status,

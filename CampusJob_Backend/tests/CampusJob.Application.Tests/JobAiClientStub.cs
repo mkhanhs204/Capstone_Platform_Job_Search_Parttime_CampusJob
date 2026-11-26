@@ -7,6 +7,7 @@ internal sealed class JobAiClientStub : IAIClient
 {
     public int Calls { get; private set; }
     public string? LastText { get; private set; }
+    public IReadOnlyList<AiModerationImage>? LastImages { get; private set; }
     public Action? OnModerate { get; set; }
     public Exception? Failure { get; set; }
     public AiModerationResult Response { get; set; } =
@@ -14,10 +15,18 @@ internal sealed class JobAiClientStub : IAIClient
 
     public Task<AiModerationResult> ModerateContentAsync(
         string contentType, string text, CancellationToken cancellationToken = default)
+        => ModerateContentAsync(contentType, text, images: null, cancellationToken);
+
+    public Task<AiModerationResult> ModerateContentAsync(
+        string contentType,
+        string text,
+        IReadOnlyList<AiModerationImage>? images,
+        CancellationToken cancellationToken = default)
     {
         Assert.Equal("JOB", contentType);
         Calls++;
         LastText = text;
+        LastImages = images;
         OnModerate?.Invoke();
         return Failure is null
             ? Task.FromResult(Response)

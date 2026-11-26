@@ -26,6 +26,7 @@ public record CreateJobPostingCommand
     public bool IsRemote { get; init; } = false;
     public DateTime? ExpiredAtUtc { get; init; }
     public bool PublishNow { get; init; }
+    public bool HasPendingCoverImage { get; init; } = false;
 
     public List<CreateJobShiftInput> Shifts { get; init; } = new();
     public List<CreateRecurringShiftInput> RecurringShifts { get; init; } = new();

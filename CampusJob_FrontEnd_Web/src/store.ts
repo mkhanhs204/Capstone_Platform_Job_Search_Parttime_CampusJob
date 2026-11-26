@@ -20,6 +20,7 @@ import {
   normalizeUserRole,
   normalizeUserStatus,
   formatUtcDateVi,
+  formatUtcDateTimeVi,
   type UserAccountDto,
   aiModerationPoliciesApi,
   normalizePolicyScope,
@@ -233,7 +234,7 @@ export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
     id: dto.id,
     title: dto.title,
     body: dto.content,
-    at: formatUtcDateVi(dto.createdAtUtc),
+    at: formatUtcDateTimeVi(dto.createdAtUtc),
     read: dto.isRead,
     href: extractTargetHref(dto.payload),
   }
@@ -866,7 +867,7 @@ export const actions = {
       recruiter: jobId === 9021 && s.user && !s.recruiter.cands.some((c) => c.seekerJobId === jobId)
         ? { ...s.recruiter, cands: [{ id: Math.max(0, ...s.recruiter.cands.map((c) => c.id)) + 1, jobId: 1, seekerJobId: jobId, name: s.user.name, school: s.user.school, major: s.user.major, year: s.user.year, phone: s.user.phone, email: s.user.email, skills: s.profile.skills ?? [], intro: note || "Ứng viên ứng tuyển qua CampusJob.", applied: today(), status: "PENDING" as const, cv }, ...s.recruiter.cands] }
         : s.recruiter,
-      notifs: [{ id: Date.now(), title: "Đã gửi hồ sơ ứng tuyển", body: `Hồ sơ của bạn cho vị trí ${title} đã được gửi tới nhà tuyển dụng.`, at: "Vừa xong", read: false, href: "#/applications" }, ...s.notifs],
+      notifs: [{ id: Date.now(), title: "Đã gửi hồ sơ ứng tuyển", body: `Hồ sơ của bạn cho vị trí ${title} đã được gửi tới nhà tuyển dụng.`, at: formatUtcDateTimeVi(new Date().toISOString()), read: false, href: "#/applications" }, ...s.notifs],
     }))
   },
   withdraw: (jobId: number) => update((s) => ({ ...s, apps: s.apps.map((a) => (a.jobId === jobId ? { ...a, status: "Đã rút" } : a)) })),
@@ -876,12 +877,13 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  addRealtimeNotification(item: { id?: number | string; title: string; body: string; href?: string }, ownerId?: string) {
+  addRealtimeNotification(item: { id?: number | string; title: string; body: string; href?: string; timestamp?: string }, ownerId?: string) {
     const id = Number(item.id)
     if (!actions.isCurrentUser(ownerId) || !localStorage.getItem("cjs_access_token") || !Number.isSafeInteger(id) || id <= 0) return
+    const sentAt = formatUtcDateTimeVi(item.timestamp || new Date().toISOString())
     update(s => {
       if (s.notifs.some(existing => existing.id === id)) return s
-      return { ...s, notifs: [{ id, title: item.title, body: item.body, at: "Vừa xong", read: false, href: item.href }, ...s.notifs],
+      return { ...s, notifs: [{ id, title: item.title, body: item.body, at: sentAt, read: false, href: item.href }, ...s.notifs],
         unreadNotificationCount: s.unreadNotificationCount + 1 }
     })
   },
