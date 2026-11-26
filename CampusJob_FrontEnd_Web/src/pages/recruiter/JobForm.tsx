@@ -1135,6 +1135,10 @@ export default function JobForm({ id }: { id?: number }) {
     const compAddr = (r?.company?.address ?? "").trim()
     if (compAddr && compAddr.length >= 5) {
       setAddress(compAddr)
+      setLatitude("")
+      setLongitude("")
+      setIsMapVerified(false)
+      setGeocodeNotice("")
       if (err.address) {
         setErr((prev) => {
           const next = { ...prev }
@@ -2673,8 +2677,15 @@ export default function JobForm({ id }: { id?: number }) {
                               maxLength={255}
                               value={address}
                               onChange={(e) => {
-                                setAddress(e.target.value)
-                                setIsMapVerified(false)
+                                const nextVal = e.target.value
+                                const changedMeaningfully = nextVal.trim() !== address.trim()
+                                setAddress(nextVal)
+                                if (changedMeaningfully) {
+                                  setLatitude("")
+                                  setLongitude("")
+                                  setIsMapVerified(false)
+                                  setGeocodeNotice("")
+                                }
                                 if (err.address) setErr((prev) => { const n = { ...prev }; delete n.address; return n })
                               }}
                               onBlur={() => {

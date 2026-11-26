@@ -4,6 +4,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.JobSeekers.DTOs;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
+using CampusJob.Application.Features.Locations.Commands.ReverseGeocode;
 using NetTopologySuite.Geometries;
 
 namespace CampusJob.Application.Features.JobSeekers.Commands.UpdateAddress;
@@ -14,17 +15,20 @@ public class UpdateAddressHandler
     private readonly IJobSeekerRepository _jobSeekerRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly GeocodeAddressHandler _geocodeHandler;
+    private readonly ReverseGeocodeHandler? _reverseGeocodeHandler;
 
     public UpdateAddressHandler(
         ICurrentUser currentUser,
         IJobSeekerRepository jobSeekerRepository,
         IUnitOfWork unitOfWork,
-        GeocodeAddressHandler geocodeHandler)
+        GeocodeAddressHandler geocodeHandler,
+        ReverseGeocodeHandler? reverseGeocodeHandler = null)
     {
         _currentUser = currentUser;
         _jobSeekerRepository = jobSeekerRepository;
         _unitOfWork = unitOfWork;
         _geocodeHandler = geocodeHandler;
+        _reverseGeocodeHandler = reverseGeocodeHandler;
     }
 
     public async Task<Result<AddressDto>> HandleAsync(
@@ -35,15 +39,49 @@ public class UpdateAddressHandler
         if (!_currentUser.IsAuthenticated || string.IsNullOrWhiteSpace(userId))
             throw new AppException(ErrorCode.AuthenticationRequired);
 
-        if (string.IsNullOrWhiteSpace(command.Address))
-            return Result<AddressDto>.Failure("Vui lòng cung cấp địa chỉ hợp lệ.");
+        if (command.Latitude.HasValue != command.Longitude.HasValue)
+            return Result<AddressDto>.Failure("Vui lòng cung cấp đầy đủ cả vĩ độ và kinh độ.");
 
-        var normalizedAddress = command.Address.Trim();
-        if (normalizedAddress.Length > 255)
-            return Result<AddressDto>.Failure("Địa chỉ không được vượt quá 255 ký tự.");
+        if (command.Latitude.HasValue && command.Longitude.HasValue)
+        {
+            var rawLat = command.Latitude.Value;
+            var rawLng = command.Longitude.Value;
+            if (double.IsNaN(rawLat) || double.IsInfinity(rawLat) || rawLat is < -90 or > 90 ||
+                double.IsNaN(rawLng) || double.IsInfinity(rawLng) || rawLng is < -180 or > 180)
+            {
+                return Result<AddressDto>.Failure("Tọa độ địa lý không hợp lệ.");
+            }
+        }
 
         double lat = command.Latitude ?? 0;
         double lng = command.Longitude ?? 0;
+
+        var normalizedAddress = command.Address?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedAddress) && (lat != 0 || lng != 0) && _reverseGeocodeHandler is not null)
+        {
+            try
+            {
+                var reverseRes = await _reverseGeocodeHandler.HandleAsync(
+                    new ReverseGeocodeCommand(lat, lng),
+                    cancellationToken);
+                if (reverseRes.IsSuccess && !string.IsNullOrWhiteSpace(reverseRes.Value?.FormattedAddress))
+                {
+                    normalizedAddress = reverseRes.Value.FormattedAddress.Trim();
+                    if (normalizedAddress.Length > 255)
+                        normalizedAddress = normalizedAddress[..255];
+                }
+            }
+            catch
+            {
+                // Ignore reverse-geocode failure and fall through to address validation below
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(normalizedAddress))
+            return Result<AddressDto>.Failure("Vui lòng cung cấp địa chỉ hợp lệ.");
+
+        if (normalizedAddress.Length > 255)
+            return Result<AddressDto>.Failure("Địa chỉ không được vượt quá 255 ký tự.");
 
         // Nếu client chưa cung cấp tọa độ thì gọi geocoding tự động
         if (lat == 0 && lng == 0)

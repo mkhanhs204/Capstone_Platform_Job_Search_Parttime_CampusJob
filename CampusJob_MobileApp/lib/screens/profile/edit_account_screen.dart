@@ -31,6 +31,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
   double? _lng;
   bool _locating = false;
   bool _geocoding = false;
+  String _lastAddressTrimmed = '';
 
   @override
   void initState() {
@@ -50,6 +51,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
       }
     }
     _addressCtrl.text = profile?.address ?? '';
+    _lastAddressTrimmed = _addressCtrl.text.trim();
     _lat = profile?.latitude;
     _lng = profile?.longitude;
 
@@ -147,115 +149,210 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
   }
 
   Future<void> _pickOnMap() async {
+    final profileProvider = context.read<ProfileProvider>();
     LatLng selected = LatLng(_lat ?? 21.0285, _lng ?? 105.8542);
-    final result = await showModalBottomSheet<LatLng>(
+    String? resolvedAddress;
+    bool reverseGeocoding = false;
+    int reverseSeq = 0;
+
+    final result = await showModalBottomSheet<({LatLng point, String? address})>(
       context: context,
       isScrollControlled: true,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => SafeArea(
-          child: SizedBox(
-            height: MediaQuery.sizeOf(ctx).height * 0.72,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Chạm bản đồ để ghim vị trí nơi ở',
-                          style: TextStyle(
-                            fontSize: 15.5,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.navy,
+        builder: (ctx, setModalState) {
+          Future<void> runReverseGeocode(LatLng point) async {
+            final reqId = ++reverseSeq;
+            setModalState(() {
+              reverseGeocoding = true;
+              resolvedAddress = null;
+            });
+            final addr = await profileProvider.reverseGeocode(
+              point.latitude,
+              point.longitude,
+            );
+            if (!ctx.mounted || reqId != reverseSeq) return;
+            setModalState(() {
+              reverseGeocoding = false;
+              if (addr != null && addr.isNotEmpty) {
+                resolvedAddress = addr;
+              }
+            });
+          }
+
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.sizeOf(ctx).height * 0.72,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    child: Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'Chạm bản đồ để ghim vị trí nơi ở',
+                            style: TextStyle(
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.navy,
+                            ),
                           ),
                         ),
-                      ),
-                      IconButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        icon: const Icon(Icons.close),
-                      ),
-                    ],
+                        IconButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Tọa độ đang chọn: ${selected.latitude.toStringAsFixed(5)}, ${selected.longitude.toStringAsFixed(5)}',
-                      style: const TextStyle(
-                        fontSize: 12.5,
-                        color: AppColors.textSecondary,
-                        fontWeight: FontWeight.w600,
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        'Tọa độ đang chọn: ${selected.latitude.toStringAsFixed(5)}, ${selected.longitude.toStringAsFixed(5)}',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: FlutterMap(
-                    options: MapOptions(
-                      initialCenter: selected,
-                      initialZoom: 15,
-                      onTap: (_, point) {
-                        setModalState(() => selected = point);
-                      },
-                    ),
-                    children: [
-                      TileLayer(
-                        urlTemplate:
-                            'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key',
-                        tileDimension: 512,
-                        zoomOffset: -1,
-                        minNativeZoom: 1,
-                        maxNativeZoom: 16,
-                        userAgentPackageName: 'vn.campusjob.mobileapp',
-                      ),
-                      MarkerLayer(
-                        markers: [
-                          Marker(
-                            point: selected,
-                            width: 44,
-                            height: 44,
-                            child: const Icon(
-                              Icons.location_pin,
-                              size: 40,
-                              color: AppColors.error,
+                  if (reverseGeocoding)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 12,
+                            height: 12,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          SizedBox(width: 6),
+                          Text(
+                            'Đang tra cứu địa chỉ từ tọa độ...',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
                       ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: () => Navigator.pop(ctx, selected),
-                      icon: const Icon(Icons.check_circle_outline),
-                      label: const Text('Xác nhận tọa độ này'),
+                    )
+                  else if (resolvedAddress != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.check_circle_rounded,
+                              size: 14, color: AppColors.success),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              resolvedAddress!,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: AppColors.success,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: FlutterMap(
+                      options: MapOptions(
+                        initialCenter: selected,
+                        initialZoom: 15,
+                        onTap: (_, point) {
+                          setModalState(() => selected = point);
+                          runReverseGeocode(point);
+                        },
+                      ),
+                      children: [
+                        TileLayer(
+                          urlTemplate:
+                              'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key',
+                          tileDimension: 512,
+                          zoomOffset: -1,
+                          minNativeZoom: 1,
+                          maxNativeZoom: 16,
+                          userAgentPackageName: 'vn.campusjob.mobileapp',
+                        ),
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: selected,
+                              width: 44,
+                              height: 44,
+                              child: const Icon(
+                                Icons.location_pin,
+                                size: 40,
+                                color: AppColors.error,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                ),
-              ],
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton.icon(
+                        onPressed: reverseGeocoding
+                            ? null
+                            : () => Navigator.pop(
+                                  ctx,
+                                  (point: selected, address: resolvedAddress),
+                                ),
+                        icon: reverseGeocoding
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.check_circle_outline),
+                        label: Text(
+                          reverseGeocoding
+                              ? 'Đang xác định địa chỉ...'
+                              : 'Xác nhận vị trí này',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
 
     if (result != null && mounted) {
       setState(() {
-        _lat = result.latitude;
-        _lng = result.longitude;
+        _lat = result.point.latitude;
+        _lng = result.point.longitude;
+        if (result.address != null && result.address!.isNotEmpty) {
+          _addressCtrl.text = result.address!;
+          _lastAddressTrimmed = result.address!.trim();
+        }
       });
-      _showSnack('Đã cập nhật tọa độ từ bản đồ!');
+      _showSnack(
+        (result.address != null && result.address!.isNotEmpty)
+            ? 'Đã cập nhật địa chỉ & tọa độ từ bản đồ!'
+            : 'Đã cập nhật tọa độ từ bản đồ!',
+      );
     }
   }
 
@@ -263,17 +360,30 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     setState(() => _locating = true);
     final pos = await LocationService().getCurrentPosition();
     if (!mounted) return;
-    setState(() => _locating = false);
     if (pos == null) {
+      setState(() => _locating = false);
       _showSnack('Không lấy được GPS. Hãy bật quyền vị trí trên thiết bị.',
           isError: true);
       return;
     }
+    final addr = await context
+        .read<ProfileProvider>()
+        .reverseGeocode(pos.latitude, pos.longitude);
+    if (!mounted) return;
     setState(() {
+      _locating = false;
       _lat = pos.latitude;
       _lng = pos.longitude;
+      if (addr != null && addr.isNotEmpty) {
+        _addressCtrl.text = addr;
+        _lastAddressTrimmed = addr.trim();
+      }
     });
-    _showSnack('Đã lấy tọa độ GPS hiện tại thành công!');
+    _showSnack(
+      (addr != null && addr.isNotEmpty)
+          ? 'Đã lấy GPS và cập nhật địa chỉ hiện tại!'
+          : 'Đã lấy tọa độ GPS hiện tại thành công!',
+    );
   }
 
   Future<void> _geocodeTypedAddress() async {
@@ -297,6 +407,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
     }
     setState(() {
       _addressCtrl.text = res.formattedAddress;
+      _lastAddressTrimmed = res.formattedAddress.trim();
       _lat = res.latitude;
       _lng = res.longitude;
     });
@@ -672,12 +783,16 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
                           label: 'Địa chỉ nơi ở / Ký túc xá',
                           hint: 'Số nhà, đường, phường/xã, tỉnh/thành phố...',
                           prefixIcon: Icons.home_outlined,
-                          onChanged: (_) {
-                            if (_lat != null || _lng != null) {
-                              setState(() {
-                                _lat = null;
-                                _lng = null;
-                              });
+                          onChanged: (val) {
+                            final trimmed = val.trim();
+                            if (trimmed != _lastAddressTrimmed) {
+                              _lastAddressTrimmed = trimmed;
+                              if (_lat != null || _lng != null) {
+                                setState(() {
+                                  _lat = null;
+                                  _lng = null;
+                                });
+                              }
                             }
                           },
                         ),

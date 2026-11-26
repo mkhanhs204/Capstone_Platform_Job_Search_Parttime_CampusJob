@@ -68,6 +68,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   double? _longitude;
   bool _isMapVerified = false;
   bool _geocoding = false;
+  String _lastAddressTrimmed = '';
 
   AutovalidateMode _fieldValidateMode(String fieldKey, int step) {
     return (_touchedFields.contains(fieldKey) || _attemptedSteps.contains(step))
@@ -321,6 +322,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _descriptionController.text = job.description;
       _requirementsController.text = job.requirements ?? '';
       _addressController.text = job.address;
+      _lastAddressTrimmed = job.address.trim();
       if (job.latitude != null &&
           job.longitude != null &&
           (job.latitude != 0 || job.longitude != 0)) {
@@ -545,7 +547,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     setState(() {
       _addressController.text = companyAddr;
+      _lastAddressTrimmed = companyAddr.trim();
       _touchedFields.add('address');
+      _latitude = null;
+      _longitude = null;
       _isMapVerified = false;
       _geocoding = true;
     });
@@ -590,6 +595,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         TextEditingController(text: _addressController.text.trim());
     bool locatingInSheet = false;
     bool searchingInSheet = false;
+    bool reverseGeocodingInSheet = false;
+    int reverseRequestSeq = 0;
     bool useGoogleMaps = true;
     String? searchedAddress;
     String? searchError;
@@ -603,6 +610,25 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
+          Future<void> runReverseGeocode(LatLng point) async {
+            final reqId = ++reverseRequestSeq;
+            setModalState(() {
+              reverseGeocodingInSheet = true;
+              searchedAddress = null;
+              searchError = null;
+            });
+            final addr =
+                await rec.reverseGeocode(point.latitude, point.longitude);
+            if (!ctx.mounted || reqId != reverseRequestSeq) return;
+            setModalState(() {
+              reverseGeocodingInSheet = false;
+              if (addr != null && addr.isNotEmpty) {
+                searchedAddress = addr;
+                searchCtrl.text = addr;
+              }
+            });
+          }
+
           Future<void> runMapSearch() async {
             final q = searchCtrl.text.trim();
             if (q.length < 3) {
@@ -612,8 +638,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
               return;
             }
             FocusScope.of(ctx).unfocus();
+            reverseRequestSeq++;
             setModalState(() {
               searchingInSheet = true;
+              reverseGeocodingInSheet = false;
               searchError = null;
             });
             final geo = await rec.geocodeAddress(q);
@@ -773,6 +801,28 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                           ),
                         ),
                       )
+                    else if (reverseGeocodingInSheet)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 6),
+                            Text(
+                              'Đang tra cứu địa chỉ từ tọa độ...',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
                     else if (searchedAddress != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -827,6 +877,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                         mapController.move(selected, 16);
                                       }
                                     });
+                                    if (pos != null) {
+                                      runReverseGeocode(
+                                          LatLng(pos.latitude, pos.longitude));
+                                    }
                                   },
                             icon: locatingInSheet
                                 ? const SizedBox(
@@ -855,6 +909,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               maxZoom: 19,
                               onTap: (_, point) {
                                 setModalState(() => selected = point);
+                                runReverseGeocode(point);
                               },
                             ),
                             children: [
@@ -982,12 +1037,27 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             backgroundColor: RecruiterPalette.brand,
                             padding: const EdgeInsets.symmetric(vertical: 13),
                           ),
-                          onPressed: () => Navigator.pop(
-                            ctx,
-                            (point: selected, address: searchedAddress),
+                          onPressed: reverseGeocodingInSheet
+                              ? null
+                              : () => Navigator.pop(
+                                    ctx,
+                                    (point: selected, address: searchedAddress),
+                                  ),
+                          icon: reverseGeocodingInSheet
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check_circle_outline),
+                          label: Text(
+                            reverseGeocodingInSheet
+                                ? 'Đang xác định địa chỉ...'
+                                : 'Xác nhận vị trí trên bản đồ',
                           ),
-                          icon: const Icon(Icons.check_circle_outline),
-                          label: const Text('Xác nhận vị trí trên bản đồ'),
                         ),
                       ),
                     ),
@@ -1012,6 +1082,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
             (_addressController.text.trim().isEmpty ||
                 result.address != _addressController.text.trim())) {
           _addressController.text = result.address!;
+          _lastAddressTrimmed = result.address!.trim();
           _touchedFields.add('address');
         }
       });
@@ -2241,10 +2312,18 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
           enabled: !_isRestrictedChangesRequested,
           maxLines: 2,
           autovalidateMode: _fieldValidateMode('address', 0),
-          onChanged: (_) {
+          onChanged: (val) {
             _markTouched('address');
-            if (_isMapVerified) {
-              setState(() => _isMapVerified = false);
+            final trimmed = val.trim();
+            if (trimmed != _lastAddressTrimmed) {
+              _lastAddressTrimmed = trimmed;
+              if (_latitude != null || _longitude != null || _isMapVerified) {
+                setState(() {
+                  _latitude = null;
+                  _longitude = null;
+                  _isMapVerified = false;
+                });
+              }
             }
           },
           validator: (v) {

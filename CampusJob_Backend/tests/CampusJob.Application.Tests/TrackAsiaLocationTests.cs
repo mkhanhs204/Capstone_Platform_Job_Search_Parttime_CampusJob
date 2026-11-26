@@ -2,6 +2,7 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Locations.Commands.ConvertAddress;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
+using CampusJob.Application.Features.Locations.Commands.ReverseGeocode;
 using CampusJob.Application.Features.Locations.DTOs;
 using Xunit;
 
@@ -98,6 +99,44 @@ public class TrackAsiaLocationTests
         Assert.Equal(ErrorCode.AddressRequired.Code, ex.ErrorCode.Code);
     }
 
+    [Fact]
+    public async Task ReverseGeocodeHandler_ReturnsFormattedAddress_WhenCoordinatesAreValid()
+    {
+        var handler = new ReverseGeocodeHandler(new StubTrackAsiaLocationService());
+
+        var result = await handler.HandleAsync(new ReverseGeocodeCommand(10.77099, 106.68111), CancellationToken.None);
+
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value);
+        Assert.Equal(10.77099, result.Value!.Latitude);
+        Assert.Equal(106.68111, result.Value.Longitude);
+        Assert.Equal("86 Đường Cao Thắng, Phường Bàn Cờ, Thành phố Hồ Chí Minh", result.Value.FormattedAddress);
+    }
+
+    [Theory]
+    [InlineData(-91, 106.68)]
+    [InlineData(91, 106.68)]
+    [InlineData(10.77, -181)]
+    [InlineData(10.77, 181)]
+    public async Task ReverseGeocodeHandler_ThrowsValidationException_WhenCoordinatesOutOfRange(double lat, double lng)
+    {
+        var handler = new ReverseGeocodeHandler(new StubTrackAsiaLocationService());
+
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            handler.HandleAsync(new ReverseGeocodeCommand(lat, lng), CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ReverseGeocodeHandler_ThrowsGeocodingFailed_WhenServiceReturnsNull()
+    {
+        var handler = new ReverseGeocodeHandler(new StubTrackAsiaLocationService { ShouldFail = true });
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new ReverseGeocodeCommand(10.77099, 106.68111), CancellationToken.None));
+
+        Assert.Equal(ErrorCode.GeocodingFailed.Code, ex.ErrorCode.Code);
+    }
+
     private sealed class StubTrackAsiaLocationService : ILocationService
     {
         public bool ShouldFail { get; set; }
@@ -145,6 +184,22 @@ public class TrackAsiaLocationTests
                 InputAddress: address,
                 ConvertedAddress: converted,
                 MigrateType: migrateType));
+        }
+
+        public Task<GeocodeResultDto?> ReverseGeocodeAsync(
+            double latitude,
+            double longitude,
+            CancellationToken cancellationToken = default)
+        {
+            if (ShouldFail)
+                return Task.FromResult<GeocodeResultDto?>(null);
+
+            return Task.FromResult<GeocodeResultDto?>(new GeocodeResultDto(
+                Latitude: latitude,
+                Longitude: longitude,
+                InputAddress: $"{latitude},{longitude}",
+                FormattedAddress: "86 Đường Cao Thắng, Phường Bàn Cờ, Thành phố Hồ Chí Minh",
+                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh"));
         }
 
         public Task<double> CalculateDistanceKmAsync(

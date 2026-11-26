@@ -312,6 +312,27 @@ class RecruiterProvider extends ChangeNotifier {
     return null;
   }
 
+  /// Tra cứu địa chỉ ngược từ tọa độ (lat, lng) qua Backend Reverse Geocode API
+  Future<String?> reverseGeocode(double latitude, double longitude) async {
+    try {
+      final res = await _dio.post(
+        ApiEndpoints.reverseGeocode,
+        data: {
+          'latitude': latitude,
+          'longitude': longitude,
+        },
+      );
+      if (res.statusCode == 200 && res.data is Map<String, dynamic>) {
+        final data = res.data as Map<String, dynamic>;
+        final formatted = (data['formattedAddress'] as String?)?.trim();
+        if (formatted != null && formatted.isNotEmpty) {
+          return formatted;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   Future<Map<String, dynamic>> _buildJobPayload({
     required int categoryId,
     required String title,
