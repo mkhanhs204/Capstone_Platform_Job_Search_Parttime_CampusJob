@@ -6,7 +6,12 @@ import type { EvaluateJourneyResponse, JourneyJobEvaluationDto } from "../api/jo
 import { administrativeData, getDistrictByCode, getDistrictsOfProvince, getProvinceByCode } from "../data/administrative"
 import { actions, useStore } from "../store"
 import { formatJobLocation, formatJobSalary, formatJobShift, initialsOf, VerifiedCompanyBadge } from "./HomeStyleJobCard"
-import { JobMapExplorer, type AdminAreaSelectionChange } from "./map/JobMapExplorer"
+import {
+  JobMapExplorer,
+  type AdminAreaSelectionChange,
+  type FullscreenMapUiState,
+  type JobMapExplorerHandle,
+} from "./map/JobMapExplorer"
 import { JourneyVerdictCard } from "./map/JourneyVerdictCard"
 
 export interface JobSearchMapDialogProps {
@@ -240,12 +245,48 @@ export function JobSearchMapDialog({
 
   const [filterDrawerOpen, setFilterDrawerOpen] = useState(false)
   const [onlyRequiredJourney, setOnlyRequiredJourney] = useState(false)
+  const [searchDropdownOpen, setSearchDropdownOpen] = useState(false)
+  const [campusPopoverOpen, setCampusPopoverOpen] = useState(false)
+  const [homeDraft, setHomeDraft] = useState("")
+
+  const explorerRef = useRef<JobMapExplorerHandle | null>(null)
+  const searchShellRef = useRef<HTMLDivElement | null>(null)
+  const campusWrapRef = useRef<HTMLDivElement | null>(null)
+  const lastMultiPinKeyRef = useRef<string | null>(null)
+
+  const [mapUi, setMapUi] = useState<FullscreenMapUiState | null>(null)
 
   const [items, setItems] = useState<JobSummaryDto[]>([])
   const [totalCount, setTotalCount] = useState(0)
   const [remoteJobCount, setRemoteJobCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [journeyEvaluation, setJourneyEvaluation] = useState<EvaluateJourneyResponse | null>(null)
+
+  useEffect(() => {
+    const onDocPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null
+      if (target && searchShellRef.current && !searchShellRef.current.contains(target)) {
+        setSearchDropdownOpen(false)
+      }
+      if (target && campusWrapRef.current && !campusWrapRef.current.contains(target)) {
+        setCampusPopoverOpen(false)
+      }
+    }
+    document.addEventListener("pointerdown", onDocPointerDown)
+    return () => document.removeEventListener("pointerdown", onDocPointerDown)
+  }, [])
+
+  const handleFullscreenUiState = useCallback((next: FullscreenMapUiState) => {
+    setMapUi(next)
+    const multiPinKey =
+      next.selectedPinDetail && next.selectedPinDetail.jobCount > 1 ? next.selectedLocationKey : null
+    if (multiPinKey && multiPinKey !== lastMultiPinKeyRef.current) {
+      lastMultiPinKeyRef.current = multiPinKey
+      setSheetSnap((prev) => (prev === 0 ? 2 : prev))
+    } else if (!multiPinKey) {
+      lastMultiPinKeyRef.current = null
+    }
+  }, [])
 
   useEffect(() => {
     const dialog = dialogRef.current
@@ -401,13 +442,18 @@ export function JobSearchMapDialog({
     return map
   }, [journeyEvaluation])
 
+  const activeMultiPin =
+    mapUi?.selectedPinDetail && mapUi.selectedPinDetail.jobCount > 1 ? mapUi.selectedPinDetail : null
+
+  const baseSheetItems = activeMultiPin ? activeMultiPin.items : items
+
   const displayedItems = useMemo(() => {
-    if (!onlyRequiredJourney || !journeyEvaluation?.afterShift) return items
-    return items.filter((job) => {
+    if (!onlyRequiredJourney || !journeyEvaluation?.afterShift) return baseSheetItems
+    return baseSheetItems.filter((job) => {
       const ev = journeyEvaluationMap.get(job.id)
       return ev?.occurrences.some((occ) => occ.afterShift?.meetsRequiredConstraints === true)
     })
-  }, [items, onlyRequiredJourney, journeyEvaluation, journeyEvaluationMap])
+  }, [baseSheetItems, onlyRequiredJourney, journeyEvaluation, journeyEvaluationMap])
 
   const activeFilterCount =
     (districtCode || legacyDistrictCode ? 1 : 0) +
@@ -417,9 +463,18 @@ export function JobSearchMapDialog({
     (onlyEvening ? 1 : 0) +
     (onlyUrgent ? 1 : 0)
 
+  const hasCustomScope = Boolean(
+    mapUi &&
+      (mapUi.geoMode === "Radius" ||
+        mapUi.geoMode === "Viewport" ||
+        districtCode ||
+        legacyDistrictCode),
+  )
+
   const handleResetFilters = () => {
     setKeyword("")
     setDebouncedKeyword("")
+    explorerRef.current?.setAreaSearchQuery("")
     setDistrictCode("")
     setLegacyDistrictCode("")
     setLegacyDistrictName("")
@@ -453,6 +508,22 @@ export function JobSearchMapDialog({
     setPage(1)
   }
 
+  const normalizedSearch = keyword.trim().toLowerCase()
+  const filteredCampuses = useMemo(() => {
+    const list = mapUi?.campuses ?? []
+    if (!normalizedSearch) return list.slice(0, 5)
+    return list
+      .filter(
+        (c) =>
+          c.shortLabel.toLowerCase().includes(normalizedSearch) ||
+          c.universityName.toLowerCase().includes(normalizedSearch) ||
+          c.address.toLowerCase().includes(normalizedSearch),
+      )
+      .slice(0, 5)
+  }, [mapUi?.campuses, normalizedSearch])
+
+  const activeAreaLevel = mapUi?.areaCountLevel ?? "legacyDistrict"
+
   return (
     <dialog
       ref={dialogRef}
@@ -464,92 +535,407 @@ export function JobSearchMapDialog({
       }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-hidden bg-white text-slate-900 open:flex"
     >
-      {/* ĐẦU TRANG FULL-SCREEN KIỂU VIECODAY: GỌN 2 DÒNG (TÌM KIẾM + CHIP LỌC NHANH) */}
-      <header className="z-40 shrink-0 border-b border-slate-200/80 bg-white px-3.5 py-2 sm:px-5">
-        <div className="flex flex-wrap items-center gap-2">
+      <h2 id="job-search-map-title" className="sr-only">
+        Khám phá việc làm trên bản đồ toàn màn hình
+      </h2>
+
+      {/* NỀN TRẮNG GỌN 2 HÀNG: THANH TÌM KIẾM LỚN CĂN GIỮA + DẢI CHIP & NHÓM NGÀNH */}
+      <header className="relative z-40 shrink-0 border-b border-slate-200/80 bg-white px-4 pt-3 pb-2.5 shadow-[0_2px_14px_-8px_rgba(15,23,42,0.14)]">
+        {/* HÀNG 1: NÚT QUAY LẠI + THANH TÌM KIẾM HỢP NHẤT TO HƠN & CĂN GIỮA */}
+        <div
+          ref={searchShellRef}
+          className="relative mx-auto flex w-full max-w-[840px] items-center gap-2.5"
+        >
           <button
             ref={closeButtonRef}
             type="button"
             onClick={onDismiss}
             aria-label="Quay lại trang chủ"
-            className="grid size-9 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-base font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+            className="grid size-11 shrink-0 place-items-center rounded-full text-lg font-bold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
+            title="Quay lại Trang chủ"
           >
             ←
           </button>
 
-          <h2 id="job-search-map-title" className="sr-only">
-            Khám phá việc làm trên bản đồ toàn màn hình
-          </h2>
-
-          {/* Ô tìm kiếm bo tròn kiểu Viecoday */}
-          <div className="relative min-w-[190px] flex-1 max-w-md">
-            <span
+          <div className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-slate-200/80 bg-[#f4f5f7] px-4 transition focus-within:border-[#1847c6] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(24,71,198,0.1)]">
+            <svg
+              viewBox="0 0 24 24"
               aria-hidden="true"
-              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-xs text-slate-400"
+              className="size-5 shrink-0 text-slate-500"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.1"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              🔍
-            </span>
+              <circle cx="11" cy="11" r="7.5" />
+              <path d="m20 20-3.8-3.8" />
+            </svg>
             <input
               type="search"
+              data-testid="map-unified-search-input"
               value={keyword}
+              onFocus={() => {
+                setCampusPopoverOpen(false)
+                setSearchDropdownOpen(true)
+              }}
               onChange={(e) => {
-                setKeyword(e.target.value)
+                const val = e.target.value
+                setKeyword(val)
+                explorerRef.current?.setAreaSearchQuery(val)
+                setSearchDropdownOpen(true)
                 setPage(1)
               }}
-              placeholder="Tìm tên việc làm, quán cà phê, tên đường…"
-              className="h-9 w-full rounded-full border border-slate-200 bg-slate-100/80 pl-9 pr-3.5 text-xs font-medium text-slate-800 outline-none transition focus:border-[#1847c6] focus:bg-white"
+              placeholder="Tìm việc làm, khu vực (Quận cũ / Phường mới) hoặc Trường ĐH…"
+              className="h-full w-full min-w-0 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-500"
             />
+
+            <span className="hidden sm:block h-6 w-px shrink-0 bg-slate-300/80" aria-hidden="true" />
+
+            <select
+              aria-label="Chọn Tỉnh/Thành phố"
+              value={provinceCode}
+              onChange={(e) => {
+                setProvinceCode(e.target.value)
+                setDistrictCode("")
+                setLegacyDistrictCode("")
+                setLegacyDistrictName("")
+                setPage(1)
+              }}
+              className="hidden sm:block h-9 shrink-0 rounded-xl bg-transparent px-2 text-xs font-bold text-slate-700 outline-none hover:bg-slate-200/60 cursor-pointer"
+            >
+              <option value="all">Toàn quốc</option>
+              {administrativeData.map((p) => (
+                <option key={p.code} value={p.code}>
+                  {p.name.replace(/^(Thành phố|Tỉnh)\s+/i, "")}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              data-testid="map-dialog-filter-btn"
+              onClick={() => {
+                setSearchDropdownOpen(false)
+                setCampusPopoverOpen(false)
+                setFilterDrawerOpen(true)
+              }}
+              className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-bold transition cursor-pointer ${
+                activeFilterCount > 0
+                  ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
+              }`}
+            >
+              <span>🎛️ Lọc</span>
+              {activeFilterCount > 0 && (
+                <span className="grid min-w-4.5 h-4.5 place-items-center rounded-full bg-[#1847c6] px-1 text-[10px] font-extrabold text-white">
+                  {activeFilterCount}
+                </span>
+              )}
+            </button>
           </div>
 
-          <select
-            aria-label="Chọn Tỉnh/Thành phố"
-            value={provinceCode}
-            onChange={(e) => {
-              setProvinceCode(e.target.value)
-              setDistrictCode("")
-              setLegacyDistrictCode("")
-              setLegacyDistrictName("")
-              setPage(1)
-            }}
-            className="h-9 rounded-full border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 outline-none hover:border-[#1847c6] cursor-pointer"
-          >
-            <option value="all">Toàn quốc</option>
-            {administrativeData.map((p) => (
-              <option key={p.code} value={p.code}>
-                {p.name.replace(/^(Thành phố|Tỉnh)\s+/i, "")}
-              </option>
-            ))}
-          </select>
+          {/* DROPDOWN GỢI Ý HỢP NHẤT: TRƯỜNG ĐH + QUẬN CŨ / PHƯỜNG MỚI */}
+          {searchDropdownOpen && (
+            <div
+              data-testid="map-unified-dropdown"
+              className="absolute left-0 sm:left-[54px] right-0 top-[calc(100%+8px)] z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl text-xs"
+            >
+              {/* Nhóm 1: Gần trường đại học */}
+              {filteredCampuses.length > 0 && (
+                <div className="mb-3">
+                  <div className="px-2 pb-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                    🏫 Gần trường đại học
+                  </div>
+                  <div className="space-y-0.5">
+                    {filteredCampuses.map((c) => (
+                      <button
+                        key={c.code}
+                        type="button"
+                        onClick={() => {
+                          setKeyword("")
+                          setDebouncedKeyword("")
+                          explorerRef.current?.setAreaSearchQuery("")
+                          explorerRef.current?.selectCampus(c.code, 3)
+                          setSearchDropdownOpen(false)
+                        }}
+                        className="flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-slate-50 cursor-pointer"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#eef4ff] text-xs">
+                            🏫
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-slate-900">{c.shortLabel}</div>
+                            <div className="truncate text-[10.5px] text-slate-500">{c.address}</div>
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[#eef4ff] px-2 py-0.5 text-[10.5px] font-extrabold text-[#1847c6]">
+                          3 km
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
-          <button
-            type="button"
-            data-testid="map-dialog-filter-btn"
-            onClick={() => setFilterDrawerOpen(true)}
-            className={`inline-flex h-9 items-center gap-1.5 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
-              activeFilterCount > 0
-                ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
-            }`}
-          >
-            <span>🎛️ Bộ lọc</span>
-            {activeFilterCount > 0 && (
-              <span className="grid min-w-5 h-5 place-items-center rounded-full bg-[#1847c6] px-1 text-[10px] font-extrabold text-white">
-                {activeFilterCount}
-              </span>
-            )}
-          </button>
+              {/* Nhóm 2: Khu vực (Quận cũ ⇄ Phường mới) */}
+              <div>
+                <div className="flex items-center justify-between gap-2 px-2 pb-1.5">
+                  <span className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                    📍 Khu vực (Hành chính kép)
+                  </span>
+                  <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[10.5px] font-bold">
+                    <button
+                      type="button"
+                      onClick={() => explorerRef.current?.setAreaCountLevel("legacyDistrict")}
+                      className={`rounded-full px-2.5 py-0.5 transition cursor-pointer ${
+                        activeAreaLevel === "legacyDistrict"
+                          ? "bg-white text-[#1847c6] shadow-2xs"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      Quận cũ
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => explorerRef.current?.setAreaCountLevel("ward")}
+                      className={`rounded-full px-2.5 py-0.5 transition cursor-pointer ${
+                        activeAreaLevel === "ward"
+                          ? "bg-white text-[#1847c6] shadow-2xs"
+                          : "text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      Phường mới
+                    </button>
+                  </div>
+                </div>
 
-          <button
-            type="button"
-            onClick={onDismiss}
-            className="ml-auto hidden sm:inline-flex h-9 items-center rounded-full border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
-          >
-            Đóng ×
-          </button>
+                <div className="space-y-0.5">
+                  {!normalizedSearch && (mapUi?.areaCounts.length ?? 0) > 0 ? (
+                    mapUi!.areaCounts.slice(0, 6).map((ac) => (
+                      <button
+                        key={`${activeAreaLevel}-${ac.code}`}
+                        type="button"
+                        onClick={() => {
+                          explorerRef.current?.selectArea(
+                            activeAreaLevel === "legacyDistrict"
+                              ? { provinceCode: ac.provinceCode, legacyDistrictCode: ac.code, legacyDistrictName: ac.name }
+                              : { provinceCode: ac.provinceCode, wardCode: ac.code, wardName: ac.name },
+                          )
+                          setSearchDropdownOpen(false)
+                        }}
+                        className="flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-slate-50 cursor-pointer"
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            className={`grid size-7 shrink-0 place-items-center rounded-lg text-xs ${
+                              activeAreaLevel === "legacyDistrict" ? "bg-amber-50" : "bg-blue-50"
+                            }`}
+                          >
+                            📍
+                          </span>
+                          <div className="min-w-0">
+                            <div className="truncate font-bold text-slate-900">{ac.name}</div>
+                            {ac.secondaryHint && (
+                              <div className="truncate text-[10.5px] text-slate-500">{ac.secondaryHint}</div>
+                            )}
+                          </div>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-[#eef4ff] px-2 py-0.5 text-[10.5px] font-extrabold text-[#1847c6]">
+                          {ac.jobCount} việc
+                        </span>
+                      </button>
+                    ))
+                  ) : activeAreaLevel === "legacyDistrict" ? (
+                    (mapUi?.suggestedLegacyDistricts ?? []).slice(0, 6).map((ld) => (
+                      <button
+                        key={`leg-${ld.code}`}
+                        type="button"
+                        onClick={() => {
+                          setKeyword("")
+                          setDebouncedKeyword("")
+                          explorerRef.current?.setAreaSearchQuery("")
+                          explorerRef.current?.selectArea({
+                            provinceCode: ld.provinceCode,
+                            legacyDistrictCode: ld.code,
+                            legacyDistrictName: ld.name,
+                          })
+                          setSearchDropdownOpen(false)
+                        }}
+                        className="flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-slate-50 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-bold text-slate-900">{ld.name}</div>
+                          {ld.mappedWardCount > 0 && (
+                            <div className="truncate text-[10.5px] text-slate-500">
+                              Gồm {ld.mappedWardNames.slice(0, 3).join(", ")}
+                            </div>
+                          )}
+                        </div>
+                        <span className="shrink-0 rounded-md bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          Quận cũ
+                        </span>
+                      </button>
+                    ))
+                  ) : (
+                    (mapUi?.suggestedWards ?? []).slice(0, 6).map((w) => (
+                      <button
+                        key={`ward-${w.code}`}
+                        type="button"
+                        onClick={() => {
+                          setKeyword("")
+                          setDebouncedKeyword("")
+                          explorerRef.current?.setAreaSearchQuery("")
+                          explorerRef.current?.selectArea({
+                            provinceCode: w.provinceCode,
+                            wardCode: w.code,
+                            wardName: w.name,
+                          })
+                          setSearchDropdownOpen(false)
+                        }}
+                        className="flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left transition hover:bg-slate-50 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-bold text-slate-900">{w.name}</div>
+                          {w.legacyDistrictNames.length > 0 && (
+                            <div className="truncate text-[10.5px] text-slate-500">
+                              Trước đây thuộc {w.legacyDistrictNames.join(", ")}
+                            </div>
+                          )}
+                        </div>
+                        <span className="shrink-0 rounded-md bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#1847c6]">
+                          Phường mới
+                        </span>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* HÀNG 2: DẢI CHIP LỌC NHANH CUỘN NGANG KIỂU VIECODAY */}
-        <div className="mt-2 flex items-center gap-1.5 overflow-x-auto pb-0.5 text-xs">
+        {/* HÀNG 2: DẢI CHIP GỌN TRÊN NỀN TRẮNG GỒM QUANH TRƯỜNG, KỊP GIỜ LÀM, LỌC NHANH & CÁC NHÓM NGÀNH */}
+        <div
+          onWheel={(e) => {
+            if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+              e.currentTarget.scrollLeft += e.deltaY
+            }
+          }}
+          className="no-scrollbar mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5"
+        >
+          <div ref={campusWrapRef} className="shrink-0">
+            <button
+              type="button"
+              data-testid="map-chip-campus"
+              onClick={() => {
+                setSearchDropdownOpen(false)
+                setCampusPopoverOpen((v) => !v)
+              }}
+              className={`inline-flex h-8.5 items-center gap-1 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
+                mapUi?.geoMode === "Radius" && (mapUi.originKind === "campus" || mapUi.originKind === "home")
+                  ? "border-[#1847c6] bg-[#1847c6] text-white"
+                  : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6] hover:text-[#1847c6]"
+              }`}
+            >
+              <span>🏫 Quanh trường ▾</span>
+            </button>
+
+            {campusPopoverOpen && (
+              <div className="absolute left-4 top-[calc(100%+6px)] z-50 w-[330px] max-w-[calc(100vw-32px)] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl text-xs">
+                <div className="px-1.5 pb-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
+                  Chọn trường đại học
+                </div>
+                <div className="max-h-48 space-y-0.5 overflow-y-auto">
+                  {(mapUi?.campuses ?? []).map((c) => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      onClick={() => {
+                        explorerRef.current?.selectCampus(c.code, mapUi?.radiusKm || 3)
+                        setCampusPopoverOpen(false)
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition cursor-pointer ${
+                        mapUi?.geoMode === "Radius" && mapUi.originKind === "campus" && mapUi.selectedCampusCode === c.code
+                          ? "bg-[#eef4ff] text-[#1847c6]"
+                          : "hover:bg-slate-50 text-slate-800"
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate font-bold">{c.shortLabel}</div>
+                        <div className="truncate text-[10.5px] text-slate-500">{c.address}</div>
+                      </div>
+                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                        {mapUi?.radiusKm || 3} km
+                      </span>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="mt-2.5 space-y-2 border-t border-slate-100 pt-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCampusPopoverOpen(false)
+                      explorerRef.current?.startPickHomeOnMap()
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left font-bold text-emerald-800 hover:bg-emerald-100/70 cursor-pointer"
+                  >
+                    <span>🏠</span>
+                    <span>Chấm vị trí Nhà / Trọ trên bản đồ</span>
+                  </button>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      if (!homeDraft.trim()) return
+                      setCampusPopoverOpen(false)
+                      void explorerRef.current?.geocodeHomeAddress(homeDraft)
+                    }}
+                    className="flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={homeDraft}
+                      onChange={(e) => setHomeDraft(e.target.value)}
+                      placeholder="Hoặc nhập tên đường/khu trọ…"
+                      className="h-8 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 text-[11px] outline-none focus:border-[#1847c6] focus:bg-white"
+                    />
+                    <button
+                      type="submit"
+                      className="h-8 rounded-xl bg-slate-800 px-3 text-[11px] font-bold text-white hover:bg-slate-700 cursor-pointer"
+                    >
+                      Tìm
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            data-testid="journey-planner-toggle"
+            aria-expanded={Boolean(mapUi?.journeyOpen)}
+            onClick={() => {
+              setSearchDropdownOpen(false)
+              setCampusPopoverOpen(false)
+              explorerRef.current?.toggleJourney()
+            }}
+            className={`inline-flex h-8.5 shrink-0 items-center gap-1 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
+              mapUi?.journeyOpen || mapUi?.journeyActive
+                ? "border-[#1847c6] bg-[#1847c6] text-white"
+                : "border-[#1847c6]/30 bg-[#eef4ff]/60 text-[#1847c6] hover:bg-[#eef4ff]"
+            }`}
+          >
+            <span>⏱</span>
+            <span>
+              {mapUi?.journeyActive && !mapUi.journeyIsStale
+                ? `${mapUi.journeySafeCount} kịp giờ${mapUi.journeyShortCount > 0 ? ` · ${mapUi.journeyShortCount} sát` : ""}`
+                : "Kịp giờ làm?"}
+            </span>
+          </button>
+
           <button
             type="button"
             aria-pressed={onlyUrgent}
@@ -557,7 +943,7 @@ export function JobSearchMapDialog({
               setOnlyUrgent((v) => !v)
               setPage(1)
             }}
-            className={`h-7 shrink-0 rounded-full border px-3 text-[11px] font-bold transition cursor-pointer ${
+            className={`h-8.5 shrink-0 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
               onlyUrgent
                 ? "border-red-600 bg-red-600 text-white"
                 : "border-slate-200 bg-white text-slate-700 hover:border-red-300"
@@ -573,7 +959,7 @@ export function JobSearchMapDialog({
               setOnlyEvening((v) => !v)
               setPage(1)
             }}
-            className={`h-7 shrink-0 rounded-full border px-3 text-[11px] font-bold transition cursor-pointer ${
+            className={`h-8.5 shrink-0 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
               onlyEvening
                 ? "border-indigo-600 bg-indigo-600 text-white"
                 : "border-slate-200 bg-white text-slate-700 hover:border-indigo-300"
@@ -589,7 +975,7 @@ export function JobSearchMapDialog({
               setPay(e.target.value)
               setPage(1)
             }}
-            className={`h-7 shrink-0 rounded-full border px-2.5 text-[11px] font-bold outline-none cursor-pointer ${
+            className={`h-8.5 shrink-0 rounded-full border px-3 text-xs font-bold outline-none cursor-pointer ${
               pay
                 ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
                 : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
@@ -601,7 +987,7 @@ export function JobSearchMapDialog({
             <option value="high">Trên 40K/giờ</option>
           </select>
 
-          {categories.slice(0, 8).map((c) => {
+          {categories.map((c) => {
             const active = categoryId === c.id
             return (
               <button
@@ -612,10 +998,10 @@ export function JobSearchMapDialog({
                   setCategoryId(active ? 0 : c.id)
                   setPage(1)
                 }}
-                className={`h-7 shrink-0 rounded-full border px-3 text-[11px] font-bold transition cursor-pointer ${
+                className={`h-8.5 shrink-0 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
                   active
-                    ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
-                    : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
+                    ? "border-[#1847c6] bg-[#1847c6] text-white"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6] hover:text-[#1847c6]"
                 }`}
               >
                 {categoryEmoji(c.name)} {c.name.split(" - ")[0]}
@@ -627,7 +1013,7 @@ export function JobSearchMapDialog({
             <button
               type="button"
               onClick={handleResetFilters}
-              className="h-7 shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2.5 text-[11px] font-bold text-slate-500 hover:text-slate-900 cursor-pointer"
+              className="h-8.5 shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
             >
               × Xóa lọc
             </button>
@@ -635,12 +1021,15 @@ export function JobSearchMapDialog({
         </div>
       </header>
 
-      {/* BẢN ĐỒ FULL-SCREEN 100% + BOTTOM SHEET CĂN GIỮA 3 NẤC KÉO (0 -> 1 VIỆC -> 3 VIỆC) */}
+      {/* PHẦN BẢN ĐỒ PHỦ TRỌN KHÔNG GIAN BÊN DƯỚI HEADER TRẮNG + PILL PHẠM VI + BOTTOM SHEET */}
       <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
         <JobMapExplorer
           layout="fullscreen"
           heightClassName="h-full"
+          topOverlayInsetClassName={hasCustomScope ? "top-14" : "top-3"}
           bottomInsetClassName="bottom-[76px]"
+          explorerRef={explorerRef}
+          onFullscreenUiState={handleFullscreenUiState}
           filters={filters}
           sortBy={sortBy}
           sortOrder="desc"
@@ -654,7 +1043,50 @@ export function JobSearchMapDialog({
           onAdminAreaSelect={handleAdminAreaSelect}
         />
 
-        {/* BOTTOM SHEET KHÔNG FULL NGANG — CĂN GIỮA KIỂU VIECODAY (MAX 760px) */}
+        {/* PILL PHẠM VI NỔI GÓC TRÊN TRÁI (CHỈ HIỆN KHI ĐANG LỌC GPS / QUANH TRƯỜNG / QUẬN / PHƯỜNG) */}
+        {hasCustomScope && mapUi && (
+          <div className="absolute left-3.5 top-3 z-30 inline-flex flex-wrap items-center gap-2 rounded-full bg-slate-900/92 px-3 py-1.5 text-[11.5px] font-bold text-white shadow-lg backdrop-blur-md">
+            <span>
+              {mapUi.geoMode === "Radius" && mapUi.originKind === "gps"
+                ? "◎ "
+                : mapUi.geoMode === "Radius" && mapUi.originKind === "campus"
+                  ? "🏫 "
+                  : mapUi.geoMode === "Radius" && mapUi.originKind === "home"
+                    ? "🏠 "
+                    : "📍 "}
+              {mapUi.appliedScopeLabel}
+            </span>
+
+            {mapUi.geoMode === "Radius" && (
+              <div className="inline-flex rounded-full bg-white/15 p-0.5 text-[10.5px] font-extrabold">
+                {[3, 5, 7].map((km) => (
+                  <button
+                    key={km}
+                    type="button"
+                    onClick={() => explorerRef.current?.setRadiusKm(km)}
+                    className={`rounded-full px-2 py-0.5 transition cursor-pointer ${
+                      mapUi.radiusKm === km ? "bg-white text-[#1847c6]" : "text-slate-200 hover:text-white"
+                    }`}
+                  >
+                    {km} km
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              aria-label="Bỏ phạm vi lọc hiện tại"
+              onClick={() => explorerRef.current?.resetScope()}
+              className="grid size-5 place-items-center rounded-full bg-white/20 text-xs font-extrabold hover:bg-white/35 cursor-pointer"
+              title="Quay lại toàn tỉnh"
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        {/* BOTTOM SHEET CĂN GIỮA 3 NẤC KÉO (0 -> 1 VIỆC -> 3 VIỆC) — DÙNG CHUNG CHO CẢ CỤM ĐA VIỆC! */}
         <section
           data-testid="map-dialog-bottom-sheet"
           data-snap={sheetSnap}
@@ -664,7 +1096,7 @@ export function JobSearchMapDialog({
             dragHeightPx !== null ? "transition-none" : "transition-[height] duration-300 ease-out"
           }`}
         >
-          {/* Tay nắm kéo & tiêu đề căn giữa — kéo lên lần 1 (1 việc), kéo lên lần 2 (3 việc) */}
+          {/* Tay nắm kéo & tiêu đề căn giữa */}
           <div
             role="button"
             tabIndex={0}
@@ -682,16 +1114,35 @@ export function JobSearchMapDialog({
           >
             <span className="mb-2 h-1 w-10 rounded-full bg-slate-300" aria-hidden="true" />
 
-            <p data-testid="dialog-list-count" className="text-center text-sm font-extrabold text-slate-900">
-              {totalCount} việc làm trong khu vực này
-              {remoteJobCount > 0 && (
-                <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 align-middle">
-                  +{remoteJobCount} Online
-                </span>
-              )}
-            </p>
+            {activeMultiPin ? (
+              <div className="flex flex-wrap items-center justify-center gap-2 pr-14">
+                <p data-testid="dialog-list-count" className="text-center text-sm font-extrabold text-slate-900">
+                  📍 {activeMultiPin.jobCount} việc tại{" "}
+                  {formatJobLocation(activeMultiPin.items[0]?.address || "").split(",")[0]}
+                </p>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    explorerRef.current?.clearSelectedPin()
+                  }}
+                  className="rounded-full border border-[#1847c6]/30 bg-[#eef4ff] px-2.5 py-0.5 text-[11px] font-extrabold text-[#1847c6] hover:bg-[#dfeaff] cursor-pointer"
+                >
+                  ← Xem tất cả ({totalCount})
+                </button>
+              </div>
+            ) : (
+              <p data-testid="dialog-list-count" className="text-center text-sm font-extrabold text-slate-900">
+                {totalCount} việc làm trong khu vực này
+                {remoteJobCount > 0 && (
+                  <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 align-middle">
+                    +{remoteJobCount} Online
+                  </span>
+                )}
+              </p>
+            )}
 
-            {/* Nút điều khiển nấc tinh tế ở góc phải cho người dùng dùng chuột thích bấm trực tiếp */}
+            {/* Nút điều khiển nấc tinh tế ở góc phải */}
             <div className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center gap-1">
               {sheetSnap < 2 && (
                 <button
@@ -723,7 +1174,7 @@ export function JobSearchMapDialog({
           {/* Danh sách dạng thanh ngang xếp dọc 1 cột — kéo/cuộn mượt */}
           {(sheetSnap > 0 || (dragHeightPx !== null && dragHeightPx > 90)) && (
             <div className="flex min-h-0 flex-1 flex-col">
-              {/* Dải sắp xếp & lọc ca đạt mốc gọn gàng (hiện ở nấc 2 hoặc khi có đánh giá 2 chặng) */}
+              {/* Dải sắp xếp & lọc ca đạt mốc gọn gàng */}
               {(sheetSnap === 2 || Boolean(journeyEvaluation?.afterShift)) && (
                 <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-100 px-4 py-1.5 text-xs">
                   <div>
@@ -735,25 +1186,27 @@ export function JobSearchMapDialog({
                           onChange={(e) => setOnlyRequiredJourney(e.target.checked)}
                           className="accent-[#1847c6]"
                         />
-                        Chỉ hiện ca đạt mốc bắt buộc
+                        Chỉ hiện ca kịp mốc bắt buộc
                       </label>
                     )}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-slate-400">Sắp xếp:</span>
-                    <select
-                      aria-label="Sắp xếp kết quả"
-                      value={sortBy}
-                      onChange={(e) => {
-                        setSortBy(e.target.value as "createdAt" | "salary")
-                        setPage(1)
-                      }}
-                      className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 outline-none cursor-pointer"
-                    >
-                      <option value="createdAt">Mới nhất</option>
-                      <option value="salary">Lương cao nhất</option>
-                    </select>
-                  </div>
+                  {!activeMultiPin && (
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[11px] text-slate-400">Sắp xếp:</span>
+                      <select
+                        aria-label="Sắp xếp kết quả"
+                        value={sortBy}
+                        onChange={(e) => {
+                          setSortBy(e.target.value as "createdAt" | "salary")
+                          setPage(1)
+                        }}
+                        className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 outline-none cursor-pointer"
+                      >
+                        <option value="createdAt">Mới nhất</option>
+                        <option value="salary">Lương cao nhất</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -777,8 +1230,8 @@ export function JobSearchMapDialog({
                 )}
               </div>
 
-              {/* Phân trang gọn (chỉ hiện ở nấc 2 khi có nhiều hơn 1 trang) */}
-              {sheetSnap === 2 && totalPages > 1 && (
+              {/* Phân trang gọn (chỉ hiện ở nấc 2 khi có nhiều hơn 1 trang và không đang xem cụm ghim) */}
+              {!activeMultiPin && sheetSnap === 2 && totalPages > 1 && (
                 <div className="flex shrink-0 items-center justify-between border-t border-slate-100 bg-white px-4 py-2 text-xs">
                   <button
                     type="button"

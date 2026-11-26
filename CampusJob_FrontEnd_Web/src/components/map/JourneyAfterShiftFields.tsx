@@ -51,7 +51,7 @@ export default function JourneyAfterShiftFields({
   return (
     <div className="space-y-2.5 rounded-2xl border border-slate-200/90 bg-slate-50/75 p-2.5">
       <label className="flex w-full cursor-pointer items-center justify-between gap-2 font-bold text-slate-800">
-        <span className="flex items-center gap-2 text-[11px]">
+        <span className="flex items-center gap-2 text-[11.5px]">
           <input
             type="checkbox"
             data-testid="journey-after-toggle"
@@ -59,14 +59,14 @@ export default function JourneyAfterShiftFields({
             onChange={onToggle}
             className="accent-[#1847c6]"
           />
-          Tính thêm chặng sau ca (A → Việc → B)
+          ➕ Có lịch học / về nhà sau ca?
         </span>
       </label>
 
       {draft && (
         <div className="space-y-2.5 border-t border-slate-200/80 pt-2">
           <div className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
-            <strong data-testid="journey-direction" className="text-[11px] text-slate-900">
+            <strong data-testid="journey-direction" className="text-[11px] text-[#1847c6]">
               {toSchool ? "Nhà/Trọ → Việc → Trường" : "Trường → Việc → Nhà/Trọ"}
             </strong>
             <button
@@ -81,8 +81,8 @@ export default function JourneyAfterShiftFields({
 
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold text-slate-700 truncate">
-                Điểm đến sau ca {draft.destination ? `· ${draft.destination.label}` : "· Chưa chọn"}
+              <span className="text-[11px] font-bold text-slate-700 truncate">
+                Đi tiếp tới {draft.destination ? `· ${draft.destination.label}` : "· Chưa chọn"}
               </span>
               <button
                 type="button"
@@ -133,13 +133,13 @@ export default function JourneyAfterShiftFields({
                 onClick={() => onChange({ ...draft, destination: home })}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-700 hover:border-[#1847c6] cursor-pointer"
               >
-                Dùng điểm Nhà/Trọ đã chọn
+                🏠 Dùng điểm Nhà/Trọ đã chọn
               </button>
             )}
           </div>
 
-          <label className="grid gap-1 text-[11px] font-semibold text-slate-700">
-            <span>{toSchool ? "Tới trường trước giờ học" : "Về nhà trước"} (giờ Việt Nam)</span>
+          <label className="grid gap-1 text-[11px] font-bold text-slate-700">
+            <span>{toSchool ? "Cần có mặt ở trường trước" : "Cần về tới nhà trước"}</span>
             <input
               type="datetime-local"
               data-testid="journey-after-deadline"
@@ -151,8 +151,8 @@ export default function JourneyAfterShiftFields({
           </label>
 
           <div className="grid grid-cols-2 gap-2">
-            <label className="grid gap-1 text-[11px] font-semibold text-slate-700">
-              <span>Mức ràng buộc</span>
+            <label className="grid gap-1 text-[10.5px] font-semibold text-slate-600">
+              <span>Hạn sau ca</span>
               <select
                 data-testid="journey-deadline-mode"
                 className={inputClass}
@@ -167,7 +167,7 @@ export default function JourneyAfterShiftFields({
               </select>
             </label>
 
-            <label className="grid gap-1 text-[11px] font-semibold text-slate-700">
+            <label className="grid gap-1 text-[10.5px] font-semibold text-slate-600">
               <span>Dự phòng sau ca</span>
               <select
                 data-testid="journey-after-buffer"
@@ -184,10 +184,6 @@ export default function JourneyAfterShiftFields({
               </select>
             </label>
           </div>
-
-          <p className="text-[10px] leading-snug text-slate-500">
-            Chọn ngày hôm sau cho ca qua đêm. Đổi ngày làm hoặc đảo chiều sẽ đặt lại hạn đến.
-          </p>
         </div>
       )}
     </div>

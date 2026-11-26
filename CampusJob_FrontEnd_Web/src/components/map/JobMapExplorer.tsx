@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from "react"
 import * as maplibregl from "maplibre-gl"
 import maplibreglWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
@@ -30,13 +30,14 @@ import {
   getDefaultLocalDateIso,
   journeysApi,
   normalizeDepartTimeToApi,
+  summarizeJourneyVerdicts,
   type EvaluateJourneyResponse,
   type JourneyJobEvaluationDto,
   type JourneyTravelMode,
 } from "../../api/journeys"
 import { formatShiftSalaryVi, recruitersApi } from "../../api"
 import { getTrackAsiaVectorStyleUrl, resolveInitialDiscoveryCamera } from "../../config/mapConfig"
-import { isWebGL2Supported, MapErrorBoundary } from "../JobLocationMap"
+import { GOOGLE_MAPS_TILE_SUBDOMAINS, GOOGLE_MAPS_TILE_URL, isWebGL2Supported, MapErrorBoundary } from "../JobLocationMap"
 import { JourneyPlannerBar, JourneyPlannerTrigger, type JourneyOriginDraft } from "./JourneyPlannerBar"
 import { JourneyVerdictCard } from "./JourneyVerdictCard"
 import JourneyAfterShiftFields, { type JourneyAfterShiftDraft } from "./JourneyAfterShiftFields"
@@ -50,14 +51,72 @@ try {
 
 const SOURCE_ID = "cjs-job-locations"
 const LAYER_CLUSTERS = "cjs-clusters"
-const LAYER_CLUSTER_COUNT = "cjs-cluster-count"
 const LAYER_UNCLUSTERED_HALO = "cjs-unclustered-halo"
 const LAYER_UNCLUSTERED_CIRCLE = "cjs-unclustered-circle"
-const LAYER_UNCLUSTERED_LABEL = "cjs-unclustered-label"
+
+/** Mức zoom chuyển từ ô tròn đếm số job sang thẻ tag chi tiết (tên việc + mức lương) */
+const DETAIL_TAG_ZOOM = 14
+const MAX_VISIBLE_DETAIL_TAGS = 120
+const ORANGE_CLUSTER_COLOR = "#ff6300"
+const ORANGE_BADGE_PREFIX = "cjs-orange-badge-"
 
 const SOURCE_GRID_ID = "cjs-job-grid"
 const LAYER_GRID_CIRCLE = "cjs-grid-circle"
-const LAYER_GRID_COUNT = "cjs-grid-count"
+
+/**
+ * Vẽ ảnh vòng tròn cam kèm số lượng màu trắng đậm (HiDPI 2x) trực tiếp bằng Canvas
+ * để không bao giờ bị mất số khi font PBF trên máy chủ bản đồ (TrackAsia / Google) lỗi hoặc thiếu glyph 0–9.
+ */
+function ensureOrangeCountBadge(map: maplibregl.Map, imageId: string) {
+  if (!imageId.startsWith(ORANGE_BADGE_PREFIX) || map.hasImage(imageId)) return
+  if (typeof document === "undefined") return
+
+  const rawLabel = imageId.slice(ORANGE_BADGE_PREFIX.length).trim() || "1"
+  const pixelRatio = 2
+  const radius = rawLabel.length >= 3 ? 21.5 : rawLabel.length === 2 ? 18.5 : 16.5
+  const pad = 5
+  const logicalSize = Math.ceil((radius + pad) * 2)
+  const canvas = document.createElement("canvas")
+  canvas.width = logicalSize * pixelRatio
+  canvas.height = logicalSize * pixelRatio
+
+  const ctx = canvas.getContext("2d")
+  if (!ctx) return
+  ctx.scale(pixelRatio, pixelRatio)
+
+  const cx = logicalSize / 2
+  const cy = logicalSize / 2
+
+  ctx.save()
+  ctx.shadowColor = "rgba(15, 23, 42, 0.24)"
+  ctx.shadowBlur = 4
+  ctx.shadowOffsetX = 0
+  ctx.shadowOffsetY = 1.5
+  ctx.beginPath()
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2)
+  ctx.fillStyle = ORANGE_CLUSTER_COLOR
+  ctx.fill()
+  ctx.restore()
+
+  ctx.beginPath()
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2)
+  ctx.lineWidth = 1.6
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.92)"
+  ctx.stroke()
+
+  ctx.fillStyle = "#ffffff"
+  ctx.font = `800 ${rawLabel.length >= 3 ? 12.5 : 13.5}px "Be Vietnam Pro", system-ui, -apple-system, sans-serif`
+  ctx.textAlign = "center"
+  ctx.textBaseline = "middle"
+  ctx.fillText(rawLabel, cx, cy + 0.5)
+
+  const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  try {
+    map.addImage(imageId, imgData, { pixelRatio })
+  } catch {
+    // Bỏ qua nếu ảnh đã được đăng ký song song
+  }
+}
 
 const SOURCE_RADIUS_ID = "cjs-radius-circle"
 const LAYER_RADIUS_FILL = "cjs-radius-fill"
@@ -68,7 +127,33 @@ const SOURCE_JOURNEY_LINK_ID = "cjs-journey-link"
 const LAYER_ORIGIN_POINT = "cjs-radius-origin-point"
 
 const STYLE_LOAD_TIMEOUT_MS = 10_000
-const RADIUS_CHOICES = [3, 7, 10] as const
+const RADIUS_CHOICES = [3, 5, 7, 10] as const
+
+function buildGoogleRasterStyle(glyphsUrl?: string): maplibregl.StyleSpecification {
+  return {
+    version: 8,
+    ...(glyphsUrl ? { glyphs: glyphsUrl } : {}),
+    sources: {
+      "google-tiles": {
+        type: "raster",
+        tiles: [...GOOGLE_MAPS_TILE_SUBDOMAINS].map(
+          (s) => `${GOOGLE_MAPS_TILE_URL.replace("{s}", s)}&hl=vi&scale=2`,
+        ),
+        tileSize: 256,
+        attribution: "&copy; Google Maps",
+      },
+    },
+    layers: [
+      {
+        id: "google-tiles-layer",
+        type: "raster",
+        source: "google-tiles",
+        minzoom: 0,
+        maxzoom: 22,
+      },
+    ],
+  }
+}
 
 export interface AdminAreaSelectionChange {
   provinceCode: string
@@ -76,6 +161,47 @@ export interface AdminAreaSelectionChange {
   wardName?: string
   legacyDistrictCode?: string
   legacyDistrictName?: string
+}
+
+export interface FullscreenMapUiState {
+  geoMode: JobDiscoveryGeoMode
+  originKind: "campus" | "home" | "gps"
+  radiusKm: number
+  selectedCampusCode: string
+  appliedScopeLabel: string
+  searching: boolean
+  locatingOrigin: boolean
+  originNotice: string | null
+  campuses: CampusReferenceDto[]
+  areaCountLevel: "legacyDistrict" | "ward"
+  areaCounts: AreaCountItemDto[]
+  suggestedWards: WardReferenceDto[]
+  suggestedLegacyDistricts: LegacyDistrictReferenceDto[]
+  journeyOpen: boolean
+  journeyActive: boolean
+  journeySafeCount: number
+  journeyShortCount: number
+  journeyIsStale: boolean
+  selectedPinDetail: GetLocationJobsResponse | null
+  selectedLocationKey: string | null
+  loadingPinDetail: boolean
+  mapProvider: "trackasia" | "google"
+}
+
+export interface JobMapExplorerHandle {
+  selectCampus: (campusCode: string, radiusKm?: number) => void
+  setRadiusKm: (km: number) => void
+  triggerGps: () => void
+  startPickHomeOnMap: () => void
+  geocodeHomeAddress: (address: string) => Promise<void>
+  selectArea: (sel: AdminAreaSelectionChange) => void
+  setAreaCountLevel: (level: "legacyDistrict" | "ward") => void
+  setAreaSearchQuery: (q: string) => void
+  resetScope: () => void
+  toggleJourney: () => void
+  openJourneyForJob: (jobId: number) => void
+  clearJourney: () => void
+  clearSelectedPin: () => void
 }
 
 declare global {
@@ -105,8 +231,14 @@ export interface JobMapExplorerProps {
   heightClassName?: string
   /** "fullscreen": phủ kín toàn màn hình không viền bo (dùng cho Dialog từ Trang chủ); "embedded": thẻ bo góc trên trang */
   layout?: "embedded" | "fullscreen"
+  /** Khoảng trống phía trên cho thanh tìm kiếm nổi (chế độ fullscreen) */
+  topOverlayInsetClassName?: string
   /** Khoảng trống phía dưới dành cho Bottom Sheet khi ở chế độ fullscreen */
   bottomInsetClassName?: string
+  /** Handle điều khiển từ thanh tìm kiếm hợp nhất ở chế độ fullscreen */
+  explorerRef?: MutableRefObject<JobMapExplorerHandle | null>
+  /** Báo trạng thái bản đồ lên UI fullscreen để đồng bộ 1 nguồn duy nhất */
+  onFullscreenUiState?: (state: FullscreenMapUiState) => void
 }
 
 function canRenderWebGlMap(): boolean {
@@ -136,6 +268,19 @@ function formatJobTypeBadge(jobType: string | number | undefined): { text: strin
 const DEFAULT_FALLBACK_CAMPUSES: CampusReferenceDto[] = [
   {
     id: 1,
+    code: "fpt-hoa-lac",
+    universityName: "Trường Đại học FPT Hà Nội",
+    campusName: "Cơ sở Khu CNC Hòa Lạc",
+    shortLabel: "ĐH FPT Hà Nội - Hòa Lạc",
+    address: "Khu Công nghệ cao Hòa Lạc, Xã Hòa Lạc, Hà Nội",
+    provinceCode: "01",
+    wardCode: "09988",
+    legacyDistrictCode: "276",
+    latitude: 21.0131,
+    longitude: 105.5262,
+  },
+  {
+    id: 2,
     code: "vnu-xuan-thuy",
     universityName: "Đại học Quốc gia Hà Nội",
     campusName: "Cơ sở 144 Xuân Thủy",
@@ -148,7 +293,7 @@ const DEFAULT_FALLBACK_CAMPUSES: CampusReferenceDto[] = [
     longitude: 105.7845,
   },
   {
-    id: 2,
+    id: 3,
     code: "hvnh-chua-boc",
     universityName: "Học viện Ngân hàng",
     campusName: "Trụ sở chính 12 Chùa Bộc",
@@ -160,7 +305,7 @@ const DEFAULT_FALLBACK_CAMPUSES: CampusReferenceDto[] = [
     longitude: 105.8286,
   },
   {
-    id: 3,
+    id: 4,
     code: "hust-giai-phong",
     universityName: "Đại học Bách khoa Hà Nội",
     campusName: "Cổng Giải Phóng",
@@ -187,11 +332,17 @@ export function JobMapExplorer({
   onAdminAreaSelect,
   heightClassName = "h-[640px]",
   layout = "embedded",
+  topOverlayInsetClassName = "top-[116px]",
   bottomInsetClassName,
+  explorerRef,
+  onFullscreenUiState,
 }: JobMapExplorerProps) {
   const isFullscreen = layout === "fullscreen"
   const effectiveBottomInset = bottomInsetClassName ?? (isFullscreen ? "bottom-20" : "bottom-3")
   const [legendOpen, setLegendOpen] = useState(false)
+  const [mapProvider, setMapProvider] = useState<"trackasia" | "google">("google")
+  const [styleVersion, setStyleVersion] = useState(0)
+  const trackAsiaGlyphsRef = useRef<string | undefined>(undefined)
   const mapContainerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<maplibregl.Map | null>(null)
   const searchTrackerRef = useRef(createSequencedRequestTracker())
@@ -203,6 +354,12 @@ export function JobMapExplorer({
   const [appliedViewport, setAppliedViewport] = useState<ViewportBoundsDto | null>(null)
   const [pendingViewport, setPendingViewport] = useState<ViewportBoundsDto | null>(null)
   const [currentZoom, setCurrentZoom] = useState<number>(12.0)
+  const [showDetailTags, setShowDetailTags] = useState<boolean>(false)
+  const showDetailTagsRef = useRef<boolean>(false)
+  const [tagViewportVersion, setTagViewportVersion] = useState<number>(0)
+  const tagMarkersRef = useRef<
+    Map<string, { marker: maplibregl.Marker; root: HTMLDivElement; el: HTMLButtonElement; loc: MapLocationPinDto }>
+  >(new Map())
 
   // Trạng thái Mốc 2: Quanh một điểm (Trường / Nhà-Trọ tạm / GPS) & Hành chính kép (Phường mới / Quận cũ)
   const [campuses, setCampuses] = useState<CampusReferenceDto[]>(DEFAULT_FALLBACK_CAMPUSES)
@@ -938,8 +1095,8 @@ export function JobMapExplorer({
     )
   }
 
-  const handleGeocodeHomeAddress = async () => {
-    const trimmed = homeAddressDraft.trim()
+  const handleGeocodeHomeAddress = async (explicitAddress?: string) => {
+    const trimmed = (explicitAddress ?? homeAddressDraft).trim()
     if (trimmed.length < 4) {
       setOriginNotice("Vui lòng nhập tên đường/khu trọ cụ thể hơn hoặc bấm 'Chấm trên bản đồ'.")
       return
@@ -967,6 +1124,30 @@ export function JobMapExplorer({
     }
   }
 
+  const handleToggleMapProvider = () => {
+    const map = mapRef.current
+    if (!map || mapStatus !== "ready") return
+    const next: "trackasia" | "google" = mapProvider === "trackasia" ? "google" : "trackasia"
+    setMapProvider(next)
+    const nextStyle = next === "trackasia" ? getTrackAsiaVectorStyleUrl() : buildGoogleRasterStyle(trackAsiaGlyphsRef.current)
+    map.once("style.load", () => {
+      try {
+        setupDiscoveryLayers(map, locationsRef.current, gridCellsRef.current)
+        setStyleVersion((v) => v + 1)
+      } catch {
+        // Bỏ qua nếu map đã bị gỡ
+      }
+    })
+    map.setStyle(nextStyle)
+  }
+
+  const handleZoomDelta = (delta: number) => {
+    const map = mapRef.current
+    if (!map || mapStatus !== "ready") return
+    suppressNextMovePromptRef.current = true
+    map.easeTo({ zoom: Math.max(4.5, Math.min(19, map.getZoom() + delta)), duration: 240 })
+  }
+
   const handleSearchInCurrentArea = useCallback(() => {
     if (!pendingViewport) return
     setSelectedLocationKey(null)
@@ -990,6 +1171,130 @@ export function JobMapExplorer({
       onPageChange(1)
     }
   }, [page, onPageChange])
+
+  // Expose imperative handle for Full-Screen Unified Search Bar
+  useEffect(() => {
+    if (!explorerRef) return
+    explorerRef.current = {
+      selectCampus: (campusCode: string, nextRad?: number) => {
+        setSelectedLocationKey(null)
+        setSelectedPinDetail(null)
+        setPendingViewport(null)
+        setAppliedViewport(null)
+        setPickingHomeOnMap(false)
+        setOriginNotice(null)
+        setSelectedCampusCode(campusCode)
+        setOriginKind("campus")
+        if (nextRad) setRadiusKm(nextRad)
+        setGeoMode("Radius")
+        if (page !== 1) onPageChange(1)
+      },
+      setRadiusKm: (km: number) => {
+        setRadiusKm(km)
+        if (page !== 1) onPageChange(1)
+      },
+      triggerGps: () => {
+        handleRequestGpsOrigin()
+      },
+      startPickHomeOnMap: () => {
+        setOriginKind("home")
+        setPickingJourneyOriginOnMap(false)
+        setPickingJourneyDestinationOnMap(false)
+        setPickingHomeOnMap(true)
+        setOriginNotice(null)
+        setGeoMode("Radius")
+      },
+      geocodeHomeAddress: async (addr: string) => {
+        setHomeAddressDraft(addr)
+        await handleGeocodeHomeAddress(addr)
+      },
+      selectArea: (sel: AdminAreaSelectionChange) => {
+        handleSelectAreaSuggestion(sel)
+      },
+      setAreaCountLevel: (lv: "legacyDistrict" | "ward") => {
+        setAreaCountLevel(lv)
+      },
+      setAreaSearchQuery: (q: string) => {
+        setAreaSearchText(q)
+      },
+      resetScope: () => {
+        setOriginNotice(null)
+        handleSelectAreaSuggestion({
+          provinceCode: effectiveFilters.provinceCode || "01",
+        })
+      },
+      toggleJourney: () => {
+        setJourneyOpen((v) => !v)
+        setPickingJourneyOriginOnMap(false)
+        setPickingJourneyDestinationOnMap(false)
+      },
+      openJourneyForJob: (jobId: number) => {
+        setJourneyOpen(true)
+        void evaluateJourneyNow({ extraJobIds: [jobId] })
+      },
+      clearJourney: () => {
+        handleClearJourney()
+      },
+      clearSelectedPin: () => {
+        closeLocationPin()
+      },
+    }
+    return () => {
+      explorerRef.current = null
+    }
+  })
+
+  // Đồng bộ trạng thái UI bản đồ lên thanh nổi Full-Screen
+  useEffect(() => {
+    if (!onFullscreenUiState) return
+    const counts = journeyResult && !journeyIsStale ? summarizeJourneyVerdicts(journeyResult.results) : null
+    onFullscreenUiState({
+      geoMode,
+      originKind,
+      radiusKm,
+      selectedCampusCode,
+      appliedScopeLabel: appliedScope.scopeLabel,
+      searching,
+      locatingOrigin,
+      originNotice,
+      campuses,
+      areaCountLevel,
+      areaCounts,
+      suggestedWards,
+      suggestedLegacyDistricts,
+      journeyOpen,
+      journeyActive: Boolean(journeyResult && !journeyIsStale),
+      journeySafeCount: counts?.onTime ?? 0,
+      journeyShortCount: counts?.shortBuffer ?? 0,
+      journeyIsStale,
+      selectedPinDetail,
+      selectedLocationKey,
+      loadingPinDetail,
+      mapProvider,
+    })
+  }, [
+    onFullscreenUiState,
+    geoMode,
+    originKind,
+    radiusKm,
+    selectedCampusCode,
+    appliedScope.scopeLabel,
+    searching,
+    locatingOrigin,
+    originNotice,
+    campuses,
+    areaCountLevel,
+    areaCounts,
+    suggestedWards,
+    suggestedLegacyDistricts,
+    journeyOpen,
+    journeyResult,
+    journeyIsStale,
+    selectedPinDetail,
+    selectedLocationKey,
+    loadingPinDetail,
+    mapProvider,
+  ])
 
   // Hook phục vụ kiểm thử tự động trên trình duyệt
   useEffect(() => {
@@ -1055,7 +1360,7 @@ export function JobMapExplorer({
     try {
       map = new maplibregl.Map({
         container,
-        style: getTrackAsiaVectorStyleUrl(),
+        style: buildGoogleRasterStyle(trackAsiaGlyphsRef.current),
         center: initialCamera.center,
         zoom: initialCamera.zoom,
         minZoom: 4.5,
@@ -1063,21 +1368,33 @@ export function JobMapExplorer({
         attributionControl: false,
       })
       mapRef.current = map
-      map.addControl(
-        new maplibregl.NavigationControl({ showCompass: false }),
-        isFullscreen ? "top-right" : "bottom-right",
-      )
+      if (!isFullscreen) {
+        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "bottom-right")
+      }
+
+      if (typeof map.setMissingStyleImageResolver === "function") {
+        map.setMissingStyleImageResolver((id) => {
+          if (disposed || !map) return
+          ensureOrangeCountBadge(map, id)
+        })
+      }
 
       map.on("load", () => {
         if (disposed || !map) return
         styleLoaded = true
         window.clearTimeout(timeoutId)
         try {
+          trackAsiaGlyphsRef.current = map.getStyle()?.glyphs
           map.resize()
         } catch {
           // Bỏ qua nếu đang unmount
         }
         setupDiscoveryLayers(map, locationsRef.current, gridCellsRef.current)
+        const initialZoom = map.getZoom()
+        setCurrentZoom(Number(initialZoom.toFixed(2)))
+        const initialShowTags = initialZoom >= DETAIL_TAG_ZOOM
+        showDetailTagsRef.current = initialShowTags
+        setShowDetailTags(initialShowTags)
         setMapStatus("ready")
 
         if (locationsRef.current.length > 0 && geoMode === "AdminArea") {
@@ -1113,7 +1430,23 @@ export function JobMapExplorer({
           setPickingJourneyOriginOnMap(false)
           return
         }
-        if (!pickingHomeRef.current) return
+        if (!pickingHomeRef.current) {
+          const origTarget = e.originalEvent?.target as HTMLElement | null
+          if (origTarget?.closest?.(".cjs-map-tag-root")) {
+            return
+          }
+          if (isFullscreen && map) {
+            const hitFeatures = map.queryRenderedFeatures(e.point, {
+              layers: [LAYER_CLUSTERS, LAYER_GRID_CIRCLE, LAYER_UNCLUSTERED_CIRCLE].filter(
+                (id) => Boolean(map?.getLayer(id)),
+              ),
+            })
+            if (hitFeatures.length === 0) {
+              closeLocationPin()
+            }
+          }
+          return
+        }
         const lat = Number(e.lngLat.lat.toFixed(5))
         const lng = Number(e.lngLat.lng.toFixed(5))
         setHomeOrigin({
@@ -1137,10 +1470,11 @@ export function JobMapExplorer({
 
         try {
           const expansionZoom = await source.getClusterExpansionZoom(Number(clusterId))
+          const nextZoom = Math.min(Math.max(expansionZoom, map.getZoom() + 1.5), 16.5)
           suppressNextMovePromptRef.current = true
           map.easeTo({
             center: clusterFeature.geometry.coordinates as [number, number],
-            zoom: Math.min(expansionZoom, 17),
+            zoom: nextZoom,
             duration: 420,
           })
         } catch {
@@ -1173,18 +1507,24 @@ export function JobMapExplorer({
         const feature = e.features?.[0]
         const locKey = feature?.properties?.locationKey as string | undefined
         if (locKey) {
+          if (map && feature?.geometry?.type === "Point" && map.getZoom() < DETAIL_TAG_ZOOM) {
+            suppressNextMovePromptRef.current = true
+            map.easeTo({
+              center: feature.geometry.coordinates as [number, number],
+              zoom: Math.max(map.getZoom(), 14.6),
+              duration: 420,
+            })
+          }
           openLocationPinRef.current(locKey)
         }
       }
 
       map.on("click", LAYER_UNCLUSTERED_CIRCLE, handlePinClick)
-      map.on("click", LAYER_UNCLUSTERED_LABEL, handlePinClick)
 
       for (const interactiveLayer of [
         LAYER_CLUSTERS,
         LAYER_GRID_CIRCLE,
         LAYER_UNCLUSTERED_CIRCLE,
-        LAYER_UNCLUSTERED_LABEL,
       ]) {
         map.on("mouseenter", interactiveLayer, () => {
           if (map && !pickingHomeRef.current && !pickingJourneyOriginRef.current && !pickingJourneyDestinationRef.current) {
@@ -1198,9 +1538,30 @@ export function JobMapExplorer({
         })
       }
 
+      map.on("zoom", () => {
+        if (disposed || !map) return
+        const nextShowTags = map.getZoom() >= DETAIL_TAG_ZOOM
+        if (showDetailTagsRef.current !== nextShowTags) {
+          showDetailTagsRef.current = nextShowTags
+          setShowDetailTags(nextShowTags)
+          if (nextShowTags) {
+            setTagViewportVersion((v) => v + 1)
+          }
+        }
+      })
+
       map.on("moveend", (ev) => {
         if (disposed || !map) return
-        setCurrentZoom(Number(map.getZoom().toFixed(2)))
+        const z = map.getZoom()
+        setCurrentZoom(Number(z.toFixed(2)))
+        const nextShowTags = z >= DETAIL_TAG_ZOOM
+        if (showDetailTagsRef.current !== nextShowTags) {
+          showDetailTagsRef.current = nextShowTags
+          setShowDetailTags(nextShowTags)
+        }
+        if (nextShowTags) {
+          setTagViewportVersion((v) => v + 1)
+        }
         if (suppressNextMovePromptRef.current) {
           suppressNextMovePromptRef.current = false
           return
@@ -1240,6 +1601,14 @@ export function JobMapExplorer({
       disposed = true
       window.clearTimeout(timeoutId)
       resizeObserver.disconnect()
+      for (const entry of tagMarkersRef.current.values()) {
+        try {
+          entry.marker.remove()
+        } catch {
+          // Bỏ qua khi đang unmount
+        }
+      }
+      tagMarkersRef.current.clear()
       if (map) {
         try {
           map.remove()
@@ -1312,7 +1681,7 @@ export function JobMapExplorer({
     if (gridSource) {
       gridSource.setData(buildGridCellsGeoJson(responseMode === "grid" ? gridCells : []))
     }
-  }, [locations, gridCells, responseMode, mapStatus])
+  }, [locations, gridCells, responseMode, mapStatus, styleVersion])
 
   useEffect(() => {
     const map = mapRef.current
@@ -1360,7 +1729,7 @@ export function JobMapExplorer({
       radiusSource?.setData({ type: "FeatureCollection", features: [] })
       originSource?.setData({ type: "FeatureCollection", features: [] })
     }
-  }, [geoMode, activeRadiusCenter, journeyOpen, journeyResult, journeyOrigin, mapStatus])
+  }, [geoMode, activeRadiusCenter, journeyOpen, journeyResult, journeyOrigin, mapStatus, styleVersion])
 
   const highlightedLocationKey = useMemo(() => {
     if (selectedLocationKey) return selectedLocationKey
@@ -1378,7 +1747,205 @@ export function JobMapExplorer({
         ? ["all", ["!", ["has", "point_count"]], ["==", ["get", "locationKey"], highlightedLocationKey]]
         : ["==", ["get", "locationKey"], "__NONE__"],
     )
-  }, [highlightedLocationKey, mapStatus])
+  }, [highlightedLocationKey, mapStatus, styleVersion])
+
+  // Render các thẻ tag việc làm dạng speech-bubble trắng khi zoom sâu (zoom >= DETAIL_TAG_ZOOM)
+  useEffect(() => {
+    const map = mapRef.current
+    const registry = tagMarkersRef.current
+
+    if (!map || mapStatus !== "ready" || !showDetailTags || responseMode !== "points" || locations.length === 0) {
+      for (const entry of registry.values()) {
+        entry.marker.remove()
+      }
+      registry.clear()
+      return
+    }
+
+    const bounds = map.getBounds()
+    const latPad = Math.max((bounds.getNorth() - bounds.getSouth()) * 0.25, 0.004)
+    const lngPad = Math.max((bounds.getEast() - bounds.getWest()) * 0.25, 0.004)
+    const minLat = bounds.getSouth() - latPad
+    const maxLat = bounds.getNorth() + latPad
+    const minLng = bounds.getWest() - lngPad
+    const maxLng = bounds.getEast() + lngPad
+
+    const inView: MapLocationPinDto[] = []
+    let highlightedPin: MapLocationPinDto | null = null
+    for (const loc of locations) {
+      if (loc.locationKey === highlightedLocationKey) {
+        highlightedPin = loc
+      }
+      if (loc.latitude >= minLat && loc.latitude <= maxLat && loc.longitude >= minLng && loc.longitude <= maxLng) {
+        inView.push(loc)
+      }
+    }
+
+    let visibleList = inView
+    if (visibleList.length > MAX_VISIBLE_DETAIL_TAGS) {
+      visibleList = [...visibleList]
+        .sort((a, b) => {
+          const aHi = a.locationKey === highlightedLocationKey ? 1 : 0
+          const bHi = b.locationKey === highlightedLocationKey ? 1 : 0
+          if (aHi !== bHi) return bHi - aHi
+          if (a.hasUrgent !== b.hasUrgent) return a.hasUrgent ? -1 : 1
+          return b.jobCount - a.jobCount || b.openVacancies - a.openVacancies
+        })
+        .slice(0, MAX_VISIBLE_DETAIL_TAGS)
+    }
+    if (highlightedPin && !visibleList.some((p) => p.locationKey === highlightedPin!.locationKey)) {
+      visibleList = [highlightedPin, ...visibleList]
+    }
+
+    const nextKeys = new Set(visibleList.map((loc) => loc.locationKey))
+
+    // Gỡ bỏ các tag đã đi ra khỏi vùng nhìn thấy
+    for (const [key, entry] of registry.entries()) {
+      if (!nextKeys.has(key)) {
+        entry.marker.remove()
+        registry.delete(key)
+      }
+    }
+
+    // Thêm mới hoặc cập nhật nội dung các tag đang nằm trong vùng nhìn thấy
+    for (const loc of visibleList) {
+      const existing = registry.get(loc.locationKey)
+      const primaryTitle =
+        loc.jobCount === 1
+          ? loc.previewJobs[0]?.title?.trim() || loc.label
+          : loc.label
+      const primarySalary = loc.primarySalaryDisplay || "Thỏa thuận"
+
+      if (existing) {
+        existing.loc = loc
+        existing.el.setAttribute("aria-label", `${primaryTitle} - ${primarySalary}`)
+        existing.el.title = `${primaryTitle} (${primarySalary})`
+        const titleEl = existing.el.querySelector(".cjs-map-tag-title-text")
+        if (titleEl && titleEl.textContent !== primaryTitle) {
+          titleEl.textContent = primaryTitle
+        }
+        const salaryEl = existing.el.querySelector(".cjs-map-tag-salary")
+        if (salaryEl && salaryEl.textContent !== primarySalary) {
+          salaryEl.textContent = primarySalary
+        }
+        const existingBadge = existing.el.querySelector(".cjs-map-tag-count")
+        if (loc.jobCount > 1) {
+          if (existingBadge) {
+            existingBadge.textContent = String(loc.jobCount)
+          } else {
+            const badge = document.createElement("span")
+            badge.className = "cjs-map-tag-count"
+            badge.textContent = String(loc.jobCount)
+            existing.el.appendChild(badge)
+          }
+        } else if (existingBadge) {
+          existingBadge.remove()
+        }
+        continue
+      }
+
+      const root = document.createElement("div")
+      root.className = "cjs-map-tag-root"
+
+      const pinDot = document.createElement("span")
+      pinDot.className = "cjs-map-tag-pin"
+      pinDot.setAttribute("aria-hidden", "true")
+
+      const btn = document.createElement("button")
+      btn.type = "button"
+      btn.className = "cjs-map-tag"
+      btn.setAttribute("data-testid", `map-tag-pin-${loc.locationKey}`)
+      btn.setAttribute("aria-label", `${primaryTitle} - ${primarySalary}`)
+      btn.title = `${primaryTitle} (${primarySalary})`
+
+      const titleRow = document.createElement("span")
+      titleRow.className = "cjs-map-tag-title"
+
+      const dotEl = document.createElement("span")
+      dotEl.className = "cjs-map-tag-dot"
+      dotEl.style.display = "none"
+      titleRow.appendChild(dotEl)
+
+      const titleText = document.createElement("span")
+      titleText.className = "cjs-map-tag-title-text"
+      titleText.textContent = primaryTitle
+      titleRow.appendChild(titleText)
+
+      const salaryEl = document.createElement("span")
+      salaryEl.className = "cjs-map-tag-salary"
+      salaryEl.textContent = primarySalary
+
+      btn.appendChild(titleRow)
+      btn.appendChild(salaryEl)
+
+      if (loc.jobCount > 1) {
+        const badge = document.createElement("span")
+        badge.className = "cjs-map-tag-count"
+        badge.textContent = String(loc.jobCount)
+        btn.appendChild(badge)
+      }
+
+      const handleTagClick = (ev: MouseEvent) => {
+        ev.stopPropagation()
+        if (pickingHomeRef.current || pickingJourneyOriginRef.current || pickingJourneyDestinationRef.current) return
+        openLocationPinRef.current(loc.locationKey)
+      }
+      btn.addEventListener("click", handleTagClick)
+      pinDot.addEventListener("click", handleTagClick)
+
+      root.appendChild(pinDot)
+      root.appendChild(btn)
+
+      const marker = new maplibregl.Marker({
+        element: root,
+        anchor: "center",
+        subpixelPositioning: true,
+      })
+        .setLngLat([loc.longitude, loc.latitude])
+        .addTo(map)
+
+      registry.set(loc.locationKey, { marker, root, el: btn, loc })
+    }
+  }, [showDetailTags, responseMode, locations, mapStatus, tagViewportVersion, highlightedLocationKey])
+
+  // Cập nhật nhanh trạng thái chọn/hover/tuyển gấp/hành trình/chấm tọa độ lên các thẻ tag mà không tạo lại DOM
+  const isPickingPointOnMap = pickingHomeOnMap || pickingJourneyOriginOnMap || pickingJourneyDestinationOnMap
+  useEffect(() => {
+    if (!showDetailTags) return
+    for (const [key, entry] of tagMarkersRef.current.entries()) {
+      const isActive = key === highlightedLocationKey
+      entry.root.classList.toggle("cjs-map-tag-root--active", isActive)
+      entry.root.classList.toggle("cjs-map-tag-root--passthrough", isPickingPointOnMap)
+      entry.el.classList.toggle("cjs-map-tag--active", isActive)
+
+      const dotEl = entry.el.querySelector(".cjs-map-tag-dot") as HTMLSpanElement | null
+      if (!dotEl) continue
+
+      let dotColor: string | null = null
+      if (journeyEvaluationMap.size > 0) {
+        const verdicts = entry.loc.previewJobs
+          .map((p) => journeyEvaluationMap.get(p.jobId)?.summaryVerdict)
+          .filter(Boolean)
+        if (verdicts.includes("ON_TIME_WITH_BUFFER")) {
+          dotColor = "#10b981"
+        } else if (verdicts.includes("SHORT_BUFFER")) {
+          dotColor = "#f59e0b"
+        } else if (verdicts.includes("LATE")) {
+          dotColor = "#ef4444"
+        }
+      }
+      if (!dotColor && entry.loc.hasUrgent) {
+        dotColor = isActive ? "#fef08a" : "#ef4444"
+      }
+
+      if (dotColor) {
+        dotEl.style.display = "inline-block"
+        dotEl.style.backgroundColor = dotColor
+      } else {
+        dotEl.style.display = "none"
+      }
+    }
+  }, [showDetailTags, highlightedLocationKey, journeyEvaluationMap, isPickingPointOnMap, locations, tagViewportVersion])
 
   const handleRetryMap = () => {
     setMapStatus(canRenderWebGlMap() ? "initializing" : "fallback")
@@ -1407,7 +1974,8 @@ export function JobMapExplorer({
             : `relative flex flex-col overflow-hidden rounded-3xl border border-[#dbe4f3] bg-white shadow-sm ${heightClassName}`
         }
       >
-        {/* THANH ĐIỀU KHIỂN GỌN ĐẦU BẢN ĐỒ: PHẠM VI + TÌM VỊ TRÍ + NÚT TÍNH GIỜ TỚI CA */}
+        {/* THANH ĐIỀU KHIỂN CHẾ ĐỘ NHÚNG (embedded trên trang /jobs); CHẾ ĐỘ FULLSCREEN DÙNG THANH TÌM KIẾM HỢP NHẤT NỔI TRÊN BẢN ĐỒ */}
+        {!isFullscreen && (
         <div className="z-30 shrink-0 border-b border-slate-200/80 bg-white px-3.5 py-2 text-xs">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2 min-w-0 flex-1">
@@ -1814,8 +2382,9 @@ export function JobMapExplorer({
             )}
           </div>
         </div>
+        )}
 
-        {/* VÙNG CANVAS BẢN ĐỒ CHIẾM TRỌN KHÔNG GIAN CÒN LẠI (KHÔNG BAO GIỜ BỊ TOOLBAR ĐÈ BẸP!) */}
+        {/* VÙNG CANVAS BẢN ĐỒ CHIẾM TRỌN KHÔNG GIAN CÒN LẠI (Ở FULLSCREEN PHỦ 100% TOÀN MÀN HÌNH!) */}
         <div className="relative min-h-0 flex-1 bg-slate-100">
           <div
             style={{
@@ -1827,7 +2396,7 @@ export function JobMapExplorer({
             <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
           </div>
 
-          {/* NGĂN NỔI BÊN TRÁI CHO TÍNH GIỜ TỚI CA (OVERLAY — TỰ THU KHI ĐANG CHẤM BẢN ĐỒ) */}
+          {/* NGĂN NỔI BÊN TRÁI CHO KIỂM TRA KỊP GIỜ LÀM (OVERLAY — TỰ THU KHI ĐANG CHẤM BẢN ĐỒ) */}
           <JourneyPlannerBar
             isOpen={journeyOpen}
             onToggleOpen={() => {
@@ -1842,6 +2411,8 @@ export function JobMapExplorer({
               setJourneyOrigin(next)
               setPickingJourneyOriginOnMap(false)
             }}
+            onRequestGpsOrigin={handleRequestGpsOrigin}
+            locatingGps={locatingOrigin}
             pickingOriginOnMap={pickingJourneyOriginOnMap}
             onTogglePickOriginOnMap={() => {
               setPickingHomeOnMap(false)
@@ -1853,6 +2424,7 @@ export function JobMapExplorer({
             homeOrigin={journeyHomeDraft}
             readyToEvaluate={!journeyAfterShift || Boolean(journeyAfterShift.destination)}
             suspendedForMapPick={pickingJourneyOriginOnMap || pickingJourneyDestinationOnMap}
+            topInsetClassName={isFullscreen ? topOverlayInsetClassName : "top-3"}
             bottomInsetClassName={effectiveBottomInset}
             afterShiftFields={
               <JourneyAfterShiftFields
@@ -1903,9 +2475,35 @@ export function JobMapExplorer({
             onClear={handleClearJourney}
           />
 
+          {/* THÔNG BÁO NỔI KHI GPS / GEOCODE BÁO LỖI Ở CHẾ ĐỘ FULLSCREEN (TỰ TẮT ĐƯỢC, KHÔNG CHIẾM TOOLBAR) */}
+          {isFullscreen && originNotice && (
+            <div className={`pointer-events-none absolute inset-x-4 ${topOverlayInsetClassName} z-35 flex justify-center`}>
+              <div className="pointer-events-auto flex max-w-xl items-center gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/95 px-3.5 py-2 text-xs font-semibold text-amber-900 shadow-lg backdrop-blur-md">
+                <span className="min-w-0 flex-1 leading-snug">
+                  {originNotice}{" "}
+                  {typeof window !== "undefined" && !window.isSecureContext && (
+                    <a
+                      href={`http://localhost:${window.location.port || "8443"}${window.location.pathname}${window.location.search}${window.location.hash}`}
+                      className="underline font-extrabold text-[#1847c6] hover:text-blue-800"
+                    >
+                      Mở bằng localhost →
+                    </a>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOriginNotice(null)}
+                  className="shrink-0 rounded-full bg-amber-200/60 px-2 py-0.5 text-[11px] font-extrabold text-amber-900 hover:bg-amber-200 cursor-pointer"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* PILL HƯỚNG DẪN KHI ĐANG CHẤM ĐIỂM TRÊN BẢN ĐỒ */}
           {(pickingHomeOnMap || pickingJourneyOriginOnMap || pickingJourneyDestinationOnMap) && (
-            <div className="pointer-events-none absolute inset-x-3 top-3 z-30 flex justify-center">
+            <div className={`pointer-events-none absolute inset-x-3 ${isFullscreen ? topOverlayInsetClassName : "top-3"} z-35 flex justify-center`}>
               <div className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-[#1847c6] px-4 py-1.5 text-xs font-bold text-white shadow-lg">
                 <span>
                   📍{" "}
@@ -1930,10 +2528,10 @@ export function JobMapExplorer({
             </div>
           )}
 
-          {/* GHI CHÚ ĐƯỜNG NỐI MINH HỌA NỔI GÓC TRÊN (KHÔNG ĐẨY BẢN ĐỒ, KHÔNG ĐÈ NGĂN TRÁI HOẶC CHIP ĐÁY) */}
+          {/* GHI CHÚ ĐƯỜNG NỐI MINH HỌA NỔI GÓC TRÊN */}
           {showJourneyLink && (
             <div
-              className={`pointer-events-none absolute top-3 right-3 z-25 flex justify-center ${
+              className={`pointer-events-none absolute ${isFullscreen ? topOverlayInsetClassName : "top-3"} right-3 z-25 flex justify-center ${
                 journeyOpen && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap
                   ? "left-3 lg:left-[384px]"
                   : "left-3"
@@ -1958,14 +2556,14 @@ export function JobMapExplorer({
           )}
 
           {pendingViewport && !showJourneyLink && !pickingHomeOnMap && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap && (
-            <div className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-3">
+            <div className={`pointer-events-none absolute inset-x-0 ${isFullscreen ? topOverlayInsetClassName : "top-3"} z-20 flex justify-center px-3`}>
               <button
                 type="button"
                 data-testid="map-search-this-area"
                 onClick={handleSearchInCurrentArea}
-                className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#1847c6]/30 bg-white px-4 py-2 text-xs font-bold text-[#1847c6] shadow-lg transition hover:bg-[#1847c6] hover:text-white cursor-pointer"
+                className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#ff6300]/50 bg-white px-4 py-2 text-xs font-bold text-[#ea580c] shadow-lg transition hover:bg-[#ff6300] hover:text-white cursor-pointer"
               >
-                <span>↻ Tìm trong khung bản đồ này</span>
+                <span>↻ Tìm lại ở bản đồ này</span>
               </button>
             </div>
           )}
@@ -1973,7 +2571,7 @@ export function JobMapExplorer({
           {mapStatus === "initializing" && (
             <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-slate-100/75">
               <div className="rounded-2xl bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 shadow-sm">
-                Đang khởi tạo bản đồ TrackAsia…
+                Đang khởi tạo bản đồ…
               </div>
             </div>
           )}
@@ -2149,8 +2747,83 @@ export function JobMapExplorer({
             </div>
           )}
 
-          {/* NGĂN CHI TIẾT ĐỊA ĐIỂM KHI BẤM VÀO GHIM ĐƠN HOẶC GHIM NHIỀU TIN (BR-JMAP-05) */}
-          {selectedLocationKey && (
+          {/* THẺ PREVIEW MINI KHI BẤM GHIM ĐƠN (1 VIỆC) Ở CHẾ ĐỘ FULL-SCREEN — GỌN SẠCH, KHÔNG CHỒNG 2 DANH SÁCH */}
+          {isFullscreen && selectedLocationKey && selectedPinDetail && selectedPinDetail.jobCount === 1 && selectedPinDetail.items[0] && (() => {
+            const job = selectedPinDetail.items[0]
+            const journeyEval = journeyEvaluationMap.get(job.id)
+            return (
+              <div
+                data-testid="map-single-pin-preview"
+                className={`absolute inset-x-3 ${effectiveBottomInset} z-30 mx-auto w-full max-w-md rounded-2xl border border-slate-200 bg-white p-3.5 shadow-2xl`}
+              >
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-[11px] font-medium text-slate-400">
+                      {job.address}
+                      {job.distanceKm != null && <span className="ml-1 font-bold text-slate-600">· {job.distanceKm} km</span>}
+                    </p>
+                    <a
+                      href={`#/job/${job.id}`}
+                      className="mt-0.5 block truncate text-sm font-extrabold text-slate-900 hover:text-[#1847c6]"
+                    >
+                      {job.title}
+                    </a>
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-extrabold text-emerald-700">{formatJobSalarySummary(job)}</span>
+                      <span className="text-slate-400">·</span>
+                      <span className="font-medium text-slate-600">{job.companyName}</span>
+                      {job.isCompanyVerified && <span className="font-bold text-[#1847c6]">✓</span>}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Đóng xem nhanh việc làm"
+                    onClick={closeLocationPin}
+                    className="grid size-7 shrink-0 place-items-center rounded-full border border-slate-200 text-xs font-bold text-slate-500 hover:bg-slate-100 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                {journeyEval && journeyResult && (
+                  <div className="mt-2.5">
+                    <JourneyVerdictCard
+                      evaluation={journeyEval}
+                      travelMode={journeyResult.travelMode}
+                      compact
+                      onSwitchWorkDate={(nextDate) => {
+                        changeJourneyWorkDate(nextDate)
+                        if (!journeyAfterShift) void evaluateJourneyNow({ workDate: nextDate, extraJobIds: [job.id] })
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="mt-3 flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid={`drawer-check-journey-${job.id}`}
+                    onClick={() => {
+                      setJourneyOpen(true)
+                      void evaluateJourneyNow({ extraJobIds: [job.id] })
+                    }}
+                    className="flex-1 rounded-xl border border-[#1847c6]/30 bg-[#eef4ff] py-1.5 text-xs font-bold text-[#1847c6] hover:bg-[#dfeaff] transition cursor-pointer"
+                  >
+                    ⏱ Kịp giờ ca?
+                  </button>
+                  <a
+                    href={`#/job/${job.id}`}
+                    className="flex-[1.2] rounded-xl bg-[#1847c6] py-1.5 text-center text-xs font-bold text-white hover:bg-blue-800 transition"
+                  >
+                    Xem chi tiết →
+                  </a>
+                </div>
+              </div>
+            )
+          })()}
+
+          {/* NGĂN CHI TIẾT ĐỊA ĐIỂM CHẾ ĐỘ NHÚNG (embedded trên /jobs; ở fullscreen ghim nhiều việc mở ngay trong Bottom Sheet) */}
+          {!isFullscreen && selectedLocationKey && (
             <div
               data-testid="map-location-drawer"
               className={`absolute inset-x-3 ${effectiveBottomInset} z-30 mx-auto flex max-h-[54%] max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl`}
@@ -2289,35 +2962,102 @@ export function JobMapExplorer({
               </div>
             </div>
           )}
-          {/* CHÚ THÍCH MÀU GỌN DẠNG NÚT NỔI ? CHO CHẾ ĐỘ FULL-SCREEN (TIẾT KIỆM KHÔNG GIAN BẢN ĐỒ) */}
+          {/* CỤM NÚT ĐIỀU KHIỂN NỔI GÓC PHẢI DƯỚI CHO FULL-SCREEN: ZOOM + GPS 1 CHẠM + ĐỔI NỀN + CHÚ THÍCH */}
           {isFullscreen && mapStatus === "ready" && (
-            <div className={`absolute right-3 ${effectiveBottomInset} z-20 flex flex-col items-end gap-2`}>
+            <div className={`absolute right-4 ${effectiveBottomInset} z-25 flex flex-col items-end gap-2.5`}>
               {legendOpen && (
                 <div className="rounded-2xl border border-slate-200 bg-white/95 p-3 text-[11px] text-slate-700 shadow-xl backdrop-blur-md space-y-1.5">
-                  <div className="font-extrabold text-slate-900">Chú thích màu ghim</div>
+                  <div className="font-extrabold text-slate-900">Chú thích trên bản đồ</div>
                   <div className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full bg-[#1847c6]" /> Ca lẻ linh hoạt
+                    <span className="grid size-4 shrink-0 place-items-center rounded-full bg-[#ff6300] text-[9px] font-extrabold text-white">
+                      8
+                    </span>
+                    <span>Số việc theo mức zoom (bấm để phóng to)</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full bg-[#7c3aed]" /> Cố định tuần
+                    <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[9px] font-extrabold text-slate-800 shadow-2xs">
+                      35K/giờ
+                    </span>
+                    <span>Thẻ chi tiết khi phóng to sâu</span>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full bg-[#059669]" /> Theo dự án
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="size-2.5 rounded-full bg-[#ea580c]" /> Cụm / Ô lưới nhiều việc
+                    <span className="size-2.5 shrink-0 rounded-full bg-[#ef4444]" />
+                    <span>Tin tuyển gấp</span>
                   </div>
                   <div className="pt-1 border-t border-slate-100 text-[10px] text-slate-400">
-                    Nền bản đồ © TrackAsia
+                    Nền bản đồ: {mapProvider === "trackasia" ? "TrackAsia Vector" : "Google Maps"}
                   </div>
                 </div>
               )}
+
+              {/* Zoom +/- gọn kiểu Google Maps */}
+              <div className="flex flex-col overflow-hidden rounded-full border border-slate-200/95 bg-white/98 shadow-lg">
+                <button
+                  type="button"
+                  aria-label="Phóng to bản đồ"
+                  onClick={() => handleZoomDelta(1)}
+                  className="grid size-10 place-items-center text-base font-bold text-slate-700 hover:bg-slate-100 hover:text-[#1847c6] cursor-pointer"
+                  title="Phóng to"
+                >
+                  +
+                </button>
+                <button
+                  type="button"
+                  aria-label="Thu nhỏ bản đồ"
+                  onClick={() => handleZoomDelta(-1)}
+                  className="grid size-10 place-items-center border-t border-slate-100 text-base font-bold text-slate-700 hover:bg-slate-100 hover:text-[#1847c6] cursor-pointer"
+                  title="Thu nhỏ"
+                >
+                  −
+                </button>
+              </div>
+
+              {/* NÚT GPS 1 CHẠM (LUÔN HIỂN THỊ — CHUẨN GOOGLE MAPS / VIECODAY) */}
+              <button
+                type="button"
+                data-testid="map-use-gps-btn"
+                aria-label="Vị trí hiện tại của tôi (GPS)"
+                disabled={locatingOrigin}
+                onClick={handleRequestGpsOrigin}
+                className={`grid size-11 place-items-center rounded-full border shadow-lg transition cursor-pointer ${
+                  geoMode === "Radius" && originKind === "gps"
+                    ? "border-[#1847c6] bg-[#1847c6] text-white shadow-[0_8px_22px_-4px_rgba(24,71,198,0.55)]"
+                    : "border-[#1847c6]/25 bg-white/98 text-[#1847c6] hover:border-[#1847c6] hover:bg-[#eef4ff]"
+                }`}
+                title={locatingOrigin ? "Đang xác định vị trí của bạn…" : "Vị trí của tôi (1 chạm GPS)"}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  className={`size-5 ${locatingOrigin ? "animate-spin" : ""}`}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                >
+                  <circle cx="12" cy="12" r="3.2" fill="currentColor" stroke="none" />
+                  <circle cx="12" cy="12" r="7.2" />
+                  <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22" />
+                </svg>
+              </button>
+
+              {/* Nút đổi nền TrackAsia ↔ Google Maps */}
+              <button
+                type="button"
+                aria-label="Đổi nguồn bản đồ TrackAsia hoặc Google Maps"
+                onClick={handleToggleMapProvider}
+                className="grid size-10 place-items-center rounded-full border border-slate-200/95 bg-white/98 text-sm shadow-lg hover:border-[#1847c6] cursor-pointer"
+                title={mapProvider === "trackasia" ? "Đang dùng TrackAsia — Bấm đổi sang Google Maps" : "Đang dùng Google Maps — Bấm đổi sang TrackAsia"}
+              >
+                🗺
+              </button>
+
+              {/* Nút Chú thích ? */}
               <button
                 type="button"
                 aria-label="Chú thích màu ghim bản đồ"
                 aria-expanded={legendOpen}
                 onClick={() => setLegendOpen((v) => !v)}
-                className="grid size-9 place-items-center rounded-full border border-slate-200 bg-white/95 text-xs font-extrabold text-slate-700 shadow-lg backdrop-blur-xs hover:border-[#1847c6] hover:text-[#1847c6] cursor-pointer"
+                className="grid size-10 place-items-center rounded-full border border-slate-200/95 bg-white/98 text-xs font-extrabold text-slate-700 shadow-lg hover:border-[#1847c6] hover:text-[#1847c6] cursor-pointer"
                 title="Chú thích màu ghim"
               >
                 ?
@@ -2326,24 +3066,26 @@ export function JobMapExplorer({
           )}
         </div>
 
-        {/* CHÚ THÍCH MÀU LOẠI CÔNG VIỆC (chỉ hiện thanh chân trang ở chế độ embedded) */}
+        {/* CHÚ THÍCH HIỂN THỊ BẢN ĐỒ (chỉ hiện thanh chân trang ở chế độ embedded) */}
         {!isFullscreen && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50 px-4 py-1.5 text-[11px] text-slate-600">
             <div className="flex flex-wrap items-center gap-3">
-              <span className="inline-flex items-center gap-1 font-medium">
-                <span className="size-2.5 rounded-full bg-[#1847c6]" /> Ca lẻ
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="grid size-4 place-items-center rounded-full bg-[#ff6300] text-[9px] font-extrabold text-white">
+                  5
+                </span>
+                Số việc theo mức zoom
               </span>
-              <span className="inline-flex items-center gap-1 font-medium">
-                <span className="size-2.5 rounded-full bg-[#7c3aed]" /> Cố định tuần
-              </span>
-              <span className="inline-flex items-center gap-1 font-medium">
-                <span className="size-2.5 rounded-full bg-[#059669]" /> Dự án
-              </span>
-              <span className="inline-flex items-center gap-1 font-medium">
-                <span className="size-2.5 rounded-full bg-[#ea580c]" /> Cụm / Ô lưới nhiều việc
+              <span className="inline-flex items-center gap-1.5 font-medium">
+                <span className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-[9px] font-extrabold text-slate-800">
+                  35K/giờ
+                </span>
+                Zoom sâu để xem thẻ việc &amp; lương
               </span>
             </div>
-            <span className="text-[10px] text-slate-400">Nền bản đồ © TrackAsia</span>
+            <span className="text-[10px] text-slate-400">
+              Nền bản đồ © {mapProvider === "google" ? "Google Maps" : "TrackAsia"}
+            </span>
           </div>
         )}
       </div>
@@ -2407,45 +3149,36 @@ function setupDiscoveryLayers(
     },
   })
 
-  // 2. Nguồn Ô lưới (mode = grid)
+  // Khởi tạo sẵn các badge cam phổ biến (1..20) trên Canvas; mọi số lớn hơn tự sinh qua styleimagemissing
+  for (let n = 1; n <= 20; n++) {
+    ensureOrangeCountBadge(map, `${ORANGE_BADGE_PREFIX}${n}`)
+  }
+
+  // 2. Nguồn Ô lưới (mode = grid) — đồng bộ kiểu vòng tròn cam đếm tổng số việc
   map.addSource(SOURCE_GRID_ID, {
     type: "geojson",
     data: buildGridCellsGeoJson(initialGrid),
   })
   map.addLayer({
     id: LAYER_GRID_CIRCLE,
-    type: "circle",
-    source: SOURCE_GRID_ID,
-    paint: {
-      "circle-color": ["step", ["get", "jobCount"], "#ea580c", 10, "#dc2626", 30, "#991b1b"],
-      "circle-radius": ["step", ["get", "jobCount"], 22, 10, 27, 30, 32],
-      "circle-stroke-width": 3,
-      "circle-stroke-color": "#ffffff",
-      "circle-opacity": 0.92,
-    },
-  })
-  map.addLayer({
-    id: LAYER_GRID_COUNT,
     type: "symbol",
     source: SOURCE_GRID_ID,
     layout: {
-      "text-field": ["to-string", ["get", "jobCount"]],
-      "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
-      "text-size": 13,
-      "text-allow-overlap": true,
-    },
-    paint: {
-      "text-color": "#ffffff",
+      "icon-image": ["concat", ORANGE_BADGE_PREFIX, ["to-string", ["coalesce", ["get", "jobCount"], 1]]],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
     },
   })
 
-  // 3. Nguồn Điểm địa điểm có gộp cụm client (mode = points)
+  // 3. Nguồn Điểm địa điểm có gộp cụm động theo từng mức zoom (mode = points)
+  // Zoom < 14: tất cả cụm & điểm đơn đều hiện vòng tròn cam ghi tổng số việc làm (1, 3, 15, 212...)
+  // Zoom >= 14: ẩn vòng tròn cam (maxzoom = 14) và chuyển sang thẻ tag trắng chi tiết (tên việc + lương)
   map.addSource(SOURCE_ID, {
     type: "geojson",
     data: buildLocationsGeoJson(initialLocations),
     cluster: true,
-    clusterRadius: 50,
-    clusterMaxZoom: 14,
+    clusterRadius: 44,
+    clusterMaxZoom: DETAIL_TAG_ZOOM - 1,
     clusterProperties: {
       sumJobCount: ["+", ["get", "jobCount"]],
       sumOpenVacancies: ["+", ["get", "openVacancies"]],
@@ -2454,89 +3187,46 @@ function setupDiscoveryLayers(
   })
 
   map.addLayer({
-    id: LAYER_CLUSTERS,
-    type: "circle",
-    source: SOURCE_ID,
-    filter: ["has", "point_count"],
-    paint: {
-      "circle-color": ["step", ["get", "sumJobCount"], "#ea580c", 10, "#dc2626", 30, "#991b1b"],
-      "circle-radius": ["step", ["get", "sumJobCount"], 20, 10, 25, 30, 30],
-      "circle-stroke-width": 3,
-      "circle-stroke-color": "#ffffff",
-    },
-  })
-
-  map.addLayer({
-    id: LAYER_CLUSTER_COUNT,
-    type: "symbol",
-    source: SOURCE_ID,
-    filter: ["has", "point_count"],
-    layout: {
-      "text-field": ["to-string", ["get", "sumJobCount"]],
-      "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
-      "text-size": 13,
-      "text-allow-overlap": true,
-    },
-    paint: {
-      "text-color": "#ffffff",
-    },
-  })
-
-  map.addLayer({
     id: LAYER_UNCLUSTERED_HALO,
     type: "circle",
     source: SOURCE_ID,
+    maxzoom: DETAIL_TAG_ZOOM,
     filter: ["==", ["get", "locationKey"], "__NONE__"],
     paint: {
-      "circle-radius": 18,
-      "circle-color": "rgba(24, 71, 198, 0.22)",
-      "circle-stroke-width": 2,
-      "circle-stroke-color": "#1847c6",
+      "circle-radius": 24,
+      "circle-color": "rgba(255, 99, 0, 0.22)",
+      "circle-stroke-width": 2.5,
+      "circle-stroke-color": "#ff6300",
+    },
+  })
+
+  map.addLayer({
+    id: LAYER_CLUSTERS,
+    type: "symbol",
+    source: SOURCE_ID,
+    maxzoom: DETAIL_TAG_ZOOM,
+    filter: ["has", "point_count"],
+    layout: {
+      "icon-image": [
+        "concat",
+        ORANGE_BADGE_PREFIX,
+        ["to-string", ["coalesce", ["get", "sumJobCount"], ["get", "point_count"], 1]],
+      ],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
     },
   })
 
   map.addLayer({
     id: LAYER_UNCLUSTERED_CIRCLE,
-    type: "circle",
-    source: SOURCE_ID,
-    filter: ["!", ["has", "point_count"]],
-    paint: {
-      "circle-color": [
-        "case",
-        ["==", ["get", "hasUrgent"], true],
-        "#dc2626",
-        ["==", ["get", "jobTypeTag"], "RecurringParttime"],
-        "#7c3aed",
-        ["==", ["get", "jobTypeTag"], "ProjectDeadline"],
-        "#059669",
-        "#1847c6",
-      ],
-      "circle-radius": ["case", [">", ["get", "jobCount"], 1], 10, 8],
-      "circle-stroke-width": 2.5,
-      "circle-stroke-color": "#ffffff",
-    },
-  })
-
-  map.addLayer({
-    id: LAYER_UNCLUSTERED_LABEL,
     type: "symbol",
     source: SOURCE_ID,
+    maxzoom: DETAIL_TAG_ZOOM,
     filter: ["!", ["has", "point_count"]],
-    minzoom: 12.2,
     layout: {
-      "text-field": ["get", "primarySalaryDisplay"],
-      "text-font": ["DIN Pro Bold", "Arial Unicode MS Bold"],
-      "text-size": 11.5,
-      "text-offset": [0, -1.5],
-      "text-anchor": "bottom",
-      "text-allow-overlap": false,
-      "text-optional": true,
-      "text-padding": 3,
-    },
-    paint: {
-      "text-color": "#0f172a",
-      "text-halo-color": "#ffffff",
-      "text-halo-width": 2,
+      "icon-image": ["concat", ORANGE_BADGE_PREFIX, ["to-string", ["coalesce", ["get", "jobCount"], 1]]],
+      "icon-allow-overlap": true,
+      "icon-ignore-placement": true,
     },
   })
 }

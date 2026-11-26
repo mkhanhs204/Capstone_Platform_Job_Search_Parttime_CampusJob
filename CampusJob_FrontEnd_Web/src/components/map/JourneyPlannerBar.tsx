@@ -1,3 +1,4 @@
+import { useState, type ReactNode } from "react"
 import {
   BASELINE_ESTIMATE_DISCLAIMER,
   formatLegTravelSummary,
@@ -8,7 +9,6 @@ import {
   type JourneyTravelMode,
 } from "../../api/journeys"
 import type { CampusReferenceDto, RadiusCenterDto } from "../../api/jobDiscovery"
-import type { ReactNode } from "react"
 
 export interface JourneyOriginDraft {
   latitude: number
@@ -24,6 +24,8 @@ export interface JourneyPlannerBarProps {
   activeRadiusCenter: RadiusCenterDto | null
   origin: JourneyOriginDraft | null
   onSelectOrigin: (next: JourneyOriginDraft) => void
+  onRequestGpsOrigin?: () => void
+  locatingGps?: boolean
   pickingOriginOnMap: boolean
   onTogglePickOriginOnMap: () => void
   workDate: string
@@ -49,6 +51,8 @@ export interface JourneyPlannerBarProps {
   homeOrigin?: JourneyOriginDraft | null
   /** Ẩn tạm panel khi người dùng đang chấm điểm trên bản đồ để mở toàn bộ khung bản đồ */
   suspendedForMapPick?: boolean
+  /** Khoảng hở phía trên khi đặt bên dưới thanh tìm kiếm nổi */
+  topInsetClassName?: string
   /** Khoảng hở dưới đáy khi đặt bên trong khung có Bottom Sheet */
   bottomInsetClassName?: string
 }
@@ -155,6 +159,8 @@ export function JourneyPlannerBar({
   activeRadiusCenter,
   origin,
   onSelectOrigin,
+  onRequestGpsOrigin,
+  locatingGps = false,
   pickingOriginOnMap,
   onTogglePickOriginOnMap,
   workDate,
@@ -179,28 +185,41 @@ export function JourneyPlannerBar({
   homeDeparture = false,
   homeOrigin,
   suspendedForMapPick = false,
+  topInsetClassName = "top-3",
   bottomInsetClassName = "bottom-3",
 }: JourneyPlannerBarProps) {
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+
   if (!isOpen || suspendedForMapPick) return null
+
+  const counts = result && !isStale ? summarizeJourneyVerdicts(result.results) : null
+  const matchedCampusCode =
+    origin?.source === "campus"
+      ? campuses.find(
+          (c) =>
+            Math.abs(c.latitude - origin.latitude) < 0.0001 &&
+            Math.abs(c.longitude - origin.longitude) < 0.0001,
+        )?.code ?? "__custom__"
+      : "__custom__"
 
   return (
     <aside
       data-testid="journey-planner-panel"
-      aria-label="Bảng tính thời gian di chuyển tới ca làm"
-      className={`absolute top-3 left-3 ${bottomInsetClassName} z-30 flex w-[360px] max-w-[calc(100%-24px)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/95 text-xs shadow-2xl backdrop-blur-md`}
+      aria-label="Bảng kiểm tra kịp giờ làm"
+      className={`absolute ${topInsetClassName} left-3.5 ${bottomInsetClassName} z-35 flex w-[352px] max-w-[calc(100%-28px)] flex-col overflow-hidden rounded-2xl border border-slate-200/90 bg-white/98 text-xs shadow-2xl backdrop-blur-md`}
     >
-      {/* Đầu ngăn nổi */}
+      {/* Đầu ngăn nổi gọn gàng */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-100 bg-gradient-to-r from-[#f4f8ff] to-white px-3.5 py-2.5">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="grid size-7 shrink-0 place-items-center rounded-xl bg-[#1847c6] text-xs text-white shadow-2xs">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[#1847c6] text-sm text-white shadow-2xs">
             ⏱
           </span>
           <div className="min-w-0">
-            <h3 className="truncate text-xs font-extrabold text-slate-900">
-              {afterShiftEnabled ? "Hành trình 2 chặng (A → Việc → B)" : "Tính giờ tới ca làm"}
+            <h3 className="truncate text-[13px] font-extrabold text-slate-900">
+              {afterShiftEnabled ? "Hành trình 2 chặng" : "Kiểm tra kịp giờ làm"}
             </h3>
-            <p className="truncate text-[10px] font-medium text-slate-500">
-              Chỉ lưu tạm điểm đi, điểm đến trong phiên xem
+            <p className="truncate text-[10.5px] font-medium text-slate-500">
+              Tính theo đường đi thực tế · Không lưu vị trí
             </p>
           </div>
         </div>
@@ -209,7 +228,7 @@ export function JourneyPlannerBar({
             <button
               type="button"
               onClick={onClear}
-              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[10.5px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
             >
               Đặt lại
             </button>
@@ -217,49 +236,95 @@ export function JourneyPlannerBar({
           <button
             type="button"
             onClick={onToggleOpen}
-            aria-label="Thu gọn bảng tính giờ tới ca"
-            className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+            aria-label="Thu gọn bảng kiểm tra kịp giờ làm"
+            className="grid size-7 place-items-center rounded-full border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
           >
             ✕
           </button>
         </div>
       </div>
 
-      {/* Nội dung cuộn gọn gàng bên trong ngăn nổi */}
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-3.5 py-3">
-        {/* BƯỚC 1: Điểm xuất phát */}
+      {/* Nội dung 3 bước rõ ràng — Progressive Disclosure */}
+      <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto px-3.5 py-3">
+        {/* BƯỚC 1: Bạn xuất phát từ đâu? */}
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-slate-700">
-              {homeDeparture ? `Điểm đi · ${origin?.label ?? "Chưa chọn Nhà/Trọ"}` : "Điểm xuất phát"}
+            <span className="text-[11.5px] font-extrabold text-slate-800">
+              1. Bạn xuất phát từ đâu?
             </span>
+            <span className="max-w-[165px] truncate text-[10.5px] font-bold text-[#1847c6]">
+              {origin?.label ?? (homeDeparture ? "Chưa chọn Nhà/Trọ" : "Chọn điểm đi")}
+            </span>
+          </div>
+
+          <div className={`grid gap-1.5 ${onRequestGpsOrigin && !homeDeparture ? "grid-cols-3" : "grid-cols-2"}`}>
+            {onRequestGpsOrigin && !homeDeparture && (
+              <button
+                type="button"
+                disabled={locatingGps}
+                onClick={onRequestGpsOrigin}
+                className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition cursor-pointer ${
+                  origin?.source === "radius"
+                    ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
+                }`}
+              >
+                {locatingGps ? "Đang tìm…" : "◎ Hiện tại"}
+              </button>
+            )}
+            {!homeDeparture && (
+              <button
+                type="button"
+                onClick={() => {
+                  const first = campuses[0]
+                  if (first && origin?.source !== "campus") {
+                    onSelectOrigin({
+                      latitude: first.latitude,
+                      longitude: first.longitude,
+                      label: first.shortLabel,
+                      source: "campus",
+                    })
+                  }
+                }}
+                className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition cursor-pointer ${
+                  origin?.source === "campus"
+                    ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
+                }`}
+              >
+                🏫 Trường ĐH
+              </button>
+            )}
             <button
               type="button"
               data-testid="journey-pick-origin-map-btn"
               onClick={onTogglePickOriginOnMap}
-              className={`rounded-lg border px-2 py-0.5 text-[10px] font-bold transition cursor-pointer ${
+              className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition cursor-pointer ${
                 pickingOriginOnMap
                   ? "border-emerald-600 bg-emerald-600 text-white"
-                  : "border-[#1847c6]/30 bg-[#eef4ff] text-[#1847c6] hover:bg-[#dfeaff]"
+                  : origin?.source === "map-pin"
+                    ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                    : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
               }`}
             >
-              {pickingOriginOnMap ? "Đang chấm trên bản đồ…" : "📍 Chấm bản đồ"}
+              {pickingOriginOnMap ? "Đang chấm…" : "📍 Chấm map"}
             </button>
+            {homeDeparture && homeOrigin && (
+              <button
+                type="button"
+                className="rounded-xl border border-slate-200 bg-white px-2 py-2 text-[11px] font-bold text-slate-700 hover:border-[#1847c6] cursor-pointer"
+                onClick={() => onSelectOrigin(homeOrigin)}
+              >
+                🏠 Dùng Nhà/Trọ
+              </button>
+            )}
           </div>
 
           {!homeDeparture && (
             <select
               aria-label="Chọn điểm xuất phát"
               data-testid="journey-origin-select"
-              value={
-                origin?.source === "campus"
-                  ? campuses.find(
-                      (c) =>
-                        Math.abs(c.latitude - origin.latitude) < 0.0001 &&
-                        Math.abs(c.longitude - origin.longitude) < 0.0001,
-                    )?.code ?? "__custom__"
-                  : "__custom__"
-              }
+              value={matchedCampusCode}
               onChange={(e) => {
                 const chosen = campuses.find((c) => c.code === e.target.value)
                 if (chosen) {
@@ -271,7 +336,7 @@ export function JourneyPlannerBar({
                   })
                 }
               }}
-              className="h-8 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-[11px] font-bold text-slate-800 outline-none focus:border-[#1847c6] focus:bg-white"
+              className="h-9 w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-[11.5px] font-bold text-slate-800 outline-none focus:border-[#1847c6] focus:bg-white cursor-pointer"
             >
               {campuses.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -286,130 +351,126 @@ export function JourneyPlannerBar({
             </select>
           )}
 
-          <div className="flex flex-wrap items-center gap-1.5">
-            {homeDeparture && homeOrigin && (
-              <button
-                type="button"
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-700 hover:border-[#1847c6] cursor-pointer"
-                onClick={() => onSelectOrigin(homeOrigin)}
-              >
-                Dùng điểm Nhà/Trọ đã chọn
-              </button>
-            )}
-            {!afterShiftEnabled && activeRadiusCenter && (
-              <button
-                type="button"
-                data-testid="journey-use-radius-origin-btn"
-                onClick={() =>
-                  onSelectOrigin({
-                    latitude: activeRadiusCenter.latitude,
-                    longitude: activeRadiusCenter.longitude,
-                    label: activeRadiusCenter.centerLabel || "Tâm tìm kiếm đang chọn",
-                    source: "radius",
-                  })
-                }
-                className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-bold text-slate-700 hover:border-[#1847c6] hover:text-[#1847c6] cursor-pointer"
-              >
-                Dùng tâm đang chọn
-              </button>
-            )}
+          {!afterShiftEnabled && activeRadiusCenter && (
+            <button
+              type="button"
+              data-testid="journey-use-radius-origin-btn"
+              onClick={() =>
+                onSelectOrigin({
+                  latitude: activeRadiusCenter.latitude,
+                  longitude: activeRadiusCenter.longitude,
+                  label: activeRadiusCenter.centerLabel || "Tâm tìm kiếm đang chọn",
+                  source: "radius",
+                })
+              }
+              className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[10.5px] font-bold text-slate-700 hover:border-[#1847c6] hover:text-[#1847c6] cursor-pointer"
+            >
+              ◎ Dùng điểm tâm đang lọc ({activeRadiusCenter.centerLabel || "tâm bán kính"})
+            </button>
+          )}
+        </div>
+
+        {/* BƯỚC 2: Di chuyển bằng gì? */}
+        <div className="space-y-1.5">
+          <span className="block text-[11.5px] font-extrabold text-slate-800">2. Di chuyển bằng gì?</span>
+          <div role="group" aria-label="Phương tiện di chuyển" className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              data-testid="journey-mode-moto"
+              aria-pressed={travelMode === "moto"}
+              onClick={() => onChangeTravelMode("moto")}
+              className={`rounded-xl border py-2 text-xs font-extrabold transition cursor-pointer ${
+                travelMode === "moto"
+                  ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+              }`}
+            >
+              🛵 Xe máy
+            </button>
+            <button
+              type="button"
+              data-testid="journey-mode-walk"
+              aria-pressed={travelMode === "walk"}
+              onClick={() => onChangeTravelMode("walk")}
+              className={`rounded-xl border py-2 text-xs font-extrabold transition cursor-pointer ${
+                travelMode === "walk"
+                  ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                  : "border-slate-200 bg-white text-slate-600 hover:border-slate-300"
+              }`}
+            >
+              🚶 Đi bộ
+            </button>
           </div>
         </div>
 
-        {/* BƯỚC 2: Ngày, giờ rời, phương tiện & dự phòng */}
-        <div className="grid grid-cols-2 gap-2">
-          <label className="grid gap-1 text-[11px] font-semibold text-slate-600">
-            <span>Ngày làm việc</span>
+        {/* BƯỚC 3: Ngày & giờ rời đi */}
+        <div className="space-y-1.5">
+          <span className="block text-[11.5px] font-extrabold text-slate-800">3. Ngày &amp; giờ rời đi</span>
+          <div className="grid grid-cols-2 gap-2">
             <input
               type="date"
+              aria-label="Ngày làm việc"
               data-testid="journey-work-date"
               value={workDate}
               onChange={(e) => onChangeWorkDate(e.target.value)}
-              className="h-8 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-[11px] font-bold text-slate-800 outline-none focus:border-[#1847c6] focus:bg-white"
+              className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-[11.5px] font-bold text-slate-800 outline-none focus:border-[#1847c6]"
             />
-          </label>
-
-          <label className="grid gap-1 text-[11px] font-semibold text-slate-600">
-            <span>Rời đi lúc</span>
             <input
               type="time"
+              aria-label="Giờ rời đi"
               data-testid="journey-depart-time"
               value={departTime}
               onChange={(e) => onChangeDepartTime(e.target.value)}
-              className="h-8 rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 text-[11px] font-bold text-slate-800 outline-none focus:border-[#1847c6] focus:bg-white"
+              className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-[11.5px] font-bold text-slate-800 outline-none focus:border-[#1847c6]"
             />
-          </label>
-        </div>
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-slate-600">Phương tiện</span>
-            <div
-              role="group"
-              aria-label="Phương tiện di chuyển"
-              className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5"
-            >
-              <button
-                type="button"
-                data-testid="journey-mode-moto"
-                aria-pressed={travelMode === "moto"}
-                onClick={() => onChangeTravelMode("moto")}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                  travelMode === "moto" ? "bg-[#1847c6] text-white shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                🛵 Xe máy
-              </button>
-              <button
-                type="button"
-                data-testid="journey-mode-walk"
-                aria-pressed={travelMode === "walk"}
-                onClick={() => onChangeTravelMode("walk")}
-                className={`rounded-lg px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-                  travelMode === "walk" ? "bg-[#1847c6] text-white shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                🚶 Đi bộ
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-semibold text-slate-600">Dự phòng đầu ca</span>
-            <div className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5">
-              {BUFFER_PRESETS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  data-testid={`journey-buffer-${m}`}
-                  aria-pressed={bufferMinutes === m}
-                  onClick={() => onChangeBufferMinutes(m)}
-                  className={`rounded-lg px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
-                    bufferMinutes === m ? "bg-white text-[#1847c6] shadow-2xs" : "text-slate-600 hover:text-slate-900"
-                  }`}
-                >
-                  {m}&apos;
-                </button>
-              ))}
-            </div>
           </div>
         </div>
 
-        {/* BƯỚC 3 (TÙY CHỌN): Hành trình 2 chặng sau ca */}
+        {/* TÙY CHỌN CHẶNG 2 SAU CA */}
         {afterShiftFields}
 
-        {/* Ghi chú trung thực */}
-        <p data-testid="journey-disclaimer" className="text-[10px] leading-snug text-slate-500">
-          ℹ️ {result?.estimateDisclaimer || BASELINE_ESTIMATE_DISCLAIMER}
-        </p>
+        {/* TÙY CHỈNH NÂNG CAO (THU GỌN MẶC ĐỊNH ĐỂ BỚT NHIỄU) */}
+        <div className="border-t border-slate-100 pt-2">
+          <button
+            type="button"
+            aria-expanded={advancedOpen}
+            onClick={() => setAdvancedOpen((v) => !v)}
+            className="flex w-full items-center justify-between text-[11px] font-bold text-slate-500 hover:text-[#1847c6] cursor-pointer"
+          >
+            <span>⚙ Tùy chỉnh nâng cao (Dự phòng đến sớm {bufferMinutes} phút)</span>
+            <span>{advancedOpen ? "▴" : "▾"}</span>
+          </button>
 
-        {/* Trạng thái stale / lỗi / kết quả */}
+          {advancedOpen && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-slate-50 px-2.5 py-2">
+              <span className="text-[11px] font-semibold text-slate-600">Dự phòng đầu ca</span>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+                {BUFFER_PRESETS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    data-testid={`journey-buffer-${m}`}
+                    aria-pressed={bufferMinutes === m}
+                    onClick={() => onChangeBufferMinutes(m)}
+                    className={`rounded-md px-2 py-0.5 text-[10px] font-bold cursor-pointer ${
+                      bufferMinutes === m ? "bg-[#1847c6] text-white" : "text-slate-600 hover:text-slate-900"
+                    }`}
+                  >
+                    {m}&apos;
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Trạng thái stale / lỗi / kết quả tự nhiên */}
         {isStale && result && (
           <div
             data-testid="journey-stale-banner"
             className="rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-[11px] font-semibold text-amber-900"
           >
-            Thông số hành trình vừa thay đổi. Bấm <strong>“↻ Tính lại kịp ca”</strong> bên dưới để cập nhật kết quả mới.
+            Thông số vừa đổi. Bấm <strong>“↻ Tính lại kịp ca”</strong> để cập nhật kết quả mới.
           </div>
         )}
 
@@ -426,24 +487,27 @@ export function JourneyPlannerBar({
         {result && !isStale && (
           <div
             data-testid="journey-result-banner"
-            className="space-y-2 rounded-xl border border-[#dbe4f3] bg-[#f8faff] px-2.5 py-2 text-[11px] text-slate-700"
+            className="space-y-2 rounded-2xl border border-emerald-200/90 bg-emerald-50/75 px-3 py-2.5 text-[11px] text-slate-700"
           >
-            <div className="space-y-1">
-              <div className="leading-snug">
-                Từ <strong>{result.originLabel}</strong> · <strong>{formatShortDateDdMm(result.workDate)}</strong> ·{" "}
-                <strong>{result.departTime}</strong> ·{" "}
-                <strong>{result.travelMode === "walk" ? "Đi bộ" : "Xe máy"}</strong> · Dự phòng{" "}
-                <strong>{result.bufferMinutes}&apos;</strong>
+            {counts && (
+              <div className="text-xs font-extrabold text-emerald-900">
+                {counts.onTime > 0 || counts.shortBuffer > 0
+                  ? `Có ${counts.onTime} việc kịp giờ${counts.shortBuffer > 0 ? ` · ${counts.shortBuffer} việc sát giờ` : ""}`
+                  : "Chưa thấy ca kịp giờ trong khung đã chọn"}
               </div>
-              {result.budget.uniqueDestinationsSkippedByLimit > 0 && (
-                <span
-                  data-testid="journey-limit-warning"
-                  className="inline-block rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800"
-                >
-                  Đã xét {result.budget.uniqueDestinationsEvaluated} địa điểm ({result.budget.uniqueDestinationsSkippedByLimit} vượt trần)
-                </span>
-              )}
+            )}
+            <div className="text-[10.5px] leading-snug text-slate-600">
+              Từ <strong>{result.originLabel}</strong> · {formatShortDateDdMm(result.workDate)} lúc{" "}
+              <strong>{result.departTime}</strong> ({result.travelMode === "walk" ? "Đi bộ" : "Xe máy"})
             </div>
+            {result.budget.uniqueDestinationsSkippedByLimit > 0 && (
+              <span
+                data-testid="journey-limit-warning"
+                className="inline-block rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800"
+              >
+                Đã xét {result.budget.uniqueDestinationsEvaluated} địa điểm ({result.budget.uniqueDestinationsSkippedByLimit} vượt trần)
+              </span>
+            )}
 
             {result.afterShift ? afterShiftResults : (() => {
               const activeShiftResults = result.results.filter(
@@ -453,9 +517,9 @@ export function JourneyPlannerBar({
               return (
                 <div
                   data-testid="journey-matched-quick-list"
-                  className="space-y-1.5 border-t border-slate-200/70 pt-1.5"
+                  className="space-y-1.5 border-t border-emerald-200/70 pt-2"
                 >
-                  <span className="block text-[10px] font-bold text-slate-500">
+                  <span className="block text-[10px] font-bold text-emerald-800">
                     Ca khớp ngày {formatShortDateDdMm(result.workDate)} ({activeShiftResults.length}):
                   </span>
                   <div className="flex flex-wrap gap-1">
@@ -484,24 +548,28 @@ export function JourneyPlannerBar({
             })()}
           </div>
         )}
+
+        <p data-testid="journey-disclaimer" className="text-[10px] leading-snug text-slate-400">
+          {result?.estimateDisclaimer || BASELINE_ESTIMATE_DISCLAIMER}
+        </p>
       </div>
 
-      {/* Nút hành động cố định dưới chân ngăn nổi */}
+      {/* Nút hành động chính */}
       <div className="shrink-0 border-t border-slate-100 bg-white px-3.5 py-2.5">
         <button
           type="button"
           data-testid="journey-evaluate-btn"
           disabled={evaluating || !origin || !readyToEvaluate || targetCount === 0 || !workDate || !departTime}
           onClick={onEvaluate}
-          className="w-full rounded-xl bg-[#1847c6] px-4 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+          className="w-full rounded-xl bg-[#1847c6] px-4 py-2.5 text-xs font-extrabold text-white shadow-sm transition hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
         >
           {evaluating
-            ? "Đang tính TrackAsia…"
+            ? "Đang tính đường đi thực tế…"
             : result && isStale
               ? "↻ Tính lại kịp ca"
               : afterShiftEnabled
-                ? `Tính hai chặng · ${targetCount} tin`
-                : `Tính giờ tới ${targetCount} tin`}
+                ? `Xem việc kịp 2 chặng (${targetCount})`
+                : `Xem việc kịp giờ (${targetCount})`}
         </button>
       </div>
     </aside>
