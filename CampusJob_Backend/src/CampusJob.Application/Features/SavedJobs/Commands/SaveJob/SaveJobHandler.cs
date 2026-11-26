@@ -49,9 +49,33 @@ public class SaveJobHandler
             };
 
             await _savedJobRepository.AddAsync(savedJob, cancellationToken);
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+            catch (Exception ex) when (IsDuplicateSaveConflict(ex))
+            {
+                // Concurrent duplicate save for the same (job_id, jobseeker_id) is idempotent.
+                return Result<string>.Success("Job saved successfully.");
+            }
         }
 
         return Result<string>.Success("Job saved successfully.");
+    }
+
+    private static bool IsDuplicateSaveConflict(Exception ex)
+    {
+        for (var cur = ex; cur is not null; cur = cur.InnerException)
+        {
+            var msg = cur.Message;
+            if (!string.IsNullOrEmpty(msg) &&
+                (msg.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase) ||
+                 msg.Contains("UNIQUE constraint", StringComparison.OrdinalIgnoreCase) ||
+                 msg.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

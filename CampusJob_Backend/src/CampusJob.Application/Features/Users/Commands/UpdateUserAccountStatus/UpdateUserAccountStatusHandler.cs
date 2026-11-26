@@ -45,12 +45,16 @@ public class UpdateUserAccountStatusHandler
             throw new AppException(ErrorCode.AuthenticationRequired);
         }
 
-        // 2. Chỉ Admin đang hoạt động được thực hiện
+        // 2. Chỉ Admin hoặc Manager đang hoạt động được thực hiện (UC-75, BR-32)
         var access = await _repository.GetAccessAsync(currentUserId, cancellationToken);
+        var isAdmin = access != null &&
+            access.Status == AccountStatus.Active &&
+            string.Equals(access.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+        var isManager = access != null &&
+            access.Status == AccountStatus.Active &&
+            string.Equals(access.Role, "MANAGER", StringComparison.OrdinalIgnoreCase);
 
-        if (access == null ||
-            access.Status != AccountStatus.Active ||
-            !string.Equals(access.Role, "ADMIN", StringComparison.OrdinalIgnoreCase))
+        if (!isAdmin && !isManager)
         {
             throw new AppException(ErrorCode.AdminAccessRequired);
         }
@@ -58,19 +62,16 @@ public class UpdateUserAccountStatusHandler
         // 3. Kiểm tra dữ liệu đầu vào
         _validator.Validate(command);
 
-        // 4. Không cho phép admin tự đổi trạng thái của chính mình
+        // 4. Không cho phép tự đổi trạng thái của chính mình
         if (command.UserId == currentUserId)
         {
             throw new AppException(ErrorCode.CannotChangeOwnStatus);
         }
 
-        // 5. Lấy tài khoản thuộc phạm vi quản lý
-        var allowedRoles = new[]
-        {
-            "JOBSEEKER",
-            "RECRUITER",
-            "MANAGER"
-        };
+        // 5. Lấy tài khoản thuộc phạm vi quản lý (BR-32: Manager chỉ được quản lý JOBSEEKER & RECRUITER)
+        var allowedRoles = isAdmin
+            ? new[] { "JOBSEEKER", "RECRUITER", "MANAGER" }
+            : new[] { "JOBSEEKER", "RECRUITER" };
 
         var user = await _repository.GetForUpdateAsync(
             command.UserId,
@@ -80,6 +81,12 @@ public class UpdateUserAccountStatusHandler
 
         if (user == null)
         {
+            // Nếu target tồn tại nhưng thuộc vai trò cao hơn / ngang cấp (ADMIN/MANAGER), trả 403 Forbidden (BR-32)
+            var targetAccess = await _repository.GetAccessAsync(command.UserId, cancellationToken);
+            if (targetAccess != null)
+            {
+                throw new AppException(ErrorCode.AdminAccessRequired);
+            }
             throw new AppException(ErrorCode.UserAccountNotFound);
         }
 
