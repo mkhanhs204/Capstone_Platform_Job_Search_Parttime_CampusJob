@@ -14,6 +14,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/logout_confirm_dialog.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/change_password_screen.dart';
@@ -504,41 +505,10 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     await context.read<AuthProvider>().logout(allDevices: allDevices);
   }
 
-  void _logout() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Đăng xuất tài khoản'),
-        content: const Text(
-          'Chọn đăng xuất chỉ trên thiết bị này hoặc đăng xuất khỏi toàn bộ thiết bị đang đăng nhập.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.error,
-              side: const BorderSide(color: AppColors.error),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _performLogout(allDevices: true);
-            },
-            child: const Text('Tất cả thiết bị'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _performLogout(allDevices: false);
-            },
-            child: const Text('Thiết bị này'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _logout() async {
+    final allDevices = await showLogoutConfirmDialog(context);
+    if (!mounted || allDevices == null) return;
+    _performLogout(allDevices: allDevices);
   }
 
   @override

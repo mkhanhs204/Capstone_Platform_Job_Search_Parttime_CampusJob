@@ -3,7 +3,7 @@ import { Pill, RecruiterShell } from "../../components/recruiter"
 import AdminDropdown from "../../components/AdminDropdown"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
 import { CandidateCompleteConfirmModal } from "../../components/CandidateActionModals"
-import { Card, initials } from "../../components/seeker"
+import { Card, SafeAvatar, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
   formatDaysOfWeekVi,
@@ -1160,17 +1160,16 @@ export default function Candidates() {
                     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(290px,340px)_185px] items-center">
                       {/* CỘT 1: Hồ sơ ứng viên & Uy tín */}
                       <div className="flex items-center gap-3.5 min-w-0">
-                        {c.avatarUrl ? (
-                          <img
-                            src={c.avatarUrl}
-                            alt={c.fullName}
-                            className="size-14 sm:size-15 shrink-0 rounded-xl object-cover border border-rule"
-                          />
-                        ) : (
-                          <span className="grid size-14 sm:size-15 shrink-0 place-items-center rounded-xl bg-sky font-display text-base font-bold text-brand">
-                            {initials(c.fullName)}
-                          </span>
-                        )}
+                        <SafeAvatar
+                          src={c.avatarUrl}
+                          alt={c.fullName}
+                          className="size-14 sm:size-15 shrink-0 rounded-xl object-cover border border-rule"
+                          fallback={
+                            <span className="grid size-14 sm:size-15 shrink-0 place-items-center rounded-xl bg-sky font-display text-base font-bold text-brand">
+                              {initials(c.fullName)}
+                            </span>
+                          }
+                        />
 
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">

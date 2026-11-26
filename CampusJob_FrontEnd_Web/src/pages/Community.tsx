@@ -1041,10 +1041,6 @@ function CommunityContent() {
       setReportError("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
       return
     }
-    if (reportEvidenceUrls.length === 0) {
-      setReportError("Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.")
-      return
-    }
     // Kiểm tra an toàn: không thể báo cáo nội dung của chính mình
     if (repType === "POST") {
       const targetPost = posts.find((p) => p.id === rep)
@@ -2307,7 +2303,7 @@ function CommunityContent() {
                 </div>
               </div>
 
-              {/* Tải ảnh làm bằng chứng (bắt buộc) */}
+              {/* Tải ảnh làm bằng chứng (không bắt buộc) */}
               <div className="pt-1">
                 <ReportEvidenceUploader
                   urls={reportEvidenceUrls}
@@ -2344,8 +2340,7 @@ function CommunityContent() {
                   busy ||
                   uploadingReportEvidence ||
                   !selectedReason ||
-                  (selectedReason === "Lý do khác" && !reportDetail.trim()) ||
-                  reportEvidenceUrls.length === 0
+                  (selectedReason === "Lý do khác" && !reportDetail.trim())
                 }
                 onClick={() => void submitReport()}
                 className="!rounded-xl !px-5 !py-2 text-xs !bg-brand hover:!bg-[#1741b8] text-white font-semibold disabled:opacity-40 shadow-xs transition"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { areaCls, Card, initials, Modal, SeekerShell } from "../../components/seeker"
+import { areaCls, Card, initials, Modal, SafeAvatar, SeekerShell } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { actions, useStore } from "../../store"
 import useWorkExperiences from "./useWorkExperiences"
@@ -1837,17 +1837,16 @@ export default function Me() {
                   title="Nhấn để đổi ảnh đại diện"
                   className="group relative -mt-10 shrink-0 rounded-3xl"
                 >
-                  {effectiveAvatar ? (
-                    <img
-                      src={effectiveAvatar}
-                      alt={effectiveName}
-                      className="size-20 rounded-3xl border-4 border-white bg-white object-cover shadow-md transition group-hover:brightness-95 sm:size-24"
-                    />
-                  ) : (
-                    <span className="grid size-20 place-items-center rounded-3xl border-4 border-white bg-sun font-display text-2xl font-extrabold text-navy shadow-md sm:size-24">
-                      {initials(effectiveName)}
-                    </span>
-                  )}
+                  <SafeAvatar
+                    src={effectiveAvatar}
+                    alt={effectiveName}
+                    className="size-20 rounded-3xl border-4 border-white bg-white object-cover shadow-md transition group-hover:brightness-95 sm:size-24"
+                    fallback={
+                      <span className="grid size-20 place-items-center rounded-3xl border-4 border-white bg-sun font-display text-2xl font-extrabold text-navy shadow-md sm:size-24">
+                        {initials(effectiveName)}
+                      </span>
+                    }
+                  />
                   <span className="absolute -bottom-1 -right-1 grid size-7 place-items-center rounded-full border-2 border-white bg-navy text-white shadow-sm transition group-hover:bg-brand">
                     <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-3.5">
                       <path d="M3 7a2 2 0 0 1 2-2h1.5L8 3h4l1.5 2H15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
@@ -2247,17 +2246,16 @@ export default function Me() {
 
           <Card className="mx-auto max-w-3xl">
             <div className="flex flex-wrap items-center gap-4 border-b border-rule pb-5">
-              {previewAvatar ? (
-                <img
-                  src={previewAvatar}
-                  alt={previewName}
-                  className="size-20 rounded-3xl border border-rule object-cover shadow-xs"
-                />
-              ) : (
-                <span className="grid size-20 place-items-center rounded-3xl bg-sun font-display text-2xl font-extrabold text-navy">
-                  {initials(previewName)}
-                </span>
-              )}
+              <SafeAvatar
+                src={previewAvatar}
+                alt={previewName}
+                className="size-20 rounded-3xl border border-rule object-cover shadow-xs"
+                fallback={
+                  <span className="grid size-20 place-items-center rounded-3xl bg-sun font-display text-2xl font-extrabold text-navy">
+                    {initials(previewName)}
+                  </span>
+                }
+              />
               <div className="min-w-0 flex-1">
                 <p className="font-display text-2xl font-bold text-navy">{previewName}</p>
                 <p className="mt-0.5 text-sm text-ink-soft">

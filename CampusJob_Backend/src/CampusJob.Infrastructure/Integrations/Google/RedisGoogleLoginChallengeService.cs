@@ -1,18 +1,16 @@
-﻿using CampusJob.Application.Abstractions.Security;
-using CampusJob.Application.Common.Exceptions;
-using StackExchange.Redis;
-using Microsoft.Extensions.Logging;
-using System;
-using System.Collections.Generic;
-using System.Linq;
+﻿using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Tasks;
+using CampusJob.Application.Abstractions.Security;
+using CampusJob.Application.Common.Exceptions;
+using Microsoft.Extensions.Logging;
+using StackExchange.Redis;
 
 namespace CampusJob.Infrastructure.Integrations.Google
 {
     public sealed class RedisGoogleLoginChallengeService(IConnectionMultiplexer redis, ILogger<RedisGoogleLoginChallengeService> logger) : IGoogleLoginChallengeService
     {
+        private static readonly ConcurrentDictionary<string, (string Nonce, DateTime ExpiresAtUtc)> FallbackStore = new(StringComparer.Ordinal);
         private readonly IDatabase _database = redis.GetDatabase();
 
         private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(5);
@@ -26,39 +24,48 @@ namespace CampusJob.Infrastructure.Integrations.Google
         redis.call('DEL', KEYS[1])
         return 1
         """;
+
         public async Task<bool> ConsumeAsync(
-        string? browserToken,
-        string? nonce,
-        CancellationToken cancellationToken = default)
+            string? browserToken,
+            string? nonce,
+            CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             if (!IsChallengeValue(browserToken) || !IsChallengeValue(nonce))
                 return false;
 
-            try
+            var key = BuildKey(browserToken!);
+            if (redis.IsConnected)
             {
-                RedisKey[] keys = [BuildKey(browserToken!)];
-                RedisValue[] values = [nonce!];
+                try
+                {
+                    RedisKey[] keys = [key];
+                    RedisValue[] values = [nonce!];
 
-                var result = await _database.ScriptEvaluateAsync(
-                    ConsumeScript,
-                    keys,
-                    values)
-                    .WaitAsync(cancellationToken);
+                    var result = await _database.ScriptEvaluateAsync(
+                        ConsumeScript,
+                        keys,
+                        values)
+                        .WaitAsync(cancellationToken);
 
-                return (long)result == 1;
+                    if ((long)result == 1)
+                        return true;
+                }
+                catch (Exception exception) when (exception is RedisException or TimeoutException)
+                {
+                    LogRedisFallback("consume nonce", exception);
+                }
             }
-            catch (RedisException exception)
+
+            if (FallbackStore.TryGetValue(key, out var entry)
+                && entry.ExpiresAtUtc > DateTime.UtcNow
+                && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(entry.Nonce), Encoding.UTF8.GetBytes(nonce!)))
             {
-                LogRedisFailure("consume nonce", exception);
-                throw new AppException(ErrorCode.GoogleAuthUnavailable);
+                return FallbackStore.TryRemove(key, out _);
             }
-            catch (TimeoutException exception)
-            {
-                LogRedisFailure("consume nonce", exception);
-                throw new AppException(ErrorCode.GoogleAuthUnavailable);
-            }
+
+            return false;
         }
 
         public async Task<GoogleLoginChallenge> CreateAsync(CancellationToken cancellationToken = default)
@@ -67,40 +74,60 @@ namespace CampusJob.Infrastructure.Integrations.Google
             var nonce = CreateRandomValue();
             var browserToken = CreateRandomValue();
             var expiresAtUtc = DateTime.UtcNow.Add(Lifetime);
-            try
-            {
-                var stored = await _database.StringSetAsync(
-                    BuildKey(browserToken),
-                    nonce,
-                    Lifetime,
-                    When.NotExists)
-                    .WaitAsync(cancellationToken);
+            var key = BuildKey(browserToken);
 
-                if (!stored)
-                    throw new AppException(ErrorCode.GoogleAuthUnavailable);
+            if (redis.IsConnected)
+            {
+                try
+                {
+                    var stored = await _database.StringSetAsync(
+                        key,
+                        nonce,
+                        Lifetime,
+                        When.NotExists)
+                        .WaitAsync(cancellationToken);
 
-                return new GoogleLoginChallenge(
-                    Nonce: nonce,
-                    BrowserToken: browserToken,
-                    ExpiresAtUtc: expiresAtUtc);
+                    if (!stored)
+                        throw new AppException(ErrorCode.GoogleAuthUnavailable);
+
+                    return new GoogleLoginChallenge(
+                        Nonce: nonce,
+                        BrowserToken: browserToken,
+                        ExpiresAtUtc: expiresAtUtc);
+                }
+                catch (Exception exception) when (exception is RedisException or TimeoutException)
+                {
+                    LogRedisFallback("create nonce", exception);
+                }
             }
-            catch (RedisException exception)
-            {
-                LogRedisFailure("create nonce", exception);
+
+            PruneExpiredFallbackEntries();
+            if (!FallbackStore.TryAdd(key, (nonce, expiresAtUtc)))
                 throw new AppException(ErrorCode.GoogleAuthUnavailable);
-            }
-            catch (TimeoutException exception)
+
+            return new GoogleLoginChallenge(
+                Nonce: nonce,
+                BrowserToken: browserToken,
+                ExpiresAtUtc: expiresAtUtc);
+        }
+
+        private static void PruneExpiredFallbackEntries()
+        {
+            if (FallbackStore.Count < 64) return;
+            var now = DateTime.UtcNow;
+            foreach (var kv in FallbackStore)
             {
-                LogRedisFailure("create nonce", exception);
-                throw new AppException(ErrorCode.GoogleAuthUnavailable);
+                if (kv.Value.ExpiresAtUtc <= now)
+                    FallbackStore.TryRemove(kv.Key, out _);
             }
         }
-        private void LogRedisFailure(string operation, Exception exception)
-            => logger.LogWarning("Google sign-in Redis operation '{Operation}' failed ({ExceptionType}, connected={Connected}). Check Redis availability and configuration.",
+
+        private void LogRedisFallback(string operation, Exception exception)
+            => logger.LogWarning("Google sign-in Redis challenge '{Operation}' fell back to in-memory store ({ExceptionType}, connected={Connected}).",
                 operation, exception.GetType().Name, redis.IsConnected);
 
         private static string CreateRandomValue()
-       => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
         private static bool IsChallengeValue(string? value)
             => value is { Length: 64 } && value.All(Uri.IsHexDigit);

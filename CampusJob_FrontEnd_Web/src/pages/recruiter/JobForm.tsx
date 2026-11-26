@@ -1675,12 +1675,16 @@ export default function JobForm({ id }: { id?: number }) {
 
     try {
       if (id) {
+        const shouldHoldForCover = Boolean(coverFile) && (publish || !isExistingDraft)
         await recruitersApi.updateJob(id, {
-          ...payloadCommon, publishNow: publish, candidateCriteria: updateCriteria,
+          ...payloadCommon,
+          publishNow: publish,
+          hasPendingCoverImage: shouldHoldForCover,
+          candidateCriteria: updateCriteria,
         })
         if (coverFile) {
-          const uploadedUrl = await recruitersApi.uploadJobCover(id, coverFile)
-          setCoverImageUrl(uploadedUrl)
+          const uploaded = await recruitersApi.uploadJobCover(id, coverFile)
+          setCoverImageUrl(uploaded.coverImageUrl)
           setCoverFile(null)
           setCoverRemoved(false)
         } else if (coverRemoved && coverImageUrl) {
@@ -1693,18 +1697,26 @@ export default function JobForm({ id }: { id?: number }) {
         }
         window.location.hash = `#/r/job/${id}`
       } else {
+        const hasPendingCoverImage = publish && Boolean(coverFile)
         const created: any = await recruitersApi.createJob({
           ...payloadCommon,
           publishNow: publish,
+          hasPendingCoverImage,
           candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
             criterionName, criterionValue, isRequired,
           })),
         })
+        let finalManagerStatus = String(created?.managerModerationStatus ?? "").toUpperCase()
+        let moderationSummary: string | null | undefined = null
         if (coverFile && created?.jobId) {
           try {
-            await recruitersApi.uploadJobCover(created.jobId, coverFile)
+            const uploaded = await recruitersApi.uploadJobCover(created.jobId, coverFile)
+            if (uploaded?.managerModerationStatus) {
+              finalManagerStatus = String(uploaded.managerModerationStatus).toUpperCase()
+            }
+            moderationSummary = uploaded?.moderationSummary
           } catch (uploadErr) {
-            setMsg(`Tin tuyển dụng đã được tạo thành công, nhưng tải ảnh bìa thất bại: ${getErrorMessage(uploadErr)}`)
+            setMsg(`Tin tuyển dụng đã được tạo và đang tạm giữ kiểm duyệt, nhưng tải ảnh bìa thất bại: ${getErrorMessage(uploadErr)}`)
             window.location.hash = `#/r/edit/${created.jobId}`
             return
           }
@@ -1713,11 +1725,14 @@ export default function JobForm({ id }: { id?: number }) {
           void ractions.fetchQuota()
         }
         try {
-          const mgrStatus = String(created?.managerModerationStatus ?? "").toUpperCase()
           const flashText = !publish
             ? `Đã lưu bản nháp "${title.trim()}" thành công.`
-            : mgrStatus === "PENDING" || mgrStatus === "1"
-            ? `Đã tạo tin "${title.trim()}". Tin đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.`
+            : finalManagerStatus === "PENDING" || finalManagerStatus === "1"
+            ? moderationSummary
+              ? `Tin "${title.trim()}" đang được giữ lại để Quản lý duyệt/từ chối. (${moderationSummary})`
+              : `Tin "${title.trim()}" đang được giữ lại để Quản lý kiểm duyệt (nội dung/ảnh bìa cần xem xét) trước khi hiển thị công khai.`
+            : coverFile
+            ? `Đã đăng tin tuyển dụng "${title.trim()}" thành công! AI đã kiểm duyệt nội dung và ảnh bìa hợp lệ.`
             : `Đã đăng tin tuyển dụng "${title.trim()}" thành công!`
           sessionStorage.setItem("recruiter_jobs_flash", flashText)
         } catch {

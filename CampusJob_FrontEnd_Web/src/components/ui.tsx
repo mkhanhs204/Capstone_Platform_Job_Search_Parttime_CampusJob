@@ -1,5 +1,5 @@
 import { actions, useStore } from "../store"
-import { avatarTone, initials } from "./seeker"
+import { SafeAvatar, avatarTone, initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
@@ -478,13 +478,17 @@ function shortDisplayName(name: string): string {
 }
 
 function AccountAvatar({ name, avatarUrl, size = "size-8" }: { name: string; avatarUrl?: string | null; size?: string }) {
-  if (avatarUrl) {
-    return <img src={avatarUrl} alt={name} className={`${size} shrink-0 rounded-full object-cover`} />
-  }
   return (
-    <span className={`grid ${size} shrink-0 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(name)}`}>
-      {initials(name)}
-    </span>
+    <SafeAvatar
+      src={avatarUrl}
+      alt={name}
+      className={`${size} shrink-0 rounded-full object-cover`}
+      fallback={
+        <span className={`grid ${size} shrink-0 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(name)}`}>
+          {initials(name)}
+        </span>
+      }
+    />
   )
 }
 

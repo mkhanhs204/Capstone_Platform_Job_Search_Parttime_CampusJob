@@ -10,7 +10,7 @@ registerHooks({ load(url, context, next) {
   if (url !== sourceUrl) return next(url, context)
   const source = readFileSync(new URL(url), "utf8")
     .replace('import { useSyncExternalStore } from "react"', 'const useSyncExternalStore = (_, get) => get()')
-    .replace(/import \{[\s\S]*?\} from "\.\/api"/, 'const { notificationsApi, formatUtcDateVi } = globalThis.inboxApi')
+    .replace(/import \{[\s\S]*?\} from "\.\/api"/, 'const { notificationsApi, formatUtcDateVi, formatUtcDateTimeVi } = globalThis.inboxApi')
   return { format: "module", shortCircuit: true, source: ts.transpileModule(source,
     { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText }
 } })
@@ -19,6 +19,10 @@ globalThis.localStorage = { getItem: k => storage.get(k) ?? null, setItem: (k,v)
 let items, unreadItems, unreadCount, gets, reads, readAlls, getItems, getCount, markRead, markAll
 globalThis.inboxApi = {
   formatUtcDateVi: value => value,
+  formatUtcDateTimeVi: value => {
+    const d = new Date(value)
+    return Number.isNaN(d.getTime()) ? value : `${d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", hour12: false })} · ${d.toLocaleDateString("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" })}`
+  },
   notificationsApi: {
     getNotifications: async params => { gets.push(params); return getItems ? getItems(params) : { items: params.isRead === false ? unreadItems ?? items.filter(i=>!i.isRead) : items } },
     getUnreadCount: async () => getCount ? getCount() : unreadCount,
