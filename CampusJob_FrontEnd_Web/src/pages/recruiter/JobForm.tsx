@@ -1676,10 +1676,12 @@ export default function JobForm({ id }: { id?: number }) {
     try {
       if (id) {
         const shouldHoldForCover = Boolean(coverFile) && (publish || !isExistingDraft)
+        const shouldHoldForCoverRemoval = Boolean(!coverFile && coverRemoved && coverImageUrl) && (publish || !isExistingDraft)
         await recruitersApi.updateJob(id, {
           ...payloadCommon,
           publishNow: publish,
           hasPendingCoverImage: shouldHoldForCover,
+          hasPendingCoverRemoval: shouldHoldForCoverRemoval,
           candidateCriteria: updateCriteria,
         })
         if (coverFile) {

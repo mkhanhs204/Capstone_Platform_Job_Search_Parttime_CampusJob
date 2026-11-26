@@ -80,6 +80,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 throw new AppException(ErrorCode.JobForbidden);
 
             var previousModerationStatus = job.ManagerModerationStatus;
+            var previousAiStatus = job.AiModerationStatus;
 
             // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN (chua qua han va khong bi tu choi kiem duyet)
             var isExpiredByTime = job.Status == JobStatus.Open
@@ -464,7 +465,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             job.IsRemote = command.IsRemote;
 
             bool heldForPendingCoverImage = (job.Status == JobStatus.Open || publishingFromDraft)
-                && command.HasPendingCoverImage
+                && (command.HasPendingCoverImage || (command.HasPendingCoverRemoval && !string.IsNullOrWhiteSpace(job.CoverImageUrl)))
                 && previousModerationStatus != JobManagerModerationStatus.ChangesRequested;
 
             if (job.Status == JobStatus.Open && previousModerationStatus == JobManagerModerationStatus.ChangesRequested)
@@ -475,20 +476,29 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
             else if (heldForPendingCoverImage)
             {
-                // Giữ tin lại (chưa công khai) chờ bước tải ảnh bìa mới để AI kiểm duyệt đồng thời cả văn bản lẫn ảnh.
+                // Giữ tin lại (chưa công khai) chờ bước tải/xóa ảnh bìa để AI kiểm duyệt đồng thời cả văn bản lẫn ảnh bìa mới nhất.
                 JobAiModeration.HoldPendingCoverModeration(job);
             }
             else if ((job.Status == JobStatus.Open || publishingFromDraft)
                 && (contentChanged || publishingFromDraft
-                    || job.AiModerationStatus == JobAiModerationStatus.Pending
+                    || previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged
                     || previousModerationStatus == JobManagerModerationStatus.Pending))
             {
+                bool wasAiHeld = previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged;
                 var result = await _analyzeJobHandler.HandleAsync(
                     JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-                await JobAiModeration.ApplyResultAsync(job, result.Value, _moderationPolicies, cancellationToken);
+                await JobAiModeration.ApplyResultAsync(
+                    job,
+                    result.Value,
+                    _moderationPolicies,
+                    cancellationToken,
+                    clearPendingHoldOnClean: wasAiHeld && previousModerationStatus != JobManagerModerationStatus.ChangesRequested,
+                    convertBlockedToFlagged: !publishingFromDraft,
+                    hideOnFindings: true);
 
-                // Tin đang chờ duyệt phải quay lại hàng đợi Pending để Manager xác nhận
-                if (previousModerationStatus == JobManagerModerationStatus.Pending
+                // Chỉ giữ lại hàng đợi Pending nếu tin đang chờ duyệt thủ công từ trước mà KHÔNG phải do AI gắn cờ/tạm giữ
+                if (!wasAiHeld
+                    && previousModerationStatus == JobManagerModerationStatus.Pending
                     && job.AiModerationStatus != JobAiModerationStatus.Rejected
                     && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
                 {
@@ -536,30 +546,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     job.Status = JobStatus.Open;
                     job.Urgent = command.Urgent;
                     job.CreatedAtUtc = nowUtc;
-                    if (JobPublicationRules.IsPublic(job, nowUtc))
-                    {
-                        var recruiterProfile = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
-                        var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
-                        job.FeaturedScore = FeaturedJobScoring.Compute(
-                            new FeaturedJobScoringInput(
-                                job.Urgent,
-                                nowUtc,
-                                ValidApplicationCount: 0,
-                                SaveCount: 0,
-                                ViewCount: 0,
-                                HasAvailableShift: job.JobType switch
-                                {
-                                    JobType.RecurringParttime => job.RecurringShifts.Count > 0,
-                                    JobType.ProjectDeadline => true,
-                                    _ => job.JobTimeSlots.Count > 0
-                                },
-                                RecruiterIsVerified: isVerifiedRecruiter,
-                                ConfirmedReportCount: 0,
-                                PendingReportCount: 0),
-                            nowUtc,
-                            new FeaturedJobScoringWeights());
-                        job.FeaturedScoreUpdatedAtUtc = nowUtc;
-                    }
                     await _recruiterRepository.AddQuotaLedgerAsync(new RecruiterQuotaLedger
                     {
                         RecruiterId = recruiterId,
@@ -576,6 +562,31 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 {
                     // Cho phep doi tu tin thuong va gap qua lai neu o trang thai DRAFT
                     job.Urgent = command.Urgent;
+                }
+
+                if (job.Status == JobStatus.Open && job.FeaturedScore <= 0 && JobPublicationRules.IsPublic(job, nowUtc))
+                {
+                    var recruiterProfile = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
+                    var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
+                    job.FeaturedScore = FeaturedJobScoring.Compute(
+                        new FeaturedJobScoringInput(
+                            job.Urgent,
+                            job.CreatedAtUtc == default ? nowUtc : job.CreatedAtUtc,
+                            ValidApplicationCount: 0,
+                            SaveCount: 0,
+                            ViewCount: job.ViewCount,
+                            HasAvailableShift: job.JobType switch
+                            {
+                                JobType.RecurringParttime => job.RecurringShifts.Count > 0,
+                                JobType.ProjectDeadline => true,
+                                _ => job.JobTimeSlots.Count > 0
+                            },
+                            RecruiterIsVerified: isVerifiedRecruiter,
+                            ConfirmedReportCount: 0,
+                            PendingReportCount: 0),
+                        nowUtc,
+                        new FeaturedJobScoringWeights());
+                    job.FeaturedScoreUpdatedAtUtc = nowUtc;
                 }
 
                 if (jobHasApplications && textContentChanged && _notificationOutboxRepository is not null)
