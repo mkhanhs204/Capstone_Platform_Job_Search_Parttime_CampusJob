@@ -4,6 +4,7 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.JobDiscovery;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Domain.Entities;
@@ -21,7 +22,8 @@ public class CreateJobPostingHandler(
     CreateJobPostingValidator validator,
     AnalyzeJobHandler analyzeJobHandler,
     IModerationNotificationService? moderationNotificationService = null,
-    IContentModerationPolicyRepository? moderationPolicies = null)
+    IContentModerationPolicyRepository? moderationPolicies = null,
+    IAdminAreaResolver? adminAreaResolver = null)
 {
     public async Task<Result<CreateJobPostingResultDto>> HandleAsync(
         CreateJobPostingCommand command,
@@ -53,15 +55,18 @@ public class CreateJobPostingHandler(
 
         double latitude;
         double longitude;
-        if (command.Latitude.HasValue && command.Longitude.HasValue)
+        JobLocationSource locationSource;
+        DateTime? locationConfirmedAtUtc = null;
+        string? oldFormattedAddress = null;
+
+        if (command.IsRemote)
         {
-            latitude = command.Latitude.Value;
-            longitude = command.Longitude.Value;
-        }
-        else if (command.IsRemote)
-        {
-            // Voi tin Online khong bat buoc toa do GPS, su dung toa do ho so hoac toa do mac dinh
-            if (recruiter.Location != null)
+            if (command.Latitude.HasValue && command.Longitude.HasValue)
+            {
+                latitude = command.Latitude.Value;
+                longitude = command.Longitude.Value;
+            }
+            else if (recruiter.Location != null)
             {
                 latitude = recruiter.Location.Y;
                 longitude = recruiter.Location.X;
@@ -71,15 +76,65 @@ public class CreateJobPostingHandler(
                 latitude = 21.0134;
                 longitude = 105.5253;
             }
+
+            locationSource = JobLocationSource.FallbackCoordinate;
+        }
+        else if (command.Latitude.HasValue && command.Longitude.HasValue)
+        {
+            latitude = command.Latitude.Value;
+            longitude = command.Longitude.Value;
+
+            if (command.IsGeocodeFallback ||
+                command.LocationOrigin == JobLocationOrigin.FallbackCoordinate ||
+                JobDiscoveryLocationRules.IsKnownFallbackForAddress(latitude, longitude, finalAddress))
+            {
+                locationSource = JobLocationSource.FallbackCoordinate;
+            }
+            else if (command.LocationOrigin == JobLocationOrigin.RecruiterConfirmedPin)
+            {
+                locationSource = JobLocationSource.RecruiterConfirmedPin;
+                locationConfirmedAtUtc = DateTime.UtcNow;
+            }
+            else
+            {
+                locationSource = JobLocationSource.GeocodedAddress;
+            }
         }
         else
         {
-            var geocoded = await locationService.GeocodeAddressAsync(finalAddress, cancellationToken);
-            if (geocoded is null)
-                throw new AppException(ErrorCode.GeocodingFailed);
+            var detailed = await locationService.GeocodeAddressDetailedAsync(finalAddress, cancellationToken);
+            if (detailed is not null)
+            {
+                latitude = detailed.Latitude;
+                longitude = detailed.Longitude;
+                oldFormattedAddress = detailed.OldFormattedAddress;
+                locationSource = detailed.IsFallback || JobDiscoveryLocationRules.IsKnownFallbackForAddress(latitude, longitude, finalAddress)
+                    ? JobLocationSource.FallbackCoordinate
+                    : JobLocationSource.GeocodedAddress;
+            }
+            else
+            {
+                var geocoded = await locationService.GeocodeAddressAsync(finalAddress, cancellationToken);
+                if (geocoded is null)
+                    throw new AppException(ErrorCode.GeocodingFailed);
 
-            latitude = geocoded.Value.Latitude;
-            longitude = geocoded.Value.Longitude;
+                latitude = geocoded.Value.Latitude;
+                longitude = geocoded.Value.Longitude;
+                locationSource = JobDiscoveryLocationRules.IsKnownFallbackForAddress(latitude, longitude, finalAddress)
+                    ? JobLocationSource.FallbackCoordinate
+                    : JobLocationSource.GeocodedAddress;
+            }
+        }
+
+        ResolvedJobAdminArea? resolvedArea = null;
+        if (!command.IsRemote && locationSource != JobLocationSource.FallbackCoordinate && adminAreaResolver is not null)
+        {
+            resolvedArea = await adminAreaResolver.ResolveJobAreaAsync(
+                latitude,
+                longitude,
+                finalAddress,
+                oldFormattedAddress,
+                cancellationToken);
         }
 
         var job = new Job
@@ -92,6 +147,12 @@ public class CreateJobPostingHandler(
             Urgent = command.Urgent,
             Address = finalAddress,
             Location = new Point(longitude, latitude) { SRID = 4326 },
+            ProvinceCode = resolvedArea?.ProvinceCode,
+            WardCode = resolvedArea?.WardCode,
+            LegacyDistrictCode = resolvedArea?.LegacyDistrictCode,
+            AreaResolvedBy = resolvedArea?.ResolvedBy ?? JobAreaResolutionSource.Unresolved,
+            LocationSource = locationSource,
+            LocationConfirmedAtUtc = locationConfirmedAtUtc,
             Salary = command.Salary,
             SalaryType = command.SalaryType,
             Status = command.PublishNow ? JobStatus.Open : JobStatus.Draft,

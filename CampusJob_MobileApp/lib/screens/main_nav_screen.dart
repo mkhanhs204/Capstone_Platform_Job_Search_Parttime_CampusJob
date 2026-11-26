@@ -7,11 +7,11 @@ import '../providers/job_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/recruiter_provider.dart';
 import '../widgets/adaptive_role_shell.dart';
+import 'applications/my_applications_screen.dart';
 import 'community/community_feed_screen.dart';
 import 'guest/guest_account_screen.dart';
 import 'home/home_screen.dart';
 import 'jobs/job_discovery_screen.dart';
-import 'jobs/saved_jobs_screen.dart';
 import 'notifications/notifications_screen.dart';
 import 'profile/profile_screen.dart';
 import 'recruiter/recruiter_account_screen.dart';
@@ -29,12 +29,26 @@ class MainNavScreen extends StatefulWidget {
 
 class _MainNavScreenState extends State<MainNavScreen> {
   int _currentIndex = 0;
+  int _myJobsTabIndex = 0;
   String? _lastRole;
 
-  void _selectTab(int idx, {required bool isGuest, required bool isRecruiter}) {
-    setState(() => _currentIndex = idx);
+  void _selectTab(
+    int idx, {
+    required bool isGuest,
+    required bool isRecruiter,
+    int? myJobsTabIndex,
+  }) {
+    setState(() {
+      _currentIndex = idx;
+      if (myJobsTabIndex != null) {
+        _myJobsTabIndex = myJobsTabIndex;
+      }
+    });
     if (!isGuest && !isRecruiter && idx == 3) {
       context.read<JobProvider>().fetchSavedJobs();
+      final appProvider = context.read<ApplicationProvider>();
+      appProvider.fetchMyApplications();
+      appProvider.fetchMyOffers();
     } else if (!isGuest && isRecruiter) {
       final rec = context.read<RecruiterProvider>();
       if (idx == 1 && !rec.isLoadingJobs) {
@@ -128,20 +142,20 @@ class _MainNavScreenState extends State<MainNavScreen> {
           selectedIcon: Icons.search_rounded,
         ),
         const RoleNavItem(
-          label: 'Lịch rảnh',
+          label: 'Lịch cá nhân',
           icon: Icons.calendar_month_outlined,
           selectedIcon: Icons.calendar_month_rounded,
         ),
-        const RoleNavItem(
-          label: 'Đã lưu',
+        RoleNavItem(
+          label: 'Việc của tôi',
           icon: Icons.bookmark_border_rounded,
           selectedIcon: Icons.bookmark_rounded,
+          badgeCount: offerCount,
         ),
-        RoleNavItem(
+        const RoleNavItem(
           label: 'Cá nhân',
           icon: Icons.person_outline_rounded,
           selectedIcon: Icons.person_rounded,
-          badgeCount: offerCount,
         ),
       ];
 
@@ -150,31 +164,37 @@ class _MainNavScreenState extends State<MainNavScreen> {
           onOpenSearch: () => _selectTab(1, isGuest: isGuest, isRecruiter: false),
           onOpenSchedule: () =>
               _selectTab(2, isGuest: isGuest, isRecruiter: false),
-          onOpenSaved: () => _selectTab(3, isGuest: isGuest, isRecruiter: false),
+          onOpenSaved: () => _selectTab(
+            3,
+            isGuest: isGuest,
+            isRecruiter: false,
+            myJobsTabIndex: 0,
+          ),
           onOpenProfile: () =>
               _selectTab(4, isGuest: isGuest, isRecruiter: false),
         ),
         const JobDiscoveryScreen(),
         if (isGuest)
           const GuestGateScreen(
-            title: 'Lịch rảnh',
-            heading: 'Quản lý lịch rảnh thông minh',
+            title: 'Lịch cá nhân',
+            heading: 'Quản lý lịch cá nhân thông minh',
             description:
-                'Đăng nhập tài khoản sinh viên để đánh dấu khung giờ rảnh hàng tuần và nhận gợi ý ca làm khớp lịch học.',
+                'Đăng nhập tài khoản sinh viên để đăng ký khung giờ sẵn sàng đi làm trong tuần và theo dõi các ca làm đã chốt.',
             illustrationAsset: 'assets/images/illustrations/empty_schedule.png',
           )
         else
           const WeeklyScheduleScreen(),
         if (isGuest)
           const GuestGateScreen(
-            title: 'Việc đã lưu',
-            heading: 'Lưu giữ công việc yêu thích',
+            title: 'Việc của tôi',
+            heading: 'Theo dõi việc làm của bạn',
             description:
-                'Đăng nhập để lưu lại các tin tuyển dụng phù hợp và dễ dàng ứng tuyển bất cứ lúc nào.',
+                'Đăng nhập để theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã lưu.',
             illustrationAsset: 'assets/images/illustrations/jobs_radar.png',
           )
         else
-          SavedJobsScreen(
+          MyApplicationsScreen(
+            initialTabIndex: _myJobsTabIndex,
             onExploreJobs: () =>
                 _selectTab(1, isGuest: false, isRecruiter: false),
           ),

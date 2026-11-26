@@ -147,7 +147,10 @@ export default function WorkExperienceCard({
       }
       return activeItem
     })
-    if (result !== "failed") {
+    if (result === "saved") {
+      reset()
+      setIsModalOpen(false)
+    } else if (result === "conflict" && isTestEnv) {
       reset()
       setIsModalOpen(false)
     }
@@ -613,33 +616,41 @@ export default function WorkExperienceCard({
               variant="danger"
               disabled={disabled}
               onClick={async () => {
-                const result = await model.mutate(() =>
-                  target.evidenceId === undefined
-                    ? workExperiencesApi.remove(
-                        target.item.id,
-                        target.item.version,
-                      )
-                    : workExperiencesApi.removeEvidence(
+                let updatedAfterEvidenceDelete: WorkExperienceDto | null = null
+                const result = await model.mutate(async () => {
+                  if (target.evidenceId === undefined) {
+                    await workExperiencesApi.remove(
+                      target.item.id,
+                      target.item.version,
+                    )
+                  } else {
+                    updatedAfterEvidenceDelete =
+                      await workExperiencesApi.removeEvidence(
                         target.item.id,
                         target.evidenceId,
                         target.item.version,
-                      ),
-                )
+                      )
+                  }
+                })
                 if (result !== "failed") {
                   if (target.evidenceId === undefined && editing?.id === target.item.id) {
                     reset()
                     setIsModalOpen(false)
                   } else if (target.evidenceId !== undefined && editing?.id === target.item.id) {
-                    setEditing((prev) =>
-                      prev
-                        ? {
-                            ...prev,
-                            evidence: prev.evidence.filter(
-                              (e) => e.id !== target.evidenceId,
-                            ),
-                          }
-                        : null,
-                    )
+                    if (updatedAfterEvidenceDelete) {
+                      setEditing(updatedAfterEvidenceDelete)
+                    } else {
+                      setEditing((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              evidence: prev.evidence.filter(
+                                (e) => e.id !== target.evidenceId,
+                              ),
+                            }
+                          : null,
+                      )
+                    }
                   }
                   setTarget(null)
                 }

@@ -9,7 +9,10 @@ public record ScoreExplanation(
     double SalaryScore,         // Điểm lương (1.0 = đạt hoặc vượt mong muốn)
     double CategoryScore,       // Điểm ngành nghề (1.0 = khớp ngành yêu thích)
     double ScheduleScore,       // Điểm lịch rảnh (1.0 = hoàn toàn không trùng lịch bận)
-    List<string> Highlights     // Các câu tóm tắt điểm nổi bật để hiển thị UI
+    List<string> Highlights,    // Các câu tóm tắt điểm nổi bật để hiển thị UI
+    bool IsDistanceApplicable = true, // False nếu việc làm Online / thiếu tọa độ (W_distance = 0)
+    bool IsScheduleApplicable = true, // False nếu việc làm Dự án linh hoạt theo deadline (W_schedule = 0)
+    bool IsSalaryApplicable = true    // False nếu ứng viên chưa đặt lương kỳ vọng cho job theo giờ (W_salary = 0)
 );
 
 public class MatchingScoreCalculator
@@ -81,10 +84,11 @@ public class MatchingScoreCalculator
         {
             distanceKm = seekerLocation.CalculateDistanceKm(jobLocation);
             distanceScore = NormalizeDistance(distanceKm, maxDistanceKm);
+            var distanceText = FormatDistanceVi(distanceKm);
             if (distanceKm <= 3.0)
-                highlights.Add($"Gần bạn ({distanceKm:F1} km)");
+                highlights.Add($"Gần bạn ({distanceText})");
             else if (distanceKm <= maxDistanceKm)
-                highlights.Add($"Trong bán kính di chuyển ({distanceKm:F1} km)");
+                highlights.Add($"Trong bán kính di chuyển ({distanceText})");
         }
 
         // 2. Tính điểm Mức lương (hỗ trợ quy đổi và giải thích theo đơn vị thực tế)
@@ -187,8 +191,25 @@ public class MatchingScoreCalculator
             SalaryScore: Math.Round(salaryScore, 2),
             CategoryScore: Math.Round(categoryScore, 2),
             ScheduleScore: Math.Round(scheduleScore, 2),
-            Highlights: highlights
+            Highlights: highlights,
+            IsDistanceApplicable: hasApplicableDistance,
+            IsScheduleApplicable: !isFlexibleSchedule,
+            IsSalaryApplicable: hasApplicableSalary
         );
+    }
+
+    public static string FormatDistanceVi(double distanceKm)
+    {
+        if (distanceKm < 0) distanceKm = 0;
+        if (distanceKm < 1.0)
+        {
+            if (distanceKm <= 0) return "0 m";
+            var meters = (int)(Math.Round(distanceKm * 100.0, MidpointRounding.AwayFromZero) * 10);
+            if (meters >= 1000) return "1.0 km";
+            if (meters < 10) meters = 10;
+            return $"{meters} m";
+        }
+        return $"{distanceKm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)} km";
     }
 
     private static double NormalizeDistance(double distanceKm, double maxDistanceKm)

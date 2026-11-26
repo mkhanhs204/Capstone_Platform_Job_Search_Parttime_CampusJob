@@ -11,7 +11,7 @@ namespace CampusJob.API.Controllers;
 
 [ApiController]
 [Route("api/users")]
-[Authorize(Roles = "ADMIN")]
+[Authorize]
 public class UsersController : ControllerBase
 {
     private readonly GetUserAccountsHandler _handler;
@@ -32,6 +32,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "ADMIN")]
     public async Task<ActionResult<PaginatedResult<UserAccountDto>>> GetAccounts(
         [FromQuery] GetUserAccountsQuery query,
         CancellationToken cancellationToken)
@@ -41,6 +42,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "ADMIN")]
     public async Task<IActionResult> CreateAccount(
         [FromBody] CreateUserAccountCommand command,
         CancellationToken cancellationToken)
@@ -59,6 +61,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Authorize(Roles = "ADMIN")]
     public async Task<ActionResult<UserAccountDetailDto>> GetAccountDetail(
         [FromRoute] string id,
         CancellationToken cancellationToken)
@@ -72,6 +75,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPatch("{id}/status")]
+    [Authorize(Roles = "ADMIN,MANAGER")]
     public async Task<IActionResult> UpdateAccountStatus(
         [FromRoute] string id,
         [FromBody] UpdateUserAccountStatusCommand command,

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
+import AdminDropdown from "../../components/AdminDropdown"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
 import { CandidateCompleteConfirmModal } from "../../components/CandidateActionModals"
 import { Card, SafeAvatar, initials } from "../../components/seeker"
@@ -657,7 +658,7 @@ export default function Candidates() {
       intro="Lọc hồ sơ ứng viên theo ca làm việc, trạng thái đơn và kết quả đánh giá tiêu chí AI."
     >
       {/* KHỐI BỘ LỌC TINH GỌN (COMPACT TOOLBAR) */}
-      <div className="mb-4 rounded-2xl border border-rule bg-white p-3.5 shadow-sm space-y-3">
+      <div className="mb-4 rounded-2xl border border-rule bg-white p-4 shadow-xs space-y-3">
         {/* Hàng 1: Chọn tin tuyển dụng, Chọn ca làm (khi cần) & Tìm kiếm */}
         {(() => {
           const showShiftSelect =
@@ -671,33 +672,31 @@ export default function Candidates() {
               }`}
             >
               <div>
-                <select
-                  value={selectedJobId}
-                  onChange={(e) => {
-                    setSelectedJobId(Number(e.target.value))
+                <AdminDropdown
+                  value={String(selectedJobId)}
+                  onChange={(val) => {
+                    setSelectedJobId(Number(val))
                     setSelectedShiftId(0)
                     setSelectedRecurringShiftId(0)
                     setPage(1)
                   }}
-                  className="w-full h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors"
-                  title="Chọn tin tuyển dụng cần quản lý"
-                >
-                  {jobs.length > 0 ? (
-                    <>
-                      <option value={0}>
-                        Tất cả tin tuyển dụng (
-                        {jobs.reduce((sum, j) => sum + (j.totalApplications ?? 0), 0)} hồ sơ)
-                      </option>
-                      {jobs.map((j) => (
-                        <option key={j.id} value={j.id}>
-                          {j.title} ({j.totalApplications ?? 0} hồ sơ)
-                        </option>
-                      ))}
-                    </>
-                  ) : (
-                    <option value={0}>Chưa có tin tuyển dụng</option>
-                  )}
-                </select>
+                  ariaLabel="Chọn tin tuyển dụng cần quản lý"
+                  className="w-full"
+                  options={
+                    jobs.length > 0
+                      ? [
+                          {
+                            value: "0",
+                            label: `Tất cả tin tuyển dụng (${jobs.reduce((sum, j) => sum + (j.totalApplications ?? 0), 0)} hồ sơ)`,
+                          },
+                          ...jobs.map((j) => ({
+                            value: String(j.id),
+                            label: `${j.title} (${j.totalApplications ?? 0} hồ sơ)`,
+                          })),
+                        ]
+                      : [{ value: "0", label: "Chưa có tin tuyển dụng" }]
+                  }
+                />
               </div>
 
               {showShiftSelect && (
@@ -767,7 +766,7 @@ export default function Candidates() {
                     placeholder="Tìm theo tên ứng viên..."
                     value={keyword}
                     onChange={(e) => setKeyword(e.target.value)}
-                    className="w-full h-9 rounded-xl border border-rule bg-snow pl-9 pr-8 text-xs text-navy outline-none focus:border-brand focus:bg-white transition-colors"
+                    className="w-full h-10 rounded-xl border border-rule bg-snow pl-9 pr-8 text-[13px] text-navy outline-none focus:border-brand focus:bg-white transition-colors"
                   />
                   {keyword && (
                     <button
@@ -790,35 +789,37 @@ export default function Candidates() {
           )
         })()}
 
-        {/* Hàng 2: Tabs trạng thái tinh gọn & Đếm tổng số */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-2.5">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {PRIMARY_STATUS_TABS.map(([k, l]) => {
-              const label =
-                k === "Confirmed"
-                  ? selectedJobType === JobType.SpecificShift
-                    ? "Đã chốt ca"
-                    : "Đã nhận việc"
-                  : l
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  aria-pressed={statusFilter === k}
-                  onClick={() => {
-                    setStatusFilter(k)
-                    setPage(1)
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    statusFilter === k
-                      ? "bg-navy text-white shadow-xs"
-                      : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
-                  }`}
-                >
-                  <span>{label}</span>
-                </button>
-              )
-            })}
+        {/* Hàng 2: Tabs trạng thái dạng segmented bar & Đếm tổng số */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-100/90 p-1">
+              {PRIMARY_STATUS_TABS.map(([k, l]) => {
+                const label =
+                  k === "Confirmed"
+                    ? selectedJobType === JobType.SpecificShift
+                      ? "Đã chốt ca"
+                      : "Đã nhận việc"
+                    : l
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-pressed={statusFilter === k}
+                    onClick={() => {
+                      setStatusFilter(k)
+                      setPage(1)
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                      statusFilter === k
+                        ? "bg-white text-navy shadow-xs ring-1 ring-slate-200/80"
+                        : "text-ink-soft hover:text-navy"
+                    }`}
+                  >
+                    <span>{label}</span>
+                  </button>
+                )
+              })}
+            </div>
 
             <select
               value={isSecondaryStatus ? statusFilter : ""}
@@ -1155,31 +1156,31 @@ export default function Candidates() {
                   className="animate-in fade-in slide-in-from-bottom-1 duration-300"
                   style={{ animationDelay: `${Math.min(idx * 40, 320)}ms` }}
                 >
-                  <Card className="group !p-4 sm:!p-5 transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md">
-                    <div className="grid gap-4 lg:grid-cols-[1.15fr_305px_195px] items-center">
+                  <Card className="group !p-4 sm:!p-5 !border-slate-300/85 !shadow-[0_2px_8px_-2px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.06)] transition-all duration-150 hover:!border-brand/50 hover:!shadow-[0_8px_20px_-6px_rgba(15,23,42,0.12),0_2px_6px_-1px_rgba(15,23,42,0.06)]">
+                    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(290px,340px)_185px] items-center">
                       {/* CỘT 1: Hồ sơ ứng viên & Uy tín */}
-                      <div className="flex items-center gap-4 min-w-0">
+                      <div className="flex items-center gap-3.5 min-w-0">
                         <SafeAvatar
                           src={c.avatarUrl}
                           alt={c.fullName}
-                          className="size-16 sm:size-[72px] shrink-0 rounded-2xl object-cover border border-rule shadow-2xs"
+                          className="size-14 sm:size-15 shrink-0 rounded-xl object-cover border border-rule"
                           fallback={
-                            <span className="grid size-16 sm:size-[72px] shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy shadow-2xs">
+                            <span className="grid size-14 sm:size-15 shrink-0 place-items-center rounded-xl bg-sky font-display text-base font-bold text-brand">
                               {initials(c.fullName)}
                             </span>
                           }
                         />
 
-                        <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <a
                               href={detailHref}
-                              className="font-display text-base font-bold text-navy group-hover:text-brand transition-colors"
+                              className="font-display text-base font-semibold text-navy group-hover:text-brand transition-colors"
                             >
                               {c.fullName}
                             </a>
                             {c.hasCvSnapshot && (
-                              <span className="rounded-md bg-sky/70 px-2 py-0.5 text-xs font-semibold text-brand">
+                              <span className="rounded-md bg-sky px-2 py-0.5 text-[11px] font-semibold text-brand ring-1 ring-inset ring-blue-200/70">
                                 Có CV
                               </span>
                             )}
@@ -1187,7 +1188,7 @@ export default function Candidates() {
 
                           {candidateJobTitle && (
                             <p
-                              className="flex items-center gap-1.5 text-[13px] font-semibold text-navy/85 truncate"
+                              className="flex items-center gap-1.5 text-[13px] font-medium text-navy/85 truncate"
                               title={candidateJobTitle}
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-brand" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
@@ -1198,13 +1199,13 @@ export default function Candidates() {
                             </p>
                           )}
 
-                          <p className="text-xs text-ink-soft truncate">
+                          <p className="text-[13px] tabular-nums text-ink-soft truncate">
                             {isContactUnlocked ? (
                               <span className="font-medium text-navy">
                                 {unlockedContactApp.phoneNumber || unlockedContactApp.email || "Chưa có liên hệ"}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1.5 text-ink-soft">
+                              <span className="inline-flex items-center gap-1.5 text-xs text-ink-soft">
                                 <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-ink-soft" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                                   <rect x="3" y="11" width="18" height="11" rx="2" />
                                   <path d="M7 11V7a5 5 0 0 1 10 0v4" />
@@ -1218,17 +1219,17 @@ export default function Candidates() {
                             )}
                           </p>
 
-                          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-                            <span className="font-semibold text-[#b88700]">
+                          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-ink-soft">
+                            <span className="font-semibold text-amber-600">
                               ★ {c.averageRating ? c.averageRating.toFixed(1) : "—"}
                             </span>
-                            <span>·</span>
+                            <span className="text-rule">·</span>
                             <span className="font-medium text-navy">
                               {completedCount} ca hoàn thành
                             </span>
                             {c.noShowCount > 0 && (
                               <>
-                                <span>·</span>
+                                <span className="text-rule">·</span>
                                 <span className="font-medium text-danger">
                                   {c.noShowCount} vắng / bỏ việc
                                 </span>
@@ -1239,15 +1240,15 @@ export default function Candidates() {
                       </div>
 
                       {/* CỘT 2: Ca làm việc & Thanh độ khớp AI trực quan */}
-                      <div className="space-y-2.5 border-t border-rule pt-3 lg:border-t-0 lg:border-l lg:pl-5 lg:pt-0">
+                      <div className="space-y-2.5 rounded-xl border border-slate-100 bg-slate-50/75 p-3">
                         {hasMultiShifts ? (
                           <div className="space-y-2">
                             <div className="flex items-center justify-between text-[13px]">
-                              <span className="font-bold text-navy">
+                              <span className="font-semibold text-navy">
                                 Đã nộp {siblingApps.length} ca
                               </span>
                               {pendingSiblings.length > 0 && (
-                                <span className="rounded-md bg-butter/70 px-2 py-0.5 text-[11px] font-bold text-[#8a6a00]">
+                                <span className="rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200/80">
                                   {pendingSiblings.length} chờ duyệt
                                 </span>
                               )}
@@ -1265,12 +1266,20 @@ export default function Candidates() {
                                 const itemPill = getApplicationStatusBadge(appItem.status, candJobType)
                                 const badgeCls =
                                   appStatus === "Confirmed" || appStatus === "Completed"
-                                    ? "bg-mint/40 text-[#12793a] border-emerald-200 hover:border-emerald-400"
+                                    ? "bg-emerald-50/70 text-emerald-800 border-emerald-200/80 hover:border-emerald-400"
                                     : appStatus === "Offered"
-                                    ? "bg-sky/70 text-brand border-sky-300 hover:border-brand"
+                                    ? "bg-sky text-brand border-blue-200/80 hover:border-brand"
                                     : appStatus === "Pending"
-                                    ? "bg-butter/40 text-[#8a6a00] border-amber-200 hover:border-amber-400"
-                                    : "bg-snow text-ink-soft border-rule hover:border-brand/40"
+                                    ? "bg-amber-50/70 text-amber-800 border-amber-200/80 hover:border-amber-400"
+                                    : "bg-white text-ink-soft border-rule hover:border-brand/40"
+                                const dotCls =
+                                  appStatus === "Confirmed" || appStatus === "Completed"
+                                    ? "bg-emerald-500"
+                                    : appStatus === "Offered"
+                                    ? "bg-blue-500"
+                                    : appStatus === "Pending"
+                                    ? "bg-amber-500"
+                                    : "bg-slate-400"
                                 const dateFormatted = appItem.workDate
                                   ? new Date(appItem.workDate).toLocaleDateString("vi-VN", {
                                       day: "2-digit",
@@ -1291,16 +1300,19 @@ export default function Candidates() {
                                   <a
                                     key={appItem.applicationId}
                                     href={`#/r/candidate/${effectiveJobId}/${appItem.applicationId}`}
-                                    className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition ${badgeCls}`}
+                                    className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${badgeCls}`}
                                     title={`Mở hồ sơ ca ${shiftPrimary}${shiftSub ? ` (${shiftSub})` : ""} (${itemPill[0]})`}
                                   >
-                                    <div className="min-w-0">
-                                      <p className="font-semibold truncate">{shiftPrimary}</p>
-                                      {shiftSub && (
-                                        <p className="font-mono text-[10px] opacity-80">{shiftSub}</p>
-                                      )}
+                                    <div className="flex min-w-0 items-center gap-2">
+                                      <span className={`size-1.5 shrink-0 rounded-full ${dotCls}`} aria-hidden="true" />
+                                      <div className="min-w-0">
+                                        <p className="font-semibold tabular-nums truncate">{shiftPrimary}</p>
+                                        {shiftSub && (
+                                          <p className="font-mono text-[10px] opacity-80">{shiftSub}</p>
+                                        )}
+                                      </div>
                                     </div>
-                                    <span className="shrink-0 font-bold text-[11px]">
+                                    <span className="shrink-0 font-semibold text-[11px]">
                                       {itemPill[0]} →
                                     </span>
                                   </a>
@@ -1412,16 +1424,16 @@ export default function Candidates() {
                       </div>
 
                       {/* CỘT 3: Trạng thái đơn & Hành động */}
-                      <div className="flex items-center justify-between lg:flex-col lg:items-end lg:justify-center gap-2.5 border-t border-rule pt-3 lg:border-t-0 lg:pt-0">
-                        <div className="flex flex-col items-end gap-2 min-w-0">
+                      <div className="flex w-full items-center justify-between lg:flex-col lg:items-end lg:justify-center gap-2.5 border-t border-rule pt-3 lg:border-t-0 lg:pt-0">
+                        <div className="flex w-full items-center justify-between gap-2 lg:w-auto lg:flex-col lg:items-end min-w-0">
                         {hasMultiShifts ? (
-                          <div className="flex flex-col items-end gap-1.5 text-right">
-                            <span className="text-[11px] font-medium text-ink-soft">
-                              Chọn từng ca bên cạnh để duyệt
+                          <div className="flex w-full items-center justify-between gap-2 lg:flex-col lg:items-end lg:text-right">
+                            <span className="text-xs font-medium text-ink-soft">
+                              Chọn từng ca để xem & duyệt
                             </span>
                             <a
                               href={detailHref}
-                              className="rounded-full border border-rule bg-snow px-3.5 py-1 text-xs font-bold text-navy hover:border-brand hover:bg-sky hover:text-brand transition-colors whitespace-nowrap"
+                              className="rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-semibold text-navy shadow-2xs hover:border-brand hover:bg-sky hover:text-brand transition-colors whitespace-nowrap"
                               title="Mở hồ sơ ca ưu tiên nhất"
                             >
                               Xem hồ sơ →

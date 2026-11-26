@@ -1,6 +1,8 @@
+using System.Threading.RateLimiting;
 using CampusJob.API.Configuration;
 using CampusJob.Application;
 using CampusJob.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CampusJob.API.Extensions;
 
@@ -14,11 +16,37 @@ public static class ServiceCollectionExtensions
         // Add Infrastructure Layer Services
         services.AddInfrastructure(configuration);
 
-        // Add API Layer Services (CORS, JWT, SignalR, Authorization)
+        // Add API Layer Services (CORS, JWT, SignalR, Authorization, RateLimiting)
         services.AddCustomCors(configuration);
         services.AddJwtAuthentication(configuration);
         services.AddCustomAuthorization();
         services.AddCustomSignalR();
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+            options.AddPolicy("MapDiscovery", httpContext =>
+            {
+                var ipKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local";
+                return RateLimitPartition.GetFixedWindowLimiter(ipKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 120,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+            });
+            options.AddPolicy("JourneyEvaluate", httpContext =>
+            {
+                var ipKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local";
+                return RateLimitPartition.GetFixedWindowLimiter(ipKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 60,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+            });
+        });
 
         // Current User & HttpContext
         services.AddHttpContextAccessor();

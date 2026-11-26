@@ -740,7 +740,7 @@ export default function JobDetail({ id }: { id: number }) {
                     </span>
                   ) : isRecurringJob ? (
                     <span className="inline-flex items-center rounded-full bg-purple-50 border border-purple-200 px-3 py-1 text-xs font-bold text-purple-700">
-                      Part-time cố định tuần
+                      Part-time định kỳ
                     </span>
                   ) : (
                     <span className="inline-flex items-center rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-xs font-bold text-sky-700">

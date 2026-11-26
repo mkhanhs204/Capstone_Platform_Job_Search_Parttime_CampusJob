@@ -1,7 +1,7 @@
-﻿import { useEffect, useState, type ReactNode } from "react"
-import { Button } from "./ui"
+import { useEffect, type ReactNode } from "react"
 import { SafeAvatar, initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
+import PortalQuickNav from "./PortalQuickNav"
 import {
   ractions,
   actions,
@@ -42,20 +42,20 @@ export const Pill = ({ t }: { t?: [string, string] | string | null }) => {
     const lower = t.toLowerCase()
     const color =
       lower.includes("chờ") || lower.includes("đang xử lý")
-        ? "bg-sky text-brand"
+        ? "bg-sky text-brand ring-1 ring-inset ring-blue-200/70"
         : lower.includes("từ chối") || lower.includes("hết hạn") || lower.includes("đóng")
-        ? "bg-pink text-[#b4235a]"
+        ? "bg-pink text-[#b91c1c] ring-1 ring-inset ring-rose-200/70"
         : lower.includes("duyệt") || lower.includes("hoàn thành")
-        ? "bg-mint text-[#12793a]"
-        : "bg-butter text-[#8a6a00]"
+        ? "bg-mint text-[#166534] ring-1 ring-inset ring-emerald-200/70"
+        : "bg-butter text-[#92400e] ring-1 ring-inset ring-amber-200/70"
     return (
-      <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${color}`}>
+      <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${color}`}>
         {t}
       </span>
     )
   }
   return (
-    <span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${t[1] || "bg-sky text-brand"}`}>
+    <span className={`inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ${t[1] || "bg-sky text-brand"}`}>
       {t[0] || ""}
     </span>
   )
@@ -101,7 +101,7 @@ export function RecruiterShell({
   active: string
   title: string
   titleClassName?: string
-  intro?: string
+  intro?: ReactNode
   breadcrumbs?: { label: string; href?: string }[]
   children: ReactNode
   action?: ReactNode
@@ -144,7 +144,7 @@ export function RecruiterShell({
   const companyName = recruiter.company.name || user.name
 
   return (
-    <div className="flex min-h-screen bg-snow">
+    <div className="recruiter-shell flex min-h-screen bg-snow">
       {/* Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
         <a href="/#/home" className="flex items-center gap-3 px-6 py-5">
@@ -198,41 +198,30 @@ export function RecruiterShell({
         </nav>
 
         {/* Quota Mini Widget in Sidebar */}
-        <div className="mx-3 mb-2 rounded-[20px] bg-sky/40 p-3.5 text-xs text-navy">
+        <div className="mx-3 mb-2 rounded-2xl border border-rule bg-snow p-3.5 text-xs text-navy">
           <div className="flex items-center justify-between font-semibold">
             <span>Số dư tin đăng</span>
-            <a href="#/r/packages" className="font-bold text-brand hover:underline">
+            <a href="#/r/packages" className="font-semibold text-brand hover:underline">
               + Mua thêm
             </a>
           </div>
-          <div className="mt-2 flex items-center justify-between text-ink-soft">
-            <span>Tin thường:</span>
-            <b className="text-navy">{recruiter.quota.normal} lượt</b>
+          <div className="mt-2.5 flex items-center justify-between text-ink-soft">
+            <span>Tin thường</span>
+            <b className="font-semibold tabular-nums text-navy">{recruiter.quota.normal} lượt</b>
           </div>
           <div className="mt-1 flex items-center justify-between text-ink-soft">
-            <span>Tin gấp:</span>
-            <b className="text-[#a24b00]">{recruiter.quota.urgent} lượt</b>
+            <span>Tin gấp</span>
+            <b className="font-semibold tabular-nums text-[#b45309]">{recruiter.quota.urgent} lượt</b>
           </div>
         </div>
 
         {/* User Card */}
-        <div className="relative overflow-hidden m-3 rounded-[22px] bg-snow p-4 ring-1 ring-rule">
-          <svg
-            viewBox="0 0 180 90"
-            className="pointer-events-none absolute -right-4 -top-2 h-24 w-40 opacity-[0.09] text-brand"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path d="M10 70c30-28 65-28 95 0s60 28 85 0" stroke="currentColor" strokeWidth="6" strokeLinecap="round" />
-            <path d="M25 46c28-24 58-24 85 0s52 24 75 0" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-            <circle cx="148" cy="22" r="8" fill="#F59E0B" />
-            <circle cx="122" cy="18" r="4" fill="currentColor" />
-          </svg>
-          <div className="relative flex items-center gap-3">
+        <div className="m-3 rounded-2xl bg-snow p-3.5 ring-1 ring-rule">
+          <div className="flex items-center gap-3">
             <SafeAvatar
               src={user?.avatarUrl}
               alt={companyName}
-              className="size-10 shrink-0 rounded-full object-cover shadow-xs"
+              className="size-10 shrink-0 rounded-full object-cover ring-1 ring-rule"
               fallback={
                 <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
                   {initials(companyName)}
@@ -240,14 +229,14 @@ export function RecruiterShell({
               }
             />
             <div className="min-w-0">
-              <b className="block truncate text-sm text-navy">{companyName}</b>
+              <b className="block truncate text-sm font-semibold text-navy">{companyName}</b>
               <small className="flex items-center gap-1 text-xs text-ink-soft">
                 {recruiter.company.verified ? (
-                  <span className="font-medium text-[#12793a]">
+                  <span className="font-medium text-emerald-700">
                     ✓ {recruiter.company.verifiedBadgeLabel || "Đã xác minh"}
                   </span>
                 ) : recruiter.company.verificationStatus === "PENDING_REVIEW" ? (
-                  <span className="font-medium text-[#8a6a00]">Đang chờ duyệt xác minh</span>
+                  <span className="font-medium text-amber-700">Đang chờ duyệt xác minh</span>
                 ) : (
                   <span>Chưa xác minh</span>
                 )}
@@ -283,10 +272,10 @@ export function RecruiterShell({
         {/* Top Navbar */}
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-2 sm:gap-4 px-4 sm:px-5 lg:px-8">
-            <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center truncate text-sm text-ink-soft">
+            <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center overflow-hidden text-sm text-ink-soft">
               <a
                 href="#/r"
-                className={`shrink-0 hover:text-brand ${resolvedBreadcrumbs.length > 0 ? "hidden sm:inline" : ""}`}
+                className={`shrink-0 whitespace-nowrap hover:text-brand ${resolvedBreadcrumbs.length > 0 ? "hidden sm:inline" : ""}`}
               >
                 Tổng quan
               </a>
@@ -295,11 +284,11 @@ export function RecruiterShell({
                 return (
                   <span
                     key={`${crumb.label}-${idx}`}
-                    className={`min-w-0 items-center ${isLast ? "flex" : "hidden sm:flex"}`}
+                    className={`items-center ${isLast ? "flex min-w-0 flex-1" : "hidden shrink-0 sm:flex"}`}
                   >
-                    <span className={`mx-2 shrink-0 ${idx === 0 ? "hidden sm:inline" : ""}`}>/</span>
+                    <span className={`mx-2 shrink-0 text-slate-300 ${idx === 0 ? "hidden sm:inline" : ""}`}>/</span>
                     {crumb.href && !isLast ? (
-                      <a href={crumb.href} className="truncate hover:text-brand">
+                      <a href={crumb.href} className="max-w-[160px] truncate whitespace-nowrap hover:text-brand">
                         {crumb.label}
                       </a>
                     ) : (
@@ -311,29 +300,13 @@ export function RecruiterShell({
             </nav>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-              {/* Cụm chuyển nhanh sang Cổng thông tin chung của dự án */}
-              <div className="hidden shrink-0 items-center gap-1 rounded-full border border-rule bg-snow p-1 text-xs font-semibold text-ink-soft xl:flex">
-                <a
-                  href="#/home"
-                  className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
-                  title="Xem Trang chủ giới thiệu dự án"
-                >
-                  🌐 Trang chủ
-                </a>
-                <a
-                  href="#/jobs"
-                  className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
-                  title="Xem danh sách việc làm công khai"
-                >
-                  🔍 Tìm việc
-                </a>
-                <a
-                  href="#/community"
-                  className="shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 transition-colors hover:bg-white hover:text-brand"
-                  title="Truy cập trang Cộng đồng"
-                >
-                  💬 Cộng đồng
-                </a>
+              {/* Cụm chuyển nhanh sang Cổng thông tin chung — chỉ hiện từ xl để tránh chèn ép Breadcrumb trên màn hình nhỏ */}
+              <div className="hidden xl:flex">
+                <PortalQuickNav
+                  homeHref="#/home"
+                  jobsHref="#/jobs"
+                  communityHref="#/community"
+                />
               </div>
 
               {/* Chỉ hiện Số dư trên màn hình nhỏ (< lg) khi Sidebar trái đang ẩn */}
@@ -364,16 +337,16 @@ export function RecruiterShell({
             </div>
           </div>
 
-          {/* Mobile / Tablet Navigation with right-edge scroll hint */}
+          {/* Mobile / Tablet Navigation */}
           <div className="relative lg:hidden">
-            <nav className="flex gap-1.5 overflow-x-auto px-4 pr-10 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Chức năng nhà tuyển dụng">
+            <nav className="flex gap-1.5 overflow-x-auto px-4 pb-3 md:flex-wrap md:overflow-visible [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" aria-label="Chức năng nhà tuyển dụng">
               {recruiterNav.map((n) => (
                 <a
                   key={n.key}
                   href={n.href}
                   aria-current={active === n.key ? "page" : undefined}
-                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm font-medium ${
-                    active === n.key ? "bg-brand text-white" : "bg-snow text-ink-soft"
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-1.5 text-[13px] font-medium ${
+                    active === n.key ? "bg-brand text-white" : "bg-snow text-ink-soft hover:bg-mist hover:text-navy"
                   }`}
                 >
                   <NavSvg k={n.key} c="size-4" />
@@ -383,7 +356,7 @@ export function RecruiterShell({
             </nav>
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-y-0 right-0 bottom-3 w-12 bg-gradient-to-l from-white via-white/85 to-transparent"
+              className="pointer-events-none absolute inset-y-0 right-0 bottom-3 w-10 bg-gradient-to-l from-white via-white/85 to-transparent md:hidden"
             />
           </div>
         </header>
@@ -391,22 +364,26 @@ export function RecruiterShell({
         {/* Content Canvas */}
         <main className={`min-w-0 flex-1 px-5 lg:px-8 ${compact ? "py-4" : "py-7"}`}>
           <div className="mx-auto max-w-[1280px]">
-            <div className={`${compact ? "mb-3.5" : "mb-7"} flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between`}>
+            <div className={`${compact ? "mb-4" : "mb-6"} flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between`}>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-brand">
+                <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
                   {eyebrow[active] ?? "Nhà tuyển dụng"}
-                </p>
+                </span>
                 <h1
-                  className={`mt-1 font-display font-extrabold tracking-tight ${
+                  className={`mt-2 font-display font-bold tracking-tight ${
                     titleClassName || "text-navy"
-                  } ${compact ? "text-2xl sm:text-3xl" : "text-3xl sm:text-4xl"}`}
+                  } ${compact ? "text-xl sm:text-2xl" : "text-2xl sm:text-[28px]"}`}
                 >
                   {title}
                 </h1>
                 {intro && (
-                  <p className={`text-ink-soft ${compact ? "mt-1 text-xs" : "mt-2 max-w-2xl"}`}>
-                    {intro}
-                  </p>
+                  typeof intro === "string" ? (
+                    <p className={`text-ink-soft leading-relaxed ${compact ? "mt-1 text-xs sm:text-[13px]" : "mt-1.5 max-w-2xl text-xs sm:text-sm"}`}>
+                      {intro}
+                    </p>
+                  ) : (
+                    <div className="mt-2">{intro}</div>
+                  )
                 )}
               </div>
               {action && <div className="shrink-0">{action}</div>}

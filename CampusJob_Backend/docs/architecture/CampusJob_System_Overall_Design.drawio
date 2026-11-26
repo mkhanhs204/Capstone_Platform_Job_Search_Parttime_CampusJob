@@ -1,0 +1,229 @@
+<mxfile host="app.diagrams.net" agent="Antigravity" version="24.7.17" type="device" pages="1">
+  <diagram id="campusjob-system-overall-design-v5" name="System Overall Design">
+    <mxGraphModel dx="1760" dy="1100" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1760" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="CAMPUSJOB – SYSTEM OVERALL DESIGN (v5)" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="30" y="12" width="900" height="28" as="geometry" />
+        </mxCell>
+        <mxCell id="subtitle" value="ASP.NET Core 8 Modular Monolith · ReactJS + Flutter · SignalR + FCM · MySQL 8 + Redis · External Integrations" style="text;html=0;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontStyle=1;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="30" y="38" width="1200" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="tier_client" value="" style="rounded=1;arcSize=6;whiteSpace=wrap;html=0;fillColor=#eff6ff;strokeColor=#60a5fa;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="30" y="88" width="1700" height="134" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_client" value="CLIENT TIER" style="rounded=1;arcSize=20;whiteSpace=wrap;html=0;fillColor=#93c5fd;strokeColor=#3b82f6;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="30" y="68" width="108" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="web_app" value="&lt;b&gt;ReactJS Web App&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Guest · Job Seeker · Recruiter · Manager · Admin · HTTPS/REST · SignalR · MapLibre GL&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="75" y="118" width="760" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="mobile_app" value="&lt;b&gt;Flutter Mobile App&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Guest · Job Seeker · Recruiter · HTTPS/REST · Firebase FCM · flutter_map&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="925" y="118" width="760" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="tier_app" value="" style="rounded=1;arcSize=4;whiteSpace=wrap;html=0;fillColor=#ecfdf5;strokeColor=#6ee7b7;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="30" y="276" width="1085" height="496" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_app" value="APPLICATION TIER · ASP.NET CORE 8 (CLEAN ARCHITECTURE)" style="rounded=1;arcSize=18;whiteSpace=wrap;html=0;fillColor=#86efac;strokeColor=#22c55e;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="30" y="256" width="360" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="persist_adapter" value="&lt;b&gt;Persistence Adapter&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;EF Core 8 + MySQL Provider&lt;br/&gt;Transactions / Row Locks&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#60a5fa;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="65" y="496" width="235" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="redis_adapter" value="&lt;b&gt;Redis Cache Adapter&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Auth Sessions · OTP · TTL Cache&lt;br/&gt;Rate &amp;amp; Spam Sliding Windows&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#60a5fa;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="65" y="650" width="235" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="req_pipeline" value="&lt;b&gt;ASP.NET Core Request Pipeline&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;HTTPS · JWT Auth · RBAC · API Routing&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#60a5fa;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="415" y="306" width="295" height="62" as="geometry" />
+        </mxCell>
+        <mxCell id="controllers" value="&lt;b&gt;REST API Controllers&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;39 Controllers · Request / Response DTOs · Webhooks&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#60a5fa;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="415" y="404" width="295" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="app_layer" value="&lt;b&gt;Application Layer&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Use Cases · Interfaces / Ports · Validators&lt;br/&gt;Matching · Offers · Payments · Moderation · Verification&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#c084fc;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="415" y="496" width="295" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="domain_layer" value="&lt;b&gt;Domain Layer&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;50 Entities · Value Objects · Enums&lt;br/&gt;Offer / Shift Capacity &amp;amp; Conflict Invariants&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#f59e0b;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="415" y="650" width="295" height="74" as="geometry" />
+        </mxCell>
+        <mxCell id="signalr_hub" value="&lt;b&gt;SignalR NotificationHub&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;WebSocket / WSS · Authenticated&lt;br/&gt;Web User Groups (user-{userId})&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#dbeafe;strokeColor=#60a5fa;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="805" y="306" width="285" height="66" as="geometry" />
+        </mxCell>
+        <mxCell id="bg_workers" value="&lt;b&gt;Hosted Background Workers (15)&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;AI Screening · High-Match Alerts · Offer/Job&lt;br/&gt;Expiry · Notification Outbox · Backup/Restore&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#34d399;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="805" y="424" width="285" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_adapters" value="&lt;b&gt;External API Adapters&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;PayOS · Google Gemini · Resend / SMTP · FCM&lt;br/&gt;Cloudinary · TrackAsia v2 · Google OAuth 2.0&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#c084fc;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="805" y="646" width="285" height="78" as="geometry" />
+        </mxCell>
+        <mxCell id="tier_ext" value="" style="rounded=1;arcSize=5;whiteSpace=wrap;html=0;fillColor=#faf5ff;strokeColor=#c4b5fd;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="276" width="445" height="496" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_ext" value="EXTERNAL SERVICES" style="rounded=1;arcSize=18;whiteSpace=wrap;html=0;fillColor=#c4b5fd;strokeColor=#8b5cf6;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="1260" y="256" width="140" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_pay_ai" value="&lt;b&gt;Payment + AI Services&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;PayOS (checkout / signed webhook)&lt;br/&gt;Google Gemini API (screening / moderation)&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#c084fc;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="306" width="385" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_notif" value="&lt;b&gt;Notification Services&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Resend / SMTP (transactional email / OTP)&lt;br/&gt;Firebase Cloud Messaging (mobile push)&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#c084fc;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="422" width="385" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_loc_media" value="&lt;b&gt;Location + Media Services&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;TrackAsia v2 (geocoding) · MapLibre GL / flutter_map&lt;br/&gt;Cloudinary (CV / portfolio / verification proofs)&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#c084fc;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="538" width="385" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="ext_auth" value="&lt;b&gt;Identity Service&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Google Identity OAuth 2.0&lt;br/&gt;(ID token sign-in &amp;amp; challenge verification)&lt;/font&gt;" style="rounded=1;arcSize=8;whiteSpace=wrap;html=1;fillColor=#f3e8ff;strokeColor=#c084fc;strokeWidth=1.2;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="1290" y="654" width="385" height="76" as="geometry" />
+        </mxCell>
+        <mxCell id="tier_data" value="" style="rounded=1;arcSize=6;whiteSpace=wrap;html=0;fillColor=#fffbeb;strokeColor=#fbbf24;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="30" y="824" width="1130" height="132" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_data" value="DATA TIER" style="rounded=1;arcSize=20;whiteSpace=wrap;html=0;fillColor=#fcd34d;strokeColor=#d97706;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="30" y="804" width="86" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="db_mysql" value="&lt;b&gt;MySQL 8 – Authoritative Data (50 Tables)&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Users / Verification · Jobs / Shifts / Applications / Offers&lt;br/&gt;Quotas / Ledger · Outbox / Device Tokens / High-Match Alerts&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.3;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="95" y="842" width="450" height="98" as="geometry" />
+        </mxCell>
+        <mxCell id="db_redis" value="&lt;b&gt;Redis – Ephemeral State&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:11px;color:#334155'&gt;Auth Sessions / OTP · Caching · Spam Sliding Windows&lt;br/&gt;Optional SignalR Backplane (NOT source of truth for bookings)&lt;/font&gt;" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;fillColor=#fef3c7;strokeColor=#d97706;strokeWidth=1.3;fontFamily=Helvetica;fontSize=12;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="645" y="842" width="450" height="98" as="geometry" />
+        </mxCell>
+        <mxCell id="tier_ops" value="" style="rounded=1;arcSize=8;whiteSpace=wrap;html=0;fillColor=#f8fafc;strokeColor=#94a3b8;strokeWidth=1.4;" vertex="1" parent="1">
+          <mxGeometry x="30" y="1002" width="1700" height="82" as="geometry" />
+        </mxCell>
+        <mxCell id="badge_ops" value="CROSS-CUTTING OPERATIONS" style="rounded=1;arcSize=20;whiteSpace=wrap;html=0;fillColor=#cbd5e1;strokeColor=#64748b;fontFamily=Helvetica;fontSize=10;fontStyle=1;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="30" y="982" width="190" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="ops_log" value="&lt;b&gt;Logging / Monitoring&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:10.5px;color:#475569'&gt;Structured Logs · Health Checks · Audit Logs&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;strokeWidth=1.1;fontFamily=Helvetica;fontSize=11.5;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="55" y="1018" width="385" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ops_dep" value="&lt;b&gt;Deployment&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:10.5px;color:#475569'&gt;Docker · HTTPS Reverse Proxy&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;strokeWidth=1.1;fontFamily=Helvetica;fontSize=11.5;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="475" y="1018" width="385" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ops_sec" value="&lt;b&gt;Secret Management&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:10.5px;color:#475569'&gt;JWT Keys · Provider Secrets · CCCD Encryption&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;strokeWidth=1.1;fontFamily=Helvetica;fontSize=11.5;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="895" y="1018" width="385" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="ops_ci" value="&lt;b&gt;Delivery (Proposed)&lt;/b&gt;&lt;br/&gt;&lt;font style='font-size:10.5px;color:#475569'&gt;GitLab CI/CD · Automated Tests · EF Migrations&lt;/font&gt;" style="rounded=1;arcSize=10;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#94a3b8;strokeWidth=1.1;fontFamily=Helvetica;fontSize=11.5;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="1315" y="1018" width="390" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="e_web_http" value="HTTPS / REST JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0.52;exitY=1;exitDx=0;exitDy=0;entryX=0.35;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="web_app" target="req_pipeline">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="470" y="240" />
+              <mxPoint x="535" y="240" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_mob_http" value="HTTPS / REST JSON" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0.22;exitY=1;exitDx=0;exitDy=0;entryX=0.72;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="mobile_app" target="req_pipeline">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1092" y="248" />
+              <mxPoint x="646" y="248" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_web_ws" value="SignalR / WSS" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563eb;strokeWidth=1.3;startArrow=classic;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1d4ed8;labelBackgroundColor=#ffffff;exitX=0.82;exitY=1;exitDx=0;exitDy=0;entryX=0.35;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="web_app" target="signalr_hub">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="698" y="232" />
+              <mxPoint x="938" y="232" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_fcm_mob" value="FCM Push" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=1.3;dashed=1;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#6d28d9;labelBackgroundColor=#ffffff;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.95;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="ext_notif" target="mobile_app">
+          <mxGeometry relative="1" as="geometry" x="0.05" y="0">
+            <Array as="points">
+              <mxPoint x="1730" y="460" />
+              <mxPoint x="1730" y="236" />
+              <mxPoint x="1647" y="236" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_pipe_ctrl" value="Authorized Request" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="req_pipeline" target="controllers">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_ctrl_app" value="Execute Use Case" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="controllers" target="app_layer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_app_dom" value="Domain Validation" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="app_layer" target="domain_layer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_app_pers" value="Repository /&lt;br/&gt;UoW Port" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.2;startArrow=classic;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0;exitY=0.45;exitDx=0;exitDy=0;entryX=1;entryY=0.45;entryDx=0;entryDy=0;" edge="1" parent="1" source="app_layer" target="persist_adapter">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_app_redis" value="ICache / Session Port" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0;exitY=0.78;exitDx=0;exitDy=0;entryX=1;entryY=0.35;entryDx=0;entryDy=0;" edge="1" parent="1" source="app_layer" target="redis_adapter">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="358" y="557" />
+              <mxPoint x="358" y="676" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_app_ext" value="External Provider Ports" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=1;exitY=0.78;exitDx=0;exitDy=0;entryX=0;entryY=0.38;entryDx=0;entryDy=0;" edge="1" parent="1" source="app_layer" target="ext_adapters">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="756" y="557" />
+              <mxPoint x="756" y="676" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_wrk_ws" value="Publish After Commit" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="bg_workers" target="signalr_hub">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_wrk_app" value="Execute&lt;br/&gt;Background Use Case" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0;exitY=0.65;exitDx=0;exitDy=0;entryX=1;entryY=0.35;entryDx=0;entryDy=0;" edge="1" parent="1" source="bg_workers" target="app_layer">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="756" y="473" />
+              <mxPoint x="756" y="523" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_ext1" value="PayOS / Gemini" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=1.2;endArrow=classic;fontFamily=Helvetica;fontSize=9.5;fontColor=#5b21b6;labelBackgroundColor=#ffffff;exitX=1;exitY=0.2;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="ext_adapters" target="ext_pay_ai">
+          <mxGeometry relative="1" as="geometry" x="0.74" y="0">
+            <Array as="points">
+              <mxPoint x="1136" y="662" />
+              <mxPoint x="1136" y="344" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_ext2" value="Email / FCM" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=1.2;endArrow=classic;fontFamily=Helvetica;fontSize=9.5;fontColor=#5b21b6;labelBackgroundColor=#ffffff;exitX=1;exitY=0.4;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="ext_adapters" target="ext_notif">
+          <mxGeometry relative="1" as="geometry" x="0.68" y="0">
+            <Array as="points">
+              <mxPoint x="1150" y="677" />
+              <mxPoint x="1150" y="460" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_ext3" value="TrackAsia /&lt;br/&gt;Cloudinary" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=1.2;endArrow=classic;fontFamily=Helvetica;fontSize=9.5;fontColor=#5b21b6;labelBackgroundColor=#ffffff;exitX=1;exitY=0.65;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="ext_adapters" target="ext_loc_media">
+          <mxGeometry relative="1" as="geometry" x="0.6" y="0">
+            <Array as="points">
+              <mxPoint x="1164" y="697" />
+              <mxPoint x="1164" y="576" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_ext4" value="OAuth 2.0" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=1.2;endArrow=classic;fontFamily=Helvetica;fontSize=9.5;fontColor=#5b21b6;labelBackgroundColor=#ffffff;exitX=1;exitY=0.85;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="ext_adapters" target="ext_auth">
+          <mxGeometry relative="1" as="geometry" x="0.15" y="0">
+            <Array as="points">
+              <mxPoint x="1164" y="712" />
+              <mxPoint x="1164" y="692" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_pers_db" value="EF Core 8 / SQL" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="persist_adapter" target="db_mysql">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="46" y="533" />
+              <mxPoint x="46" y="891" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_red_db" value="Redis Protocol" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#475569;strokeWidth=1.3;endArrow=classic;fontFamily=Helvetica;fontSize=10;fontColor=#1e293b;labelBackgroundColor=#ffffff;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="redis_adapter" target="db_redis">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="190" y="790" />
+              <mxPoint x="870" y="790" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

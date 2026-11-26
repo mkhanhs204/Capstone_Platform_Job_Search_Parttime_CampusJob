@@ -503,6 +503,7 @@ class RecruiterJobSummaryDto {
   final String address;
   final double? latitude;
   final double? longitude;
+  final String? locationSource;
   final num? salary;
   final String? salaryType;
   final String status;
@@ -530,6 +531,7 @@ class RecruiterJobSummaryDto {
     required this.address,
     this.latitude,
     this.longitude,
+    this.locationSource,
     this.salary,
     this.salaryType,
     required this.status,
@@ -559,6 +561,7 @@ class RecruiterJobSummaryDto {
       address: (json['address'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      locationSource: json['locationSource']?.toString(),
       salary: json['salary'] as num?,
       salaryType: parseSalaryTypeValue(json['salaryType']),
       status: _normalizeJobStatus(json['status']),
@@ -617,11 +620,11 @@ class RecruiterJobSummaryDto {
 String jobTypeBadgeLabel(int jobType) {
   switch (jobType) {
     case 2:
-      return 'Ca định kỳ';
+      return 'Part-time định kỳ';
     case 3:
-      return 'Dự án / Deadline';
+      return 'Dự án / Freelance';
     default:
-      return 'Ca lẻ';
+      return 'Theo ca cụ thể';
   }
 }
 
@@ -672,6 +675,7 @@ class RecruiterJobDetailDto {
   final String address;
   final double? latitude;
   final double? longitude;
+  final String? locationSource;
   final num? salary;
   final String? salaryType;
   final String status;
@@ -713,6 +717,7 @@ class RecruiterJobDetailDto {
     required this.address,
     this.latitude,
     this.longitude,
+    this.locationSource,
     this.salary,
     this.salaryType,
     required this.status,
@@ -746,6 +751,7 @@ class RecruiterJobDetailDto {
       address: (json['address'] ?? '').toString(),
       latitude: (json['latitude'] as num?)?.toDouble(),
       longitude: (json['longitude'] as num?)?.toDouble(),
+      locationSource: json['locationSource']?.toString(),
       salary: json['salary'] as num?,
       salaryType: parseSalaryTypeValue(json['salaryType']),
       status: _normalizeJobStatus(json['status']),
@@ -1657,7 +1663,7 @@ String formatRecurringShiftTitle(
 
   final name = (shiftName != null && shiftName.trim().isNotEmpty)
       ? shiftName.trim()
-      : 'Ca định kỳ';
+      : 'Part-time định kỳ';
   if (RegExp(r'\d{1,2}:\d{2}').hasMatch(name)) {
     return name;
   }
@@ -1694,7 +1700,7 @@ String formatShortShiftLabel({
 
   if (jobType == 3) {
     final d = ddMM(deadline);
-    return d.isNotEmpty ? 'Hạn $d' : 'Dự án / Deadline';
+    return d.isNotEmpty ? 'Hạn $d' : 'Dự án / Freelance';
   }
   if (jobType == 2) {
     return formatRecurringShiftTitle(

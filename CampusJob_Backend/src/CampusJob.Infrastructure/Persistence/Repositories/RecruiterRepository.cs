@@ -107,6 +107,7 @@ public class RecruiterRepository : IRecruiterRepository
     public async Task<PaymentEvent?> GetPaymentEventByProviderIdAsync(string providerEventId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.PaymentEvents
+            .AsNoTracking()
             .FirstOrDefaultAsync(e => e.ProviderEventId == providerEventId, cancellationToken);
     }
 

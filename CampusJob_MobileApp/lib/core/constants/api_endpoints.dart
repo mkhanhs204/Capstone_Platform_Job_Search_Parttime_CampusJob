@@ -40,12 +40,20 @@ class ApiEndpoints {
   // --- Common Lookup ---
   static const String categories = '/categories';
   static const String geocodeAddress = '/locations/geocode';
+  static const String reverseGeocode = '/locations/reverse-geocode';
 
   // --- Jobs (Discovery / Public / Detail) ---
   static const String jobs = '/jobs';
   static const String featuredJobs = '/jobs/featured';
   static const String matchingJobs = '/job-seekers/me/matching-jobs';
   static String jobDetail(int id) => '/jobs/$id';
+
+  // --- Map Job Discovery & Journey Evaluation ---
+  static const String jobDiscoverySearch = '/job-discovery/search';
+  static const String jobDiscoveryLocationJobs = '/job-discovery/location-jobs';
+  static const String jobDiscoveryAreaCounts = '/job-discovery/area-counts';
+  static const String jobDiscoveryReferenceAreas = '/job-discovery/reference-areas';
+  static const String journeysEvaluate = '/journeys/evaluate';
 
   // --- Saved Jobs (JobSeeker) ---
   static const String savedJobs = '/job-seekers/me/saved-jobs';

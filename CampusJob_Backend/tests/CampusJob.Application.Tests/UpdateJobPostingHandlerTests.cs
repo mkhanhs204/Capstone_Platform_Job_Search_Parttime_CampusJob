@@ -1360,6 +1360,160 @@ public class UpdateJobPostingHandlerTests
         Assert.Equal(5, job.Vacancies);
     }
 
+    [Fact]
+    public async Task HandleAsync_WhenEditingSalaryWithUnchangedLocationOrigin_ShouldPreserveLocationSourceAndAreaMetadata()
+    {
+        // Arrange
+        var confirmedAt = new DateTime(2026, 11, 20, 9, 30, 0, DateTimeKind.Utc);
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.Location = new Point(105.7832, 21.0368) { SRID = 4326 };
+        job.Address = "Số 241 Xuân Thủy, Cầu Giấy, Hà Nội";
+        job.LocationSource = JobLocationSource.RecruiterConfirmedPin;
+        job.LocationConfirmedAtUtc = confirmedAt;
+        job.ProvinceCode = "01";
+        job.WardCode = "00166";
+        job.LegacyDistrictCode = "005";
+        job.AreaResolvedBy = JobAreaResolutionSource.Manual;
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand() with
+        {
+            Address = "Số 241 Xuân Thủy, Cầu Giấy, Hà Nội",
+            Latitude = 21.0368,
+            Longitude = 105.7832,
+            LocationOrigin = JobLocationOrigin.Unchanged,
+            Salary = 34000m,
+            SalaryType = SalaryType.Hourly
+        };
+
+        // Act
+        var result = await CreateHandler().HandleAsync(command);
+
+        // Assert
+        Assert.True(result.IsSuccess);
+        Assert.Equal(34000m, job.Salary);
+        Assert.Equal(JobLocationSource.RecruiterConfirmedPin, job.LocationSource);
+        Assert.Equal(confirmedAt, job.LocationConfirmedAtUtc);
+        Assert.Equal("01", job.ProvinceCode);
+        Assert.Equal("00166", job.WardCode);
+        Assert.Equal("005", job.LegacyDistrictCode);
+        Assert.Equal(JobAreaResolutionSource.Manual, job.AreaResolvedBy);
+        Assert.Equal(JobLocationSource.RecruiterConfirmedPin, result.Value!.LocationSource);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenAddressChangesToAnotherDistrictWithStaleCoords_ShouldIgnoreStaleCoordsAndRegeocodeNewAddress()
+    {
+        // P1-1: Đổi địa chỉ từ Cầu Giấy sang Đống Đa nhưng request vẫn mang cặp tọa độ cũ ở Cầu Giấy
+        // kèm LocationOrigin = GeocodedAddress -> Backend BẮT BUỘC vô hiệu hóa tọa độ cũ và geocode lại Đống Đa!
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.Location = new Point(105.7832, 21.0368) { SRID = 4326 }; // Cầu Giấy cũ
+        job.Address = "Số 241 Xuân Thủy, Cầu Giấy, Hà Nội";
+        job.LocationSource = JobLocationSource.RecruiterConfirmedPin;
+        job.LocationConfirmedAtUtc = new DateTime(2026, 11, 20, 9, 0, 0, DateTimeKind.Utc);
+        job.ProvinceCode = "01";
+        job.WardCode = "00166";
+        job.LegacyDistrictCode = "005";
+        _jobRepo.JobToReturn = job;
+
+        _locationService.DetailedResult = new CampusJob.Application.Features.Locations.DTOs.GeocodeResultDto(
+            Latitude: 21.0091,
+            Longitude: 105.8286,
+            InputAddress: "12 Chùa Bộc, Đống Đa, Hà Nội",
+            FormattedAddress: "12 Chùa Bộc, Đống Đa, Hà Nội",
+            IsFallback: false);
+
+        var command = CreateValidCommand() with
+        {
+            Address = "12 Chùa Bộc, Đống Đa, Hà Nội",
+            Latitude = 21.0368,   // Tọa độ cũ của Cầu Giấy
+            Longitude = 105.7832, // Tọa độ cũ của Cầu Giấy
+            LocationOrigin = JobLocationOrigin.GeocodedAddress
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal("12 Chùa Bộc, Đống Đa, Hà Nội", _locationService.LastGeocodedAddress);
+        Assert.InRange(job.Location.Y, 21.0090, 21.0092);
+        Assert.InRange(job.Location.X, 105.8285, 105.8287);
+        Assert.Equal(JobLocationSource.GeocodedAddress, job.LocationSource);
+        Assert.Null(job.LocationConfirmedAtUtc);
+    }
+
+    [Fact]
+    public async Task HandleAsync_WhenAddressChangesAndRegeocodeReturnsFallback_ShouldMarkFallbackAndClearStaleAreaCodes()
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.Location = new Point(105.7832, 21.0368) { SRID = 4326 };
+        job.Address = "Số 241 Xuân Thủy, Cầu Giấy, Hà Nội";
+        job.LocationSource = JobLocationSource.RecruiterConfirmedPin;
+        job.ProvinceCode = "01";
+        job.WardCode = "00166";
+        job.LegacyDistrictCode = "005";
+        _jobRepo.JobToReturn = job;
+
+        _locationService.DetailedResult = new CampusJob.Application.Features.Locations.DTOs.GeocodeResultDto(
+            Latitude: 10.77099,
+            Longitude: 106.68111,
+            InputAddress: "12 Chùa Bộc, Đống Đa, Hà Nội",
+            FormattedAddress: "Fallback HCMC",
+            IsFallback: true);
+
+        var command = CreateValidCommand() with
+        {
+            Address = "12 Chùa Bộc, Đống Đa, Hà Nội",
+            Latitude = 21.0368,
+            Longitude = 105.7832,
+            LocationOrigin = JobLocationOrigin.GeocodedAddress
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(JobLocationSource.FallbackCoordinate, job.LocationSource);
+        Assert.Null(job.ProvinceCode);
+        Assert.Null(job.WardCode);
+        Assert.Null(job.LegacyDistrictCode);
+        Assert.Equal(JobAreaResolutionSource.Unresolved, job.AreaResolvedBy);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowJobStatusNotEditable_WhenOpenJobExpiredByTime()
+    {
+        // Arrange: Tin OPEN đã quá hạn ExpiredAtUtc nhưng background worker chưa kịp chuyển trạng thái Expired
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ExpiredAtUtc = DateTime.UtcNow.AddMinutes(-10);
+        _jobRepo.JobToReturn = job;
+
+        var command = CreateValidCommand() with
+        {
+            ExpiredAtUtc = DateTime.UtcNow.AddDays(5)
+        };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
+        Assert.False(_unitOfWork.TransactionCommitted);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowAppliedJobCannotBeModified_WhenApplicationArrivesConcurrentlyDuringModeration()
+    {
+        // Arrange: Lúc đọc ban đầu chưa có đơn, nhưng trong lúc chờ AI moderation thì ứng viên vừa nộp đơn
+        var job = CreateSampleJob(status: JobStatus.Open);
+        _jobRepo.JobToReturn = job;
+        _jobRepo.HasApplicationsForUpdate = true;
+
+        var command = CreateValidCommand() with { Title = "Tiêu đề mới khi bị race condition" };
+
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(command));
+        Assert.Equal(ErrorCode.AppliedJobCannotBeModified, ex.ErrorCode);
+        Assert.False(_unitOfWork.TransactionCommitted);
+        Assert.True(_unitOfWork.TransactionRolledBack);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES (ĐẶT Ở CUỐI FILE)
     // =========================================================================
@@ -1375,6 +1529,8 @@ public class UpdateJobPostingHandlerTests
     private sealed class FakeJobRepository : IJobRepository
     {
         public Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public bool HasApplicationsForUpdate { get; set; }
+        public Task<bool> HasApplicationsForJobForUpdateAsync(long jobId, CancellationToken cancellationToken = default) => Task.FromResult(HasApplicationsForUpdate);
         public Job? JobToReturn { get; set; }
         public readonly HashSet<int> ExistingCategoryIds = new() { 1, 2, 3 };
 
@@ -1449,10 +1605,23 @@ public class UpdateJobPostingHandlerTests
     private sealed class FakeLocationService : ILocationService
     {
         public (double Latitude, double Longitude)? GeocodeResult { get; set; } = (Latitude: 10.8412, Longitude: 106.8099);
+        public CampusJob.Application.Features.Locations.DTOs.GeocodeResultDto? DetailedResult { get; set; }
+        public string? LastGeocodedAddress { get; private set; }
 
         public Task<(double Latitude, double Longitude)?> GeocodeAddressAsync(string address, CancellationToken cancellationToken = default)
         {
+            LastGeocodedAddress = address;
             return Task.FromResult(GeocodeResult);
+        }
+
+        public Task<CampusJob.Application.Features.Locations.DTOs.GeocodeResultDto?> GeocodeAddressDetailedAsync(
+            string address,
+            CancellationToken cancellationToken = default)
+        {
+            LastGeocodedAddress = address;
+            if (DetailedResult is not null)
+                return Task.FromResult<CampusJob.Application.Features.Locations.DTOs.GeocodeResultDto?>(DetailedResult);
+            return Task.FromResult<CampusJob.Application.Features.Locations.DTOs.GeocodeResultDto?>(null);
         }
 
         public Task<double> CalculateDistanceKmAsync(double lat1, double lon1, double lat2, double lon2, CancellationToken cancellationToken = default)

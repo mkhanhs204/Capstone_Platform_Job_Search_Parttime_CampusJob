@@ -118,6 +118,7 @@ using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePrevie
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Application.Features.Locations.Commands.ConvertAddress;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
+using CampusJob.Application.Features.Locations.Commands.ReverseGeocode;
 using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
@@ -375,6 +376,7 @@ public static class DependencyInjection
         // Categories, Locations & Jobs Discovery
         services.AddScoped<GeocodeAddressHandler>();
         services.AddScoped<ConvertAddressHandler>();
+        services.AddScoped<ReverseGeocodeHandler>();
         services.AddScoped<GetCategoriesHandler>();
         services.AddScoped<GetJobDetailHandler>();
         services.AddScoped<GetFeaturedJobsHandler>();
@@ -453,6 +455,13 @@ public static class DependencyInjection
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
         services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.RegisterDeviceTokenHandler>();
         services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.UnregisterDeviceTokenHandler>();
+
+        // Job Map Discovery (Mốc 1 & Mốc 2) & Journey Evaluation (Mốc 3)
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.SearchJobDiscovery.SearchJobDiscoveryHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetLocationJobs.GetLocationJobsHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetAreaCounts.GetAreaCountsHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetReferenceAreas.GetReferenceAreasHandler>();
+        services.AddScoped<CampusJob.Application.Features.Journeys.Queries.EvaluateJourney.EvaluateJourneyHandler>();
         return services;
     }
 }

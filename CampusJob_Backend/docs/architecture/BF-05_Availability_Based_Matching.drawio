@@ -1,0 +1,230 @@
+<mxfile host="app.diagrams.net" agent="CampusJob SRS Architect">
+  <diagram id="bf05-availability-matching" name="BF-05 Availability-Based Matching">
+    <mxGraphModel dx="2053" dy="1250" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2640" pageHeight="920" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" parent="1" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fontFamily=Helvetica;fontSize=20;fontStyle=1;fontColor=#0F172A;" value="BF-05 — Availability-Based Matching (Revised)" vertex="1">
+          <mxGeometry height="40" width="2300" x="300" y="16" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_box" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=8;fillColor=#FFFFFF;strokeColor=#94A3B8;strokeWidth=1.2;" value="" vertex="1">
+          <mxGeometry height="205" width="220" x="20" y="80" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_title" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=15;fontStyle=1;fontColor=#0F172A;" value="Process flow shapes" vertex="1">
+          <mxGeometry height="24" width="185" x="36" y="92" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_seeker_dot" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#63A4FF;strokeColor=#2563EB;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="22" width="22" x="38" y="128" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_seeker_lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=14;fontStyle=1;fontColor=#0F172A;" value="JOB SEEKER" vertex="1">
+          <mxGeometry height="24" width="155" x="72" y="127" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_sys_dot" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="22" width="22" x="38" y="164" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_sys_lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=14;fontStyle=1;fontColor=#0F172A;" value="CAMPUSJOB SYSTEM" vertex="1">
+          <mxGeometry height="24" width="155" x="72" y="163" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_dec_shape" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF3B0;strokeColor=#CA8A04;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="22" width="22" x="38" y="198" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_dec_lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=14;fontStyle=1;fontColor=#0F172A;" value="Decision / Branch" vertex="1">
+          <mxGeometry height="24" width="155" x="72" y="197" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_term_shape" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF9838;strokeColor=#C2410C;strokeWidth=1;" value="" vertex="1">
+          <mxGeometry height="16" width="26" x="36" y="238" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_term_lbl" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Helvetica;fontSize=14;fontStyle=1;fontColor=#0F172A;" value="Start / End" vertex="1">
+          <mxGeometry height="24" width="155" x="72" y="234" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_seeker_hdr" parent="1" style="rounded=0;whiteSpace=wrap;html=1;horizontal=0;fillColor=#63A4FF;strokeColor=#1E293B;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="JOB SEEKER" vertex="1">
+          <mxGeometry height="240" width="38" x="265" y="75" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_seeker_body" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.2;fontSize=16;" value="" vertex="1">
+          <mxGeometry height="240" width="2317" x="303" y="75" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_sys_hdr" parent="1" style="rounded=0;whiteSpace=wrap;html=1;horizontal=0;fillColor=#B5F5EC;strokeColor=#1E293B;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="CAMPUSJOB SYSTEM" vertex="1">
+          <mxGeometry height="570" width="38" x="265" y="315" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_sys_body" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#1E293B;strokeWidth=1.2;fontSize=16;" value="" vertex="1">
+          <mxGeometry height="570" width="2317" x="303" y="315" as="geometry" />
+        </mxCell>
+        <mxCell id="n_start" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF9838;strokeColor=#C2410C;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Start" vertex="1">
+          <mxGeometry height="38" width="76" x="325" y="165" as="geometry" />
+        </mxCell>
+        <mxCell id="n_open_rec" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#63A4FF;strokeColor=#2563EB;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Open Job&lt;br&gt;Recommendations" vertex="1">
+          <mxGeometry height="68" width="160" x="440" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="n_retry" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#63A4FF;strokeColor=#2563EB;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Retry&lt;br&gt;recommendations" vertex="1">
+          <mxGeometry height="68" width="160" x="1030" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="n_update_criteria" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#63A4FF;strokeColor=#2563EB;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Update schedule, GPS&lt;br&gt;or preferences" vertex="1">
+          <mxGeometry height="68" width="190" x="1310" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="d_adjust" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF3B0;strokeColor=#CA8A04;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Adjust schedule&lt;br&gt;or preferences?" vertex="1">
+          <mxGeometry height="92" width="180" x="1800" y="138" as="geometry" />
+        </mxCell>
+        <mxCell id="n_view_ranked" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#63A4FF;strokeColor=#2563EB;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="View ranked jobs &amp;amp;&lt;br&gt;4-factor breakdown" vertex="1">
+          <mxGeometry height="68" width="180" x="2060" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="n_select_job" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fillColor=#63A4FF;strokeColor=#2563EB;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Select job &amp;amp;&lt;br&gt;view details" vertex="1">
+          <mxGeometry height="68" width="150" x="2290" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="n_end" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF9838;strokeColor=#C2410C;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="End" vertex="1">
+          <mxGeometry height="38" width="84" x="2495" y="165" as="geometry" />
+        </mxCell>
+        <mxCell id="n_load_data" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Load profile, GPS, preferences&lt;br&gt;&amp;amp; 3 schedule sources&lt;/b&gt;&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="90" width="250" x="395" y="555" as="geometry" />
+        </mxCell>
+        <mxCell id="d_prefs" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF3B0;strokeColor=#CA8A04;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Preferences / GPS&lt;br&gt;configured?" vertex="1">
+          <mxGeometry height="92" width="150" x="695" y="554" as="geometry" />
+        </mxCell>
+        <mxCell id="n_fallback" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Apply safe default fallback&lt;/b&gt;" vertex="1">
+          <mxGeometry height="84" width="200" x="670" y="720" as="geometry" />
+        </mxCell>
+        <mxCell id="n_sql_onsite" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Query onsite OPEN jobs&lt;/b&gt;&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="84" width="200" x="910" y="558" as="geometry" />
+        </mxCell>
+        <mxCell id="n_sql_remote" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Query Remote jobs &amp;amp; merge&lt;/b&gt;&lt;div&gt;&lt;br/&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="92" width="220" x="1150" y="550" as="geometry" />
+        </mxCell>
+        <mxCell id="d_jobtype" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF3B0;strokeColor=#CA8A04;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="JobType?" vertex="1">
+          <mxGeometry height="84" width="106" x="1390" y="558" as="geometry" />
+        </mxCell>
+        <mxCell id="n_jt_specific" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Filter job_time_slots&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 15px;&quot;&gt;Vacancies &amp;gt; 0 &amp;amp; no conflict&lt;br&gt;with 3 schedule sources&lt;/font&gt;" vertex="1">
+          <mxGeometry height="74" width="195" x="1570" y="455" as="geometry" />
+        </mxCell>
+        <mxCell id="n_jt_recurring" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Filter job_recurring_shifts&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 15px;&quot;&gt;Vacancies &amp;gt; 0 &amp;amp; no conflict&lt;br&gt;with 3 schedule sources&lt;/font&gt;" vertex="1">
+          <mxGeometry height="74" width="207" x="1558" y="563" as="geometry" />
+        </mxCell>
+        <mxCell id="n_jt_project" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Check project eligibility&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 15px;&quot;&gt;Skip weekly schedule (ratio = 1.0);&lt;br&gt;exclude activeAppliedProjectJobIds&lt;/font&gt;" vertex="1">
+          <mxGeometry height="74" width="235" x="1550" y="671" as="geometry" />
+        </mxCell>
+        <mxCell id="d_any_match" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF3B0;strokeColor=#CA8A04;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontStyle=1;fontColor=#0F172A;" value="Any eligible&lt;br&gt;job found?" vertex="1">
+          <mxGeometry height="96" width="150" x="1815" y="552" as="geometry" />
+        </mxCell>
+        <mxCell id="n_show_empty" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Show empty state&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 15px;&quot;&gt;No matching jobs found;&lt;br&gt;suggest relaxing criteria&lt;/font&gt;" vertex="1">
+          <mxGeometry height="68" width="180" x="1800" y="340" as="geometry" />
+        </mxCell>
+        <mxCell id="n_normalize" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Normalize 4 scores (0–1) &amp;amp;&lt;br&gt;re-normalize active weights&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 15px;&quot;&gt;D, S, C, Sched (0.0–3.0); drop non-applicable&lt;br&gt;weights (Remote, Project, no min salary)&lt;/font&gt;" vertex="1">
+          <mxGeometry height="130" width="245" x="2025" y="520" as="geometry" />
+        </mxCell>
+        <mxCell id="n_compute_sort" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#B5F5EC;strokeColor=#0D9488;strokeWidth=1.2;fontFamily=Helvetica;fontSize=16;fontColor=#0F172A;" value="&lt;b&gt;Compute Match Score (0–100%),&lt;br&gt;build reasons &amp;amp; sort DESC&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 15px;&quot;&gt;Order by MatchScore DESC, Urgent DESC&lt;/font&gt;" vertex="1">
+          <mxGeometry height="88" width="250" x="2329" y="541" as="geometry" />
+        </mxCell>
+        <mxCell id="e_start_open" edge="1" parent="1" source="n_start" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;fontSize=16;" target="n_open_rec" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_open_load" edge="1" parent="1" source="n_open_rec" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;fontSize=16;" target="n_load_data" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_load_prefs" edge="1" parent="1" source="n_load_data" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;fontSize=16;" target="d_prefs" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_prefs_yes" edge="1" parent="1" source="d_prefs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;strokeWidth=1.4;fontColor=#15803D;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;" target="n_sql_onsite" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_prefs_no" edge="1" parent="1" source="d_prefs" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#D97706;strokeWidth=1.4;fontColor=#B45309;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="n_fallback" value="No (fallback)">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_fallback_sql" edge="1" parent="1" source="n_fallback" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;fontSize=16;" target="n_sql_onsite" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1010" y="761" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_onsite_remote" edge="1" parent="1" source="n_sql_onsite" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;fontSize=16;entryX=-0.005;entryY=0.547;entryDx=0;entryDy=0;entryPerimeter=0;" target="n_sql_remote" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_remote_jt" edge="1" parent="1" source="n_sql_remote" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;fontSize=16;exitX=0.994;exitY=0.547;exitDx=0;exitDy=0;exitPerimeter=0;" target="d_jobtype" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_jt_specific" edge="1" parent="1" source="d_jobtype" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;fontColor=#0F172A;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="n_jt_specific" value="SpecificShift">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1443" y="492" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_jt_recurring" edge="1" parent="1" source="d_jobtype" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;fontColor=#0F172A;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="n_jt_recurring" value="Recurring">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_jt_project" edge="1" parent="1" source="d_jobtype" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;fontColor=#0F172A;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="n_jt_project" value="ProjectDeadline">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1443" y="708" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_spec_any" edge="1" parent="1" source="n_jt_specific" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=16;" target="d_any_match" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1790" y="492" />
+              <mxPoint x="1790" y="600" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_rec_any" edge="1" parent="1" source="n_jt_recurring" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=16;" target="d_any_match" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_proj_any" edge="1" parent="1" source="n_jt_project" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;fontSize=16;" target="d_any_match" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1790" y="708" />
+              <mxPoint x="1790" y="600" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_any_no" edge="1" parent="1" source="d_any_match" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#DC2626;strokeWidth=1.4;fontColor=#B91C1C;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="n_show_empty" value="No">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_empty_adjust" edge="1" parent="1" source="n_show_empty" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;fontSize=16;" target="d_adjust" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_adjust_yes" edge="1" parent="1" source="d_adjust" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;strokeWidth=1.4;fontColor=#15803D;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="n_update_criteria" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_update_retry" edge="1" parent="1" source="n_update_criteria" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;fontSize=16;" target="n_retry" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_retry_load" edge="1" parent="1" source="n_retry" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;fontColor=#334155;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.7;entryY=0;entryDx=0;entryDy=0;" target="n_load_data" value="Reload fresh data">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1110" y="365" />
+              <mxPoint x="570" y="365" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_adjust_no" edge="1" parent="1" source="d_adjust" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#DC2626;strokeWidth=1.4;fontColor=#B91C1C;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="n_end" value="No">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1890" y="102" />
+              <mxPoint x="2537" y="102" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_any_yes" edge="1" parent="1" source="d_any_match" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#16A34A;strokeWidth=1.4;fontColor=#15803D;fontStyle=1;fontSize=16;labelBackgroundColor=#FFFFFF;endArrow=classic;endFill=1;" target="n_normalize" value="Yes">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_norm_compute" edge="1" parent="1" source="n_normalize" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;fontSize=16;" target="n_compute_sort" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_compute_view" edge="1" parent="1" source="n_compute_sort" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;fontSize=16;" target="n_view_ranked" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2440" y="375" />
+              <mxPoint x="2150" y="375" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e_view_select" edge="1" parent="1" source="n_view_ranked" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;fontSize=16;" target="n_select_job" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e_select_end" edge="1" parent="1" source="n_select_job" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#334155;strokeWidth=1.4;endArrow=classic;endFill=1;fontSize=16;" target="n_end" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

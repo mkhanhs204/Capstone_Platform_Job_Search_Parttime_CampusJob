@@ -232,7 +232,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     cap = (jobConfirmedCount, jobActiveOfferedCount, Math.Max(0, job.Vacancies - (jobConfirmedCount + jobActiveOfferedCount)));
                     vacancies = job.Vacancies;
                     projectDeadline = (a.Job ?? job).Deadline;
-                    workDate = projectDeadline.HasValue ? DateOnly.FromDateTime(projectDeadline.Value) : DateOnly.MinValue;
+                    workDate = projectDeadline.HasValue
+                        ? DateOnly.FromDateTime(VietnamTimeHelper.ToVietnamTime(projectDeadline.Value))
+                        : DateOnly.MinValue;
                     startTime = TimeSpan.Zero;
                     endTime = TimeSpan.Zero;
                 }
@@ -252,7 +254,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                 var resultsByCriterionId = a.ApplicationCriteriaResults
                     .GroupBy(cr => cr.CriterionId)
-                    .ToDictionary(g => g.Key, g => g.First());
+                    .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
 
                 var criteriaBadges = job.JobCandidateCriteria
                     .OrderBy(c => c.Id)

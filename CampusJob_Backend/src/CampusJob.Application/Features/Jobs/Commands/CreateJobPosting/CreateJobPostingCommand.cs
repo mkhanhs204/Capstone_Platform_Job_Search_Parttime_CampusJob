@@ -18,6 +18,8 @@ public record CreateJobPostingCommand
     public string Address { get; init; } = string.Empty;
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
+    public JobLocationOrigin? LocationOrigin { get; init; }
+    public bool IsGeocodeFallback { get; init; } = false;
     public decimal? Salary { get; init; }
     public SalaryType SalaryType { get; init; } = SalaryType.Hourly;
     public JobType JobType { get; init; } = JobType.SpecificShift;

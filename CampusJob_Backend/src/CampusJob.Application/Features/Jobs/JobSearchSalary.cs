@@ -7,11 +7,15 @@ namespace CampusJob.Application.Features.Jobs;
 public static class JobSearchSalary
 {
     public static bool HasSalaryFilter(JobSearchCriteriaDto criteria) =>
-        (criteria.MinSalary.HasValue && criteria.MinSalary.Value > 0)
+        criteria.SalaryType.HasValue
+        || (criteria.MinSalary.HasValue && criteria.MinSalary.Value > 0)
         || (criteria.MaxSalary.HasValue && criteria.MaxSalary.Value > 0);
 
     public static bool Matches(Job job, JobSearchCriteriaDto criteria)
     {
+        if (criteria.SalaryType.HasValue && job.SalaryType != criteria.SalaryType.Value)
+            return false;
+
         var hasMin = criteria.MinSalary.HasValue && criteria.MinSalary.Value > 0;
         var hasMax = criteria.MaxSalary.HasValue && criteria.MaxSalary.Value > 0;
         if (!hasMin && !hasMax) return true;

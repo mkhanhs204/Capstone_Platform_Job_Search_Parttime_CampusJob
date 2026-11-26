@@ -173,29 +173,31 @@ public class UpdateJobVisibilityHandlerTests
         Assert.Equal(ErrorCode.CannotUnhideRejectedJob, ex.ErrorCode);
     }
 
-    [Fact]
-    public async Task HandleAsync_ShouldAllowHiding_EvenWhenJobIsRejected()
+    [Theory]
+    [InlineData(JobAiModerationStatus.Rejected, JobManagerModerationStatus.NotRequired)]
+    [InlineData(JobAiModerationStatus.Flagged, JobManagerModerationStatus.Rejected)]
+    public async Task HandleAsync_ShouldThrowJobStatusNotEditable_WhenHidingRejectedJob(
+        JobAiModerationStatus aiStatus,
+        JobManagerModerationStatus managerStatus)
     {
-        // Arrange: Tin bị Rejected nhưng Recruiter gọi ẩn tiếp (IsHidden = true) -> Hợp lệ
+        // Arrange: Tin đã bị từ chối kiểm duyệt thì không cho phép thao tác ẩn/hiện nữa
         var job = CreateSampleJob(
             jobId: 100,
             recruiterId: "recruiter_test_1",
             isHidden: false,
-            aiStatus: JobAiModerationStatus.Rejected);
+            aiStatus: aiStatus,
+            managerStatus: managerStatus);
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
         var command = new UpdateJobVisibilityCommand(IsHidden: true, JobId: 100);
 
-        // Act
-        var result = await handler.HandleAsync(command);
-
-        // Assert
-        Assert.True(result.IsSuccess);
-        Assert.True(result.Value.IsHidden);
-        Assert.True(job.IsHidden);
-        Assert.Equal(1, _jobRepo.UpdateCallCount);
-        Assert.Equal(1, _unitOfWork.SaveChangesCallCount);
+        // Act & Assert
+        var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
+        Assert.False(job.IsHidden);
+        Assert.Equal(0, _jobRepo.UpdateCallCount);
+        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
     }
 
     // =========================================================================

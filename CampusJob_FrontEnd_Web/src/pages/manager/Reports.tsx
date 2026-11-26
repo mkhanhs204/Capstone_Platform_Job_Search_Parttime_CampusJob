@@ -1741,7 +1741,7 @@ export default function Reports() {
                         {applicationDetail.coverLetter && (
                           <div>
                             <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                              Thư ứng tuyển
+                              Lời nhắn từ ứng viên
                             </p>
                             <p className="rounded-xl bg-slate-50 border border-slate-100 p-3 text-xs text-slate-800 leading-relaxed whitespace-pre-wrap max-h-32 overflow-y-auto">
                               {applicationDetail.coverLetter}

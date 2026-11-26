@@ -355,6 +355,55 @@ public class UpdateJobCriteriaHandlerTests
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldBypassAiModerationAndMoveToPending_WhenJobIsChangesRequested()
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.AiModerationStatus = JobAiModerationStatus.Flagged;
+        _jobRepo.JobToReturn = job;
+        _aiClient.Response = new(AiAnalysisStatus.Failed, [], "AI must not be invoked when ChangesRequested.");
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "IELTS", CriterionValue = "6.5 trở lên", IsRequired = true }
+            }
+        };
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.Single(job.JobCandidateCriteria);
+        Assert.Equal("IELTS", job.JobCandidateCriteria.First().CriterionName);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowUpdatingCriteria_WhenDraftJobHasPastExpiredAtUtc()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.ExpiredAtUtc = DateTime.UtcNow.AddDays(-3);
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "Kinh nghiệm", CriterionValue = "Ít nhất 6 tháng", IsRequired = true }
+            }
+        };
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(job.JobCandidateCriteria);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES
     // =========================================================================

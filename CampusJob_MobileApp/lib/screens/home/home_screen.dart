@@ -11,12 +11,14 @@ import '../../models/preference_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/campusjob_logo.dart';
 import '../jobs/job_detail_screen.dart';
 import '../jobs/job_discovery_screen.dart';
 import '../jobs/job_filter_sheet.dart';
+import '../map/job_map_explorer_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/profile_workspace_screen.dart';
 
@@ -42,7 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _searchController = TextEditingController();
   final _bannerController = PageController();
   int _bannerIndex = 0;
-  bool _isLocating = false;
+  final bool _isLocating = false;
 
   @override
   void initState() {
@@ -55,13 +57,25 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadData() async {
     final jobProvider = context.read<JobProvider>();
     final authProvider = context.read<AuthProvider>();
+    final isSeeker = authProvider.isAuthenticated &&
+        (authProvider.currentUser?.isJobSeeker ?? false);
+    if (isSeeker) {
+      final profileProvider = context.read<ProfileProvider>();
+      if (profileProvider.profile == null) {
+        await profileProvider.fetchProfile();
+      }
+      if (!mounted) return;
+      final prof = profileProvider.profile;
+      if (prof != null) {
+        jobProvider.syncProfileLocation(prof.latitude, prof.longitude);
+      }
+    }
     await Future.wait([
       jobProvider.fetchCategories(),
       jobProvider.fetchUrgentJobs(),
       jobProvider.fetchFeaturedJobs(),
       jobProvider.searchJobs(),
-      if (authProvider.isAuthenticated &&
-          (authProvider.currentUser?.isJobSeeker ?? false)) ...[
+      if (isSeeker) ...[
         jobProvider.fetchMatchingJobs(),
         jobProvider.fetchSavedJobs(),
         context.read<NotificationProvider>().fetchNotifications(),
@@ -69,25 +83,21 @@ class _HomeScreenState extends State<HomeScreen> {
     ]);
   }
 
-  Future<void> _handleNearMe() async {
-    setState(() => _isLocating = true);
-    final pos = await LocationService().getCurrentPosition();
-    if (!mounted) return;
-    setState(() => _isLocating = false);
-
-    if (pos != null) {
-      final jobProvider = context.read<JobProvider>();
-      jobProvider.updateUserLocation(pos.latitude, pos.longitude);
-      await jobProvider.searchJobs();
-      if (mounted) widget.onOpenSearch();
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Không thể lấy vị trí. Vui lòng bật định vị thiết bị.'),
-          backgroundColor: AppColors.warning,
+  void _openFullScreenMap({bool autoTriggerGps = false}) {
+    final kw = _searchController.text.trim();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JobMapExplorerScreen(
+          initialKeyword: kw.isNotEmpty ? kw : null,
+          autoTriggerGps: autoTriggerGps,
         ),
-      );
-    }
+      ),
+    );
+  }
+
+  Future<void> _handleNearMe() async {
+    _openFullScreenMap(autoTriggerGps: true);
   }
 
   Future<void> _handleUrgentJobs() async {
@@ -235,6 +245,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   _SearchFilterRow(
                     controller: _searchController,
                     onSubmitted: _handleSearchSubmit,
+                    onOpenMap: () => _openFullScreenMap(),
                     onOpenFilters: () async {
                       final applied = await showModalBottomSheet<bool>(
                         context: context,
@@ -353,8 +364,8 @@ class _HomeScreenState extends State<HomeScreen> {
                             )
                           : _EmptyJobsPlaceholder(
                               message:
-                                  'Chưa có gợi ý khớp với lịch rảnh hiện tại. Hãy cập nhật lịch rảnh của bạn!',
-                              actionLabel: 'Cập nhật lịch rảnh',
+                                  'Chưa có gợi ý khớp với lịch cá nhân hiện tại. Hãy cập nhật lịch cá nhân của bạn!',
+                              actionLabel: 'Cập nhật lịch cá nhân',
                               onRetry: widget.onOpenSchedule,
                             ),
                     ),
@@ -471,11 +482,13 @@ class _HomeHeader extends StatelessWidget {
 class _SearchFilterRow extends StatelessWidget {
   final TextEditingController controller;
   final ValueChanged<String> onSubmitted;
+  final VoidCallback onOpenMap;
   final VoidCallback onOpenFilters;
 
   const _SearchFilterRow({
     required this.controller,
     required this.onSubmitted,
+    required this.onOpenMap,
     required this.onOpenFilters,
   });
 
@@ -522,7 +535,52 @@ class _SearchFilterRow extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(width: 10),
+        const SizedBox(width: 8),
+        Tooltip(
+          message: 'Xem việc làm trên bản đồ',
+          child: Material(
+            color: AppColors.primary,
+            borderRadius: BorderRadius.circular(16),
+            child: InkWell(
+              onTap: onOpenMap,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                height: 48,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primary.withValues(alpha: 0.25),
+                      blurRadius: 10,
+                      offset: const Offset(0, 3),
+                    ),
+                  ],
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.map_outlined,
+                      color: Colors.white,
+                      size: 20,
+                    ),
+                    SizedBox(width: 4),
+                    Text(
+                      'Bản đồ',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
         Material(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
@@ -791,7 +849,7 @@ class _QuickActionsRow extends StatelessWidget {
       children: [
         Expanded(
           child: _QuickActionItem(
-            label: 'Lịch rảnh',
+            label: 'Lịch cá nhân',
             bgColor: const Color(0xFFF0F6FF),
             iconBgColor: const Color(0xFFDBEAFE),
             iconColor: const Color(0xFF2563EB),
@@ -825,7 +883,7 @@ class _QuickActionsRow extends StatelessWidget {
         const SizedBox(width: 8),
         Expanded(
           child: _QuickActionItem(
-            label: 'Việc đã lưu',
+            label: 'Việc của tôi',
             bgColor: const Color(0xFFEEFBF3),
             iconBgColor: const Color(0xFFD1FAE5),
             iconColor: const Color(0xFF16A34A),

@@ -1059,7 +1059,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                             label: isProject
                                 ? 'Dự án / Freelance'
                                 : (isRecurring
-                                    ? 'Part-time cố định tuần'
+                                    ? 'Part-time định kỳ'
                                     : 'Theo ca cụ thể'),
                             bgColor: AppColors.sky,
                             textColor: AppColors.primary,

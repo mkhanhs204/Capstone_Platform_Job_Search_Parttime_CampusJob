@@ -48,7 +48,7 @@ public static class JobSearchSchedule
         // Projects have no scheduled occurrence; date/hour filters do not match them.
     }
 
-    private static bool HoursMatch(TimeSpan start, TimeSpan end, JobSearchCriteriaDto criteria)
+    public static bool HoursMatch(TimeSpan start, TimeSpan end, JobSearchCriteriaDto criteria)
     {
         var oneDay = TimeSpan.FromDays(1);
         var shiftEnd = end < start ? end.Add(oneDay) : end;

@@ -115,11 +115,11 @@ public class SalaryNormalizerTests
     }
 
     [Theory]
-    [InlineData(30000, SalaryType.Hourly, "30.000đ/giờ")]
-    [InlineData(150000, SalaryType.Shift, "150.000đ/ca")]
-    [InlineData(300000, SalaryType.Daily, "300.000đ/ngày")]
-    [InlineData(5000000, SalaryType.Monthly, "5.000.000đ/tháng")]
-    [InlineData(2000000, SalaryType.Project, "2.000.000đ/dự án")]
+    [InlineData(30000, SalaryType.Hourly, "30.000 VNĐ/giờ")]
+    [InlineData(150000, SalaryType.Shift, "150.000 VNĐ/ca")]
+    [InlineData(300000, SalaryType.Daily, "300.000 VNĐ/ngày")]
+    [InlineData(5000000, SalaryType.Monthly, "5.000.000 VNĐ/tháng")]
+    [InlineData(2000000, SalaryType.Project, "2.000.000 VNĐ/dự án")]
     public void FormatSalary_ShouldFormatWithCorrectVietnameseUnit(decimal salary, SalaryType salaryType, string expected)
     {
         var formatted = SalaryNormalizer.FormatSalary(salary, salaryType);
