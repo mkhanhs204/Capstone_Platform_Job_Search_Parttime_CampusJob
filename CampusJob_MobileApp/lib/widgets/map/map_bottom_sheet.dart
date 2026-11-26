@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
@@ -207,6 +209,68 @@ class MapJobsBottomSheet extends StatelessWidget {
     required this.onCheckJourneyForJob,
   });
 
+  static const double _midSnapSize = 0.42;
+  static const double _maxSnapSize = 0.84;
+
+  void _animateTo(double target) {
+    if (!controller.isAttached) return;
+    controller.animateTo(
+      target,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
+  void _handleHeaderTap(double minSize) {
+    if (!controller.isAttached) return;
+    final current = controller.size;
+    if (current < _midSnapSize - 0.06) {
+      _animateTo(_midSnapSize);
+    } else if (current < _maxSnapSize - 0.08) {
+      _animateTo(_maxSnapSize);
+    } else {
+      _animateTo(minSize);
+    }
+  }
+
+  void _handleHeaderDragUpdate(
+    DragUpdateDetails details,
+    double maxHeight,
+    double minSize,
+  ) {
+    if (!controller.isAttached || maxHeight <= 0) return;
+    final next =
+        (controller.size - details.delta.dy / maxHeight).clamp(minSize, _maxSnapSize);
+    controller.jumpTo(next);
+  }
+
+  void _handleHeaderDragEnd(DragEndDetails details, double minSize) {
+    if (!controller.isAttached) return;
+    final velocity = details.primaryVelocity ?? 0;
+    final current = controller.size;
+
+    if (velocity < -260) {
+      _animateTo(current < _midSnapSize - 0.04 ? _midSnapSize : _maxSnapSize);
+      return;
+    }
+    if (velocity > 260) {
+      _animateTo(current > _midSnapSize + 0.04 ? _midSnapSize : minSize);
+      return;
+    }
+
+    final stops = [minSize, _midSnapSize, _maxSnapSize];
+    double nearest = stops.first;
+    double bestDist = (current - nearest).abs();
+    for (final stop in stops.skip(1)) {
+      final d = (current - stop).abs();
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = stop;
+      }
+    }
+    _animateTo(nearest);
+  }
+
   @override
   Widget build(BuildContext context) {
     final multiPin = provider.hasMultiJobPinSelected
@@ -215,286 +279,374 @@ class MapJobsBottomSheet extends StatelessWidget {
     final items = provider.displayedSheetItems;
     final evalMap = provider.journeyEvaluationMap;
 
-    return DraggableScrollableSheet(
-      controller: controller,
-      initialChildSize: 0.088,
-      minChildSize: 0.088,
-      maxChildSize: 0.84,
-      snap: true,
-      snapSizes: const [0.088, 0.42, 0.84],
-      builder: (context, scrollController) {
-        return Container(
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-            border: const Border(
-              top: BorderSide(color: Color(0xFFE2E8F0)),
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: const Color(0xFF0F172A).withValues(alpha: 0.18),
-                blurRadius: 24,
-                offset: const Offset(0, -6),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final maxHeight = constraints.maxHeight > 0 ? constraints.maxHeight : 640.0;
+        final minSize = (74.0 / maxHeight).clamp(0.10, 0.24);
+
+        return DraggableScrollableSheet(
+          controller: controller,
+          initialChildSize: minSize,
+          minChildSize: minSize,
+          maxChildSize: _maxSnapSize,
+          snap: true,
+          snapSizes: [minSize, _midSnapSize, _maxSnapSize],
+          builder: (context, scrollController) {
+            return Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(22)),
+                border: const Border(
+                  top: BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F172A).withValues(alpha: 0.18),
+                    blurRadius: 24,
+                    offset: const Offset(0, -6),
+                  ),
+                ],
               ),
-            ],
-          ),
-          child: CustomScrollView(
-            controller: scrollController,
-            slivers: [
-              // Tay nắm kéo & tiêu đề số lượng việc
-              SliverToBoxAdapter(
-                child: Column(
-                  children: [
-                    const SizedBox(height: 9),
-                    Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFCBD5E1),
-                        borderRadius: BorderRadius.circular(999),
+              child: Column(
+                children: [
+                  // Tay nắm kéo trực tiếp (hỗ trợ cả chuột Desktop/Web lẫn chạm Mobile) + chạm để mở/thu gọn
+                  MouseRegion(
+                    cursor: SystemMouseCursors.grab,
+                    child: GestureDetector(
+                      key: const ValueKey('map-bottom-sheet-handle'),
+                      behavior: HitTestBehavior.opaque,
+                      dragStartBehavior: DragStartBehavior.down,
+                      onTap: () => _handleHeaderTap(minSize),
+                      onVerticalDragUpdate: (details) =>
+                          _handleHeaderDragUpdate(details, maxHeight, minSize),
+                      onVerticalDragEnd: (details) =>
+                          _handleHeaderDragEnd(details, minSize),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: 9),
+                            Container(
+                              width: 40,
+                              height: 4,
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFCBD5E1),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                            ),
+                            Padding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(16, 10, 16, 12),
+                              child: multiPin != null
+                                  ? Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            '📍 ${multiPin.jobCount} việc tại ${multiPin.items.isNotEmpty ? multiPin.items.first.address.split(',').first : 'địa điểm này'}',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        InkWell(
+                                          onTap: provider.closeSelectedPin,
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          child: Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 10,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: const Color(0xFFEEF4FF),
+                                              borderRadius:
+                                                  BorderRadius.circular(999),
+                                              border: Border.all(
+                                                color: AppColors.primary
+                                                    .withValues(alpha: 0.3),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              '← Tất cả (${provider.totals.jobCount})',
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w800,
+                                                color: AppColors.primary,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    )
+                                  : ListenableBuilder(
+                                      listenable: controller,
+                                      builder: (context, _) {
+                                        final isExpanded =
+                                            controller.isAttached &&
+                                                controller.size > minSize + 0.08;
+                                        return Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                provider.searching
+                                                    ? 'Đang tải việc làm…'
+                                                    : '${provider.totals.jobCount} việc làm trong khu vực này',
+                                                textAlign: TextAlign.center,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: Color(0xFF0F172A),
+                                                ),
+                                              ),
+                                            ),
+                                            if (provider
+                                                    .totals.remoteJobCount >
+                                                0) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                  horizontal: 7,
+                                                  vertical: 2,
+                                                ),
+                                                decoration: BoxDecoration(
+                                                  color:
+                                                      const Color(0xFFECFDF5),
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                          999),
+                                                ),
+                                                child: Text(
+                                                  '+${provider.totals.remoteJobCount} Online',
+                                                  style: const TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: Color(0xFF047857),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            const SizedBox(width: 4),
+                                            Icon(
+                                              isExpanded
+                                                  ? Icons
+                                                      .keyboard_arrow_down_rounded
+                                                  : Icons
+                                                      .keyboard_arrow_up_rounded,
+                                              size: 20,
+                                              color: const Color(0xFF64748B),
+                                            ),
+                                          ],
+                                        );
+                                      },
+                                    ),
+                            ),
+                            const Divider(height: 1, color: Color(0xFFF1F5F9)),
+                          ],
+                        ),
                       ),
                     ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-                      child: multiPin != null
-                          ? Wrap(
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                Text(
-                                  '📍 ${multiPin.jobCount} việc tại ${multiPin.items.isNotEmpty ? multiPin.items.first.address.split(',').first : 'địa điểm này'}',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w800,
-                                    color: Color(0xFF0F172A),
-                                  ),
-                                ),
-                                InkWell(
-                                  onTap: provider.closeSelectedPin,
-                                  borderRadius: BorderRadius.circular(999),
-                                  child: Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 10,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFEEF4FF),
-                                      borderRadius: BorderRadius.circular(999),
-                                      border: Border.all(
-                                        color: AppColors.primary
-                                            .withValues(alpha: 0.3),
+                  ),
+
+                  // Nội dung danh sách bên trong (kéo được cả chuột lẫn cảm ứng kể cả khi danh sách ngắn)
+                  Expanded(
+                    child: ScrollConfiguration(
+                      behavior: ScrollConfiguration.of(context).copyWith(
+                        dragDevices: const {
+                          PointerDeviceKind.touch,
+                          PointerDeviceKind.mouse,
+                          PointerDeviceKind.stylus,
+                          PointerDeviceKind.invertedStylus,
+                          PointerDeviceKind.trackpad,
+                        },
+                      ),
+                      child: CustomScrollView(
+                        controller: scrollController,
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        slivers: [
+                          // Thanh sắp xếp & lọc đạt mốc bắt buộc
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+                              child: Row(
+                                children: [
+                                  if (provider.isJourneyActive &&
+                                      provider.journeyResult?.afterShift !=
+                                          null)
+                                    Expanded(
+                                      child: InkWell(
+                                        onTap: () =>
+                                            provider.setOnlyRequiredJourney(
+                                          !provider.onlyRequiredJourney,
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            SizedBox(
+                                              width: 20,
+                                              height: 20,
+                                              child: Checkbox(
+                                                value: provider
+                                                    .onlyRequiredJourney,
+                                                onChanged: (v) => provider
+                                                    .setOnlyRequiredJourney(
+                                                  v == true,
+                                                ),
+                                                materialTapTargetSize:
+                                                    MaterialTapTargetSize
+                                                        .shrinkWrap,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            const Flexible(
+                                              child: Text(
+                                                'Chỉ hiện ca kịp mốc bắt buộc',
+                                                style: TextStyle(
+                                                  fontSize: 11.5,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    )
+                                  else
+                                    const Spacer(),
+                                  if (multiPin == null) ...[
+                                    const Text(
+                                      'Sắp xếp: ',
+                                      style: TextStyle(
+                                        fontSize: 11.5,
+                                        color: Color(0xFF64748B),
                                       ),
                                     ),
-                                    child: Text(
-                                      '← Xem tất cả (${provider.totals.jobCount})',
+                                    DropdownButton<String>(
+                                      value: provider.sortBy,
+                                      isDense: true,
+                                      underline: const SizedBox.shrink(),
                                       style: const TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.primary,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Flexible(
-                                  child: Text(
-                                    provider.searching
-                                        ? 'Đang tải việc làm…'
-                                        : '${provider.totals.jobCount} việc làm trong khu vực này',
-                                    textAlign: TextAlign.center,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFF0F172A),
-                                    ),
-                                  ),
-                                ),
-                                if (provider.totals.remoteJobCount > 0) ...[
-                                  const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: const Color(0xFFECFDF5),
-                                      borderRadius: BorderRadius.circular(999),
-                                    ),
-                                    child: Text(
-                                      '+${provider.totals.remoteJobCount} Online',
-                                      style: const TextStyle(
-                                        fontSize: 10,
+                                        fontSize: 12,
                                         fontWeight: FontWeight.w700,
-                                        color: Color(0xFF047857),
+                                        color: Color(0xFF0F172A),
+                                      ),
+                                      items: const [
+                                        DropdownMenuItem(
+                                          value: 'createdAt',
+                                          child: Text('Mới nhất'),
+                                        ),
+                                        DropdownMenuItem(
+                                          value: 'salary',
+                                          child: Text('Lương cao nhất'),
+                                        ),
+                                      ],
+                                      onChanged: (val) {
+                                        if (val != null) {
+                                          provider.setSortBy(val);
+                                        }
+                                      },
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+
+                          if (items.isEmpty)
+                            const SliverToBoxAdapter(
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                    horizontal: 20, vertical: 28),
+                                child: Text(
+                                  'Chưa có việc làm còn chỗ khớp với điều kiện đang chọn trong vùng này.',
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                      fontSize: 13, color: Color(0xFF64748B)),
+                                ),
+                              ),
+                            )
+                          else
+                            SliverPadding(
+                              padding:
+                                  const EdgeInsets.fromLTRB(14, 4, 14, 12),
+                              sliver: SliverList.separated(
+                                itemCount: items.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(height: 10),
+                                itemBuilder: (context, index) {
+                                  final job = items[index];
+                                  return _MapSheetJobCard(
+                                    job: job,
+                                    journeyEval: evalMap[job.id],
+                                    travelMode: provider.journeyTravelMode,
+                                    onTap: () => onOpenJob(job),
+                                    onCheckJourney: () =>
+                                        onCheckJourneyForJob(job.id),
+                                  );
+                                },
+                              ),
+                            ),
+
+                          // Phân trang khi có nhiều trang và không đang xem cụm đa việc
+                          if (multiPin == null && provider.totalPages > 1)
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                                child: Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    OutlinedButton(
+                                      onPressed: provider.page > 1
+                                          ? () => provider
+                                              .goToPage(provider.page - 1)
+                                          : null,
+                                      child: const Text('← Trang trước',
+                                          style: TextStyle(fontSize: 12)),
+                                    ),
+                                    Text(
+                                      'Trang ${provider.page} / ${provider.totalPages}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: Color(0xFF475569),
                                       ),
                                     ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                    ),
-                    const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                  ],
-                ),
-              ),
-
-              // Thanh sắp xếp & lọc đạt mốc bắt buộc
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
-                  child: Row(
-                    children: [
-                      if (provider.isJourneyActive &&
-                          provider.journeyResult?.afterShift != null)
-                        Expanded(
-                          child: InkWell(
-                            onTap: () => provider.setOnlyRequiredJourney(
-                              !provider.onlyRequiredJourney,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: Checkbox(
-                                    value: provider.onlyRequiredJourney,
-                                    onChanged: (v) =>
-                                        provider.setOnlyRequiredJourney(
-                                      v == true,
+                                    OutlinedButton(
+                                      onPressed: provider.page <
+                                              provider.totalPages
+                                          ? () => provider
+                                              .goToPage(provider.page + 1)
+                                          : null,
+                                      child: const Text('Trang sau →',
+                                          style: TextStyle(fontSize: 12)),
                                     ),
-                                    materialTapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
+                                  ],
                                 ),
-                                const SizedBox(width: 6),
-                                const Flexible(
-                                  child: Text(
-                                    'Chỉ hiện ca kịp mốc bắt buộc',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
-                        )
-                      else
-                        const Spacer(),
-                      if (multiPin == null) ...[
-                        const Text(
-                          'Sắp xếp: ',
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        DropdownButton<String>(
-                          value: provider.sortBy,
-                          isDense: true,
-                          underline: const SizedBox.shrink(),
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF0F172A),
-                          ),
-                          items: const [
-                            DropdownMenuItem(
-                              value: 'createdAt',
-                              child: Text('Mới nhất'),
-                            ),
-                            DropdownMenuItem(
-                              value: 'salary',
-                              child: Text('Lương cao nhất'),
-                            ),
-                          ],
-                          onChanged: (val) {
-                            if (val != null) provider.setSortBy(val);
-                          },
-                        ),
-                      ],
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-
-              if (items.isEmpty)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-                    child: Text(
-                      'Chưa có việc làm còn chỗ khớp với điều kiện đang chọn trong vùng này.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
-                    ),
-                  ),
-                )
-              else
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(14, 4, 14, 12),
-                  sliver: SliverList.separated(
-                    itemCount: items.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final job = items[index];
-                      return _MapSheetJobCard(
-                        job: job,
-                        journeyEval: evalMap[job.id],
-                        travelMode: provider.journeyTravelMode,
-                        onTap: () => onOpenJob(job),
-                        onCheckJourney: () => onCheckJourneyForJob(job.id),
-                      );
-                    },
-                  ),
-                ),
-
-              // Phân trang khi có nhiều trang và không đang xem cụm đa việc
-              if (multiPin == null && provider.totalPages > 1)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        OutlinedButton(
-                          onPressed: provider.page > 1
-                              ? () => provider.goToPage(provider.page - 1)
-                              : null,
-                          child: const Text('← Trang trước',
-                              style: TextStyle(fontSize: 12)),
-                        ),
-                        Text(
-                          'Trang ${provider.page} / ${provider.totalPages}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: Color(0xFF475569),
-                          ),
-                        ),
-                        OutlinedButton(
-                          onPressed: provider.page < provider.totalPages
-                              ? () => provider.goToPage(provider.page + 1)
-                              : null,
-                          child: const Text('Trang sau →',
-                              style: TextStyle(fontSize: 12)),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
