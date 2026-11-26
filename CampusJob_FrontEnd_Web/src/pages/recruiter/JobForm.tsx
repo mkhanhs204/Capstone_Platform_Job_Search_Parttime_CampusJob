@@ -2719,8 +2719,12 @@ export default function JobForm({ id }: { id?: number }) {
                               maxLength={255}
                               value={address}
                               onChange={(e) => {
-                                setAddress(e.target.value)
-                                invalidateLocationForAddressChange()
+                                const nextVal = e.target.value
+                                const changedMeaningfully = nextVal.trim() !== address.trim()
+                                setAddress(nextVal)
+                                if (changedMeaningfully) {
+                                  invalidateLocationForAddressChange()
+                                }
                                 if (err.address) setErr((prev) => { const n = { ...prev }; delete n.address; return n })
                               }}
                               onBlur={() => {

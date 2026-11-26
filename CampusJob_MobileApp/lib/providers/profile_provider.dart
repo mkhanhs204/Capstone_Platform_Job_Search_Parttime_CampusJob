@@ -141,6 +141,27 @@ class ProfileProvider extends ChangeNotifier {
     return null;
   }
 
+  /// Tra cứu địa chỉ ngược từ tọa độ (lat, lng) qua Backend Reverse Geocode API
+  Future<String?> reverseGeocode(double latitude, double longitude) async {
+    try {
+      final response = await _dio.post(
+        ApiEndpoints.reverseGeocode,
+        data: {
+          'latitude': latitude,
+          'longitude': longitude,
+        },
+      );
+      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        final formatted = (data['formattedAddress'] as String?)?.trim();
+        if (formatted != null && formatted.isNotEmpty) {
+          return formatted;
+        }
+      }
+    } catch (_) {}
+    return null;
+  }
+
   /// Cập nhật địa chỉ nơi ở + tọa độ GPS (/api/job-seekers/me/address)
   Future<bool> updateAddress({
     required String address,

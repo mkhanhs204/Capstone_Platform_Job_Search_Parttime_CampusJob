@@ -40,6 +40,7 @@ class ApiEndpoints {
   // --- Common Lookup ---
   static const String categories = '/categories';
   static const String geocodeAddress = '/locations/geocode';
+  static const String reverseGeocode = '/locations/reverse-geocode';
 
   // --- Jobs (Discovery / Public / Detail) ---
   static const String jobs = '/jobs';
