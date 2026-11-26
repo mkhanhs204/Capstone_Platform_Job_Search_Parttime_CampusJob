@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
-import '../../core/storage/secure_storage.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/campusjob_logo.dart';
 import '../../widgets/custom_text_field.dart';
@@ -240,57 +239,6 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  void _showServerSettingsDialog() async {
-    final storage = SecureStorage();
-    final savedUrl = await storage.getBaseUrl();
-    final urlController = TextEditingController(
-      text: savedUrl ?? ApiClient().dio.options.baseUrl,
-    );
-    if (!mounted) return;
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cấu hình máy chủ API'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Mặc định Windows: http://localhost:5042/api\n'
-              'Mặc định Android Emulator: http://10.0.2.2:5042/api',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlController,
-              decoration: const InputDecoration(
-                labelText: 'Base URL',
-                hintText: 'http://localhost:5042/api',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final next = urlController.text.trim();
-              if (next.isNotEmpty) {
-                ApiClient().updateBaseUrl(next);
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Áp dụng'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final authProvider = context.watch<AuthProvider>();
@@ -310,29 +258,10 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
         ),
         child: SafeArea(
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    IconButton(
-                      tooltip: 'Cấu hình địa chỉ Backend',
-                      onPressed: _showServerSettingsDialog,
-                      icon: const Icon(
-                        Icons.settings_outlined,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Expanded(
-                child: Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.fromLTRB(24, 4, 24, 28),
-                    child: ConstrainedBox(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
+              child: ConstrainedBox(
                       constraints: BoxConstraints(
                         maxWidth: isWide ? 480 : 440,
                       ),
@@ -624,12 +553,9 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-    );
+        );
   }
 
   Widget _buildErrorBanner(BuildContext context, AuthProvider authProvider) {

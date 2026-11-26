@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/network/api_client.dart';
-import '../../core/storage/secure_storage.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../auth/register_screen.dart';
@@ -99,56 +97,6 @@ class GuestGateScreen extends StatelessWidget {
 class GuestAccountScreen extends StatelessWidget {
   const GuestAccountScreen({super.key});
 
-  Future<void> _showServerSettingsDialog(BuildContext context) async {
-    final storage = SecureStorage();
-    final savedUrl = await storage.getBaseUrl();
-    final controller = TextEditingController(
-      text: savedUrl ?? ApiClient().dio.options.baseUrl,
-    );
-
-    if (!context.mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cấu hình máy chủ API'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Nhập địa chỉ API Backend (ví dụ http://10.0.2.2:5042/api hoặc http://localhost:5042/api):',
-              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: controller,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'Base URL',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final next = controller.text.trim();
-              if (next.isNotEmpty) {
-                ApiClient().updateBaseUrl(next);
-              }
-              Navigator.pop(ctx);
-            },
-            child: const Text('Lưu'),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final auth = context.read<AuthProvider>();
@@ -156,13 +104,6 @@ class GuestAccountScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Cá nhân'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Cấu hình API Server',
-            onPressed: () => _showServerSettingsDialog(context),
-          ),
-        ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
@@ -305,22 +246,6 @@ class GuestAccountScreen extends StatelessWidget {
                           builder: (_) => const GuestPortalScreen(),
                         ),
                       ),
-                    ),
-                    const Divider(height: 1),
-                    ListTile(
-                      leading: const Icon(
-                        Icons.dns_outlined,
-                        color: AppColors.primary,
-                      ),
-                      title: const Text('Cài đặt máy chủ API'),
-                      subtitle: Text(
-                        ApiClient().dio.options.baseUrl,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 12),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => _showServerSettingsDialog(context),
                     ),
                   ],
                 ),
