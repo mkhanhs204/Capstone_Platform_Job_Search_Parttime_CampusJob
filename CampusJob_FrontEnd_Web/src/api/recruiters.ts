@@ -241,6 +241,7 @@ export interface CreateJobPayload {
   salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
+  hasPendingCoverImage?: boolean
   shifts?: CreateJobShiftPayload[]
   recurringShifts?: CreateRecurringShiftPayload[]
   candidateCriteria: CreateJobCriterionPayload[]
@@ -291,6 +292,7 @@ export interface UpdateJobPayload {
   salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
+  hasPendingCoverImage?: boolean
   shifts?: UpdateJobShiftPayload[]
   recurringShifts?: UpdateRecurringShiftPayload[]
   candidateCriteria: UpdateJobCriterionPayload[]
@@ -771,7 +773,7 @@ export interface CreateReportDto {
   targetType: "JOB" | "APPLICATION" | "USER" | "REVIEW" | "POST" | "COMMENT" | number
   targetId: string
   reason: string
-  evidenceImageUrls: string[]
+  evidenceImageUrls?: string[]
 }
 
 export interface CreateReportResultDto {
@@ -1099,13 +1101,26 @@ export const recruitersApi = {
     return data
   },
 
-  async uploadJobCover(id: number, file: File): Promise<string> {
+  async uploadJobCover(id: number, file: File): Promise<{
+    coverImageUrl: string
+    aiModerationStatus?: string
+    managerModerationStatus?: string
+    isHidden?: boolean
+    moderationSummary?: string | null
+  }> {
     const formData = new FormData()
     formData.append("file", file)
-    const { data } = await apiClient.put<{ coverImageUrl: string }>(`/jobs/${id}/cover-image`, formData, {
+    const { data } = await apiClient.put<{
+      coverImageUrl: string
+      aiModerationStatus?: string
+      managerModerationStatus?: string
+      isHidden?: boolean
+      moderationSummary?: string | null
+    }>(`/jobs/${id}/cover-image`, formData, {
       headers: { "Content-Type": "multipart/form-data" },
+      timeout: 65000,
     })
-    return data.coverImageUrl
+    return data
   },
 
   async removeJobCover(id: number): Promise<void> {
@@ -1256,7 +1271,7 @@ export const recruitersApi = {
       targetType: numericType,
       targetId: String(dto.targetId),
       reason: dto.reason,
-      evidenceImageUrls: dto.evidenceImageUrls,
+      evidenceImageUrls: dto.evidenceImageUrls ?? [],
     })
     return data
   },

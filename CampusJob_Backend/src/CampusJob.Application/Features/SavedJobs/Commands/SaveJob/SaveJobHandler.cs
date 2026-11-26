@@ -48,15 +48,18 @@ public class SaveJobHandler
                 SavedAtUtc = DateTime.UtcNow
             };
 
-            await _savedJobRepository.AddAsync(savedJob, cancellationToken);
             try
             {
+                await _savedJobRepository.AddAsync(savedJob, cancellationToken);
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+            catch (AppException ex) when (ex.ErrorCode == ErrorCode.ConcurrencyConflict)
+            {
+                // Concurrent duplicate save for the same (JobSeekerId, JobId) is idempotent (DEF-PERF-001).
             }
             catch (Exception ex) when (IsDuplicateSaveConflict(ex))
             {
-                // Concurrent duplicate save for the same (job_id, jobseeker_id) is idempotent.
-                return Result<string>.Success("Job saved successfully.");
+                // Raw DB duplicate key conflict for the same (job_id, jobseeker_id) is also idempotent.
             }
         }
 

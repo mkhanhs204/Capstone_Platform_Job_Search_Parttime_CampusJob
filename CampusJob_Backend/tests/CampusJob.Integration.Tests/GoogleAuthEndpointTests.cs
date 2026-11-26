@@ -12,7 +12,9 @@ using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Infrastructure.Integrations.Firebase;
 using CampusJob.Infrastructure.Integrations.Google;
+using Newtonsoft.Json.Linq;
 using CampusJob.Infrastructure.Security;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -376,10 +378,178 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         if (allowed) Assert.Equal(origin, response.Headers.GetValues("Access-Control-Allow-Origin").Single());
     }
 
+    [Theory]
+    [InlineData("JOBSEEKER")]
+    [InlineData("RECRUITER")]
+    public async Task MobileFirebaseLoginAuthenticatesReturningUserWithoutCookie(string role)
+    {
+        _store.AddUser("synced-user", "synced@gmail.com", role, _store.Identity.Subject);
+        _client.DefaultRequestHeaders.Remove("Cookie");
+
+        using var response = await _client.PostAsJsonAsync(
+            "/api/auth/google/login",
+            new { idToken = "firebase-id-token", clientType = "MOBILE", authProvider = "FIREBASE" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(_store.FirebaseVerifyCalled);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AUTHENTICATED", result.GetProperty("status").GetString());
+        var session = result.GetProperty("session");
+        Assert.Equal(role, session.GetProperty("user").GetProperty("role").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(session.GetProperty("refreshToken").GetString()));
+    }
+
+    [Fact]
+    public async Task MobileFirebaseLoginRegisterAndCompleteUsesBindingTokenWithoutCookie()
+    {
+        _client.DefaultRequestHeaders.Remove("Cookie");
+
+        using var loginResponse = await _client.PostAsJsonAsync(
+            "/api/auth/google/login",
+            new { idToken = "firebase-id-token", clientType = "MOBILE", authProvider = "FIREBASE" });
+
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        var loginJson = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("REGISTER_REQUIRED", loginJson.GetProperty("status").GetString());
+        var ticket = loginJson.GetProperty("ticket").GetString()!;
+        var bindingToken = loginJson.GetProperty("bindingToken").GetString()!;
+        Assert.Equal(64, bindingToken.Length);
+
+        // Wrong bindingToken is rejected
+        using var stolenResponse = await _client.PostAsJsonAsync(
+            "/api/auth/google/complete",
+            new { ticket, bindingToken = new string('A', 64), fullName = "Mobile Student", agreeTerms = true, clientType = "MOBILE" });
+        Assert.Equal(HttpStatusCode.Unauthorized, stolenResponse.StatusCode);
+
+        // Correct bindingToken completes signup and returns mobile session
+        using var completeResponse = await _client.PostAsJsonAsync(
+            "/api/auth/google/complete",
+            new { ticket, bindingToken, fullName = "Mobile Student", agreeTerms = true, clientType = "MOBILE" });
+        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
+        var completeJson = await completeResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("AUTHENTICATED", completeJson.GetProperty("status").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(completeJson.GetProperty("session").GetProperty("refreshToken").GetString()));
+        var created = Assert.Single(_store.Users);
+        Assert.Equal(_store.Identity.Subject, created.GoogleSubject);
+    }
+
+    [Fact]
+    public async Task MobileFirebaseLoginLinkRequiredCompletesWithPasswordAndBindingToken()
+    {
+        var user = _store.AddUser("existing-local", _store.Identity.Email, "JOBSEEKER", subject: null);
+        _client.DefaultRequestHeaders.Remove("Cookie");
+
+        using var loginResponse = await _client.PostAsJsonAsync(
+            "/api/auth/google/login",
+            new { idToken = "firebase-id-token", clientType = "MOBILE", authProvider = "FIREBASE" });
+
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+        var loginJson = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("LINK_REQUIRED", loginJson.GetProperty("status").GetString());
+        var ticket = loginJson.GetProperty("ticket").GetString()!;
+        var bindingToken = loginJson.GetProperty("bindingToken").GetString()!;
+
+        using var completeResponse = await _client.PostAsJsonAsync(
+            "/api/auth/google/complete",
+            new { ticket, bindingToken, password = "correct-password", clientType = "MOBILE" });
+        Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
+        Assert.Equal(_store.Identity.Subject, user.GoogleSubject);
+    }
+
+    [Theory]
+    [InlineData("MANAGER")]
+    [InlineData("ADMIN")]
+    public async Task MobileFirebaseLoginRejectsDisallowedRoles(string role)
+    {
+        _store.AddUser("mgr", "mgr@gmail.com", role, _store.Identity.Subject);
+        _client.DefaultRequestHeaders.Remove("Cookie");
+
+        using var response = await _client.PostAsJsonAsync(
+            "/api/auth/google/login",
+            new { idToken = "firebase-id-token", clientType = "MOBILE", authProvider = "FIREBASE" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Empty(_store.Sessions);
+    }
+
+    [Fact]
+    public async Task WebClientCannotBypassChallengeCookieWithFirebaseProvider()
+    {
+        _store.AddUser("web-user", _store.Identity.Email, "JOBSEEKER", _store.Identity.Subject);
+        _client.DefaultRequestHeaders.Remove("Cookie");
+
+        using var response = await _client.PostAsJsonAsync(
+            "/api/auth/google/login",
+            new { idToken = "firebase-id-token", clientType = "WEB", authProvider = "FIREBASE" });
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.False(_store.FirebaseVerifyCalled);
+        Assert.Empty(_store.Sessions);
+    }
+
+    [Fact]
+    public void FirebaseGoogleClaimsExtractor_ExtractsGoogleSubjectFromJObjectAndDictionary()
+    {
+        var jObjectClaims = new Dictionary<string, object>
+        {
+            ["email"] = "student@gmail.com",
+            ["email_verified"] = true,
+            ["name"] = "Sinh Vien",
+            ["picture"] = "https://lh3.googleusercontent.com/a/photo",
+            ["firebase"] = JObject.Parse("""{"sign_in_provider":"google.com","identities":{"google.com":["109876543210123456789"],"email":["student@gmail.com"]}}""")
+        };
+        var id1 = FirebaseGoogleClaimsExtractor.ExtractGoogleIdentity(jObjectClaims);
+        Assert.Equal("109876543210123456789", id1.Subject);
+        Assert.Equal("student@gmail.com", id1.Email);
+        Assert.True(id1.EmailVerified);
+        Assert.Equal("Sinh Vien", id1.FullName);
+
+        var dictClaims = new Dictionary<string, object>
+        {
+            ["email"] = "student2@gmail.com",
+            ["email_verified"] = true,
+            ["firebase"] = new Dictionary<string, object>
+            {
+                ["sign_in_provider"] = "google.com",
+                ["identities"] = new Dictionary<string, object>
+                {
+                    ["google.com"] = new List<object> { "101112223334445556667" }
+                }
+            }
+        };
+        var id2 = FirebaseGoogleClaimsExtractor.ExtractGoogleIdentity(dictClaims);
+        Assert.Equal("101112223334445556667", id2.Subject);
+    }
+
+    [Theory]
+    [InlineData("password", true)]
+    [InlineData("anonymous", true)]
+    [InlineData("google.com", false)]
+    public void FirebaseGoogleClaimsExtractor_RejectsNonGoogleOrUnverifiedClaims(string provider, bool emailVerified)
+    {
+        var claims = new Dictionary<string, object>
+        {
+            ["email"] = "student@gmail.com",
+            ["email_verified"] = emailVerified,
+            ["firebase"] = new Dictionary<string, object>
+            {
+                ["sign_in_provider"] = provider,
+                ["identities"] = new Dictionary<string, object>
+                {
+                    ["google.com"] = new List<object> { "101112223334445556667" }
+                }
+            }
+        };
+
+        var ex = Assert.Throws<AppException>(() => FirebaseGoogleClaimsExtractor.ExtractGoogleIdentity(claims));
+        Assert.Equal(ErrorCode.GoogleTokenInvalid, ex.ErrorCode);
+    }
+
     private sealed class Store : IUserRepository, IGoogleAccountRepository, IUnitOfWork, IGoogleTokenVerifier,
         IGoogleLoginChallengeService, IGoogleSignInTicketStore, IPasswordHasher, IAuthSessionService, IEmailSender
     {
         public GoogleIdentity Identity = new("google-subject", "student@gmail.com", true, null, "Student", null, null);
+        public bool FirebaseVerifyCalled;
         public GoogleLoginChallenge? LastChallenge;
         public ErrorCode? VerificationError;
         public bool LoginAllowed = true;
@@ -400,6 +570,11 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         }
         public Task<GoogleIdentity> VerifyAsync(string idToken, CancellationToken cancellationToken = default)
             => VerificationError is null ? Task.FromResult(Identity) : Task.FromException<GoogleIdentity>(new AppException(VerificationError));
+        public Task<GoogleIdentity> VerifyFirebaseAsync(string firebaseIdToken, CancellationToken cancellationToken = default)
+        {
+            FirebaseVerifyCalled = true;
+            return VerificationError is null ? Task.FromResult(Identity with { Nonce = null }) : Task.FromException<GoogleIdentity>(new AppException(VerificationError));
+        }
         public Task<GoogleLoginChallenge> CreateAsync(CancellationToken cancellationToken = default)
         {
             var challenge = new GoogleLoginChallenge(Guid.NewGuid().ToString("N") + Guid.NewGuid().ToString("N"),

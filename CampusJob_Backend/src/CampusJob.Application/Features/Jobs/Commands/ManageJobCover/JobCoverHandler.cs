@@ -1,23 +1,41 @@
+using System.Text.Json;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.Jobs.Commands.ManageJobCover;
+
+public sealed record JobCoverUploadResult(
+    string CoverImageUrl,
+    string AiModerationStatus,
+    string ManagerModerationStatus,
+    bool IsHidden,
+    string? ModerationSummary);
 
 public sealed class JobCoverHandler(
     ICurrentUser currentUser,
     IJobRepository jobs,
     IUnitOfWork unitOfWork,
     IFileStorage storage,
-    ILogger<JobCoverHandler> logger)
+    ILogger<JobCoverHandler> logger,
+    AnalyzeJobHandler? analyzeJobHandler = null,
+    IContentModerationPolicyRepository? moderationPolicies = null,
+    IModerationNotificationService? moderationNotifications = null,
+    IRecruiterRepository? recruiterRepository = null)
 {
     public const int MaxFileSize = 5 * 1024 * 1024;
 
     public async Task<string> UploadAsync(long jobId, Stream stream, string? contentType, long length,
+        CancellationToken cancellationToken = default)
+        => (await UploadWithModerationAsync(jobId, stream, contentType, length, cancellationToken)).CoverImageUrl;
+
+    public async Task<JobCoverUploadResult> UploadWithModerationAsync(long jobId, Stream stream, string? contentType, long length,
         CancellationToken cancellationToken = default)
     {
         var job = await GetEditableJobAsync(jobId, cancellationToken);
@@ -30,7 +48,10 @@ public sealed class JobCoverHandler(
         if (bytesRead != length || detected is null)
             throw new ValidationException("File", "Chọn ảnh JPEG, PNG hoặc WebP hợp lệ.");
 
-        using var image = new MemoryStream(bytes, 0, bytesRead, writable: false);
+        var imageBytes = new byte[bytesRead];
+        Buffer.BlockCopy(bytes, 0, imageBytes, 0, bytesRead);
+
+        using var image = new MemoryStream(imageBytes, writable: false);
         // Keep a flat public ID so the existing storage adapter can delete by URL.
         var imageUrl = await storage.UploadFileAsync(
             image,
@@ -41,7 +62,93 @@ public sealed class JobCoverHandler(
             throw new InvalidOperationException("Image storage returned an invalid job cover URL.");
 
         var previousUrl = job.CoverImageUrl;
+        var previousAiStatus = job.AiModerationStatus;
+        var previousManagerStatus = job.ManagerModerationStatus;
+        var previousConfidence = job.AiConfidenceScore;
+        var previousResultJson = job.AiModerationResultJson;
+        var previousIsHidden = job.IsHidden;
+        var previousFeaturedScore = job.FeaturedScore;
+        var previousFeaturedUpdatedAt = job.FeaturedScoreUpdatedAtUtc;
+
         job.CoverImageUrl = imageUrl;
+
+        string? moderationSummary = null;
+        bool shouldNotifyManagerPending = false;
+
+        if (job.Status == JobStatus.Open && analyzeJobHandler is not null)
+        {
+            var wasPendingCoverHold = previousAiStatus == JobAiModerationStatus.Pending;
+            var wasChangesRequested = previousManagerStatus == JobManagerModerationStatus.ChangesRequested;
+
+            try
+            {
+                var analysisResult = await analyzeJobHandler.HandleAsync(
+                    JobAiModeration.CreateCommand(job, [new AiModerationImage(imageBytes, detected.Value.NormalizedContentType)]),
+                    job.RecruiterId,
+                    cancellationToken);
+
+                await JobAiModeration.ApplyResultAsync(
+                    job,
+                    analysisResult.Value,
+                    moderationPolicies,
+                    cancellationToken,
+                    clearPendingHoldOnClean: wasPendingCoverHold && !wasChangesRequested,
+                    convertBlockedToFlagged: true,
+                    hideOnFindings: true);
+
+                // Bảo toàn luồng duyệt thủ công nếu Manager đã yêu cầu sửa hoặc đang chờ duyệt từ trước
+                if (wasChangesRequested || (!wasPendingCoverHold && previousManagerStatus == JobManagerModerationStatus.Pending))
+                {
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                }
+                else if (!wasPendingCoverHold
+                    && previousManagerStatus == JobManagerModerationStatus.Approved
+                    && job.AiModerationStatus == JobAiModerationStatus.Approved)
+                {
+                    job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+                }
+
+                var nowUtc = DateTime.UtcNow;
+                if (job.FeaturedScore <= 0 && JobPublicationRules.IsPublic(job, nowUtc))
+                {
+                    var recruiterProfile = recruiterRepository is not null
+                        ? await recruiterRepository.GetByIdAsync(job.RecruiterId, cancellationToken)
+                        : null;
+                    var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
+                    job.FeaturedScore = FeaturedJobScoring.Compute(
+                        new FeaturedJobScoringInput(
+                            job.Urgent,
+                            job.CreatedAtUtc == default ? nowUtc : job.CreatedAtUtc,
+                            ValidApplicationCount: 0,
+                            SaveCount: 0,
+                            ViewCount: job.ViewCount,
+                            HasAvailableShift: job.JobType switch
+                            {
+                                JobType.RecurringParttime => job.RecurringShifts.Count > 0,
+                                JobType.ProjectDeadline => true,
+                                _ => job.JobTimeSlots.Count > 0
+                            },
+                            RecruiterIsVerified: isVerifiedRecruiter,
+                            ConfirmedReportCount: 0,
+                            PendingReportCount: 0),
+                        nowUtc,
+                        new FeaturedJobScoringWeights());
+                    job.FeaturedScoreUpdatedAtUtc = nowUtc;
+                }
+
+                moderationSummary = ExtractSummary(job.AiModerationResultJson) ?? analysisResult.Value.Summary;
+                shouldNotifyManagerPending = job.ManagerModerationStatus == JobManagerModerationStatus.Pending;
+            }
+            catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
+            {
+                // Fail-closed: nếu AI tạm gián đoạn khi kiểm tra ảnh bìa thì giữ tin lại cho Quản lý duyệt thủ công.
+                logger.LogWarning(ex, "AI moderation unavailable while scanning cover image for job {JobId}; holding job for manager review.", jobId);
+                moderationSummary = "AI kiểm duyệt tạm thời gián đoạn khi kiểm tra ảnh bìa — tin được giữ lại để Quản lý duyệt thủ công.";
+                JobAiModeration.HoldModerationUnavailableForManager(job, moderationSummary);
+                shouldNotifyManagerPending = true;
+            }
+        }
+
         try
         {
             await unitOfWork.SaveChangesAsync(cancellationToken);
@@ -49,12 +156,65 @@ public sealed class JobCoverHandler(
         catch
         {
             job.CoverImageUrl = previousUrl;
+            job.AiModerationStatus = previousAiStatus;
+            job.ManagerModerationStatus = previousManagerStatus;
+            job.AiConfidenceScore = previousConfidence;
+            job.AiModerationResultJson = previousResultJson;
+            job.IsHidden = previousIsHidden;
+            job.FeaturedScore = previousFeaturedScore;
+            job.FeaturedScoreUpdatedAtUtc = previousFeaturedUpdatedAt;
             await DeleteStoredCoverAsync(jobId, imageUrl);
             throw;
         }
 
         await DeleteStoredCoverAsync(jobId, previousUrl);
-        return imageUrl;
+
+        if (shouldNotifyManagerPending && moderationNotifications is not null)
+        {
+            try
+            {
+                await moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+                await moderationNotifications.NotifyRecruiterJobPendingReviewAsync(job.RecruiterId, job.Id, job.Title, cancellationToken);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to notify managers for pending cover moderation on job {JobId}.", jobId);
+            }
+        }
+
+        return new JobCoverUploadResult(
+            CoverImageUrl: imageUrl,
+            AiModerationStatus: job.AiModerationStatus.ToString().ToUpperInvariant(),
+            ManagerModerationStatus: ToManagerStatusCode(job.ManagerModerationStatus),
+            IsHidden: job.IsHidden,
+            ModerationSummary: moderationSummary);
+    }
+
+    private static string ToManagerStatusCode(JobManagerModerationStatus status) => status switch
+    {
+        JobManagerModerationStatus.Pending => "PENDING",
+        JobManagerModerationStatus.Approved => "APPROVED",
+        JobManagerModerationStatus.Rejected => "REJECTED",
+        JobManagerModerationStatus.ChangesRequested => "CHANGES_REQUESTED",
+        _ => "NOT_REQUIRED"
+    };
+
+    private static string? ExtractSummary(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty("Summary", out var s) && s.ValueKind == JsonValueKind.String)
+                return s.GetString();
+            if (doc.RootElement.TryGetProperty("summary", out var s2) && s2.ValueKind == JsonValueKind.String)
+                return s2.GetString();
+        }
+        catch
+        {
+            // Ignore malformed JSON
+        }
+        return null;
     }
 
     public async Task RemoveAsync(long jobId, CancellationToken cancellationToken = default)

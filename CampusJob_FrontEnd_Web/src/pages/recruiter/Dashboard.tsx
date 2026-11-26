@@ -5,7 +5,7 @@ import {
   candLabel,
   modLabel,
 } from "../../components/recruiter"
-import { Empty, initials } from "../../components/seeker"
+import { Empty, SafeAvatar, initials } from "../../components/seeker"
 import { useStore, ractions } from "../../store"
 import {
   recruitersApi,
@@ -795,17 +795,16 @@ export default function Dashboard() {
                       className="flex w-full items-center justify-between gap-3 py-3 text-left transition hover:text-brand"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        {c.avatarUrl ? (
-                          <img
-                            src={c.avatarUrl}
-                            alt={c.fullName}
-                            className="size-9 shrink-0 rounded-full object-cover border border-rule"
-                          />
-                        ) : (
-                          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sky font-display text-xs font-bold text-brand">
-                            {initials(c.fullName)}
-                          </span>
-                        )}
+                        <SafeAvatar
+                          src={c.avatarUrl}
+                          alt={c.fullName}
+                          className="size-9 shrink-0 rounded-full object-cover border border-rule"
+                          fallback={
+                            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-sky font-display text-xs font-bold text-brand">
+                              {initials(c.fullName)}
+                            </span>
+                          }
+                        />
                         <div className="min-w-0">
                           <div className="flex items-center gap-2">
                             <p className="truncate font-display text-sm font-bold text-navy">

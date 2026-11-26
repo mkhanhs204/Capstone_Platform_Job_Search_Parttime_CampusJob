@@ -63,9 +63,17 @@ public sealed class GoogleAuthController(
     [HttpPost("complete")]
     [AllowAnonymous]
     public async Task<IActionResult> Complete([FromBody] CompleteGoogleLoginCommand command, CancellationToken cancellationToken)
-        => Respond(
-            await completeHandler.HandleAsync(command, Request.Cookies[ChallengeCookieName], cancellationToken),
-            string.Equals(command.ClientType?.Trim(), "MOBILE", StringComparison.OrdinalIgnoreCase));
+    {
+        var isMobile = string.Equals(command.ClientType?.Trim(), "MOBILE", StringComparison.OrdinalIgnoreCase);
+        var bindingToken = Request.Cookies[ChallengeCookieName];
+        if (string.IsNullOrWhiteSpace(bindingToken) && isMobile)
+        {
+            bindingToken = command.BindingToken;
+        }
+        return Respond(
+            await completeHandler.HandleAsync(command, bindingToken, cancellationToken),
+            isMobile);
+    }
 
     private IActionResult Respond(GoogleSignInResultDto result, bool isMobile)
     {
@@ -104,6 +112,10 @@ public sealed class GoogleAuthController(
                 HttpOnly = true, Secure = true, SameSite = SameSiteMode.Strict, Path = "/",
                 Expires = new DateTimeOffset(result.ExpiresAtUtc!.Value)
             });
+        if (isMobile && !string.IsNullOrWhiteSpace(result.BindingToken))
+        {
+            return Ok(new { result.Status, result.Ticket, result.BindingToken, result.Email, result.FullName, result.ExpiresAtUtc });
+        }
         return Ok(new { result.Status, result.Ticket, result.Email, result.FullName, result.ExpiresAtUtc });
     }
 }

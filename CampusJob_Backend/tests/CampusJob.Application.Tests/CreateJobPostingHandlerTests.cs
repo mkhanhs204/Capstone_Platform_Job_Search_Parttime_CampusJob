@@ -786,4 +786,28 @@ public class CreateJobPostingHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Single(_jobRepo.AddedJobs);
     }
+
+    [Fact]
+    public async Task PublishNowWithPendingCoverImage_HoldsJobHiddenPendingAiImageModeration()
+    {
+        var command = CreateValidCommand() with
+        {
+            PublishNow = true,
+            HasPendingCoverImage = true
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, _aiClient.Calls);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.True(job.IsHidden);
+        Assert.False(CampusJob.Domain.Rules.JobPublicationRules.IsPublic(job, DateTime.UtcNow));
+        Assert.Equal("PENDING", result.Value.AiModerationStatus);
+        Assert.Equal("PENDING", result.Value.ManagerModerationStatus);
+        Assert.True(result.Value.QuotaConsumed);
+    }
 }

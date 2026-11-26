@@ -67,7 +67,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   double? _latitude;
   double? _longitude;
   bool _isMapVerified = false;
+  String _locationOrigin = 'GeocodedAddress';
+  bool _isGeocodeFallback = false;
   bool _geocoding = false;
+  String _lastAddressTrimmed = '';
 
   AutovalidateMode _fieldValidateMode(String fieldKey, int step) {
     return (_touchedFields.contains(fieldKey) || _attemptedSteps.contains(step))
@@ -321,12 +324,19 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _descriptionController.text = job.description;
       _requirementsController.text = job.requirements ?? '';
       _addressController.text = job.address;
+      _lastAddressTrimmed = job.address.trim();
+      _locationOrigin = 'Unchanged';
+      _isGeocodeFallback = false;
       if (job.latitude != null &&
           job.longitude != null &&
           (job.latitude != 0 || job.longitude != 0)) {
+        final srcUpper = (job.locationSource ?? '').trim().toUpperCase();
         _latitude = job.latitude;
         _longitude = job.longitude;
-        _isMapVerified = true;
+        _isMapVerified = srcUpper == 'RECRUITER_CONFIRMED_PIN' ||
+            srcUpper == 'RECRUITERCONFIRMEDPIN';
+        _isGeocodeFallback = srcUpper == 'FALLBACK_COORDINATE' ||
+            srcUpper == 'FALLBACKCOORDINATE';
       }
       if (job.salary != null) {
         _salaryController.text = job.salary!.toStringAsFixed(0);
@@ -545,40 +555,61 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     setState(() {
       _addressController.text = companyAddr;
+      _lastAddressTrimmed = companyAddr.trim();
       _touchedFields.add('address');
+      _latitude = null;
+      _longitude = null;
       _isMapVerified = false;
+      _locationOrigin = 'GeocodedAddress';
+      _isGeocodeFallback = false;
       _geocoding = true;
     });
     final geo = await rec.geocodeAddress(companyAddr);
     if (!mounted) return;
     setState(() {
       _geocoding = false;
-      if (geo != null) {
+      if (geo != null && geo.isFallback) {
+        _latitude = null;
+        _longitude = null;
+        _isMapVerified = false;
+        _isGeocodeFallback = true;
+        _locationOrigin = 'FallbackCoordinate';
+      } else if (geo != null) {
         _latitude = geo.latitude;
         _longitude = geo.longitude;
         _isMapVerified = false;
+        _isGeocodeFallback = false;
+        _locationOrigin = 'GeocodedAddress';
       }
     });
     _showNotice(
-      geo != null
-          ? 'Đã lấy địa chỉ trong hồ sơ & ước tính tọa độ. Bạn nên kiểm tra lại trên bản đồ!'
-          : 'Đã lấy địa chỉ trong hồ sơ.',
-      color: AppColors.success,
+      geo == null
+          ? 'Đã lấy địa chỉ trong hồ sơ.'
+          : (geo.isFallback
+              ? 'Đã lấy địa chỉ trong hồ sơ nhưng chưa định vị tự động được. Vui lòng bấm "Chọn trên bản đồ" để chấm vị trí!'
+              : 'Đã lấy địa chỉ trong hồ sơ & ước tính tọa độ. Bạn nên kiểm tra lại trên bản đồ!'),
+      color: (geo != null && geo.isFallback)
+          ? AppColors.warning
+          : AppColors.success,
     );
   }
 
   Future<void> _pickOnMap() async {
     final rec = context.read<RecruiterProvider>();
-    double initLat = _latitude ?? 21.0285;
-    double initLng = _longitude ?? 105.8542;
+    double initLat = (!_isGeocodeFallback && _latitude != null)
+        ? _latitude!
+        : 21.0285;
+    double initLng = (!_isGeocodeFallback && _longitude != null)
+        ? _longitude!
+        : 105.8542;
 
-    if ((_latitude == null || _longitude == null) &&
+    if ((_latitude == null || _longitude == null || _isGeocodeFallback) &&
         _addressController.text.trim().length >= 5) {
       setState(() => _geocoding = true);
       final geo = await rec.geocodeAddress(_addressController.text.trim());
       if (!mounted) return;
       setState(() => _geocoding = false);
-      if (geo != null) {
+      if (geo != null && !geo.isFallback) {
         initLat = geo.latitude;
         initLng = geo.longitude;
       }
@@ -590,6 +621,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         TextEditingController(text: _addressController.text.trim());
     bool locatingInSheet = false;
     bool searchingInSheet = false;
+    bool reverseGeocodingInSheet = false;
+    int reverseRequestSeq = 0;
     bool useGoogleMaps = true;
     String? searchedAddress;
     String? searchError;
@@ -598,11 +631,31 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         await showModalBottomSheet<({LatLng point, String? address})>(
       context: context,
       isScrollControlled: true,
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
+          Future<void> runReverseGeocode(LatLng point) async {
+            final reqId = ++reverseRequestSeq;
+            setModalState(() {
+              reverseGeocodingInSheet = true;
+              searchedAddress = null;
+              searchError = null;
+            });
+            final addr =
+                await rec.reverseGeocode(point.latitude, point.longitude);
+            if (!ctx.mounted || reqId != reverseRequestSeq) return;
+            setModalState(() {
+              reverseGeocodingInSheet = false;
+              if (addr != null && addr.isNotEmpty) {
+                searchedAddress = addr;
+                searchCtrl.text = addr;
+              }
+            });
+          }
+
           Future<void> runMapSearch() async {
             final q = searchCtrl.text.trim();
             if (q.length < 3) {
@@ -612,15 +665,17 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
               return;
             }
             FocusScope.of(ctx).unfocus();
+            reverseRequestSeq++;
             setModalState(() {
               searchingInSheet = true;
+              reverseGeocodingInSheet = false;
               searchError = null;
             });
             final geo = await rec.geocodeAddress(q);
             if (!ctx.mounted) return;
             setModalState(() {
               searchingInSheet = false;
-              if (geo != null) {
+              if (geo != null && !geo.isFallback) {
                 selected = LatLng(geo.latitude, geo.longitude);
                 searchedAddress =
                     (geo.formattedAddress?.trim().isNotEmpty == true)
@@ -773,6 +828,28 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                           ),
                         ),
                       )
+                    else if (reverseGeocodingInSheet)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 6),
+                            Text(
+                              'Đang tra cứu địa chỉ từ tọa độ...',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
                     else if (searchedAddress != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -827,6 +904,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                         mapController.move(selected, 16);
                                       }
                                     });
+                                    if (pos != null) {
+                                      runReverseGeocode(
+                                          LatLng(pos.latitude, pos.longitude));
+                                    }
                                   },
                             icon: locatingInSheet
                                 ? const SizedBox(
@@ -855,6 +936,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               maxZoom: 19,
                               onTap: (_, point) {
                                 setModalState(() => selected = point);
+                                runReverseGeocode(point);
                               },
                             ),
                             children: [
@@ -982,12 +1064,27 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             backgroundColor: RecruiterPalette.brand,
                             padding: const EdgeInsets.symmetric(vertical: 13),
                           ),
-                          onPressed: () => Navigator.pop(
-                            ctx,
-                            (point: selected, address: searchedAddress),
+                          onPressed: reverseGeocodingInSheet
+                              ? null
+                              : () => Navigator.pop(
+                                    ctx,
+                                    (point: selected, address: searchedAddress),
+                                  ),
+                          icon: reverseGeocodingInSheet
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check_circle_outline),
+                          label: Text(
+                            reverseGeocodingInSheet
+                                ? 'Đang xác định địa chỉ...'
+                                : 'Xác nhận vị trí trên bản đồ',
                           ),
-                          icon: const Icon(Icons.check_circle_outline),
-                          label: const Text('Xác nhận vị trí trên bản đồ'),
                         ),
                       ),
                     ),
@@ -1007,11 +1104,14 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         _latitude = result.point.latitude;
         _longitude = result.point.longitude;
         _isMapVerified = true;
+        _locationOrigin = 'RecruiterConfirmedPin';
+        _isGeocodeFallback = false;
         if (result.address != null &&
             result.address!.isNotEmpty &&
             (_addressController.text.trim().isEmpty ||
                 result.address != _addressController.text.trim())) {
           _addressController.text = result.address!;
+          _lastAddressTrimmed = result.address!.trim();
           _touchedFields.add('address');
         }
       });
@@ -1851,6 +1951,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         address: resolvedAddress,
         latitude: submitLat,
         longitude: submitLng,
+        locationOrigin: _isRemote ? 'FallbackCoordinate' : _locationOrigin,
+        isGeocodeFallback: _isRemote ? false : _isGeocodeFallback,
         salary: salary,
         salaryType: _salaryType,
         jobType: _jobType,
@@ -1875,6 +1977,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         address: resolvedAddress,
         latitude: _isRemote ? null : _latitude,
         longitude: _isRemote ? null : _longitude,
+        locationOrigin: _isRemote ? 'FallbackCoordinate' : _locationOrigin,
+        isGeocodeFallback: _isRemote ? false : _isGeocodeFallback,
         salary: salary,
         salaryType: _salaryType,
         jobType: _jobType,
@@ -2241,10 +2345,18 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
           enabled: !_isRestrictedChangesRequested,
           maxLines: 2,
           autovalidateMode: _fieldValidateMode('address', 0),
-          onChanged: (_) {
+          onChanged: (val) {
             _markTouched('address');
-            if (_isMapVerified) {
-              setState(() => _isMapVerified = false);
+            final trimmed = val.trim();
+            if (trimmed != _lastAddressTrimmed) {
+              _lastAddressTrimmed = trimmed;
+              setState(() {
+                _latitude = null;
+                _longitude = null;
+                _isMapVerified = false;
+                _locationOrigin = 'GeocodedAddress';
+                _isGeocodeFallback = false;
+              });
             }
           },
           validator: (v) {
@@ -2370,6 +2482,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             _latitude = null;
                             _longitude = null;
                             _isMapVerified = false;
+                            _locationOrigin = 'GeocodedAddress';
+                            _isGeocodeFallback = false;
                           }),
                           child: const Text(
                             'Xóa',
@@ -2433,6 +2547,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             _latitude = null;
                             _longitude = null;
                             _isMapVerified = false;
+                            _locationOrigin = 'GeocodedAddress';
+                            _isGeocodeFallback = false;
                           }),
                           child: const Text(
                             'Xóa',

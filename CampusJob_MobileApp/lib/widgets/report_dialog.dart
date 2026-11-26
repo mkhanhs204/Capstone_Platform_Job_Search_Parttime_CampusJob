@@ -307,7 +307,7 @@ Future<void> showReportDialog(
                           ),
                           const SizedBox(height: 10),
                           const Text(
-                            'Ảnh làm bằng chứng *',
+                            'Ảnh làm bằng chứng (không bắt buộc)',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w700,
@@ -417,7 +417,7 @@ Future<void> showReportDialog(
                           if (pickedImages.isEmpty) ...[
                             const SizedBox(height: 5),
                             const Text(
-                              'Bắt buộc đính kèm 1 ảnh chụp màn hình hoặc bằng chứng liên quan.',
+                              'Bạn có thể đính kèm tối đa 1 ảnh chụp màn hình hoặc bằng chứng liên quan (không bắt buộc).',
                               style: TextStyle(
                                 fontSize: 11.5,
                                 color: AppColors.textSecondary,
@@ -537,13 +537,6 @@ Future<void> showReportDialog(
                                       setModalState(
                                         () => inlineError =
                                             'Nội dung báo cáo không được vượt quá 1000 ký tự.',
-                                      );
-                                      return;
-                                    }
-                                    if (pickedImages.isEmpty) {
-                                      setModalState(
-                                        () => inlineError =
-                                            'Vui lòng tải lên 1 ảnh làm bằng chứng vi phạm.',
                                       );
                                       return;
                                     }

@@ -42,7 +42,7 @@ public sealed class AdminNotificationsController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> GetBroadcastHistory(CancellationToken cancellationToken = default)
     {
-        var items = await _db.Notifications.AsNoTracking()
+        var rawItems = await _db.Notifications.AsNoTracking()
             .Where(n => n.SourceEventType == "SYSTEM_ANNOUNCEMENT"
                      || n.SourceEventType == "SYSTEM_BROADCAST"
                      || (n.SourceEventKey != null && (n.SourceEventKey.StartsWith("BROADCAST:") || n.SourceEventKey.StartsWith("evt-broadcast-")))
@@ -61,6 +61,17 @@ public sealed class AdminNotificationsController : ControllerBase
                 ReadCount = g.Count(x => x.IsRead)
             })
             .ToListAsync(cancellationToken);
+
+        var items = rawItems.Select(x => new
+        {
+            x.Id,
+            x.Title,
+            x.Content,
+            x.NotificationType,
+            CreatedAtUtc = DateTime.SpecifyKind(x.CreatedAtUtc, DateTimeKind.Utc),
+            x.RecipientCount,
+            x.ReadCount
+        }).ToList();
 
         return Ok(items);
     }

@@ -3,7 +3,7 @@ import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
 import { CandidateCompleteConfirmModal, CandidateNoShowModal } from "../../components/CandidateActionModals"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
-import { Card, Modal, areaCls, initials } from "../../components/seeker"
+import { Card, Modal, SafeAvatar, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import ReportIncidentModal from "../../components/ReportIncidentModal"
 import { useCandidateCvAccess } from "./useCandidateCvAccess"
@@ -847,17 +847,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           <div className="space-y-6 animate-in fade-in duration-200">
           <Card title="Thông tin cá nhân & Chỉ số uy tín">
             <div className="flex flex-col sm:flex-row items-start gap-5 border-b border-rule pb-6">
-              {detail.avatarUrl ? (
-                <img
-                  src={detail.avatarUrl}
-                  alt={detail.fullName}
-                  className="size-20 shrink-0 rounded-3xl object-cover border border-rule"
-                />
-              ) : (
-                <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-sun font-display text-2xl font-bold text-navy">
-                  {initials(detail.fullName)}
-                </span>
-              )}
+              <SafeAvatar
+                src={detail.avatarUrl}
+                alt={detail.fullName}
+                className="size-20 shrink-0 rounded-3xl object-cover border border-rule"
+                fallback={
+                  <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-sun font-display text-2xl font-bold text-navy">
+                    {initials(detail.fullName)}
+                  </span>
+                }
+              />
 
               <div className="min-w-0 flex-1 w-full space-y-3">
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -2045,17 +2044,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             {/* Header info / Summary */}
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-snow border border-rule p-4">
               <div className="flex items-center gap-3">
-                {detail.avatarUrl ? (
-                  <img
-                    src={detail.avatarUrl}
-                    alt={detail.fullName}
-                    className="size-12 shrink-0 rounded-2xl object-cover border border-rule"
-                  />
-                ) : (
-                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">
-                    {initials(detail.fullName || "Ứng viên")}
-                  </span>
-                )}
+                <SafeAvatar
+                  src={detail.avatarUrl}
+                  alt={detail.fullName}
+                  className="size-12 shrink-0 rounded-2xl object-cover border border-rule"
+                  fallback={
+                    <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">
+                      {initials(detail.fullName || "Ứng viên")}
+                    </span>
+                  }
+                />
                 <div>
                   <h3 className="font-display text-base font-bold text-navy">{detail.fullName}</h3>
                 </div>
@@ -2151,18 +2149,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     {/* Recruiter info header */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex items-center gap-2.5">
-                        {rev.companyLogoUrl ? (
-                          <img
-                            src={rev.companyLogoUrl}
-                            alt={rev.companyName}
-                            loading="eager"
-                            className="h-9 w-9 shrink-0 rounded-full object-cover object-center border border-rule bg-mist"
-                          />
-                        ) : (
-                          <span className="grid size-9 place-items-center rounded-full bg-navy font-display text-xs font-bold text-sun">
-                            {initials(rev.companyName || "NTD")}
-                          </span>
-                        )}
+                        <SafeAvatar
+                          src={rev.companyLogoUrl}
+                          alt={rev.companyName}
+                          className="h-9 w-9 shrink-0 rounded-full object-cover object-center border border-rule bg-mist"
+                          fallback={
+                            <span className="grid size-9 place-items-center rounded-full bg-navy font-display text-xs font-bold text-sun">
+                              {initials(rev.companyName || "NTD")}
+                            </span>
+                          }
+                        />
                         <div>
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="font-display text-sm font-bold text-navy">

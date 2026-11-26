@@ -52,8 +52,127 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _submitGoogleLogin() async {
     final authProvider = context.read<AuthProvider>();
-    final rootNav = Navigator.of(context, rootNavigator: true);
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     authProvider.clearError();
+
+    if (authProvider.supportsNativeGoogleSignIn) {
+      await _submitNativeFirebaseGoogleLogin();
+      return;
+    }
+
+    await _submitBrowserGoogleLogin();
+  }
+
+  Future<void> _submitNativeFirebaseGoogleLogin() async {
+    final authProvider = context.read<AuthProvider>();
+    final result = await authProvider.signInWithGoogleNativeFirebase();
+    if (!mounted) return;
+
+    switch (result.status) {
+      case 'AUTHENTICATED':
+      case 'CANCELLED':
+        return;
+      case 'REGISTER_REQUIRED':
+        if (result.ticket == null || result.ticket!.isEmpty) {
+          _showErrorSnackBar('Phiên đăng ký Google không hợp lệ. Vui lòng thử lại.');
+          return;
+        }
+        await _showGoogleRegisterDialog(
+          ticket: result.ticket!,
+          bindingToken: result.bindingToken,
+          email: result.email ?? '',
+          initialFullName: result.fullName ?? '',
+        );
+        return;
+      case 'LINK_REQUIRED':
+        if (result.ticket == null || result.ticket!.isEmpty) {
+          _showErrorSnackBar('Phiên liên kết tài khoản Google không hợp lệ. Vui lòng thử lại.');
+          return;
+        }
+        await _showGoogleLinkAccountDialog(
+          ticket: result.ticket!,
+          bindingToken: result.bindingToken,
+          email: result.email ?? '',
+        );
+        return;
+      case 'VERIFY_EMAIL':
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => VerifyEmailOtpScreen(
+              email: result.email ?? '',
+              initialCooldownSeconds: 60,
+            ),
+          ),
+        );
+        return;
+      default:
+        if (result.message != null && result.message!.isNotEmpty) {
+          _showErrorSnackBar(result.message!);
+        }
+    }
+  }
+
+  void _showErrorSnackBar(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _showGoogleRegisterDialog({
+    required String ticket,
+    String? bindingToken,
+    required String email,
+    required String initialFullName,
+  }) async {
+    final outcome = await showDialog<({String status, String? email})>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _GoogleRegisterDialog(
+        ticket: ticket,
+        bindingToken: bindingToken,
+        email: email,
+        initialFullName: initialFullName,
+      ),
+    );
+
+    if (mounted && outcome != null && outcome.status == 'VERIFY_EMAIL') {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => VerifyEmailOtpScreen(
+            email: outcome.email ?? email,
+            initialCooldownSeconds: 60,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showGoogleLinkAccountDialog({
+    required String ticket,
+    String? bindingToken,
+    required String email,
+  }) async {
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _GoogleLinkAccountDialog(
+        ticket: ticket,
+        bindingToken: bindingToken,
+        email: email,
+      ),
+    );
+  }
+
+  Future<void> _submitBrowserGoogleLogin() async {
+    final authProvider = context.read<AuthProvider>();
+    final rootNav = Navigator.of(context, rootNavigator: true);
     bool waitingDialogOpen = true;
 
     showDialog(
@@ -117,13 +236,7 @@ class _LoginScreenState extends State<LoginScreen> {
         !result.cancelled &&
         result.message != null &&
         result.message!.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(result.message!),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      _showErrorSnackBar(result.message!);
     }
   }
 
@@ -702,4 +815,326 @@ class _GoogleGPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _GoogleRegisterDialog extends StatefulWidget {
+  final String ticket;
+  final String? bindingToken;
+  final String email;
+  final String initialFullName;
+
+  const _GoogleRegisterDialog({
+    required this.ticket,
+    this.bindingToken,
+    required this.email,
+    required this.initialFullName,
+  });
+
+  @override
+  State<_GoogleRegisterDialog> createState() => _GoogleRegisterDialogState();
+}
+
+class _GoogleRegisterDialogState extends State<_GoogleRegisterDialog> {
+  late final TextEditingController _nameController;
+  bool _agreeTerms = true;
+  bool _submitting = false;
+  String? _localError;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.initialFullName);
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final trimmedName = _nameController.text.trim();
+    if (trimmedName.isEmpty) {
+      setState(() => _localError = 'Vui lòng nhập họ và tên.');
+      return;
+    }
+    if (!_agreeTerms) {
+      setState(
+        () => _localError = 'Bạn cần đồng ý với điều khoản dịch vụ để tiếp tục.',
+      );
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _localError = null;
+    });
+
+    final res = await context.read<AuthProvider>().completeGoogleSignInWithResult(
+          ticket: widget.ticket,
+          bindingToken: widget.bindingToken,
+          fullName: trimmedName,
+          agreeTerms: _agreeTerms,
+        );
+    if (!mounted) return;
+
+    if (res.status == 'AUTHENTICATED' || res.status == 'VERIFY_EMAIL') {
+      Navigator.pop(
+        context,
+        (status: res.status, email: res.email ?? widget.email),
+      );
+    } else {
+      setState(() {
+        _submitting = false;
+        _localError = res.message ?? 'Không thể hoàn tất đăng ký Google.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: const Text(
+        'Hoàn tất đăng ký CampusJob',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Tài khoản Google này chưa đăng ký trên CampusJob. Xác nhận thông tin để tạo tài khoản Sinh viên tìm việc.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            if (widget.email.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 9,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.sky,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.mail_outline_rounded,
+                      size: 16,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        widget.email,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 14),
+            TextField(
+              controller: _nameController,
+              enabled: !_submitting,
+              decoration: const InputDecoration(
+                labelText: 'Họ và tên *',
+                hintText: 'Nhập họ và tên của bạn',
+                prefixIcon: Icon(Icons.badge_outlined),
+              ),
+            ),
+            const SizedBox(height: 10),
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _agreeTerms,
+              onChanged: _submitting
+                  ? null
+                  : (val) => setState(() {
+                        _agreeTerms = val ?? false;
+                        _localError = null;
+                      }),
+              title: const Text(
+                'Tôi đồng ý với Điều khoản dịch vụ và Chính sách bảo mật của CampusJob.',
+                style: TextStyle(fontSize: 12.5),
+              ),
+            ),
+            if (_localError != null) ...[
+              const SizedBox(height: 6),
+              Text(
+                _localError!,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        ElevatedButton(
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Hoàn tất đăng ký'),
+        ),
+      ],
+    );
+  }
+}
+
+class _GoogleLinkAccountDialog extends StatefulWidget {
+  final String ticket;
+  final String? bindingToken;
+  final String email;
+
+  const _GoogleLinkAccountDialog({
+    required this.ticket,
+    this.bindingToken,
+    required this.email,
+  });
+
+  @override
+  State<_GoogleLinkAccountDialog> createState() =>
+      _GoogleLinkAccountDialogState();
+}
+
+class _GoogleLinkAccountDialogState extends State<_GoogleLinkAccountDialog> {
+  final _passwordController = TextEditingController();
+  bool _obscure = true;
+  bool _submitting = false;
+  String? _localError;
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pwd = _passwordController.text;
+    if (pwd.isEmpty) {
+      setState(() => _localError = 'Vui lòng nhập mật khẩu CampusJob.');
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _localError = null;
+    });
+
+    final res = await context.read<AuthProvider>().completeGoogleSignInWithResult(
+          ticket: widget.ticket,
+          bindingToken: widget.bindingToken,
+          password: pwd,
+          agreeTerms: true,
+        );
+    if (!mounted) return;
+
+    if (res.status == 'AUTHENTICATED') {
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        _submitting = false;
+        _localError =
+            res.message ?? 'Mật khẩu không đúng hoặc không thể liên kết.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      title: const Text(
+        'Liên kết tài khoản Google',
+        style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Email ${widget.email} đã tồn tại trên CampusJob. Nhập mật khẩu CampusJob hiện tại một lần để liên kết với Google.',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _passwordController,
+              enabled: !_submitting,
+              obscureText: _obscure,
+              decoration: InputDecoration(
+                labelText: 'Mật khẩu CampusJob *',
+                hintText: 'Nhập mật khẩu hiện tại',
+                prefixIcon: const Icon(Icons.lock_outline_rounded),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+            ),
+            if (_localError != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                _localError!,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  color: AppColors.error,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        ElevatedButton(
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text('Xác nhận liên kết'),
+        ),
+      ],
+    );
+  }
 }

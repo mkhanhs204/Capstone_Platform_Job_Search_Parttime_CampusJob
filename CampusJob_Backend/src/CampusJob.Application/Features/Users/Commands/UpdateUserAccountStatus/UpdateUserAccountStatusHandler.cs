@@ -45,15 +45,15 @@ public class UpdateUserAccountStatusHandler
             throw new AppException(ErrorCode.AuthenticationRequired);
         }
 
-        // 2. Chỉ Admin hoặc Manager đang hoạt động được thực hiện (UC-75, BR-32)
+        // 2. Chỉ Admin hoặc Manager đang hoạt động được thực hiện (UC-75 & BR-32)
         var access = await _repository.GetAccessAsync(currentUserId, cancellationToken);
-        var isAdmin = access != null &&
-            access.Status == AccountStatus.Active &&
-            string.Equals(access.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
-        var isManager = access != null &&
-            access.Status == AccountStatus.Active &&
-            string.Equals(access.Role, "MANAGER", StringComparison.OrdinalIgnoreCase);
+        if (access == null || access.Status != AccountStatus.Active)
+        {
+            throw new AppException(ErrorCode.AdminAccessRequired);
+        }
 
+        var isAdmin = string.Equals(access.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
+        var isManager = string.Equals(access.Role, "MANAGER", StringComparison.OrdinalIgnoreCase);
         if (!isAdmin && !isManager)
         {
             throw new AppException(ErrorCode.AdminAccessRequired);
@@ -68,7 +68,7 @@ public class UpdateUserAccountStatusHandler
             throw new AppException(ErrorCode.CannotChangeOwnStatus);
         }
 
-        // 5. Lấy tài khoản thuộc phạm vi quản lý (BR-32: Manager chỉ được quản lý JOBSEEKER & RECRUITER)
+        // 5. Lấy tài khoản thuộc phạm vi quản lý (BR-32: Admin -> Seeker/Recruiter/Manager; Manager -> Seeker/Recruiter)
         var allowedRoles = isAdmin
             ? new[] { "JOBSEEKER", "RECRUITER", "MANAGER" }
             : new[] { "JOBSEEKER", "RECRUITER" };
@@ -85,8 +85,9 @@ public class UpdateUserAccountStatusHandler
             var targetAccess = await _repository.GetAccessAsync(command.UserId, cancellationToken);
             if (targetAccess != null)
             {
-                throw new AppException(ErrorCode.AdminAccessRequired);
+                throw new AppException(ErrorCode.CannotModifyAdminAccount);
             }
+
             throw new AppException(ErrorCode.UserAccountNotFound);
         }
 

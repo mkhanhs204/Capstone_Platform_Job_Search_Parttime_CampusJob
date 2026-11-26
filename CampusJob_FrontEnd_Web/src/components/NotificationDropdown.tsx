@@ -226,8 +226,14 @@ export function NotificationDropdown({
                       <p className="mt-0.5 text-xs text-slate-500 line-clamp-2 leading-relaxed">
                         {n.body}
                       </p>
-                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-400">
-                        <span>{n.at}</span>
+                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1 font-medium tabular-nums">
+                          <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                          {n.at}
+                        </span>
                         {!n.read && (
                           <span className="size-2 rounded-full bg-brand shrink-0" title="Chưa đọc" />
                         )}

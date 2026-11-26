@@ -26,6 +26,12 @@ public interface ILocationService
         CancellationToken cancellationToken = default) =>
         Task.FromResult<ConvertAddressResultDto?>(null);
 
+    Task<GeocodeResultDto?> ReverseGeocodeAsync(
+        double latitude,
+        double longitude,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<GeocodeResultDto?>(null);
+
     Task<double> CalculateDistanceKmAsync(
         double lat1,
         double lon1,

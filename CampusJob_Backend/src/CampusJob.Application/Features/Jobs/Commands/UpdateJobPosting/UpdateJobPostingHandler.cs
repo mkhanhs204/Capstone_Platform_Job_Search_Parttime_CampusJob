@@ -463,11 +463,20 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
             job.IsRemote = command.IsRemote;
 
+            bool heldForPendingCoverImage = (job.Status == JobStatus.Open || publishingFromDraft)
+                && command.HasPendingCoverImage
+                && previousModerationStatus != JobManagerModerationStatus.ChangesRequested;
+
             if (job.Status == JobStatus.Open && previousModerationStatus == JobManagerModerationStatus.ChangesRequested)
             {
                 // Tin bị yêu cầu chỉnh sửa khi nhà tuyển dụng sửa & gửi lại KHÔNG chạy qua AI nữa,
                 // chuyển thẳng về hàng chờ Pending để Manager tự kiểm duyệt.
                 job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+            }
+            else if (heldForPendingCoverImage)
+            {
+                // Giữ tin lại (chưa công khai) chờ bước tải ảnh bìa mới để AI kiểm duyệt đồng thời cả văn bản lẫn ảnh.
+                JobAiModeration.HoldPendingCoverModeration(job);
             }
             else if ((job.Status == JobStatus.Open || publishingFromDraft)
                 && (contentChanged || publishingFromDraft
@@ -587,7 +596,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 or JobManagerModerationStatus.Pending
                 or JobManagerModerationStatus.Rejected;
 
-            if (_moderationNotifications is not null)
+            if (!heldForPendingCoverImage && _moderationNotifications is not null)
             {
                 try
                 {

@@ -52,6 +52,19 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
       }
     }
     _loadAdminData();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final profileProv = context.read<ProfileProvider>();
+      final jobProv = context.read<JobProvider>();
+      if (profileProv.profile == null) {
+        await profileProv.fetchProfile();
+        if (!mounted) return;
+      }
+      final prof = profileProv.profile;
+      if (prof != null) {
+        jobProv.syncProfileLocation(prof.latitude, prof.longitude);
+      }
+    });
   }
 
   Future<void> _loadAdminData() async {
@@ -665,11 +678,26 @@ class _JobFilterSheetState extends State<JobFilterSheet> {
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () {
+                      final jp = context.read<JobProvider>();
+                      if (_enableRadius &&
+                          (jp.userLatitude == null ||
+                              jp.userLongitude == null)) {
+                        final prof = context.read<ProfileProvider>().profile;
+                        if (prof?.latitude != null &&
+                            prof?.longitude != null &&
+                            (prof!.latitude != 0 || prof.longitude != 0)) {
+                          jp.updateUserLocation(
+                            prof.latitude!,
+                            prof.longitude!,
+                            source: 'profile',
+                          );
+                        }
+                      }
                       final provName = AdministrativeService.cleanProvinceName(
                           selectedProvince?.name);
                       final distName = AdministrativeService.cleanDistrictName(
                           selectedDistrict?.name);
-                      context.read<JobProvider>().searchJobs(
+                      jp.searchJobs(
                             categoryIds: _selectedCategoryIds,
                             provinceCode: _provinceCode,
                             districtCode: _districtCode,

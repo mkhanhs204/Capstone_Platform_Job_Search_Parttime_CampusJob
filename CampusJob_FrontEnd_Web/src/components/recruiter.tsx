@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react"
-import { initials } from "./seeker"
+import { SafeAvatar, initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
 import PortalQuickNav from "./PortalQuickNav"
 import {
@@ -218,13 +218,16 @@ export function RecruiterShell({
         {/* User Card */}
         <div className="m-3 rounded-2xl bg-snow p-3.5 ring-1 ring-rule">
           <div className="flex items-center gap-3">
-            {user?.avatarUrl ? (
-              <img src={user.avatarUrl} alt={companyName} className="size-10 shrink-0 rounded-full object-cover ring-1 ring-rule" />
-            ) : (
-              <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
-                {initials(companyName)}
-              </span>
-            )}
+            <SafeAvatar
+              src={user?.avatarUrl}
+              alt={companyName}
+              className="size-10 shrink-0 rounded-full object-cover ring-1 ring-rule"
+              fallback={
+                <span className="grid size-10 shrink-0 place-items-center rounded-full bg-navy font-display text-sm font-bold text-sun">
+                  {initials(companyName)}
+                </span>
+              }
+            />
             <div className="min-w-0">
               <b className="block truncate text-sm font-semibold text-navy">{companyName}</b>
               <small className="flex items-center gap-1 text-xs text-ink-soft">

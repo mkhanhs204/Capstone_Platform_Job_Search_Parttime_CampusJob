@@ -7,8 +7,8 @@ public static class ReportEvidenceSerializer
     public const int MaxEvidenceImages = 1;
     public const int MaxImageUrlLength = 2048;
 
-    public static string Serialize(IReadOnlyList<string> urls) =>
-        JsonSerializer.Serialize(urls);
+    public static string? Serialize(IReadOnlyList<string>? urls) =>
+        urls is null || urls.Count == 0 ? null : JsonSerializer.Serialize(urls);
 
     public static IReadOnlyList<string> Deserialize(string? json)
     {

@@ -20,8 +20,15 @@ public sealed class RecruiterJobCoverController(JobCoverHandler handler) : Contr
             throw new ValidationException("File", "Vui lòng chọn ảnh bìa hợp lệ.");
 
         await using var stream = file.OpenReadStream();
-        var coverImageUrl = await handler.UploadAsync(jobId, stream, file.ContentType, file.Length, cancellationToken);
-        return Ok(new { coverImageUrl });
+        var result = await handler.UploadWithModerationAsync(jobId, stream, file.ContentType, file.Length, cancellationToken);
+        return Ok(new
+        {
+            coverImageUrl = result.CoverImageUrl,
+            aiModerationStatus = result.AiModerationStatus,
+            managerModerationStatus = result.ManagerModerationStatus,
+            isHidden = result.IsHidden,
+            moderationSummary = result.ModerationSummary
+        });
     }
 
     [HttpDelete]

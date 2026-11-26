@@ -52,24 +52,43 @@ public class ReportHandlerTests
     }
 
     [Fact]
-    public async Task Create_RejectsMissingOrInvalidEvidenceImagesWithoutSaving()
+    public async Task Create_AllowsNullOrEmptyEvidenceImages()
+    {
+        var storeForNull = new Store();
+        var withoutImages = ValidCommand();
+        withoutImages.EvidenceImageUrls = null;
+
+        var resNull = await new CreateReportHandler(storeForNull, storeForNull, new()).HandleAsync(withoutImages, "reporter");
+        Assert.Equal(100, resNull.Value);
+        Assert.Null(storeForNull.Added!.EvidenceImagesJson);
+        Assert.Empty(ReportEvidenceSerializer.Deserialize(storeForNull.Added.EvidenceImagesJson));
+        Assert.Equal(1, storeForNull.Saves);
+
+        var storeForEmpty = new Store();
+        var emptyImages = ValidCommand();
+        emptyImages.EvidenceImageUrls = [];
+
+        var resEmpty = await new CreateReportHandler(storeForEmpty, storeForEmpty, new()).HandleAsync(emptyImages, "reporter");
+        Assert.Equal(100, resEmpty.Value);
+        Assert.Null(storeForEmpty.Added!.EvidenceImagesJson);
+        Assert.Empty(ReportEvidenceSerializer.Deserialize(storeForEmpty.Added.EvidenceImagesJson));
+        Assert.Equal(1, storeForEmpty.Saves);
+    }
+
+    [Fact]
+    public async Task Create_RejectsInvalidOrTooManyEvidenceImagesWithoutSaving()
     {
         var store = new Store();
         var handler = new CreateReportHandler(store, store, new());
-
-        var missing = ValidCommand();
-        missing.EvidenceImageUrls = null;
-        var exNull = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(missing, "reporter"));
-        Assert.Same(ErrorCode.ReportEvidenceRequired, exNull.ErrorCode);
-
-        missing.EvidenceImageUrls = [];
-        var exEmpty = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(missing, "reporter"));
-        Assert.Same(ErrorCode.ReportEvidenceRequired, exEmpty.ErrorCode);
 
         var invalid = ValidCommand();
         invalid.EvidenceImageUrls = ["not-a-valid-url"];
         var exUrl = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));
         Assert.Same(ErrorCode.ReportEvidenceInvalid, exUrl.ErrorCode);
+
+        invalid.EvidenceImageUrls = ["   "];
+        var exBlank = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));
+        Assert.Same(ErrorCode.ReportEvidenceInvalid, exBlank.ErrorCode);
 
         invalid.EvidenceImageUrls = Enumerable.Range(1, 2).Select(i => $"https://cdn.example.com/{i}.jpg").ToList();
         var exTooMany = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));

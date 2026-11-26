@@ -457,7 +457,7 @@ class ApplicationProvider extends ChangeNotifier {
     required String targetType,
     required String targetId,
     required String reason,
-    required List<String> evidenceImageUrls,
+    List<String> evidenceImageUrls = const [],
   }) async {
     _isSubmitting = true;
     _errorMessage = null;

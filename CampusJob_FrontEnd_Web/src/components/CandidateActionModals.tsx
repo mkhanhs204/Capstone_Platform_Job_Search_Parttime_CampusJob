@@ -1,4 +1,4 @@
-import { Modal, areaCls, initials } from "./seeker"
+import { Modal, SafeAvatar, areaCls, initials } from "./seeker"
 import { Button } from "./ui"
 
 interface CandidateModalSummaryProps {
@@ -17,17 +17,16 @@ function CandidateModalSummary({
   return (
     <>
       <div className="flex items-center gap-3 rounded-xl border border-rule bg-snow p-3">
-        {avatarUrl ? (
-          <img
-            src={avatarUrl}
-            alt={fullName}
-            className="size-11 shrink-0 rounded-xl object-cover border border-rule"
-          />
-        ) : (
-          <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-sun font-display text-sm font-bold text-navy">
-            {initials(fullName)}
-          </span>
-        )}
+        <SafeAvatar
+          src={avatarUrl}
+          alt={fullName}
+          className="size-11 shrink-0 rounded-xl object-cover border border-rule"
+          fallback={
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-sun font-display text-sm font-bold text-navy">
+              {initials(fullName)}
+            </span>
+          }
+        />
         <div className="min-w-0 flex-1">
           <p className="truncate font-display text-sm font-bold text-navy">{fullName}</p>
           {subtitle && <p className="truncate text-xs text-ink-soft">{subtitle}</p>}

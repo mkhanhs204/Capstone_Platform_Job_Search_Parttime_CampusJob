@@ -100,7 +100,7 @@ export function initRealtimeNotifications(userId?: string) {
       if (seenEvents.size > MAX_SEEN_EVENTS) seenEvents.delete(seenEvents.values().next().value!)
 
       // Apply only a persisted server identity, then reconcile with authoritative unread counts.
-      actions.addRealtimeNotification?.({ id: notifEvent.id, title, body: message, href: payload?.targetUrl || payload?.url }, userId)
+      actions.addRealtimeNotification?.({ id: notifEvent.id, title, body: message, href: payload?.targetUrl || payload?.url, timestamp }, userId)
       void actions.fetchNotifications()
 
       // 2. Notify subscribers (toasts, UI banners)

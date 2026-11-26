@@ -1127,6 +1127,7 @@ function UserDetailModal({
             <img
               src={detail.avatarUrl}
               alt={activeName}
+              referrerPolicy="no-referrer"
               onError={() => setAvatarFailed(true)}
               className="size-13 shrink-0 rounded-2xl object-cover shadow-xs ring-2 ring-white"
             />

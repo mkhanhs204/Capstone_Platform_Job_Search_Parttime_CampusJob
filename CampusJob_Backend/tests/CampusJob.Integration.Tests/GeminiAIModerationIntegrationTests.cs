@@ -195,6 +195,63 @@ public class GeminiAIModerationIntegrationTests
             client.ModerateContentAsync("JOB", "Nội dung kiểm tra"));
     }
 
+    [Fact]
+    public async Task ModerateContentAsync_WithImages_SendsInlineDataPartsToGemini()
+    {
+        string? capturedBody = null;
+        var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            capturedBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            const string geminiJson = """
+            {
+              "candidates": [
+                {
+                  "finishReason": "STOP",
+                  "content": {
+                    "parts": [
+                      {
+                        "text": "{\"findings\":[{\"category\":\"DANGEROUS\",\"confidence\":93,\"evidence\":\"Ảnh bìa quảng cáo cờ bạc tài xỉu\"}],\"summary\":\"Ảnh bìa chứa nội dung cờ bạc vi phạm.\"}"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+            """;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(geminiJson, Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/")
+        };
+        var client = new GeminiAIClient(httpClient, Options.Create(new GeminiOptions
+        {
+            ApiKey = "gemini-test-key",
+            Model = "gemini-2.5-flash"
+        }));
+
+        var result = await client.ModerateContentAsync(
+            "JOB",
+            "{\"title\":\"Tuyển cộng tác viên\"}",
+            [new CampusJob.Application.Abstractions.ExternalServices.AiModerationImage(pngBytes, "image/png")]);
+
+        Assert.NotNull(capturedBody);
+        using var payload = JsonDocument.Parse(capturedBody!);
+        var parts = payload.RootElement.GetProperty("contents")[0].GetProperty("parts");
+        Assert.True(parts.GetArrayLength() >= 2);
+        var inlineData = parts[0].GetProperty("inlineData");
+        Assert.Equal("image/png", inlineData.GetProperty("mimeType").GetString());
+        Assert.Equal(Convert.ToBase64String(pngBytes), inlineData.GetProperty("data").GetString());
+        Assert.Equal(AiAnalysisStatus.Success, result.Status);
+        Assert.Equal("DANGEROUS", Assert.Single(result.Findings).Category);
+    }
+
     private sealed class StubHttpMessageHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

@@ -51,7 +51,7 @@ public class UserAccountValidationTests
     [InlineData("a")]
     [InlineData("12345678")]
     [InlineData("1234567890123456")]
-    [InlineData("09 12345678")]
+    [InlineData("09 123456")]
     [InlineData("++84912345678")]
     public void Create_RejectsInvalidPhone(string value)
     {
@@ -65,6 +65,7 @@ public class UserAccountValidationTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("0912345678")]
+    [InlineData("09 12345678")]
     [InlineData("+84912345678")]
     public void Create_AcceptsOptionalOrValidPhone(string? value)
     {

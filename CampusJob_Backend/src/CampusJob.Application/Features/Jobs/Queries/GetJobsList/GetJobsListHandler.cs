@@ -15,11 +15,13 @@ public class GetJobsListHandler
 {
     private readonly IJobRepository _jobRepository;
     private readonly ICurrentUser _currentUser;
+    private readonly IClock? _clock;
 
-    public GetJobsListHandler(IJobRepository jobRepository, ICurrentUser currentUser)
+    public GetJobsListHandler(IJobRepository jobRepository, ICurrentUser currentUser, IClock? clock = null)
     {
         _jobRepository = jobRepository;
         _currentUser = currentUser;
+        _clock = clock;
     }
 
     public async Task<Result<PaginatedResult<JobSummaryDto>>> HandleAsync(
@@ -93,7 +95,7 @@ public class GetJobsListHandler
             userLoc = new GeoLocation(query.Latitude.Value, query.Longitude.Value);
         }
 
-        var now = DateTime.UtcNow;
+        var now = _clock?.UtcNow ?? DateTime.UtcNow;
         var scoredItems = new List<(JobSummaryDto Summary, decimal EquivalentHourlyRate)>(jobList.Count);
 
         foreach (var job in jobList)
