@@ -159,9 +159,9 @@ void main() {
       expect(changesRequestedWithApps.canEditJob, isTrue);
       expect(expiredOpen.isExpired, isTrue);
       expect(expiredOpen.canEditJob, isFalse);
-      expect(jobTypeBadgeLabel(1), 'Ca lẻ');
-      expect(jobTypeBadgeLabel(2), 'Ca định kỳ');
-      expect(jobTypeBadgeLabel(3), 'Dự án / Deadline');
+      expect(jobTypeBadgeLabel(1), 'Theo ca cụ thể');
+      expect(jobTypeBadgeLabel(2), 'Part-time định kỳ');
+      expect(jobTypeBadgeLabel(3), 'Dự án / Freelance');
     });
   });
 
@@ -388,7 +388,7 @@ void main() {
 
     expect(find.text('Tổng quan'), findsOneWidget);
     expect(find.text('Đánh giá AI'), findsOneWidget);
-    expect(find.text('Kinh nghiệm & CV'), findsOneWidget);
+    expect(find.text('CV & KN'), findsOneWidget);
     expect(find.text('Lịch sử'), findsOneWidget);
     expect(find.text('Đang giữ đủ chỗ (Chờ phản hồi)'), findsOneWidget);
     expect(find.textContaining('Lý do:'), findsNothing);
@@ -480,6 +480,151 @@ void main() {
         }),
       });
       expect(job.totalVacancies, 18);
+    });
+  });
+
+  group('RecruiterProvider 2-way location, reverseGeocode & locationOrigin sync', () {
+    test('geocodeAddress parses isFallback and reverseGeocode returns formattedAddress', () async {
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeJsonAdapter((options) {
+        if (options.path == '/locations/geocode') {
+          final addr = (options.data as Map<String, dynamic>)['address'] as String;
+          if (addr.contains('Fallback')) {
+            return jsonEncode({
+              'latitude': 10.77099,
+              'longitude': 106.68111,
+              'formattedAddress': '86 Đường Cao Thắng, TP.HCM',
+              'isFallback': true,
+            });
+          }
+          return jsonEncode({
+            'latitude': 21.0134,
+            'longitude': 105.5253,
+            'formattedAddress': 'Xã Hoà Lạc, Thành phố Hà Nội',
+            'isFallback': false,
+          });
+        }
+        if (options.path == '/locations/reverse-geocode') {
+          return jsonEncode({
+            'latitude': 21.03434,
+            'longitude': 105.80068,
+            'formattedAddress': '  Phường Nghĩa Đô, Thành phố Hà Nội  ',
+            'isFallback': false,
+          });
+        }
+        return jsonEncode({});
+      });
+
+      final provider = RecruiterProvider(dio: dio);
+
+      final realGeo = await provider.geocodeAddress('Đại học FPT Hòa Lạc');
+      expect(realGeo, isNotNull);
+      expect(realGeo!.isFallback, isFalse);
+      expect(realGeo.latitude, 21.0134);
+
+      final fallbackGeo = await provider.geocodeAddress('Địa chỉ Fallback');
+      expect(fallbackGeo, isNotNull);
+      expect(fallbackGeo!.isFallback, isTrue);
+
+      final reverseAddr = await provider.reverseGeocode(21.03434, 105.80068);
+      expect(reverseAddr, 'Phường Nghĩa Đô, Thành phố Hà Nội');
+    });
+
+    test('createJobPosting & updateJobPosting transmit locationOrigin, isGeocodeFallback, and skip geocode for isRemote', () async {
+      final capturedBodies = <String, Map<String, dynamic>>{};
+      int geocodeCalls = 0;
+
+      final dio = Dio();
+      dio.httpClientAdapter = _FakeJsonAdapter((options) {
+        if (options.path == '/locations/geocode') {
+          geocodeCalls++;
+          return jsonEncode({
+            'latitude': 10.77099,
+            'longitude': 106.68111,
+            'formattedAddress': '86 Đường Cao Thắng',
+            'isFallback': true,
+          });
+        }
+        if (options.path == '/jobs' && options.method == 'POST') {
+          capturedBodies['create_${capturedBodies.length}'] =
+              Map<String, dynamic>.from(options.data as Map);
+          return jsonEncode({'jobId': 501});
+        }
+        if (options.path == '/jobs/501' && options.method == 'PUT') {
+          capturedBodies['update'] =
+              Map<String, dynamic>.from(options.data as Map);
+          return jsonEncode({
+            'id': 501,
+            'categoryId': 1,
+            'title': 'Updated',
+            'description': 'Desc',
+            'urgent': false,
+            'address': 'Hà Nội',
+            'status': 'OPEN',
+            'createdAtUtc': '2026-11-20T00:00:00Z',
+          });
+        }
+        if (options.path == '/jobs/my-jobs') {
+          return jsonEncode({'items': [], 'totalCount': 0});
+        }
+        if (options.path == '/dashboards/recruiter') {
+          return jsonEncode({});
+        }
+        return jsonEncode({});
+      });
+
+      final provider = RecruiterProvider(dio: dio);
+
+      // 1) Onsite create without coords -> auto-geocodes and propagates fallback origin
+      final okOnsite = await provider.createJobPosting(
+        categoryId: 1,
+        title: 'Nhân viên phục vụ',
+        description: 'Mô tả công việc',
+        urgent: false,
+        address: '123 Cầu Giấy, Hà Nội',
+        salary: 30000,
+        locationOrigin: 'GeocodedAddress',
+      );
+      expect(okOnsite, isTrue);
+      expect(geocodeCalls, 1);
+      expect(capturedBodies['create_0']!['locationOrigin'], 'FallbackCoordinate');
+      expect(capturedBodies['create_0']!['isGeocodeFallback'], isTrue);
+
+      // 2) Remote create -> skips geocode completely
+      final okRemote = await provider.createJobPosting(
+        categoryId: 1,
+        title: 'Thiết kế banner Online',
+        description: 'Làm việc từ xa',
+        urgent: false,
+        address: 'Làm việc trực tuyến (Online)',
+        salary: 500000,
+        salaryType: 'PROJECT',
+        jobType: 3,
+        isRemote: true,
+        locationOrigin: 'FallbackCoordinate',
+      );
+      expect(okRemote, isTrue);
+      expect(geocodeCalls, 1);
+      expect(capturedBodies['create_1']!['isRemote'], isTrue);
+      expect(capturedBodies['create_1']!['locationOrigin'], 'FallbackCoordinate');
+
+      // 3) Update keeping existing pin -> sends Unchanged
+      final okUpdate = await provider.updateJobPosting(
+        jobId: 501,
+        categoryId: 1,
+        title: 'Updated',
+        description: 'Desc',
+        urgent: false,
+        address: 'Hà Nội',
+        latitude: 21.0134,
+        longitude: 105.5253,
+        locationOrigin: 'Unchanged',
+        salary: 35000,
+        jobType: 1,
+      );
+      expect(okUpdate, isTrue);
+      expect(capturedBodies['update']!['locationOrigin'], 'Unchanged');
+      expect(capturedBodies['update']!['latitude'], 21.0134);
     });
   });
 }
