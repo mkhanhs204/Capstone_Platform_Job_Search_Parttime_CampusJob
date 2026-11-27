@@ -129,7 +129,7 @@ public class UpdateJobPostingHandlerTests
 
     private static Job CreateSampleJob(string recruiterId = "recruiter_test_1", JobStatus status = JobStatus.Open)
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new Job
         {
             Id = 100,
@@ -172,7 +172,7 @@ public class UpdateJobPostingHandlerTests
 
     private static UpdateJobPostingCommand CreateValidCommand(long jobId = 100)
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new UpdateJobPostingCommand
         {
             JobId = jobId,
@@ -472,7 +472,7 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             Shifts = new List<UpdateJobShiftInput>
@@ -495,7 +495,7 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             // Ca mới thay thế
@@ -520,7 +520,7 @@ public class UpdateJobPostingHandlerTests
         // Arrange: Request truyền Id ca làm là 999 không thuộc job 100
         _jobRepo.JobToReturn = CreateSampleJob();
         var handler = CreateHandler();
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             Shifts = new List<UpdateJobShiftInput>

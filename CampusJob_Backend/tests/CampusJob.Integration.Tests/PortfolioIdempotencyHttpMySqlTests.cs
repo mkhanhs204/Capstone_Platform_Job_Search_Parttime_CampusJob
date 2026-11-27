@@ -200,6 +200,7 @@ public class PortfolioIdempotencyHttpMySqlTests(ApplicationMySqlTestDatabase dat
         });
         builder.Services.AddApplication();
         builder.Services.AddJwtAuthentication(builder.Configuration);
+        builder.Services.AddTestJwtSession();
         builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -231,7 +232,7 @@ public class PortfolioIdempotencyHttpMySqlTests(ApplicationMySqlTestDatabase dat
         var token = new JwtSecurityToken(
             "portfolio-idempotency-tests",
             "portfolio-idempotency-tests",
-            [new Claim(ClaimTypes.NameIdentifier, owner), new Claim(ClaimTypes.Role, "JOBSEEKER")],
+            TestJwtSessionHelper.CreateClaims(owner, "JOBSEEKER"),
             notBefore: DateTime.UtcNow.AddMinutes(-5),
             expires: DateTime.UtcNow.AddHours(1),
             signingCredentials: new SigningCredentials(

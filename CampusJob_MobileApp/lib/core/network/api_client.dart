@@ -276,6 +276,20 @@ class ApiClient {
     );
   }
 
+  /// Trích xuất mã lỗi ứng dụng (code) từ response Backend nếu có.
+  static int? extractErrorCode(dynamic error) {
+    if (error is DioException) {
+      final dataMap = _decodeErrorPayload(error.response?.data);
+      if (dataMap != null) {
+        final rawAppCode = _lookupCaseInsensitive(dataMap, ['code']);
+        return rawAppCode is num
+            ? rawAppCode.toInt()
+            : int.tryParse(rawAppCode?.toString() ?? '');
+      }
+    }
+    return null;
+  }
+
   /// Trích xuất thông báo lỗi dễ hiểu từ response Backend (PascalCase hoặc camelCase).
   static String extractErrorMessage(dynamic error) {
     if (error is DioException) {

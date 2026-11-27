@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { extractNameInitials } from "../../utils/nameInitials"
 import { RecruiterShell } from "../../components/recruiter"
 import { Card, SafeAvatar } from "../../components/seeker"
 import { ConfirmDialog } from "../../components/ConfirmDialog"
@@ -202,14 +203,7 @@ export default function RAccount() {
     }
   }
 
-  const initials = f.name
-    ? f.name
-        .split(" ")
-        .map((w) => w[0])
-        .join("")
-        .slice(-2)
-        .toUpperCase()
-    : "NTD"
+  const initials = extractNameInitials(f.name, { position: "last", fallback: "NTD" })
 
   return (
     <RecruiterShell

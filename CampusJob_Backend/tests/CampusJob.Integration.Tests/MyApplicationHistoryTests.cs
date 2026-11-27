@@ -58,6 +58,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
         });
         builder.Services.AddControllers().AddApplicationPart(typeof(ApplicationsController).Assembly);
         builder.Services.AddJwtAuthentication(builder.Configuration);
+        builder.Services.AddTestJwtSession();
         builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -264,7 +265,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
     {
         var now = DateTime.UtcNow;
         var token = new JwtSecurityToken("history-tests", "history-tests",
-            [new Claim(ClaimTypes.NameIdentifier, owner), new Claim(ClaimTypes.Role, role)],
+            TestJwtSessionHelper.CreateClaims(owner, role),
             now.AddMinutes(-10), expired ? now.AddMinutes(-2) : now.AddMinutes(5),
             new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(SigningKey)), SecurityAlgorithms.HmacSha256));
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));

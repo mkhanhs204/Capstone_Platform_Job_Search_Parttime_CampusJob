@@ -65,6 +65,8 @@ export interface JobDetailDto {
   latitude: number
   longitude: number
   salaryPerHour?: number | null
+  salaryType?: string | number | null
+  salaryDisplay?: string | null
   createdAtUtc: string
   expiredAtUtc?: string | null
   categoryId: number
