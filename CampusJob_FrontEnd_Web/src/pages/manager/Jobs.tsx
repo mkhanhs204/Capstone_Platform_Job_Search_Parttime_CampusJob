@@ -1152,7 +1152,11 @@ function isPolicyRiskAlert(
     hay.includes("cọc") ||
     hay.includes("thu phí") ||
     hay.includes("cảnh báo") ||
-    hay.includes("lừa đảo")
+    hay.includes("lừa đảo") ||
+    hay.includes("tạm thời gặp sự cố") ||
+    hay.includes("tạm thời gián đoạn") ||
+    hay.includes("kiểm duyệt thủ công") ||
+    hay.includes("không thể tải")
   )
 }
 

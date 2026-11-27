@@ -67,32 +67,45 @@ namespace CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPos
                     ? await aiClient.ModerateContentAsync("POST", input, imagesToInspect, cancellationToken)
                     : await aiClient.ModerateContentAsync("POST", input, cancellationToken);
             }
-            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or JsonException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                throw new AppException(ErrorCode.AiModerationUnavailable);
+                throw;
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
             {
-                throw new AppException(ErrorCode.AiModerationUnavailable);
+                var failure = AiModerationFailureDiagnostics.Describe(ex);
+                return PostModerationDecision.PendingDueToAiUnavailable(failure, imagesToInspect.Count, hasUnreadableImage);
+            }
+            catch (Exception ex) when (
+                ex is HttpRequestException
+                    or InvalidDataException
+                    or JsonException
+                    or InvalidOperationException
+                    or OperationCanceledException)
+            {
+                var failure = AiModerationFailureDiagnostics.Describe(ex);
+                return PostModerationDecision.PendingDueToAiUnavailable(failure, imagesToInspect.Count, hasUnreadableImage);
             }
 
-            // Nếu bài viết có ảnh đính kèm và bị bộ lọc an toàn của nhà cung cấp AI chặn thẳng,
-            // chuyển thành phát hiện DANGEROUS (95%) để áp dụng luật ẩn / chờ duyệt thay vì báo lỗi gián đoạn.
-            if (analysis.Status == AiAnalysisStatus.Blocked && imagesToInspect.Count > 0)
+            // Nếu bài viết bị bộ lọc an toàn của nhà cung cấp AI chặn thẳng,
+            // chuyển thành phát hiện DANGEROUS (95%) để áp dụng luật ẩn / chờ duyệt của Quản lý thay vì báo lỗi gián đoạn.
+            if (analysis.Status == AiAnalysisStatus.Blocked)
             {
                 var blockedDetail = string.IsNullOrWhiteSpace(analysis.Summary)
-                    ? "Bộ lọc an toàn AI đã chặn hình ảnh đính kèm trong bài viết."
-                    : $"Bộ lọc an toàn AI đã chặn hình ảnh hoặc nội dung đính kèm ({analysis.Summary}).";
+                    ? (imagesToInspect.Count > 0
+                        ? "Bộ lọc an toàn AI đã chặn hình ảnh đính kèm trong bài viết."
+                        : "Bộ lọc an toàn AI đã chặn nội dung bài viết.")
+                    : $"Bộ lọc an toàn AI đã chặn nội dung{(imagesToInspect.Count > 0 ? " hoặc hình ảnh đính kèm" : "")} ({analysis.Summary}).";
                 analysis = new AiModerationResult(
                     AiAnalysisStatus.Success,
                     [new AiFinding("DANGEROUS", 95m, blockedDetail)],
-                    "Hình ảnh đính kèm trong bài viết bị bộ lọc an toàn AI chặn — bài viết bị ẩn/giữ lại để Quản lý xem xét.");
+                    "Nội dung bài viết bị bộ lọc an toàn AI chặn — bài viết được giữ lại để Quản lý xem xét.");
             }
 
             if (analysis.Status != AiAnalysisStatus.Success)
             {
-                throw new AppException(
-                    ErrorCode.AiModerationUnavailable);
+                var failure = AiModerationFailureDiagnostics.FromFailedResult(analysis);
+                return PostModerationDecision.PendingDueToAiUnavailable(failure, imagesToInspect.Count, hasUnreadableImage);
             }
 
             // Fail-closed: nếu bài viết có gắn ảnh nhưng hệ thống không tải/đọc được ảnh để AI quét,

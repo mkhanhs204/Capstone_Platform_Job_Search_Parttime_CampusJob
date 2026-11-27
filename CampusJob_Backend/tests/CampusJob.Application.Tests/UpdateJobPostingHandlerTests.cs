@@ -89,7 +89,9 @@ public class UpdateJobPostingHandlerTests
         Assert.Equal(command.Deadline, job.Deadline);
     }
 
-    private UpdateJobPostingHandler CreateHandler()
+    private UpdateJobPostingHandler CreateHandler(
+        IModerationNotificationService? notifications = null,
+        ISystemAudit? audit = null)
     {
         return new UpdateJobPostingHandler(
             _currentUser,
@@ -99,7 +101,9 @@ public class UpdateJobPostingHandlerTests
             _unitOfWork,
             _validator,
             new AnalyzeJobHandler(_aiClient, new()),
-            notificationOutboxRepository: _outboxRepo);
+            moderationNotifications: notifications,
+            notificationOutboxRepository: _outboxRepo,
+            audit: audit);
     }
 
     private static ApplicationEntity CreateApplication(
@@ -952,23 +956,67 @@ public class UpdateJobPostingHandlerTests
     [Theory]
     [InlineData(AiAnalysisStatus.Blocked)]
     [InlineData(AiAnalysisStatus.Failed)]
-    public async Task FailedDraftPublicationDoesNotBeginTransactionOrConsumeQuota(AiAnalysisStatus status)
+    public async Task DraftPublicationWithUnavailableOrBlockedAiRoutesToManagerPendingQueue(AiAnalysisStatus status)
     {
         var job = CreateSampleJob(status: JobStatus.Draft);
         _jobRepo.JobToReturn = job;
         var quota = new RecruiterQuota { RecruiterId = _currentUser.UserId!, NormalPostsRemaining = 3 };
         _recruiterRepo.Quotas[_currentUser.UserId!] = quota;
         _aiClient.Response = new(status, [], "Analysis unavailable.");
+        var audit = new FakeUpdateSystemAudit();
+        var notifications = new FakeUpdateModerationNotifications();
 
-        var exception = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(
-            CreateValidCommand() with { PublishNow = true }));
+        var result = await CreateHandler(notifications, audit).HandleAsync(
+            CreateValidCommand() with { PublishNow = true });
 
-        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
-        Assert.False(_unitOfWork.TransactionBegun);
-        Assert.False(_unitOfWork.TransactionCommitted);
-        Assert.Equal(3, quota.NormalPostsRemaining);
-        Assert.Equal(JobStatus.Draft, job.Status);
-        Assert.Empty(_recruiterRepo.Ledgers);
+        Assert.True(result.IsSuccess);
+        Assert.True(_unitOfWork.TransactionCommitted);
+        Assert.Equal(2, quota.NormalPostsRemaining);
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.True(job.IsHidden);
+        Assert.Single(_recruiterRepo.Ledgers);
+
+        if (status == AiAnalysisStatus.Failed)
+        {
+            Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+            var log = Assert.Single(audit.Logs);
+            Assert.Equal("AI_MODERATION_FAILED", log.EventType);
+            Assert.Equal(SystemLogLevel.Error, log.Level);
+            var adminAlert = Assert.Single(notifications.AdminGeminiFailures);
+            Assert.Equal("JOB", adminAlert.ContentType);
+            Assert.Equal(job.Id, adminAlert.ContentId);
+        }
+        else
+        {
+            Assert.Equal(JobAiModerationStatus.Flagged, job.AiModerationStatus);
+        }
+    }
+
+    private sealed class FakeUpdateSystemAudit : ISystemAudit
+    {
+        public List<SystemLog> Logs { get; } = [];
+        public Task WriteAsync(SystemLog log, CancellationToken cancellationToken = default)
+        {
+            Logs.Add(log);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeUpdateModerationNotifications : IModerationNotificationService
+    {
+        public List<(string ContentType, long ContentId, string ErrorCode)> AdminGeminiFailures { get; } = [];
+        public Task NotifyManagersPendingJobAsync(long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobModeratedAsync(string recruiterId, long jobId, string jobTitle, string decision, string? note, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostModeratedAsync(string authorId, long postId, string contentSnippet, bool isHidden, string? reason, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAdminsGeminiFailureAsync(string contentType, long contentId, string contentLabel, string operation, string errorCode, string errorSummary, string? providerDetail, CancellationToken cancellationToken = default)
+        {
+            AdminGeminiFailures.Add((contentType, contentId, errorCode));
+            return Task.CompletedTask;
+        }
     }
 
     // =========================================================================

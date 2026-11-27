@@ -9,4 +9,10 @@ public sealed class AppException : Exception
     {
         ErrorCode = errorCode;
     }
+
+    public AppException(ErrorCode errorCode, Exception? innerException)
+        : base(errorCode.Message, innerException)
+    {
+        ErrorCode = errorCode;
+    }
 }

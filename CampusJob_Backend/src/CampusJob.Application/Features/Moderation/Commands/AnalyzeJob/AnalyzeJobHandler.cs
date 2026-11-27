@@ -65,14 +65,15 @@ public sealed class AnalyzeJobHandler(
         catch (Exception ex) when (
             ex is HttpRequestException
                 or InvalidDataException
-                or JsonException)
+                or JsonException
+                or InvalidOperationException)
         {
-            throw new AppException(ErrorCode.AiModerationUnavailable);
+            throw new AppException(ErrorCode.AiModerationUnavailable, ex);
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
             when (!cancellationToken.IsCancellationRequested)
         {
-            throw new AppException(ErrorCode.AiModerationUnavailable);
+            throw new AppException(ErrorCode.AiModerationUnavailable, ex);
         }
 
         if (coverImageUnreadable && analysis.Status == AiAnalysisStatus.Success)
