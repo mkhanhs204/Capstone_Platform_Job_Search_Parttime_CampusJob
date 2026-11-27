@@ -6,7 +6,6 @@ using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuota;
 using CampusJob.Application.Features.Payments.Queries.GetRecruiterQuotaHistory;
 using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
 using CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfile;
-using CampusJob.Application.Features.Recruiters.Commands.VerifyRecruiterEkyc;
 using CampusJob.Application.Features.Recruiters.DTOs;
 using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
 using CampusJob.Application.Features.Recruiters.Verification.Commands.SubmitRecruiterVerification;
@@ -29,19 +28,6 @@ public record UpdateRecruiterProfileRequest(
     string? LogoUrl = null,
     string? EmployerType = null
 );
-
-public class VerifyRecruiterEkycFormRequest
-{
-    public IFormFile? CardImage { get; set; }
-    public IFormFile? SelfieImage { get; set; }
-    public bool AgreePrivacyPolicy { get; set; }
-    public string? DeclaredIdNumber { get; set; }
-    public string? DeclaredFullName { get; set; }
-    public string? DeclaredDateOfBirth { get; set; }
-    public string? DeclaredGender { get; set; }
-    public string? DeclaredExpiryDate { get; set; }
-    public string? QrRawPayload { get; set; }
-}
 
 public class SubmitRecruiterVerificationFormRequest
 {
@@ -87,7 +73,6 @@ public class RecruitersController : ControllerBase
     private readonly ICurrentUser _currentUser;
     private readonly GetMyRecruiterProfileHandler _getMyRecruiterProfileHandler;
     private readonly UpdateMyRecruiterProfileHandler _updateMyRecruiterProfileHandler;
-    private readonly VerifyRecruiterEkycHandler _verifyRecruiterEkycHandler;
     private readonly SubmitRecruiterVerificationHandler _submitVerificationHandler;
     private readonly GetMyRecruiterVerificationHandler _getMyVerificationHandler;
     private readonly GetRecruiterVerificationDocumentAccessHandler _getVerificationDocAccessHandler;
@@ -100,7 +85,6 @@ public class RecruitersController : ControllerBase
         ICurrentUser currentUser,
         GetMyRecruiterProfileHandler getMyRecruiterProfileHandler = null!,
         UpdateMyRecruiterProfileHandler updateMyRecruiterProfileHandler = null!,
-        VerifyRecruiterEkycHandler verifyRecruiterEkycHandler = null!,
         SubmitRecruiterVerificationHandler submitVerificationHandler = null!,
         GetMyRecruiterVerificationHandler getMyVerificationHandler = null!,
         GetRecruiterVerificationDocumentAccessHandler getVerificationDocAccessHandler = null!)
@@ -111,7 +95,6 @@ public class RecruitersController : ControllerBase
         _currentUser = currentUser;
         _getMyRecruiterProfileHandler = getMyRecruiterProfileHandler;
         _updateMyRecruiterProfileHandler = updateMyRecruiterProfileHandler;
-        _verifyRecruiterEkycHandler = verifyRecruiterEkycHandler;
         _submitVerificationHandler = submitVerificationHandler;
         _getMyVerificationHandler = getMyVerificationHandler;
         _getVerificationDocAccessHandler = getVerificationDocAccessHandler;
@@ -145,44 +128,6 @@ public class RecruitersController : ControllerBase
             request.EmployerType);
 
         var result = await _updateMyRecruiterProfileHandler.HandleAsync(command, cancellationToken);
-        if (result.IsFailure)
-            return BadRequest(new { Message = result.Error });
-
-        return Ok(result.Value);
-    }
-
-    /// <summary>
-    /// Xác minh danh tính Nhà tuyển dụng qua CCCD + Selfie (eKYC).
-    /// Tuân thủ Nghị định 13/2023/NĐ-CP & Luật Căn cước 2023:
-    /// - Zero-Retention: xử lý ảnh trực tiếp trên RAM, không lưu trữ ảnh CCCD/Selfie.
-    /// - Bảo mật 3 lớp: HMAC-SHA256 (chống tạo lại tài khoản sau khi bị khóa), Masking (001*****2345), AES-256-GCM.
-    /// </summary>
-    [Authorize]
-    [HttpPost("me/ekyc")]
-    [Consumes("multipart/form-data")]
-    [RequestSizeLimit(20 * 1024 * 1024)]
-    public async Task<ActionResult<RecruiterEkycVerificationResultDto>> VerifyMyEkyc(
-        [FromForm] VerifyRecruiterEkycFormRequest request,
-        CancellationToken cancellationToken)
-    {
-        await using var cardStream = request.CardImage?.Length > 0 ? request.CardImage.OpenReadStream() : null;
-        await using var selfieStream = request.SelfieImage?.Length > 0 ? request.SelfieImage.OpenReadStream() : null;
-
-        var command = new VerifyRecruiterEkycCommand(
-            CardImageStream: cardStream,
-            CardImageFileName: request.CardImage?.FileName,
-            SelfieImageStream: selfieStream,
-            SelfieImageFileName: request.SelfieImage?.FileName,
-            AgreePrivacyPolicy: request.AgreePrivacyPolicy,
-            DeclaredIdNumber: request.DeclaredIdNumber,
-            DeclaredFullName: request.DeclaredFullName,
-            DeclaredDateOfBirth: request.DeclaredDateOfBirth,
-            DeclaredGender: request.DeclaredGender,
-            DeclaredExpiryDate: request.DeclaredExpiryDate,
-            QrRawPayload: request.QrRawPayload
-        );
-
-        var result = await _verifyRecruiterEkycHandler.HandleAsync(command, cancellationToken);
         if (result.IsFailure)
             return BadRequest(new { Message = result.Error });
 

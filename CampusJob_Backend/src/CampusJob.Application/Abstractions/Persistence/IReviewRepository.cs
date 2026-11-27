@@ -16,6 +16,8 @@ public interface IReviewRepository
         CancellationToken cancellationToken = default);
     Task<bool> ExistsByApplicationIdAsync(long applicationId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task AddAsync(Review review, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<Review?> GetByIdAsync(long reviewId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<ReviewDto?> GetReviewDtoByIdAsync(long reviewId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<IReadOnlyList<CandidateHistoricalReviewDto>> GetCandidateHistoricalReviewsAsync(
         string jobSeekerId,
         string currentRecruiterId,
