@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/camera_service.dart';
-import '../../core/storage/secure_storage.dart';
 import '../../providers/application_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/community_provider.dart';
@@ -66,63 +65,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  void _showServerSettingsDialog() async {
-    final storage = SecureStorage();
-    final savedUrl = await storage.getBaseUrl();
-    final urlController = TextEditingController(
-      text: savedUrl ?? ApiClient().dio.options.baseUrl,
-    );
-
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cấu hình máy chủ API'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Mặc định Windows: http://localhost:5042/api\n'
-              'Mặc định Android Emulator: http://10.0.2.2:5042/api',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlController,
-              decoration: const InputDecoration(
-                labelText: 'Base URL',
-                hintText: 'http://localhost:5042/api',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final url = urlController.text.trim();
-              if (url.isNotEmpty) {
-                ApiClient().updateBaseUrl(url);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Đã cập nhật API URL: $url'),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
-              }
-            },
-            child: const Text('Áp dụng'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _performLogout({bool allDevices = false}) async {
     context.read<JobProvider>().clearState();
     context.read<ApplicationProvider>().clearState();
@@ -159,13 +101,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Hồ sơ & Tài khoản Sinh viên'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Cấu hình API Server',
-            onPressed: _showServerSettingsDialog,
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {

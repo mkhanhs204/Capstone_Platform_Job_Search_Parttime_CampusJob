@@ -489,7 +489,7 @@ void main() {
       expect(find.text('Trang chủ'), findsWidgets);
       expect(find.text('Tìm việc'), findsWidgets);
       expect(find.text('Lịch cá nhân'), findsWidgets);
-      expect(find.text('Việc của tôi'), findsWidgets);
+      expect(find.text('Cộng đồng'), findsWidgets);
       expect(find.text('Cá nhân'), findsWidgets);
       expect(find.text('Khám phá theo ngành nghề'), findsOneWidget);
 

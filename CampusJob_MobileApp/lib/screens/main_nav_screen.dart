@@ -1,9 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../providers/application_provider.dart';
 import '../providers/auth_provider.dart';
-import '../providers/job_provider.dart';
 import '../providers/notification_provider.dart';
 import '../providers/recruiter_provider.dart';
 import '../widgets/adaptive_role_shell.dart';
@@ -29,27 +27,17 @@ class MainNavScreen extends StatefulWidget {
 
 class _MainNavScreenState extends State<MainNavScreen> {
   int _currentIndex = 0;
-  int _myJobsTabIndex = 0;
   String? _lastRole;
 
   void _selectTab(
     int idx, {
     required bool isGuest,
     required bool isRecruiter,
-    int? myJobsTabIndex,
   }) {
     setState(() {
       _currentIndex = idx;
-      if (myJobsTabIndex != null) {
-        _myJobsTabIndex = myJobsTabIndex;
-      }
     });
-    if (!isGuest && !isRecruiter && idx == 3) {
-      context.read<JobProvider>().fetchSavedJobs();
-      final appProvider = context.read<ApplicationProvider>();
-      appProvider.fetchMyApplications();
-      appProvider.fetchMyOffers();
-    } else if (!isGuest && isRecruiter) {
+    if (!isGuest && isRecruiter) {
       final rec = context.read<RecruiterProvider>();
       if (idx == 1 && !rec.isLoadingJobs) {
         rec.fetchMyJobs(preserveLastFilter: true);
@@ -122,37 +110,28 @@ class _MainNavScreenState extends State<MainNavScreen> {
         const RecruiterAccountScreen(),
       ];
     } else {
-      final offerCount = isGuest
-          ? 0
-          : context
-              .watch<ApplicationProvider>()
-              .applications
-              .where((a) => a.isOffered)
-              .length;
-
-      navItems = [
-        const RoleNavItem(
+      navItems = const [
+        RoleNavItem(
           label: 'Trang chủ',
           icon: Icons.home_outlined,
           selectedIcon: Icons.home_rounded,
         ),
-        const RoleNavItem(
+        RoleNavItem(
           label: 'Tìm việc',
           icon: Icons.search_rounded,
           selectedIcon: Icons.search_rounded,
         ),
-        const RoleNavItem(
+        RoleNavItem(
           label: 'Lịch cá nhân',
           icon: Icons.calendar_month_outlined,
           selectedIcon: Icons.calendar_month_rounded,
         ),
         RoleNavItem(
-          label: 'Việc của tôi',
-          icon: Icons.bookmark_border_rounded,
-          selectedIcon: Icons.bookmark_rounded,
-          badgeCount: offerCount,
+          label: 'Cộng đồng',
+          icon: Icons.forum_outlined,
+          selectedIcon: Icons.forum_rounded,
         ),
-        const RoleNavItem(
+        RoleNavItem(
           label: 'Cá nhân',
           icon: Icons.person_outline_rounded,
           selectedIcon: Icons.person_rounded,
@@ -164,12 +143,35 @@ class _MainNavScreenState extends State<MainNavScreen> {
           onOpenSearch: () => _selectTab(1, isGuest: isGuest, isRecruiter: false),
           onOpenSchedule: () =>
               _selectTab(2, isGuest: isGuest, isRecruiter: false),
-          onOpenSaved: () => _selectTab(
-            3,
-            isGuest: isGuest,
-            isRecruiter: false,
-            myJobsTabIndex: 0,
-          ),
+          onOpenSaved: () {
+            if (isGuest) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => const GuestGateScreen(
+                    title: 'Việc của tôi',
+                    heading: 'Theo dõi việc làm của bạn',
+                    description:
+                        'Đăng nhập để theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã lưu.',
+                    illustrationAsset:
+                        'assets/images/illustrations/jobs_radar.png',
+                  ),
+                ),
+              );
+            } else {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => MyApplicationsScreen(
+                    onExploreJobs: () {
+                      Navigator.pop(context);
+                      _selectTab(1, isGuest: false, isRecruiter: false);
+                    },
+                  ),
+                ),
+              );
+            }
+          },
           onOpenProfile: () =>
               _selectTab(4, isGuest: isGuest, isRecruiter: false),
         ),
@@ -184,20 +186,7 @@ class _MainNavScreenState extends State<MainNavScreen> {
           )
         else
           const WeeklyScheduleScreen(),
-        if (isGuest)
-          const GuestGateScreen(
-            title: 'Việc của tôi',
-            heading: 'Theo dõi việc làm của bạn',
-            description:
-                'Đăng nhập để theo dõi trạng thái đơn ứng tuyển, phản hồi lời mời nhận ca và quản lý các tin đã lưu.',
-            illustrationAsset: 'assets/images/illustrations/jobs_radar.png',
-          )
-        else
-          MyApplicationsScreen(
-            initialTabIndex: _myJobsTabIndex,
-            onExploreJobs: () =>
-                _selectTab(1, isGuest: false, isRecruiter: false),
-          ),
+        const CommunityFeedScreen(),
         if (isGuest) const GuestAccountScreen() else const ProfileScreen(),
       ];
     }
