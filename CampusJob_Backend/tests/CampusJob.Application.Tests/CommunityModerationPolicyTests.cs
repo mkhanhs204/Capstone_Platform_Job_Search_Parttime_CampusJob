@@ -72,11 +72,105 @@ public sealed class CommunityModerationPolicyTests
         Assert.Equal(original, post.ModerationStatus);
     }
 
+    [Fact]
+    public async Task AttachedRemoteImagesAreFetchedAndModeratedWithPostText()
+    {
+        var fixture = new Fixture { Confidence = 92m };
+        var fetcher = new StubImageFetcher(new AiModerationImage([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A], "image/png"));
+        const string html = """<p>Chia sẻ kinh nghiệm</p><p><img src="https://res.cloudinary.com/demo/image/upload/v1/post1.png" alt="Ảnh" /></p>""";
+
+        var decision = await new AnalyzeContentPostHandler(fixture, fixture, fetcher)
+            .HandleAsync(PostType.Experience, html);
+
+        Assert.Equal(PostModerationStatus.PendingReview, decision.Status);
+        Assert.Equal(["https://res.cloudinary.com/demo/image/upload/v1/post1.png"], fetcher.FetchedUrls);
+        Assert.NotNull(fixture.LastImages);
+        var image = Assert.Single(fixture.LastImages!);
+        Assert.Equal("image/png", image.MimeType);
+    }
+
+    [Fact]
+    public async Task BlockedImageAnalysisConvertsToHighConfidenceFindingAndHidesPost()
+    {
+        var fixture = new Fixture { Blocked = true };
+        fixture.Rules.Single(r => r.Id == 3).ConfidenceThreshold = 90m;
+        var fetcher = new StubImageFetcher(new AiModerationImage([0xFF, 0xD8, 0xFF, 0xE0], "image/jpeg"));
+        const string html = """<p>Bài viết kèm ảnh</p><img src="https://res.cloudinary.com/demo/image/upload/v1/bad.jpg" />""";
+
+        var decision = await new AnalyzeContentPostHandler(fixture, fixture, fetcher)
+            .HandleAsync(PostType.Tip, html);
+
+        Assert.Equal(PostModerationStatus.Hidden, decision.Status);
+        Assert.Equal(95m, decision.Confidence);
+        Assert.Contains("DANGEROUS", decision.ResultJson);
+    }
+
+    [Fact]
+    public async Task UnreadableAttachedImageFailsClosedToPendingReview()
+    {
+        var fixture = new Fixture { Clean = true };
+        var fetcher = new StubImageFetcher(null);
+        const string html = """<p>Nội dung văn bản bình thường</p><img src="https://res.cloudinary.com/demo/image/upload/v1/missing.jpg" />""";
+
+        var decision = await new AnalyzeContentPostHandler(fixture, fixture, fetcher)
+            .HandleAsync(PostType.Experience, html);
+
+        Assert.Equal(PostModerationStatus.PendingReview, decision.Status);
+        using var doc = System.Text.Json.JsonDocument.Parse(decision.ResultJson!);
+        var evidence = doc.RootElement.GetProperty("Findings")[0].GetProperty("Evidence").GetString();
+        Assert.Contains("Không thể tải hình ảnh đính kèm", evidence);
+    }
+
+    [Fact]
+    public async Task InlineBase64ImageIsDecodedAndPassedToAiModeration()
+    {
+        var fixture = new Fixture { Clean = true };
+        var pngBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x01 };
+        var dataUri = $"data:image/png;base64,{Convert.ToBase64String(pngBytes)}";
+        var html = $"""<p>Ảnh đính kèm</p><img src="{dataUri}" />""";
+
+        var decision = await new AnalyzeContentPostHandler(fixture, fixture)
+            .HandleAsync(PostType.Tip, html);
+
+        Assert.Equal(PostModerationStatus.Passed, decision.Status);
+        Assert.NotNull(fixture.LastImages);
+        var image = Assert.Single(fixture.LastImages!);
+        Assert.Equal("image/png", image.MimeType);
+        Assert.Equal(pngBytes, image.Content);
+    }
+
+    [Fact]
+    public void PostItemDtoExtractsImageUrlsFromHtmlContent()
+    {
+        var dto = new CampusJob.Application.Features.Community.DTOs.PostItemDto
+        {
+            Content = """<p>Hello</p><img src="https://res.cloudinary.com/demo/a.jpg" /><img src="https://res.cloudinary.com/demo/b.png" />"""
+        };
+
+        Assert.Equal("https://res.cloudinary.com/demo/a.jpg", dto.ImageUrl);
+        Assert.Equal(
+            ["https://res.cloudinary.com/demo/a.jpg", "https://res.cloudinary.com/demo/b.png"],
+            dto.ImageUrls);
+    }
+
+    private sealed class StubImageFetcher(AiModerationImage? imageToReturn) : IModerationImageFetcher
+    {
+        public List<string> FetchedUrls { get; } = [];
+
+        public Task<AiModerationImage?> FetchAsync(string imageUrl, CancellationToken cancellationToken = default)
+        {
+            FetchedUrls.Add(imageUrl);
+            return Task.FromResult(imageToReturn);
+        }
+    }
+
     private sealed class Fixture : IAIClient, IContentModerationPolicyRepository
     {
         public decimal Confidence { get; init; } = 90;
         public bool Clean { get; init; }
+        public bool Blocked { get; init; }
         public int Calls { get; private set; }
+        public IReadOnlyList<AiModerationImage>? LastImages { get; private set; }
         public List<ModerationRule> Rules { get; } =
         [
             new() { Id = 1, RuleScope = ModerationRuleRuleScope.All, ConfidenceThreshold = 65, ModerationAction = ModerationRuleModerationAction.Flag },
@@ -89,8 +183,17 @@ public sealed class CommunityModerationPolicyTests
         public Task<IReadOnlyList<ModerationRule>> GetActiveAsync(ModerationRuleRuleScope scope, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ModerationRule>>(Rules);
         public Task<AiModerationResult> ModerateContentAsync(string contentType, string text, CancellationToken cancellationToken = default)
+            => ModerateContentAsync(contentType, text, null, cancellationToken);
+        public Task<AiModerationResult> ModerateContentAsync(
+            string contentType,
+            string text,
+            IReadOnlyList<AiModerationImage>? images,
+            CancellationToken cancellationToken = default)
         {
             Calls++;
+            LastImages = images;
+            if (Blocked)
+                return Task.FromResult(new AiModerationResult(AiAnalysisStatus.Blocked, [], "SAFETY"));
             return Task.FromResult(new AiModerationResult(AiAnalysisStatus.Success,
                 Clean ? [] : [new("MISLEADING_RECRUITMENT", Confidence, "Test content")], "Analysis"));
         }

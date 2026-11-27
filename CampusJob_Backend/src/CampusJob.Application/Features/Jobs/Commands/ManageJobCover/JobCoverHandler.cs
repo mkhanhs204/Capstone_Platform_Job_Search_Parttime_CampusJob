@@ -3,7 +3,9 @@ using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Moderation;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
@@ -27,7 +29,8 @@ public sealed class JobCoverHandler(
     AnalyzeJobHandler? analyzeJobHandler = null,
     IContentModerationPolicyRepository? moderationPolicies = null,
     IModerationNotificationService? moderationNotifications = null,
-    IRecruiterRepository? recruiterRepository = null)
+    IRecruiterRepository? recruiterRepository = null,
+    ISystemAudit? audit = null)
 {
     public const int MaxFileSize = 5 * 1024 * 1024;
 
@@ -75,6 +78,7 @@ public sealed class JobCoverHandler(
         string? moderationSummary = null;
         bool shouldNotifyManagerPending = false;
         bool shouldNotifyManagerAutoApproved = false;
+        AiModerationFailureInfo? geminiFailure = null;
 
         if (job.Status == JobStatus.Open && analyzeJobHandler is not null)
         {
@@ -88,42 +92,53 @@ public sealed class JobCoverHandler(
                     job.RecruiterId,
                     cancellationToken);
 
-                await JobAiModeration.ApplyResultAsync(
-                    job,
-                    analysisResult.Value,
-                    moderationPolicies,
-                    cancellationToken,
-                    clearPendingHoldOnClean: wasAiHeld && !wasChangesRequested,
-                    convertBlockedToFlagged: true,
-                    hideOnFindings: true);
-
-                // Bảo toàn luồng duyệt thủ công nếu Manager đã yêu cầu sửa hoặc đang chờ duyệt thủ công (không phải do AI giữ)
-                if (wasChangesRequested || (!wasAiHeld && previousManagerStatus == JobManagerModerationStatus.Pending))
+                if (analysisResult.Value.Status == AiAnalysisStatus.Failed)
                 {
-                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                    geminiFailure = AiModerationFailureDiagnostics.FromFailedResult(analysisResult.Value);
+                    moderationSummary = AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure);
+                    JobAiModeration.HoldModerationUnavailableForManager(job, moderationSummary, geminiFailure.ErrorCode);
+                    shouldNotifyManagerPending = true;
                 }
-                else if (!wasAiHeld
-                    && previousManagerStatus == JobManagerModerationStatus.Approved
-                    && job.AiModerationStatus == JobAiModerationStatus.Approved)
+                else
                 {
-                    job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+                    await JobAiModeration.ApplyResultAsync(
+                        job,
+                        analysisResult.Value,
+                        moderationPolicies,
+                        cancellationToken,
+                        clearPendingHoldOnClean: wasAiHeld && !wasChangesRequested,
+                        convertBlockedToFlagged: true,
+                        hideOnFindings: true);
+
+                    // Bảo toàn luồng duyệt thủ công nếu Manager đã yêu cầu sửa hoặc đang chờ duyệt thủ công (không phải do AI giữ)
+                    if (wasChangesRequested || (!wasAiHeld && previousManagerStatus == JobManagerModerationStatus.Pending))
+                    {
+                        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                    }
+                    else if (!wasAiHeld
+                        && previousManagerStatus == JobManagerModerationStatus.Approved
+                        && job.AiModerationStatus == JobAiModerationStatus.Approved)
+                    {
+                        job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+                    }
+
+                    await ComputeFeaturedScoreIfPublicAsync(job, cancellationToken);
+
+                    moderationSummary = ExtractSummary(job.AiModerationResultJson) ?? analysisResult.Value.Summary;
+                    shouldNotifyManagerPending = job.ManagerModerationStatus == JobManagerModerationStatus.Pending;
+                    shouldNotifyManagerAutoApproved = previousAiStatus == JobAiModerationStatus.Flagged
+                        && previousManagerStatus == JobManagerModerationStatus.Pending
+                        && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
+                        && job.AiModerationStatus == JobAiModerationStatus.Approved;
                 }
-
-                await ComputeFeaturedScoreIfPublicAsync(job, cancellationToken);
-
-                moderationSummary = ExtractSummary(job.AiModerationResultJson) ?? analysisResult.Value.Summary;
-                shouldNotifyManagerPending = job.ManagerModerationStatus == JobManagerModerationStatus.Pending;
-                shouldNotifyManagerAutoApproved = previousAiStatus == JobAiModerationStatus.Flagged
-                    && previousManagerStatus == JobManagerModerationStatus.Pending
-                    && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
-                    && job.AiModerationStatus == JobAiModerationStatus.Approved;
             }
             catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
             {
                 // Fail-closed: nếu AI tạm gián đoạn khi kiểm tra ảnh bìa thì giữ tin lại cho Quản lý duyệt thủ công.
                 logger.LogWarning(ex, "AI moderation unavailable while scanning cover image for job {JobId}; holding job for manager review.", jobId);
-                moderationSummary = "AI kiểm duyệt tạm thời gián đoạn khi kiểm tra ảnh bìa — tin được giữ lại để Quản lý duyệt thủ công.";
-                JobAiModeration.HoldModerationUnavailableForManager(job, moderationSummary);
+                geminiFailure = AiModerationFailureDiagnostics.Describe(ex);
+                moderationSummary = $"AI kiểm duyệt (Gemini) tạm thời gián đoạn khi kiểm tra ảnh bìa ({geminiFailure.ErrorCode}) — tin được giữ lại để Quản lý duyệt thủ công.";
+                JobAiModeration.HoldModerationUnavailableForManager(job, moderationSummary, geminiFailure.ErrorCode);
                 shouldNotifyManagerPending = true;
             }
         }
@@ -167,6 +182,20 @@ public sealed class JobCoverHandler(
             {
                 logger.LogWarning(ex, "Failed to notify managers for cover moderation update on job {JobId}.", jobId);
             }
+        }
+
+        if (geminiFailure is not null)
+        {
+            await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                audit,
+                moderationNotifications,
+                "JOB",
+                job.Id,
+                job.Title,
+                "UploadJobCover",
+                job.RecruiterId,
+                geminiFailure,
+                cancellationToken);
         }
 
         return new JobCoverUploadResult(
@@ -223,6 +252,7 @@ public sealed class JobCoverHandler(
 
         bool shouldNotifyManagerPending = false;
         bool shouldNotifyManagerAutoApproved = false;
+        AiModerationFailureInfo? geminiFailure = null;
 
         if (job.Status == JobStatus.Open
             && analyzeJobHandler is not null
@@ -236,40 +266,54 @@ public sealed class JobCoverHandler(
                     job.RecruiterId,
                     cancellationToken);
 
-                await JobAiModeration.ApplyResultAsync(
-                    job,
-                    analysisResult.Value,
-                    moderationPolicies,
-                    cancellationToken,
-                    clearPendingHoldOnClean: wasAiHeld,
-                    convertBlockedToFlagged: true,
-                    hideOnFindings: true);
-
-                if (!wasAiHeld && previousManagerStatus == JobManagerModerationStatus.Pending)
+                if (analysisResult.Value.Status == AiAnalysisStatus.Failed)
                 {
-                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                    geminiFailure = AiModerationFailureDiagnostics.FromFailedResult(analysisResult.Value);
+                    JobAiModeration.HoldModerationUnavailableForManager(
+                        job,
+                        $"AI kiểm duyệt (Gemini) tạm thời gián đoạn sau khi xóa ảnh bìa ({geminiFailure.ErrorCode}) — tin được giữ lại để Quản lý duyệt thủ công.",
+                        geminiFailure.ErrorCode);
+                    shouldNotifyManagerPending = true;
                 }
-                else if (!wasAiHeld
-                    && previousManagerStatus == JobManagerModerationStatus.Approved
-                    && job.AiModerationStatus == JobAiModerationStatus.Approved)
+                else
                 {
-                    job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+                    await JobAiModeration.ApplyResultAsync(
+                        job,
+                        analysisResult.Value,
+                        moderationPolicies,
+                        cancellationToken,
+                        clearPendingHoldOnClean: wasAiHeld,
+                        convertBlockedToFlagged: true,
+                        hideOnFindings: true);
+
+                    if (!wasAiHeld && previousManagerStatus == JobManagerModerationStatus.Pending)
+                    {
+                        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                    }
+                    else if (!wasAiHeld
+                        && previousManagerStatus == JobManagerModerationStatus.Approved
+                        && job.AiModerationStatus == JobAiModerationStatus.Approved)
+                    {
+                        job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+                    }
+
+                    await ComputeFeaturedScoreIfPublicAsync(job, cancellationToken);
+
+                    shouldNotifyManagerPending = job.ManagerModerationStatus == JobManagerModerationStatus.Pending;
+                    shouldNotifyManagerAutoApproved = previousAiStatus == JobAiModerationStatus.Flagged
+                        && previousManagerStatus == JobManagerModerationStatus.Pending
+                        && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
+                        && job.AiModerationStatus == JobAiModerationStatus.Approved;
                 }
-
-                await ComputeFeaturedScoreIfPublicAsync(job, cancellationToken);
-
-                shouldNotifyManagerPending = job.ManagerModerationStatus == JobManagerModerationStatus.Pending;
-                shouldNotifyManagerAutoApproved = previousAiStatus == JobAiModerationStatus.Flagged
-                    && previousManagerStatus == JobManagerModerationStatus.Pending
-                    && job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired
-                    && job.AiModerationStatus == JobAiModerationStatus.Approved;
             }
             catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
             {
                 logger.LogWarning(ex, "AI moderation unavailable after removing cover image for job {JobId}; holding job for manager review.", jobId);
+                geminiFailure = AiModerationFailureDiagnostics.Describe(ex);
                 JobAiModeration.HoldModerationUnavailableForManager(
                     job,
-                    "AI kiểm duyệt tạm thời gián đoạn sau khi xóa ảnh bìa — tin được giữ lại để Quản lý duyệt thủ công.");
+                    $"AI kiểm duyệt (Gemini) tạm thời gián đoạn sau khi xóa ảnh bìa ({geminiFailure.ErrorCode}) — tin được giữ lại để Quản lý duyệt thủ công.",
+                    geminiFailure.ErrorCode);
                 shouldNotifyManagerPending = true;
             }
         }
@@ -312,6 +356,20 @@ public sealed class JobCoverHandler(
             {
                 logger.LogWarning(ex, "Failed to notify managers after cover image removal on job {JobId}.", jobId);
             }
+        }
+
+        if (geminiFailure is not null)
+        {
+            await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                audit,
+                moderationNotifications,
+                "JOB",
+                job.Id,
+                job.Title,
+                "RemoveJobCover",
+                job.RecruiterId,
+                geminiFailure,
+                cancellationToken);
         }
     }
 

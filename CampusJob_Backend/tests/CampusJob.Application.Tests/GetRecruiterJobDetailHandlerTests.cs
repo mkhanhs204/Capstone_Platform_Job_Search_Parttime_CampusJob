@@ -529,6 +529,92 @@ public class GetRecruiterJobDetailHandlerTests
         Assert.Equal(0, _jobRepo.ModerationReasonCallCount);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldTreatPendingJobWithChangesRequestedActionAsManagerResubmission_NotAiNote()
+    {
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.LatestActionToReturn = new LatestJobModerationActionInfo(
+            "Thông tin ca làm / địa điểm chưa cụ thể",
+            "ChangesRequested",
+            DateTime.UtcNow.AddMinutes(-10));
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 603,
+            RecruiterId = "recruiter_1",
+            Status = JobStatus.Open,
+            ManagerModerationStatus = JobManagerModerationStatus.Pending,
+            AiModerationStatus = JobAiModerationStatus.Flagged,
+            AiModerationResultJson = """{"Summary":"Phát hiện từ khóa nhạy cảm cần kiểm duyệt"}""",
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 603 });
+
+        Assert.True(result.IsSuccess);
+        Assert.True(result.Value.IsResubmittedAfterChangesRequested);
+        Assert.Equal("MANAGER", result.Value.ModerationReasonSource);
+        Assert.Equal("Thông tin ca làm / địa điểm chưa cụ thể", result.Value.ManagerModerationNote);
+        Assert.Equal("Thông tin ca làm / địa điểm chưa cụ thể", result.Value.ModerationReason);
+        Assert.Null(result.Value.AiModerationReason);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnAiSummary_WhenPendingJobIsFreshlyFlaggedByAi()
+    {
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.LatestActionToReturn = null;
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 604,
+            RecruiterId = "recruiter_1",
+            Status = JobStatus.Open,
+            ManagerModerationStatus = JobManagerModerationStatus.Pending,
+            AiModerationStatus = JobAiModerationStatus.Flagged,
+            AiModerationResultJson = """{"Summary":"Nội dung có dấu hiệu yêu cầu đặt cọc."}""",
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 604 });
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.IsResubmittedAfterChangesRequested);
+        Assert.Equal("AI", result.Value.ModerationReasonSource);
+        Assert.Equal("Nội dung có dấu hiệu yêu cầu đặt cọc.", result.Value.AiModerationReason);
+        Assert.Equal("Nội dung có dấu hiệu yêu cầu đặt cọc.", result.Value.ModerationReason);
+        Assert.Null(result.Value.ManagerModerationNote);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldReturnAiSummary_NotStaleManagerNote_WhenApprovedJobIsLaterFlaggedByAi()
+    {
+        _currentUser.UserId = "recruiter_1";
+        _jobRepo.LatestActionToReturn = new LatestJobModerationActionInfo(
+            null,
+            "Approved",
+            DateTime.UtcNow.AddHours(-2));
+        _jobRepo.JobToReturn = new Job
+        {
+            Id = 605,
+            RecruiterId = "recruiter_1",
+            Status = JobStatus.Open,
+            ManagerModerationStatus = JobManagerModerationStatus.Pending,
+            AiModerationStatus = JobAiModerationStatus.Flagged,
+            AiModerationResultJson = """{"Summary":"Ảnh bìa chứa thông tin liên hệ ngoài hệ thống."}""",
+            JobTimeSlots = new List<JobTimeSlot>(),
+            JobCandidateCriteria = new List<JobCandidateCriterion>()
+        };
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterJobDetailQuery { JobId = 605 });
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.Value.IsResubmittedAfterChangesRequested);
+        Assert.Equal("AI", result.Value.ModerationReasonSource);
+        Assert.Equal("Ảnh bìa chứa thông tin liên hệ ngoài hệ thống.", result.Value.AiModerationReason);
+        Assert.Null(result.Value.ManagerModerationNote);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES (ĐẶT Ở CUỐI FILE THEO CHUẨN DỰ ÁN)
     // =========================================================================
@@ -545,6 +631,8 @@ public class GetRecruiterJobDetailHandlerTests
     {
         public Job? JobToReturn { get; set; }
         public string? ModerationReasonToReturn { get; set; }
+        public LatestJobModerationActionInfo? LatestActionToReturn { get; set; }
+        public bool UseExplicitLatestAction { get; set; }
         public int ModerationReasonCallCount { get; private set; }
         public long CapturedJobId { get; private set; }
         public CancellationToken CapturedCancellationToken { get; private set; }
@@ -560,6 +648,17 @@ public class GetRecruiterJobDetailHandlerTests
         {
             ModerationReasonCallCount++;
             return Task.FromResult(ModerationReasonToReturn);
+        }
+
+        public Task<LatestJobModerationActionInfo?> GetLatestModerationActionAsync(long jobId, CancellationToken cancellationToken = default)
+        {
+            ModerationReasonCallCount++;
+            if (LatestActionToReturn is not null || UseExplicitLatestAction)
+                return Task.FromResult(LatestActionToReturn);
+
+            return Task.FromResult(string.IsNullOrWhiteSpace(ModerationReasonToReturn)
+                ? null
+                : new LatestJobModerationActionInfo(ModerationReasonToReturn, null, DateTime.MinValue));
         }
 
         public Task<Job?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(JobToReturn);

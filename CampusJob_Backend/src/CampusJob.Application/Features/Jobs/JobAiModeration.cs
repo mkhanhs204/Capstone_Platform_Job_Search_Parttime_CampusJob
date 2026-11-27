@@ -28,6 +28,36 @@ internal static class JobAiModeration
             criterion.IsRequired)).ToArray()
     };
 
+    public static string? ExtractSummary(string? aiModerationResultJson)
+    {
+        if (string.IsNullOrWhiteSpace(aiModerationResultJson))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(aiModerationResultJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+
+            foreach (var propertyName in new[] { "Summary", "summary", "Reason", "reason" })
+            {
+                if (root.TryGetProperty(propertyName, out var element) && element.ValueKind == JsonValueKind.String)
+                {
+                    var value = element.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(value))
+                        return value;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore malformed JSON
+        }
+
+        return null;
+    }
+
     public static void HoldPendingCoverModeration(Job job)
     {
         job.AiModerationStatus = JobAiModerationStatus.Pending;
@@ -42,7 +72,7 @@ internal static class JobAiModeration
         });
     }
 
-    public static void HoldModerationUnavailableForManager(Job job, string reason)
+    public static void HoldModerationUnavailableForManager(Job job, string reason, string? errorCode = null)
     {
         job.AiModerationStatus = JobAiModerationStatus.Pending;
         job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
@@ -52,7 +82,8 @@ internal static class JobAiModeration
         {
             Status = AiAnalysisStatus.Failed,
             Findings = Array.Empty<AiFinding>(),
-            Summary = reason
+            Summary = reason,
+            ErrorCode = errorCode
         });
     }
 
@@ -65,7 +96,8 @@ internal static class JobAiModeration
         bool convertBlockedToFlagged = false,
         bool hideOnFindings = false)
     {
-        if (convertBlockedToFlagged && analysis.Status == AiAnalysisStatus.Blocked)
+        var isBlockedSafety = convertBlockedToFlagged && analysis.Status == AiAnalysisStatus.Blocked;
+        if (isBlockedSafety)
         {
             var blockedReason = string.IsNullOrWhiteSpace(analysis.Summary)
                 ? "Bộ lọc an toàn AI đã chặn nội dung hoặc ảnh bìa."
@@ -100,7 +132,7 @@ internal static class JobAiModeration
 
         if (hasFindings)
         {
-            job.IsHidden = job.IsHidden || hideOnFindings || matchedRules.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide);
+            job.IsHidden = job.IsHidden || hideOnFindings || isBlockedSafety || matchedRules.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide);
         }
         else if (clearPendingHoldOnClean)
         {

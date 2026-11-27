@@ -38,17 +38,33 @@ public class UploadPostImageHandler
             throw new ValidationException("File", "Chỉ hỗ trợ định dạng ảnh JPEG, PNG, WEBP và GIF.");
 
         // Giới hạn 5MB cho ảnh bài viết
-        if (command.FileLength > 5 * 1024 * 1024)
-            throw new ValidationException("File", "Dung lượng ảnh tối đa là 5 MB.");
+        if (command.FileLength <= 0 || command.FileLength > 5 * 1024 * 1024)
+            throw new ValidationException("File", "Dung lượng ảnh phải từ 1 byte đến tối đa 5 MB.");
 
-        var fileExtension = Path.GetExtension(command.FileName);
-        if (string.IsNullOrWhiteSpace(fileExtension)) fileExtension = ".jpg";
+        using var buffer = new MemoryStream();
+        await command.FileStream.CopyToAsync(buffer, cancellationToken);
+        var bytes = buffer.ToArray();
+        if (bytes.Length == 0 || bytes.Length > 5 * 1024 * 1024)
+            throw new ValidationException("File", "Dung lượng ảnh phải từ 1 byte đến tối đa 5 MB.");
+
+        var detectedMime = CommunityPostImageExtractor.DetectImageMimeType(bytes);
+        if (detectedMime is null)
+            throw new ValidationException("File", "Tệp tải lên không phải hình ảnh JPEG, PNG, WEBP hoặc GIF hợp lệ.");
+
+        var fileExtension = detectedMime switch
+        {
+            "image/png" => ".png",
+            "image/webp" => ".webp",
+            "image/gif" => ".gif",
+            _ => ".jpg"
+        };
         var storageFileName = $"community/posts/{userId}/{Guid.NewGuid():N}{fileExtension}";
 
+        using var uploadStream = new MemoryStream(bytes, writable: false);
         var imageUrl = await _fileStorage.UploadFileAsync(
-            command.FileStream,
+            uploadStream,
             storageFileName,
-            command.ContentType,
+            detectedMime,
             cancellationToken);
 
         return Result<string>.Success(imageUrl);

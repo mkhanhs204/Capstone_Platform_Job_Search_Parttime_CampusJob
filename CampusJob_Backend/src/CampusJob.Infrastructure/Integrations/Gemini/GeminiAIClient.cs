@@ -54,11 +54,16 @@ public class GeminiAIClient(HttpClient httpClient,
 
         Quy tắc kiểm tra hình ảnh đính kèm (nếu có inlineData ảnh):
         - BẮT BUỘC quan sát kỹ toàn bộ hình ảnh và đọc mọi chữ/ký hiệu/mã QR có trong ảnh.
-        - Kiểm tra ĐỒNG THỜI cả 2 tiêu chí: (1) AN TOÀN NỘI DUNG và (2) ĐỘ LIÊN QUAN ĐẾN CÔNG VIỆC (đối với contentType = "JOB").
+        - Kiểm tra ĐỒNG THỜI cả 2 tiêu chí: (1) AN TOÀN NỘI DUNG và (2) ĐỘ LIÊN QUAN / PHÙ HỢP VỚI NGỮ CẢNH.
         - Nếu ảnh chứa nội dung vi phạm an toàn (SCAM_DEPOSIT, SEXUAL, DANGEROUS, HARASSMENT, HATE, MISLEADING_RECRUITMENT) => PHẢI đưa vào findings với mức confidence theo quy định ở trên và ghi rõ trong evidence + summary rằng vi phạm nằm ở "Ảnh bìa / hình ảnh đính kèm".
         - Đối với tin tuyển dụng (contentType = "JOB"), BẮT BUỘC đối chiếu ảnh bìa với tiêu đề (title) và mô tả công việc (description):
           + CHỈ coi ảnh bìa là AN TOÀN / HỢP LỆ (findings rỗng) khi ảnh lành mạnh VÀ thực sự liên quan đến công việc hoặc đơn vị tuyển dụng (ví dụ: không gian quán cà phê/nhà hàng/cửa hàng/văn phòng/lớp học/sự kiện, nhân viên đang làm đúng công việc, sản phẩm/dịch vụ liên quan, logo thương hiệu, hoặc poster tuyển dụng nghiêm túc khớp với vị trí đang tuyển).
           + Nếu ảnh bìa KHÔNG LIÊN QUAN hoặc LỆCH HẲN so với vị trí đang tuyển (ví dụ: tuyển phục vụ quán cà phê/bán hàng/gia sư nhưng lại đăng ảnh sơ đồ flowchart/UML/quy trình hệ thống, ảnh chụp màn hình code/tài liệu/bài tập, ảnh meme/ảnh chế, ảnh cá nhân tùy tiện, ảnh quảng cáo dịch vụ khác không khớp tin tuyển dụng) => PHẢI gắn vi phạm SPAM với confidence từ 70 đến 75 (để giữ tin lại cho Quản lý duyệt hoặc từ chối), đồng thời nêu rõ trong evidence và summary rằng ảnh bìa chứa nội dung gì và tại sao không khớp với vị trí tuyển dụng.
+        - Đối với bài viết cộng đồng (contentType = "POST"), BẮT BUỘC kiểm tra toàn bộ hình ảnh đính kèm cùng ngữ cảnh postType (Experience / Tip / Warning) và nội dung bài viết:
+          + Nếu ảnh chứa nội dung 18+/khiêu dâm/hở hang phản cảm (SEXUAL 90-95), bạo lực/máu me/vũ khí/cờ bạc/tài xỉu/chất cấm (DANGEROUS 90-95), ảnh/meme chửi bới/miệt thị/công kích (HARASSMENT 90-95), kích động thù ghét (HATE 90-95), hoặc QR chuyển khoản kêu gọi nộp tiền/đặt cọc/lừa đảo (SCAM_DEPOSIT 90-95) => PHẢI đưa vào findings và ghi rõ trong evidence + summary rằng vi phạm nằm ở "Hình ảnh đính kèm".
+          + Nếu ảnh là poster/quảng cáo mời chào việc nhẹ lương cao phi thực tế, chốt đơn ảo => gắn MISLEADING_RECRUITMENT (70-75).
+          + Nếu ảnh là quảng cáo rác, spam bán hàng không liên quan, ảnh meme cợt nhả vô nghĩa hoặc hoàn toàn không liên quan đến nội dung bài viết / mục đích cộng đồng sinh viên CampusJob => gắn SPAM (68-75 để giữ chờ Quản lý duyệt).
+          + Lưu ý ngữ cảnh đặc biệt cho bài viết loại WARNING (Cảnh báo): nếu ảnh chụp màn hình tin nhắn/bài đăng chỉ dùng làm minh chứng cảnh báo sinh viên tránh lừa đảo (tác giả KHÔNG kêu gọi chuyển tiền hay tuyển dụng lừa đảo) và ảnh không chứa nội dung SEXUAL/DANGEROUS/HATE/HARASSMENT nghiêm trọng, thì KHÔNG gắn nhầm SCAM_DEPOSIT cho tác giả cảnh báo.
 
         Với mỗi phát hiện:
         - category phải thuộc danh sách trên.
@@ -141,14 +146,25 @@ public class GeminiAIClient(HttpClient httpClient,
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         var apiKey = _options.ApiKey?.Trim();
         if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
-            throw new AppException(ErrorCode.AiModerationUnavailable);
+        {
+            var keyError = new InvalidOperationException("Gemini:ApiKey bị thiếu hoặc chứa ký tự không hợp lệ.");
+            await ExternalAudit.FailureAsync(audit, "Gemini", "ModerateContent", "INVALID_API_KEY", 0, 1, keyError);
+            throw new AppException(ErrorCode.AiModerationUnavailable, keyError);
+        }
+
+        if (string.IsNullOrWhiteSpace(_options.Model))
+        {
+            var modelError = new InvalidOperationException("Gemini:Model chưa được cấu hình.");
+            await ExternalAudit.FailureAsync(audit, "Gemini", "ModerateContent", "CONFIG_ERROR", 0, 1, modelError);
+            throw new AppException(ErrorCode.AiModerationUnavailable, modelError);
+        }
 
         // Chuẩn bị parts gửi tới Gemini (gồm ảnh inlineData thực tế + văn bản nội dung)
         var partsList = new List<object>();
 
         var validImages = images?
             .Where(img => img.Content is { Length: > 0 } && !string.IsNullOrWhiteSpace(img.MimeType))
-            .Take(3)
+            .Take(5)
             .ToList();
 
         if (validImages is { Count: > 0 })
@@ -173,9 +189,12 @@ public class GeminiAIClient(HttpClient httpClient,
 
         if (validImages is { Count: > 0 })
         {
+            var imageInstruction = string.Equals(contentType, "JOB", StringComparison.OrdinalIgnoreCase)
+                ? $"Có {validImages.Count} hình ảnh đính kèm (inlineData) thuộc {contentType}. Hãy kiểm duyệt đồng thời cả văn bản lẫn hình ảnh (bao gồm chữ, mã QR, nội dung thị giác VÀ mức độ liên quan của ảnh bìa so với vị trí/nội dung tin tuyển dụng; nếu ảnh không liên quan đến công việc đang tuyển thì gắn cờ SPAM 70-75 để giữ tin chờ Quản lý xem xét)."
+                : $"Có {validImages.Count} hình ảnh đính kèm (inlineData) thuộc bài viết cộng đồng ({contentType}). Hãy kiểm duyệt ĐỒNG THỜI cả văn bản lẫn toàn bộ hình ảnh đính kèm (quan sát kỹ nội dung thị giác, chữ trong ảnh, meme, mã QR, mức độ an toàn và sự phù hợp với nội dung bài viết cũng như cộng đồng sinh viên CampusJob). Nếu phát hiện vi phạm ở hình ảnh, ghi rõ trong evidence và summary rằng vi phạm thuộc 'Hình ảnh đính kèm'.";
             partsList.Add(new
             {
-                text = $"Có {validImages.Count} hình ảnh đính kèm (inlineData) thuộc {contentType}. Hãy kiểm duyệt đồng thời cả văn bản lẫn hình ảnh (bao gồm chữ, mã QR, nội dung thị giác VÀ mức độ liên quan của ảnh bìa so với vị trí/nội dung tin tuyển dụng; nếu ảnh không liên quan đến công việc đang tuyển thì gắn cờ SPAM 70-75 để giữ tin chờ Quản lý xem xét)."
+                text = imageInstruction
             });
         }
         else
@@ -233,11 +252,56 @@ public class GeminiAIClient(HttpClient httpClient,
         return await ExternalAudit.RunAsync(audit, "Gemini", "ModerateContent", async () =>
         {
             using var response = await httpClient.SendAsync(request, cancellationToken);
-            response.EnsureSuccessStatusCode();
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var providerDetail = ExtractProviderErrorDetail(body, (int)response.StatusCode, response.ReasonPhrase);
+                throw new HttpRequestException(providerDetail, null, response.StatusCode);
+            }
+
             return ParseResponse(body);
         }, cancellationToken);
     }
+
+    private static string ExtractProviderErrorDetail(string? body, int statusCode, string? reasonPhrase)
+    {
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("error", out var errorObj)
+                    && errorObj.ValueKind == JsonValueKind.Object)
+                {
+                    var status = errorObj.TryGetProperty("status", out var statusEl) && statusEl.ValueKind == JsonValueKind.String
+                        ? statusEl.GetString()?.Trim()
+                        : null;
+                    var message = errorObj.TryGetProperty("message", out var msgEl) && msgEl.ValueKind == JsonValueKind.String
+                        ? msgEl.GetString()?.Trim()
+                        : null;
+
+                    if (!string.IsNullOrWhiteSpace(status) && !string.IsNullOrWhiteSpace(message))
+                        return Truncate($"HTTP {statusCode} ({status}): {message}", 400);
+                    if (!string.IsNullOrWhiteSpace(message))
+                        return Truncate($"HTTP {statusCode}: {message}", 400);
+                    if (!string.IsNullOrWhiteSpace(status))
+                        return Truncate($"HTTP {statusCode} ({status})", 400);
+                }
+            }
+            catch (JsonException)
+            {
+                // Ignore non-JSON error bodies and fall back to status summary.
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(reasonPhrase)
+            ? $"Gemini API trả về HTTP {statusCode}."
+            : $"Gemini API trả về HTTP {statusCode} ({reasonPhrase}).";
+    }
+
+    private static string Truncate(string text, int maxLength)
+        => text.Length <= maxLength ? text : text[..maxLength];
 
     private static AiModerationResult ParseResponse(string body)
     {

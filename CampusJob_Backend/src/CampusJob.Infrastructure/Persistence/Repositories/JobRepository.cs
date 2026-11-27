@@ -788,6 +788,19 @@ public class JobRepository : IJobRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
+    public async Task<LatestJobModerationActionInfo?> GetLatestModerationActionAsync(long jobId, CancellationToken cancellationToken = default)
+    {
+        var targetId = jobId.ToString(CultureInfo.InvariantCulture);
+        return await _dbContext.ModerationActions
+            .AsNoTracking()
+            .Where(m => m.ContentType == ModerationActionContentType.Job
+                && m.TargetId == targetId)
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .ThenByDescending(m => m.Id)
+            .Select(m => new LatestJobModerationActionInfo(m.Reason, m.NewStatus, m.CreatedAtUtc))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<int> CountDraftJobsByRecruiterAsync(string recruiterId, CancellationToken cancellationToken = default)
     {
         return await _dbContext.Jobs
