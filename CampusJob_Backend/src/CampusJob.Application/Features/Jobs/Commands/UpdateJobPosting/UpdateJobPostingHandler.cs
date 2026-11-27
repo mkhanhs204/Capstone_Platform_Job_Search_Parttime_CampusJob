@@ -630,15 +630,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
 
             var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
-            string? moderationReason = null;
-            if (updatedJob.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
-                updatedJob.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
-                updatedJob.AiModerationStatus == JobAiModerationStatus.Flagged ||
-                updatedJob.AiModerationStatus == JobAiModerationStatus.Rejected)
-            {
-                moderationReason = await _jobRepository.GetLatestModerationReasonAsync(updatedJob.Id, cancellationToken);
-            }
-            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob, moderationReason));
+            var moderation = await GetRecruiterJobDetailHandler.ResolveModerationContextAsync(
+                _jobRepository, updatedJob, cancellationToken);
+            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob, moderation));
         }
 
         private static void EnsureAppliedJobCoreTermsUnchanged(

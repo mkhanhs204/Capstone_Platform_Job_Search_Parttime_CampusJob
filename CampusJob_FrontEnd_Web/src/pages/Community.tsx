@@ -872,11 +872,22 @@ function CommunityContent() {
       await loadPosts()
 
       if (data.moderationStatus === "PENDING_REVIEW") {
-        setMsg("Bài viết đã được gửi và đang chờ ban quản lý phê duyệt theo quy chuẩn cộng đồng.")
+        setMsg(
+          data.message ||
+            "Bài viết đã được gửi và đang chờ ban quản lý phê duyệt theo quy chuẩn cộng đồng."
+        )
         setActiveTab("MY_POSTS")
-      } else if (data.moderationStatus === "HIDE") {
-        setMsg("Bài viết có dấu hiệu vi phạm chính sách và đã được tự động ẩn. Bạn có thể xem lại tại mục 'Bài viết của tôi'.")
+      } else if (data.moderationStatus === "HIDDEN" || data.moderationStatus === "HIDE") {
+        setMsg(
+          data.message ||
+            "Bài viết có dấu hiệu vi phạm chính sách và đã được tự động ẩn. Bạn có thể xem lại tại mục 'Bài viết của tôi'."
+        )
         setActiveTab("MY_POSTS")
+      } else if (data.moderationStatus === "FLAGGED") {
+        setMsg(
+          data.message ||
+            "Đã đăng bài viết kèm cảnh báo do có dấu hiệu cần lưu ý theo quy tắc cộng đồng."
+        )
       } else {
         setMsg("Đã đăng bài viết thành công.")
       }

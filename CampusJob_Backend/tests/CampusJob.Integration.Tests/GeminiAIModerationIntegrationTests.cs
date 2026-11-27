@@ -153,6 +153,62 @@ public class GeminiAIModerationIntegrationTests
     }
 
     [Fact]
+    public async Task ModerateContentAsync_ShouldSendInlineImageParts_ForCommunityPosts()
+    {
+        string? capturedBody = null;
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            capturedBody = req.Content!.ReadAsStringAsync().GetAwaiter().GetResult();
+            const string geminiJson = """
+            {
+              "candidates": [
+                {
+                  "finishReason": "STOP",
+                  "content": {
+                    "parts": [
+                      {
+                        "text": "{\"findings\":[{\"category\":\"SCAM_DEPOSIT\",\"confidence\":94,\"evidence\":\"Hình ảnh đính kèm chứa mã QR yêu cầu chuyển khoản đặt cọc\"}],\"summary\":\"Hình ảnh đính kèm có dấu hiệu yêu cầu đặt cọc trái phép.\"}"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+            """;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(geminiJson, Encoding.UTF8, "application/json")
+            };
+        });
+
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/")
+        };
+        var client = new GeminiAIClient(httpClient, Options.Create(new GeminiOptions
+        {
+            ApiKey = "gemini-test-key",
+            Model = "gemini-2.5-flash"
+        }));
+
+        var sampleBytes = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        var result = await client.ModerateContentAsync(
+            "POST",
+            "{\"postType\":\"Tip\",\"content\":\"Mẹo tìm việc\"}",
+            [new CampusJob.Application.Abstractions.ExternalServices.AiModerationImage(sampleBytes, "image/png")]);
+
+        Assert.Equal(AiAnalysisStatus.Success, result.Status);
+        Assert.Equal("SCAM_DEPOSIT", Assert.Single(result.Findings).Category);
+        Assert.NotNull(capturedBody);
+        using var payload = JsonDocument.Parse(capturedBody!);
+        var parts = payload.RootElement.GetProperty("contents")[0].GetProperty("parts");
+        Assert.Equal(3, parts.GetArrayLength());
+        Assert.Equal("image/png", parts[0].GetProperty("inlineData").GetProperty("mimeType").GetString());
+        Assert.Equal(Convert.ToBase64String(sampleBytes), parts[0].GetProperty("inlineData").GetProperty("data").GetString());
+        Assert.Contains("bài viết cộng đồng", parts[2].GetProperty("text").GetString());
+    }
+
+    [Fact]
     public async Task ModerateContentAsync_ShouldThrowInvalidDataException_WhenCategoryIsUnsupported()
     {
         var handler = new StubHttpMessageHandler(_ =>

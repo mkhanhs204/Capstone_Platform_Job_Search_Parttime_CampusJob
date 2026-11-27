@@ -387,6 +387,10 @@ export interface RecruiterJobDetailDto {
   aiConfidenceScore?: number | null
   managerModerationStatus: number | string
   moderationReason?: string | null
+  moderationReasonSource?: "AI" | "MANAGER" | string | null
+  aiModerationReason?: string | null
+  managerModerationNote?: string | null
+  isResubmittedAfterChangesRequested?: boolean
   createdAtUtc: string
   expiredAtUtc?: string | null
   jobType?: number | string

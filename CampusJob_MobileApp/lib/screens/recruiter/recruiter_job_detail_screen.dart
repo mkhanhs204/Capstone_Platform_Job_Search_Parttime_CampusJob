@@ -882,19 +882,30 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
                                 Container(
                                   padding: const EdgeInsets.all(10),
                                   decoration: BoxDecoration(
-                                    color: AppColors.warningLight,
+                                    color: job.isResubmittedAfterChangesRequested
+                                        ? AppColors.infoLight
+                                        : AppColors.warningLight,
                                     borderRadius: BorderRadius.circular(10),
                                   ),
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      const Icon(Icons.info_outline,
-                                          size: 18, color: AppColors.warning),
+                                      Icon(
+                                        Icons.info_outline,
+                                        size: 18,
+                                        color: job.isResubmittedAfterChangesRequested
+                                            ? AppColors.primary
+                                            : AppColors.warning,
+                                      ),
                                       const SizedBox(width: 8),
                                       Expanded(
                                         child: Text(
-                                          'Ghi chú kiểm duyệt: ${job.moderationReason}',
+                                          job.isResubmittedAfterChangesRequested
+                                              ? 'Yêu cầu chỉnh sửa trước đó từ Quản lý: ${job.managerModerationNote ?? job.moderationReason}'
+                                              : (job.moderationReasonSource?.toUpperCase() == 'AI'
+                                                  ? 'Ghi chú kiểm duyệt AI: ${job.aiModerationReason ?? job.moderationReason}'
+                                                  : 'Ghi chú kiểm duyệt: ${job.moderationReason}'),
                                           style: const TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w600,
