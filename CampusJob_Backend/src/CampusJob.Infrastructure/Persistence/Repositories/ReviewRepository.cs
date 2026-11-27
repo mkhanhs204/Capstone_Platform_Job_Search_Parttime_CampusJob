@@ -140,4 +140,40 @@ public sealed class ReviewRepository(CampusJobDbContext context) : IReviewReposi
     {
         await context.Reviews.AddAsync(review, cancellationToken);
     }
+
+    public async Task<Domain.Entities.Review?> GetByIdAsync(long reviewId, CancellationToken cancellationToken = default)
+    {
+        return await context.Reviews
+            .Include(r => r.Application)
+                .ThenInclude(a => a.Job)
+            .FirstOrDefaultAsync(r => r.Id == reviewId, cancellationToken);
+    }
+
+    public async Task<ReviewDto?> GetReviewDtoByIdAsync(long reviewId, CancellationToken cancellationToken = default)
+    {
+        return await (
+            from review in context.Reviews.AsNoTracking().Where(r => r.Id == reviewId)
+            join recruiter in context.Recruiters on review.RecruiterId equals recruiter.Id into recruiters
+            from recruiter in recruiters.DefaultIfEmpty()
+            join author in context.Users on review.RecruiterId equals author.Id into authors
+            from author in authors.DefaultIfEmpty()
+            join candidate in context.Users on review.JobSeekerId equals candidate.Id into candidates
+            from candidate in candidates.DefaultIfEmpty()
+            select new ReviewDto
+            {
+                Id = review.Id,
+                ApplicationId = review.ApplicationId,
+                JobId = review.Application != null ? review.Application.JobId : 0,
+                JobTitle = review.Application != null && review.Application.Job != null ? review.Application.Job.Title : string.Empty,
+                RecruiterId = review.RecruiterId,
+                RecruiterName = author == null ? null : author.FullName ?? author.Username,
+                CompanyName = recruiter == null ? null : recruiter.CompanyName,
+                JobSeekerId = review.JobSeekerId,
+                JobSeekerName = candidate == null ? null : candidate.FullName ?? candidate.Username,
+                Rating = review.Rating,
+                Comment = review.Comment,
+                IsHidden = review.IsHidden,
+                CreatedAtUtc = review.CreatedAtUtc
+            }).FirstOrDefaultAsync(cancellationToken);
+    }
 }

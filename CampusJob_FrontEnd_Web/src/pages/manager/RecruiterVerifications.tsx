@@ -453,7 +453,7 @@ export default function RecruiterVerifications() {
                       </span>
                       {selected.hasEkycVerified && (
                         <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-[#12793a]">
-                          CCCD eKYC: {selected.citizenIdMaskedSnapshot || "Đã lưu"}
+                          CCCD đã định danh: {selected.citizenIdMaskedSnapshot || "Đã lưu"}
                         </span>
                       )}
                     </div>

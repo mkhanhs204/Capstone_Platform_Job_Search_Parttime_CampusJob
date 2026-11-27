@@ -558,6 +558,12 @@ public sealed class ErrorCode
         new(7203, "Rating must be between 1 and 5.", ErrorType.Validation);
     public static readonly ErrorCode ReviewFilterInvalid =
         new(7204, "JobId must be positive, and user IDs must contain 1 to 50 characters.", ErrorType.Validation);
+    public static readonly ErrorCode ReviewNotFound =
+        new(7205, "Không tìm thấy đánh giá cần cập nhật.", ErrorType.NotFound);
+    public static readonly ErrorCode ReviewModerationReasonRequired =
+        new(7206, "Vui lòng nhập lý do ẩn đánh giá từ 5 đến 500 ký tự.", ErrorType.Validation);
+    public static readonly ErrorCode ReviewModerationReasonTooLong =
+        new(7207, "Lý do kiểm duyệt đánh giá không được vượt quá 500 ký tự.", ErrorType.Validation);
 
     public static readonly ErrorCode AnalyticsForbidden =
         new(7301, "You do not have permission to access this dashboard or analytics report.", ErrorType.Forbidden);

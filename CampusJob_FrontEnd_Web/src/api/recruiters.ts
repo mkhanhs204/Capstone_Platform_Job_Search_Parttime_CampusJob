@@ -160,29 +160,6 @@ export interface UpdateRecruiterProfilePayload {
   employerType?: RecruiterEmployerType | null
 }
 
-export interface VerifyRecruiterEkycPayload {
-  cardImage?: File
-  selfieImage?: File
-  agreePrivacyPolicy: boolean
-  declaredIdNumber?: string
-  declaredFullName?: string
-  declaredDateOfBirth?: string
-  declaredGender?: string
-  declaredExpiryDate?: string
-  qrRawPayload?: string
-}
-
-export interface RecruiterEkycVerificationResultDto {
-  isVerified: boolean
-  message: string
-  citizenIdMasked?: string | null
-  verifiedFullName?: string | null
-  cccdExpiryDate?: string | null
-  faceMatchScore?: number | null
-  verifiedAtUtc?: string | null
-  privacyConsentAtUtc?: string | null
-}
-
 // --- Job Posting Types ---
 
 export enum JobType {
@@ -1041,44 +1018,6 @@ export const recruitersApi = {
 
   async updateMyProfile(payload: UpdateRecruiterProfilePayload): Promise<RecruiterProfileDto> {
     const { data } = await apiClient.put<RecruiterProfileDto>("/recruiters/me/profile", payload)
-    return data
-  },
-
-  async verifyEkyc(payload: VerifyRecruiterEkycPayload): Promise<RecruiterEkycVerificationResultDto> {
-    const formData = new FormData()
-    if (payload.cardImage) {
-      formData.append("cardImage", payload.cardImage)
-    }
-    if (payload.selfieImage) {
-      formData.append("selfieImage", payload.selfieImage)
-    }
-    formData.append("agreePrivacyPolicy", String(payload.agreePrivacyPolicy))
-
-    if (payload.declaredIdNumber?.trim()) {
-      formData.append("declaredIdNumber", payload.declaredIdNumber.trim())
-    }
-    if (payload.declaredFullName?.trim()) {
-      formData.append("declaredFullName", payload.declaredFullName.trim())
-    }
-    if (payload.declaredDateOfBirth?.trim()) {
-      formData.append("declaredDateOfBirth", payload.declaredDateOfBirth.trim())
-    }
-    if (payload.declaredGender?.trim()) {
-      formData.append("declaredGender", payload.declaredGender.trim())
-    }
-    if (payload.declaredExpiryDate?.trim()) {
-      formData.append("declaredExpiryDate", payload.declaredExpiryDate.trim())
-    }
-    if (payload.qrRawPayload?.trim()) {
-      formData.append("qrRawPayload", payload.qrRawPayload.trim())
-    }
-
-    const { data } = await apiClient.post<RecruiterEkycVerificationResultDto>("/recruiters/me/ekyc", formData, {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
-      timeout: 65000,
-    })
     return data
   },
 

@@ -178,6 +178,9 @@ public static class DependencyInjection
         services.AddHttpClient<IModerationImageFetcher, HttpModerationImageFetcher>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(10);
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
         });
 
         services.AddHttpClient<ICandidateEvaluationClient, GeminiCandidateEvaluationClient>(

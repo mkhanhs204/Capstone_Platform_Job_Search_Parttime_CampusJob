@@ -113,13 +113,21 @@ test('TrackAsia Reverse Geocoding: Tọa độ vĩ độ/kinh độ chuyển hó
   );
 });
 
+const API_ORIGIN = process.env.API_ORIGIN || 'http://localhost:5042';
+
 // 4. Kiểm thử Backend Geocode Controller (/api/locations/geocode)
-test('Backend Geocoding Endpoint (/api/locations/geocode): Chuyển hóa địa chỉ sang tọa độ WGS84', async () => {
-  const res = await fetch('http://localhost:8443/api/locations/geocode', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ address: 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội' })
-  });
+test('Backend Geocoding Endpoint (/api/locations/geocode): Chuyển hóa địa chỉ sang tọa độ WGS84', async (t) => {
+  let res;
+  try {
+    res = await fetch(`${API_ORIGIN}/api/locations/geocode`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: 'Số 1 Đại Cồ Việt, Hai Bà Trưng, Hà Nội' })
+    });
+  } catch (err) {
+    t.skip(`Backend không khả dụng tại ${API_ORIGIN}: ${err.message}`);
+    return;
+  }
 
   assert.equal(res.status, 200);
   const data = await res.json();
@@ -129,12 +137,18 @@ test('Backend Geocoding Endpoint (/api/locations/geocode): Chuyển hóa địa 
 });
 
 // 5. Kiểm thử Backend Convert Admin Endpoint (/api/locations/convert-admin)
-test('Backend Convert Admin Endpoint (/api/locations/convert-admin): Chuyển đổi địa giới hành chính', async () => {
-  const res = await fetch('http://localhost:8443/api/locations/convert-admin', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ address: 'Phường 4, Quận 3, TP.HCM', migrateType: 'old_to_new' })
-  });
+test('Backend Convert Admin Endpoint (/api/locations/convert-admin): Chuyển đổi địa giới hành chính', async (t) => {
+  let res;
+  try {
+    res = await fetch(`${API_ORIGIN}/api/locations/convert-admin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ address: 'Phường 4, Quận 3, TP.HCM', migrateType: 'old_to_new' })
+    });
+  } catch (err) {
+    t.skip(`Backend không khả dụng tại ${API_ORIGIN}: ${err.message}`);
+    return;
+  }
 
   assert.equal(res.status, 200);
   const data = await res.json();
