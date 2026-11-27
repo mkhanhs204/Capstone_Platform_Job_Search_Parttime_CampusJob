@@ -1,10 +1,41 @@
+using System.Text.Json;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Moderation.DTOs;
 
-public sealed record PostModerationDecision(PostModerationStatus Status, decimal? Confidence, string? ResultJson, IReadOnlyList<long> RuleIds)
+public sealed record PostModerationDecision(
+    PostModerationStatus Status,
+    decimal? Confidence,
+    string? ResultJson,
+    IReadOnlyList<long> RuleIds,
+    AiModerationFailureInfo? Failure = null)
 {
+    public static PostModerationDecision PendingDueToAiUnavailable(
+        AiModerationFailureInfo failure,
+        int inspectedImageCount = 0,
+        bool hasUnreadableImage = false)
+    {
+        var summary = AiModerationFailureDiagnostics.BuildManagerPostFallbackSummary(failure);
+        var json = JsonSerializer.Serialize(new
+        {
+            analyzedAtUtc = DateTime.UtcNow,
+            Status = AiAnalysisStatus.Failed,
+            Summary = summary,
+            Findings = Array.Empty<AiFinding>(),
+            errorCode = failure.ErrorCode,
+            inspectedImageCount,
+            hasUnreadableImage,
+            matchedRules = Array.Empty<object>()
+        });
+
+        return new PostModerationDecision(
+            PostModerationStatus.PendingReview,
+            null,
+            json,
+            Array.Empty<long>(),
+            failure);
+    }
     public static string StatusCode(PostModerationStatus status) => status switch
     {
         PostModerationStatus.Passed => "PASSED",

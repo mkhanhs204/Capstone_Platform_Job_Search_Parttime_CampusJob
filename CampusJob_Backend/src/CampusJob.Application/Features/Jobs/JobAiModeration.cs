@@ -72,7 +72,7 @@ internal static class JobAiModeration
         });
     }
 
-    public static void HoldModerationUnavailableForManager(Job job, string reason)
+    public static void HoldModerationUnavailableForManager(Job job, string reason, string? errorCode = null)
     {
         job.AiModerationStatus = JobAiModerationStatus.Pending;
         job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
@@ -82,7 +82,8 @@ internal static class JobAiModeration
         {
             Status = AiAnalysisStatus.Failed,
             Findings = Array.Empty<AiFinding>(),
-            Summary = reason
+            Summary = reason,
+            ErrorCode = errorCode
         });
     }
 
@@ -95,7 +96,8 @@ internal static class JobAiModeration
         bool convertBlockedToFlagged = false,
         bool hideOnFindings = false)
     {
-        if (convertBlockedToFlagged && analysis.Status == AiAnalysisStatus.Blocked)
+        var isBlockedSafety = convertBlockedToFlagged && analysis.Status == AiAnalysisStatus.Blocked;
+        if (isBlockedSafety)
         {
             var blockedReason = string.IsNullOrWhiteSpace(analysis.Summary)
                 ? "Bộ lọc an toàn AI đã chặn nội dung hoặc ảnh bìa."
@@ -130,7 +132,7 @@ internal static class JobAiModeration
 
         if (hasFindings)
         {
-            job.IsHidden = job.IsHidden || hideOnFindings || matchedRules.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide);
+            job.IsHidden = job.IsHidden || hideOnFindings || isBlockedSafety || matchedRules.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide);
         }
         else if (clearPendingHoldOnClean)
         {

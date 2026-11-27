@@ -146,7 +146,18 @@ public class GeminiAIClient(HttpClient httpClient,
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         var apiKey = _options.ApiKey?.Trim();
         if (string.IsNullOrWhiteSpace(apiKey) || apiKey.Any(character => char.IsWhiteSpace(character) || char.IsControl(character)))
-            throw new AppException(ErrorCode.AiModerationUnavailable);
+        {
+            var keyError = new InvalidOperationException("Gemini:ApiKey bị thiếu hoặc chứa ký tự không hợp lệ.");
+            await ExternalAudit.FailureAsync(audit, "Gemini", "ModerateContent", "INVALID_API_KEY", 0, 1, keyError);
+            throw new AppException(ErrorCode.AiModerationUnavailable, keyError);
+        }
+
+        if (string.IsNullOrWhiteSpace(_options.Model))
+        {
+            var modelError = new InvalidOperationException("Gemini:Model chưa được cấu hình.");
+            await ExternalAudit.FailureAsync(audit, "Gemini", "ModerateContent", "CONFIG_ERROR", 0, 1, modelError);
+            throw new AppException(ErrorCode.AiModerationUnavailable, modelError);
+        }
 
         // Chuẩn bị parts gửi tới Gemini (gồm ảnh inlineData thực tế + văn bản nội dung)
         var partsList = new List<object>();
@@ -241,11 +252,56 @@ public class GeminiAIClient(HttpClient httpClient,
         return await ExternalAudit.RunAsync(audit, "Gemini", "ModerateContent", async () =>
         {
             using var response = await httpClient.SendAsync(request, cancellationToken);
-            response.EnsureSuccessStatusCode();
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var providerDetail = ExtractProviderErrorDetail(body, (int)response.StatusCode, response.ReasonPhrase);
+                throw new HttpRequestException(providerDetail, null, response.StatusCode);
+            }
+
             return ParseResponse(body);
         }, cancellationToken);
     }
+
+    private static string ExtractProviderErrorDetail(string? body, int statusCode, string? reasonPhrase)
+    {
+        if (!string.IsNullOrWhiteSpace(body))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.ValueKind == JsonValueKind.Object
+                    && doc.RootElement.TryGetProperty("error", out var errorObj)
+                    && errorObj.ValueKind == JsonValueKind.Object)
+                {
+                    var status = errorObj.TryGetProperty("status", out var statusEl) && statusEl.ValueKind == JsonValueKind.String
+                        ? statusEl.GetString()?.Trim()
+                        : null;
+                    var message = errorObj.TryGetProperty("message", out var msgEl) && msgEl.ValueKind == JsonValueKind.String
+                        ? msgEl.GetString()?.Trim()
+                        : null;
+
+                    if (!string.IsNullOrWhiteSpace(status) && !string.IsNullOrWhiteSpace(message))
+                        return Truncate($"HTTP {statusCode} ({status}): {message}", 400);
+                    if (!string.IsNullOrWhiteSpace(message))
+                        return Truncate($"HTTP {statusCode}: {message}", 400);
+                    if (!string.IsNullOrWhiteSpace(status))
+                        return Truncate($"HTTP {statusCode} ({status})", 400);
+                }
+            }
+            catch (JsonException)
+            {
+                // Ignore non-JSON error bodies and fall back to status summary.
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(reasonPhrase)
+            ? $"Gemini API trả về HTTP {statusCode}."
+            : $"Gemini API trả về HTTP {statusCode} ({reasonPhrase}).";
+    }
+
+    private static string Truncate(string text, int maxLength)
+        => text.Length <= maxLength ? text : text[..maxLength];
 
     private static AiModerationResult ParseResponse(string body)
     {
