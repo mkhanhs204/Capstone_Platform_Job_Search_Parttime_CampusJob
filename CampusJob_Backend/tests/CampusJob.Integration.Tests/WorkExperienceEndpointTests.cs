@@ -229,6 +229,7 @@ public partial class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase da
         { ["Jwt:SecretKey"] = Key, ["Jwt:Issuer"] = "work-experience-tests", ["Jwt:Audience"] = "work-experience-tests" });
         builder.Services.AddControllers().AddApplicationPart(typeof(JobSeekerWorkExperiencesController).Assembly);
         builder.Services.AddJwtAuthentication(builder.Configuration);
+        builder.Services.AddTestJwtSession();
         builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -252,7 +253,7 @@ public partial class WorkExperienceEndpointTests(ApplicationMySqlTestDatabase da
     {
         var client = new HttpClient { BaseAddress = new(app.Urls.Single()) };
         if (role is not null) client.DefaultRequestHeaders.Authorization = new("Bearer", new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
-            "work-experience-tests", "work-experience-tests", [new(ClaimTypes.NameIdentifier, owner), new(ClaimTypes.Role, role)],
+            "work-experience-tests", "work-experience-tests", TestJwtSessionHelper.CreateClaims(owner, role),
             DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(15),
             new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256))));
         return client;

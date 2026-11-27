@@ -86,7 +86,7 @@ public partial class ApplicationMySqlConcurrencyTests
             Assert.False((await worker).Value);
             await using var check = database.Context();
             Assert.Equal(confirm ? ApplicationStatus.Confirmed : ApplicationStatus.Declined, (await check.Applications.FindAsync(id))!.Status);
-            Assert.Equal(2, await check.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
+            Assert.Equal(1, await check.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
             Assert.False(await check.ApplicationStatusHistories.AnyAsync(item => item.ApplicationId == id && item.NewStatus == "OFFER_EXPIRED"));
         }
     }

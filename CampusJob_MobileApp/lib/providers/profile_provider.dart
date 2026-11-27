@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
@@ -19,6 +20,19 @@ class ProfileProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isMutating = false;
   String? _errorMessage;
+  int _sessionEpoch = 0;
+
+  static final Random _secureRandom = Random.secure();
+
+  /// Tạo khóa Idempotency-Key dạng UUID v4 cho các thao tác tạo Portfolio
+  static String generateIdempotencyKey() {
+    final bytes = List<int>.generate(16, (_) => _secureRandom.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    String hex(int b) => b.toRadixString(16).padLeft(2, '0');
+    final h = bytes.map(hex).join();
+    return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
+  }
 
   JobSeekerProfileDto? get profile => _profile;
   List<ProfileSkillDto> get availableSkills => _availableSkills;
@@ -29,22 +43,27 @@ class ProfileProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
 
   void clearState() {
+    _sessionEpoch++;
     _profile = null;
     _availableSkills = [];
     _reviews = [];
     _publicPreview = null;
+    _isLoading = false;
+    _isMutating = false;
     _errorMessage = null;
     notifyListeners();
   }
 
   /// Lấy hồ sơ sinh viên (/api/job-seekers/me/profile)
   Future<void> fetchProfile() async {
+    final epoch = _sessionEpoch;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final response = await _dio.get(ApiEndpoints.profileWorkspace);
+      if (epoch != _sessionEpoch) return;
       if (response.statusCode == 200 && response.data != null) {
         _profile = JobSeekerProfileDto.fromJson(
           response.data as Map<String, dynamic>,
@@ -52,17 +71,22 @@ class ProfileProvider extends ChangeNotifier {
       }
       await fetchSkillOptions();
     } catch (e) {
+      if (epoch != _sessionEpoch) return;
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isLoading = false;
+        notifyListeners();
+      }
     }
   }
 
   /// Lấy danh sách kỹ năng hệ thống
   Future<void> fetchSkillOptions() async {
+    final epoch = _sessionEpoch;
     try {
       final response = await _dio.get(ApiEndpoints.profileSkillOptions);
+      if (epoch != _sessionEpoch) return;
       if (response.statusCode == 200 && response.data is List<dynamic>) {
         _availableSkills = (response.data as List<dynamic>)
             .map((e) => ProfileSkillDto.fromJson(e as Map<String, dynamic>))
@@ -581,27 +605,40 @@ class ProfileProvider extends ChangeNotifier {
   }
 
   /// Thêm liên kết Portfolio ngoài
-  Future<bool> addPortfolioLink({required String url, String? caption}) async {
+  Future<bool> addPortfolioLink({
+    required String url,
+    String? caption,
+    String? idempotencyKey,
+  }) async {
+    final epoch = _sessionEpoch;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
     try {
+      final key = (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+          ? idempotencyKey.trim()
+          : generateIdempotencyKey();
       final response = await _dio.post(
         ApiEndpoints.portfolioMediaLinks,
         data: {
           'url': url.trim(),
           'caption': caption?.trim().isEmpty == true ? null : caption?.trim(),
         },
+        options: Options(headers: {'Idempotency-Key': key}),
       );
+      if (epoch != _sessionEpoch) return false;
       if (response.statusCode == 201 || response.statusCode == 200) {
         await fetchProfile();
         return true;
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return false;
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      _isMutating = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isMutating = false;
+        notifyListeners();
+      }
     }
     return false;
   }
@@ -611,11 +648,16 @@ class ProfileProvider extends ChangeNotifier {
     required File file,
     required String mediaType, // IMAGE | VIDEO
     String? caption,
+    String? idempotencyKey,
   }) async {
+    final epoch = _sessionEpoch;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
     try {
+      final key = (idempotencyKey != null && idempotencyKey.trim().isNotEmpty)
+          ? idempotencyKey.trim()
+          : generateIdempotencyKey();
       final fileName = file.path.split(Platform.pathSeparator).last;
       final formData = FormData.fromMap({
         'MediaType': mediaType,
@@ -625,16 +667,21 @@ class ProfileProvider extends ChangeNotifier {
       final response = await _dio.post(
         ApiEndpoints.portfolioMediaFiles,
         data: formData,
+        options: Options(headers: {'Idempotency-Key': key}),
       );
+      if (epoch != _sessionEpoch) return false;
       if (response.statusCode == 201 || response.statusCode == 200) {
         await fetchProfile();
         return true;
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return false;
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      _isMutating = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch) {
+        _isMutating = false;
+        notifyListeners();
+      }
     }
     return false;
   }
@@ -663,8 +710,10 @@ class ProfileProvider extends ChangeNotifier {
 
   /// Tải bản xem trước hồ sơ
   Future<void> fetchPublicPreview() async {
+    final epoch = _sessionEpoch;
     try {
       final response = await _dio.get(ApiEndpoints.profilePreview);
+      if (epoch != _sessionEpoch) return;
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         _publicPreview = PublicProfilePreviewDto.fromJson(
           response.data as Map<String, dynamic>,
@@ -676,11 +725,13 @@ class ProfileProvider extends ChangeNotifier {
 
   /// Tải các đánh giá từ Nhà tuyển dụng dành cho sinh viên hiện tại
   Future<void> fetchMyReviews(String jobSeekerId) async {
+    final epoch = _sessionEpoch;
     try {
       final response = await _dio.get(
         ApiEndpoints.reviews,
         queryParameters: {'jobSeekerId': jobSeekerId, 'limit': 20},
       );
+      if (epoch != _sessionEpoch) return;
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         final items =
             (response.data['items'] ?? response.data['reviews'] ?? [])

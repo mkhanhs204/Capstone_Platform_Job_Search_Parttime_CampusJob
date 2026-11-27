@@ -49,7 +49,7 @@ public sealed class TrackAsiaRouteProviderTests
                     Content = new StringContent("""{"code":"Ok","durations":[[900,1800]],"distances":[[2500,6000]]}""",
                         Encoding.UTF8, "application/json")
                 };
-            throw new HttpRequestException($"Private outbound URI: {uri}");
+            throw new HttpRequestException("TrackAsia upstream network error.");
         }), "test-key-private", cache, audit);
 
         var friday = new DateOnly(2026, 11, 27);

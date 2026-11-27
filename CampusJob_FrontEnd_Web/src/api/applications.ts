@@ -456,12 +456,14 @@ export function formatShiftSalaryVi(
     return "Thỏa thuận"
   }
   const num = Number(salary)
-  const st = String(salaryType ?? "").toUpperCase()
+  const st = String(salaryType ?? "").trim().toUpperCase()
   const title = String(jobTitle ?? "").toUpperCase()
 
   let unit = " VNĐ/giờ"
   const hasExplicitType =
     st === "HOURLY" ||
+    st === "PER_HOUR" ||
+    st === "THEO GIỜ" ||
     st === "0" ||
     st === "SHIFT" ||
     st === "1" ||
@@ -484,7 +486,7 @@ export function formatShiftSalaryVi(
     unit = " VNĐ/tháng"
   } else if (title.includes("NGÀY")) {
     unit = " VNĐ/ngày"
-  } else if ((num >= 80000 && num <= 500000) || title.includes("CA ")) {
+  } else if ((num >= 80000 && num <= 500000) || (num >= 60000 && title.includes("CA "))) {
     unit = " VNĐ/ca"
   }
 

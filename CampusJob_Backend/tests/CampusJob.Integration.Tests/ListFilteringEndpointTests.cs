@@ -37,6 +37,7 @@ public class ListFilteringEndpointTests : IAsyncLifetime
         builder.Services.AddScoped<IPostRepository, PostRepository>();
         builder.Services.AddScoped<IReportRepository, ReportRepository>();
         builder.Services.AddScoped<IModerationRepository, ModerationRepository>();
+        builder.Services.AddScoped<IJobModerationDecisionRepository, JobModerationDecisionRepository>();
         builder.Services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         builder.Services.AddAuthentication("Test")
             .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("Test", _ => { });

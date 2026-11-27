@@ -21,6 +21,7 @@ import {
   type PublicJobDetailDto,
 } from "../api"
 import { Modal, areaCls } from "../components/seeker"
+import { extractNameInitials } from "../utils/nameInitials"
 import ReportEvidenceUploader from "../components/ReportEvidenceUploader"
 import { JobCard } from "../components/JobCard"
 import { JobLocationMap } from "../components/JobLocationMap"
@@ -441,15 +442,10 @@ export default function JobDetail({ id }: { id: number }) {
 
   const requirementItems = splitLines(jobDetail.requirements)
 
-  const companyInitials = companyName
-    ? companyName
-        .split(" ")
-        .filter(Boolean)
-        .map((w) => w[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
-    : "CJ"
+  const companyInitials = extractNameInitials(companyName, {
+    position: "first",
+    fallback: "CJ",
+  })
 
   const share = () => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {})
@@ -632,10 +628,10 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f7fc] pb-14 pt-4 text-ink">
+    <div className="min-h-screen overflow-x-hidden bg-[#f4f7fc] pb-14 pt-4 text-ink">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* 1. Breadcrumb navigation */}
-        <nav className="flex items-center gap-2 text-xs sm:text-sm text-gray-500 py-2">
+        <nav className="flex flex-wrap items-center gap-2 min-w-0 text-xs sm:text-sm text-gray-500 py-2">
           <a
             href="#/jobs"
             className="font-medium hover:text-brand transition"
@@ -810,25 +806,25 @@ export default function JobDetail({ id }: { id: number }) {
           </div>
 
           {/* 4-column overview row inside top card */}
-          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-gray-100 pt-5">
+          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 border-t border-gray-100 pt-5">
             {/* 1. Mức lương */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-gray-500 font-medium">Mức lương</p>
-                <p className="font-bold text-emerald-600 text-sm sm:text-base leading-tight mt-0.5">
+                <p className="font-bold text-emerald-600 text-sm sm:text-base leading-tight mt-0.5 break-words">
                   {salaryLabel}
                 </p>
               </div>
             </div>
 
             {/* 2. Địa điểm */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -845,8 +841,8 @@ export default function JobDetail({ id }: { id: number }) {
             </div>
 
             {/* 3. Ca làm */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
@@ -863,15 +859,15 @@ export default function JobDetail({ id }: { id: number }) {
             </div>
 
             {/* 4. Hạn ứng tuyển */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-rose-50 text-rose-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-gray-500 font-medium">Hạn ứng tuyển</p>
-                <p className="font-bold text-gray-900 text-sm sm:text-base leading-tight mt-0.5">
+                <p className="font-bold text-gray-900 text-sm sm:text-base leading-tight mt-0.5 break-words">
                   {deadlineLabel}
                 </p>
                 {daysRemaining && (
@@ -885,7 +881,7 @@ export default function JobDetail({ id }: { id: number }) {
         {/* 3. Main Grid layout: Left Content (2fr) + Right Sidebar (1fr) */}
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
           {/* LEFT COLUMN: Main Information Card */}
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0">
             <div className="overflow-hidden rounded-3xl border border-[#e5edf8] bg-white shadow-xs">
               {jobDetail.coverImageUrl && (
                 <div className="border-b border-[#e5edf8] bg-slate-100">
@@ -1212,7 +1208,7 @@ export default function JobDetail({ id }: { id: number }) {
           </div>
 
           {/* RIGHT COLUMN: Sidebar Cards */}
-          <aside className="space-y-5">
+          <aside className="space-y-5 min-w-0">
             {/* 1. Blue CTA Card với Minh họa cốc cà phê 3D và Nút Ứng tuyển vàng */}
             <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1966ff] via-[#165aeb] to-[#0f4bd8] p-6 text-white shadow-xl shadow-blue-500/20">
               <div className="flex items-start justify-between gap-3">
