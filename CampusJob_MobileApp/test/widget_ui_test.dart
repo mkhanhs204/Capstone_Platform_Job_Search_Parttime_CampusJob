@@ -24,7 +24,7 @@ void main() {
       await tester.pumpWidget(createTestWidget(
         const StatusBadge(status: 'PENDING'),
       ));
-      expect(find.text('Đang chờ duyệt'), findsOneWidget);
+      expect(find.text('Chờ duyệt'), findsOneWidget);
     });
 
     testWidgets('renders correct text for OFFERED status', (tester) async {
@@ -38,14 +38,14 @@ void main() {
       await tester.pumpWidget(createTestWidget(
         const StatusBadge(status: 'CONFIRMED'),
       ));
-      expect(find.text('Đã xác nhận ca'), findsOneWidget);
+      expect(find.text('Đã chốt ca'), findsOneWidget);
     });
 
     testWidgets('renders correct text for COMPLETED status', (tester) async {
       await tester.pumpWidget(createTestWidget(
         const StatusBadge(status: 'COMPLETED'),
       ));
-      expect(find.text('Đã hoàn thành'), findsOneWidget);
+      expect(find.text('Hoàn thành'), findsOneWidget);
     });
   });
 

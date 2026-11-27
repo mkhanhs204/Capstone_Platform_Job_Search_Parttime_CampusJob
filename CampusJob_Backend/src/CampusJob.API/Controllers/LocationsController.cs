@@ -4,11 +4,13 @@ using CampusJob.Application.Features.Locations.Commands.ReverseGeocode;
 using CampusJob.Application.Features.Locations.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace CampusJob.API.Controllers;
 
 [ApiController]
 [Route("api/locations")]
+[EnableRateLimiting("MapDiscovery")]
 public class LocationsController : ControllerBase
 {
     private readonly GeocodeAddressHandler _geocodeAddressHandler;
