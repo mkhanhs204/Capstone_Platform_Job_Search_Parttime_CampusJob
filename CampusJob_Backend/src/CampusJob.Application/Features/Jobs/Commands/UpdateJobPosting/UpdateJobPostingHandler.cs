@@ -6,7 +6,9 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.JobDiscovery;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Moderation;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
@@ -35,6 +37,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         private readonly IContentModerationPolicyRepository? _moderationPolicies;
         private readonly ILogger<UpdateJobPostingHandler>? _logger;
         private readonly IAdminAreaResolver? _adminAreaResolver;
+        private readonly ISystemAudit? _audit;
         public UpdateJobPostingHandler(
         ICurrentUser currentUser,
         IJobRepository jobRepository,
@@ -47,7 +50,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         ILogger<UpdateJobPostingHandler>? logger = null,
         INotificationOutboxRepository? notificationOutboxRepository = null,
         IContentModerationPolicyRepository? moderationPolicies = null,
-        IAdminAreaResolver? adminAreaResolver = null)
+        IAdminAreaResolver? adminAreaResolver = null,
+        ISystemAudit? audit = null)
         {
             _moderationNotifications = moderationNotifications;
             _notificationOutboxRepository = notificationOutboxRepository;
@@ -61,6 +65,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             _moderationPolicies = moderationPolicies;
             _logger = logger;
             _adminAreaResolver = adminAreaResolver;
+            _audit = audit;
         }
 
         public async Task<Result<RecruiterJobDetailDto>> HandleAsync(UpdateJobPostingCommand command, CancellationToken cancellationToken = default)
@@ -467,6 +472,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             bool heldForPendingCoverImage = (job.Status == JobStatus.Open || publishingFromDraft)
                 && (command.HasPendingCoverImage || (command.HasPendingCoverRemoval && !string.IsNullOrWhiteSpace(job.CoverImageUrl)))
                 && previousModerationStatus != JobManagerModerationStatus.ChangesRequested;
+            AiModerationFailureInfo? geminiFailure = null;
 
             if (job.Status == JobStatus.Open && previousModerationStatus == JobManagerModerationStatus.ChangesRequested)
             {
@@ -485,24 +491,46 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     || previousModerationStatus == JobManagerModerationStatus.Pending))
             {
                 bool wasAiHeld = previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged;
-                var result = await _analyzeJobHandler.HandleAsync(
-                    JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-                await JobAiModeration.ApplyResultAsync(
-                    job,
-                    result.Value,
-                    _moderationPolicies,
-                    cancellationToken,
-                    clearPendingHoldOnClean: wasAiHeld && previousModerationStatus != JobManagerModerationStatus.ChangesRequested,
-                    convertBlockedToFlagged: !publishingFromDraft,
-                    hideOnFindings: true);
-
-                // Chỉ giữ lại hàng đợi Pending nếu tin đang chờ duyệt thủ công từ trước mà KHÔNG phải do AI gắn cờ/tạm giữ
-                if (!wasAiHeld
-                    && previousModerationStatus == JobManagerModerationStatus.Pending
-                    && job.AiModerationStatus != JobAiModerationStatus.Rejected
-                    && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+                try
                 {
-                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                    var result = await _analyzeJobHandler.HandleAsync(
+                        JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
+                    if (result.Value.Status == AiAnalysisStatus.Failed)
+                    {
+                        geminiFailure = AiModerationFailureDiagnostics.FromFailedResult(result.Value);
+                        JobAiModeration.HoldModerationUnavailableForManager(
+                            job,
+                            AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                            geminiFailure.ErrorCode);
+                    }
+                    else
+                    {
+                        await JobAiModeration.ApplyResultAsync(
+                            job,
+                            result.Value,
+                            _moderationPolicies,
+                            cancellationToken,
+                            clearPendingHoldOnClean: wasAiHeld && previousModerationStatus != JobManagerModerationStatus.ChangesRequested,
+                            convertBlockedToFlagged: true,
+                            hideOnFindings: true);
+
+                        // Chỉ giữ lại hàng đợi Pending nếu tin đang chờ duyệt thủ công từ trước mà KHÔNG phải do AI gắn cờ/tạm giữ
+                        if (!wasAiHeld
+                            && previousModerationStatus == JobManagerModerationStatus.Pending
+                            && job.AiModerationStatus != JobAiModerationStatus.Rejected
+                            && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+                        {
+                            job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                        }
+                    }
+                }
+                catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
+                {
+                    geminiFailure = AiModerationFailureDiagnostics.Describe(ex);
+                    JobAiModeration.HoldModerationUnavailableForManager(
+                        job,
+                        AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                        geminiFailure.ErrorCode);
                 }
             }
             else if (job.Status == JobStatus.Draft && contentChanged)
@@ -627,6 +655,20 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 {
                     _logger?.LogWarning(ex, "Failed to dispatch moderation notifications for Job {JobId}.", job.Id);
                 }
+            }
+
+            if (geminiFailure is not null)
+            {
+                await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                    _audit,
+                    _moderationNotifications,
+                    "JOB",
+                    job.Id,
+                    job.Title,
+                    publishingFromDraft ? "PublishDraftJobPosting" : "UpdateJobPosting",
+                    recruiterId,
+                    geminiFailure,
+                    cancellationToken);
             }
 
             var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;

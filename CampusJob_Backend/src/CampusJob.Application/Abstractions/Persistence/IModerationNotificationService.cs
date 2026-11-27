@@ -31,6 +31,21 @@ public interface IModerationNotificationService
     Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Gửi cảnh báo System Log tới toàn bộ Admin khi Gemini AI gặp lỗi trong quá trình kiểm duyệt
+    /// và nội dung đã được chuyển sang hàng chờ kiểm duyệt thủ công của Quản lý.
+    /// </summary>
+    Task NotifyAdminsGeminiFailureAsync(
+        string contentType,
+        long contentId,
+        string contentLabel,
+        string operation,
+        string errorCode,
+        string errorSummary,
+        string? providerDetail,
+        CancellationToken cancellationToken = default)
+        => Task.CompletedTask;
+
+    /// <summary>
     /// Gửi thông báo đến Quản lý / Admin khi bài viết cộng đồng đang chờ duyệt / vi phạm được tác giả sửa lại và AI đánh giá lại.
     /// </summary>
     Task NotifyManagersPostUpdatedByAuthorAsync(

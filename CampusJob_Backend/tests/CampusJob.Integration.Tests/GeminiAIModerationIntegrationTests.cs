@@ -22,6 +22,51 @@ public class GeminiAIModerationIntegrationTests
         Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.AiModerationUnavailable, error.ErrorCode);
     }
 
+    [Fact]
+    public async Task HttpErrorResponse_CapturesGeminiErrorBodyAndLogsSystemAudit()
+    {
+        const string errorJson = """
+        {
+          "error": {
+            "code": 429,
+            "message": "Resource has been exhausted (e.g. check quota).",
+            "status": "RESOURCE_EXHAUSTED"
+          }
+        }
+        """;
+
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent(errorJson, Encoding.UTF8, "application/json")
+        });
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://generativelanguage.googleapis.com/v1beta/")
+        };
+        var audit = new RecordingAudit();
+        var client = new GeminiAIClient(httpClient, Options.Create(new GeminiOptions { ApiKey = "test-key", Model = "gemini-2.5-flash" }), audit);
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => client.ModerateContentAsync("JOB", "Tuyển nhân viên"));
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, ex.StatusCode);
+        Assert.Contains("RESOURCE_EXHAUSTED", ex.Message);
+        Assert.Contains("Resource has been exhausted", ex.Message);
+        var log = Assert.Single(audit.Logs);
+        Assert.Equal("EXTERNAL_SERVICE_FAILED", log.EventType);
+        Assert.Equal(429, log.StatusCode);
+        Assert.Contains("RESOURCE_EXHAUSTED", log.Message);
+    }
+
+    private sealed class RecordingAudit : CampusJob.Application.Abstractions.Common.ISystemAudit
+    {
+        public List<CampusJob.Domain.Entities.SystemLog> Logs { get; } = [];
+        public Task WriteAsync(CampusJob.Domain.Entities.SystemLog log, CancellationToken cancellationToken = default)
+        {
+            Logs.Add(log);
+            return Task.CompletedTask;
+        }
+    }
+
     [Theory]
     [InlineData("gemini-test-key-2026")]
     [InlineData("  gemini-test-key-2026\r\n")]

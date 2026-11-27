@@ -6,7 +6,9 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.JobDiscovery;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Moderation;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using NetTopologySuite.Geometries;
@@ -23,7 +25,8 @@ public class CreateJobPostingHandler(
     AnalyzeJobHandler analyzeJobHandler,
     IModerationNotificationService? moderationNotificationService = null,
     IContentModerationPolicyRepository? moderationPolicies = null,
-    IAdminAreaResolver? adminAreaResolver = null)
+    IAdminAreaResolver? adminAreaResolver = null,
+    ISystemAudit? audit = null)
 {
     public async Task<Result<CreateJobPostingResultDto>> HandleAsync(
         CreateJobPostingCommand command,
@@ -195,6 +198,7 @@ public class CreateJobPostingHandler(
         // Pre-check quota before invoking external AI moderation to avoid wasting AI calls when out of quota.
         // Quota is still re-checked and decremented inside the transaction below to guard against races.
         bool heldForPendingCoverImage = command.PublishNow && command.HasPendingCoverImage;
+        AiModerationFailureInfo? geminiFailure = null;
         if (command.PublishNow)
         {
             var preCheckQuota = await recruiterRepository.GetQuotaByRecruiterIdAsync(recruiterId, cancellationToken);
@@ -216,9 +220,35 @@ public class CreateJobPostingHandler(
             }
             else
             {
-                var result = await analyzeJobHandler.HandleAsync(
-                    JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-                await JobAiModeration.ApplyResultAsync(job, result.Value, moderationPolicies, cancellationToken);
+                try
+                {
+                    var result = await analyzeJobHandler.HandleAsync(
+                        JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
+                    if (result.Value.Status == AiAnalysisStatus.Failed)
+                    {
+                        geminiFailure = AiModerationFailureDiagnostics.FromFailedResult(result.Value);
+                        JobAiModeration.HoldModerationUnavailableForManager(
+                            job,
+                            AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                            geminiFailure.ErrorCode);
+                    }
+                    else
+                    {
+                        await JobAiModeration.ApplyResultAsync(
+                            job, result.Value, moderationPolicies, cancellationToken,
+                            convertBlockedToFlagged: true);
+                    }
+                }
+                catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
+                {
+                    // Khi Gemini gặp sự cố: không chặn NTD đăng tin; chuyển tin vào hàng chờ kiểm duyệt của Quản lý
+                    // và ghi System Log + thông báo lỗi chi tiết cho Admin sau khi lưu DB.
+                    geminiFailure = AiModerationFailureDiagnostics.Describe(ex);
+                    JobAiModeration.HoldModerationUnavailableForManager(
+                        job,
+                        AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                        geminiFailure.ErrorCode);
+                }
             }
         }
 
@@ -292,6 +322,20 @@ public class CreateJobPostingHandler(
                 && moderationNotificationService is not null)
             {
                 await moderationNotificationService.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
+            }
+
+            if (geminiFailure is not null)
+            {
+                await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                    audit,
+                    moderationNotificationService,
+                    "JOB",
+                    job.Id,
+                    job.Title,
+                    "CreateJobPosting",
+                    recruiterId,
+                    geminiFailure,
+                    cancellationToken);
             }
 
             return Result<CreateJobPostingResultDto>.Success(new(

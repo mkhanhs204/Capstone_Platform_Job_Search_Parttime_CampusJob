@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
@@ -82,9 +83,14 @@ public class ModerationNotificationService : IModerationNotificationService
             var jobInfo = await context.Jobs
                 .AsNoTracking()
                 .Where(j => j.Id == jobId)
-                .Select(j => new { j.Version, j.RecruiterId })
+                .Select(j => new { j.Version, j.RecruiterId, j.AiModerationResultJson })
                 .SingleOrDefaultAsync(cancellationToken);
             if (jobInfo is null) return;
+            var aiFailedFallback = !string.IsNullOrWhiteSpace(jobInfo.AiModerationResultJson)
+                && (jobInfo.AiModerationResultJson.Contains("\"Status\":\"Failed\"", StringComparison.OrdinalIgnoreCase)
+                    || jobInfo.AiModerationResultJson.Contains("\"Status\":2", StringComparison.OrdinalIgnoreCase)
+                    || jobInfo.AiModerationResultJson.Contains("tạm thời gặp sự cố", StringComparison.OrdinalIgnoreCase)
+                    || jobInfo.AiModerationResultJson.Contains("tạm thời gián đoạn", StringComparison.OrdinalIgnoreCase));
 
             var managerIds = await context.Users
                 .AsNoTracking()
@@ -98,8 +104,12 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var now = DateTime.UtcNow;
             var cleanTitle = (jobTitle ?? "").Trim();
-            var title = "Tin tuyển dụng mới cần kiểm duyệt";
-            var content = $"Nhà tuyển dụng vừa gửi tin \"{cleanTitle}\". Vui lòng kiểm tra và phê duyệt nội dung.";
+            var title = aiFailedFallback
+                ? "Tin tuyển dụng cần Quản lý duyệt (AI gặp sự cố)"
+                : "Tin tuyển dụng mới cần kiểm duyệt";
+            var content = aiFailedFallback
+                ? $"Hệ thống AI (Gemini) tạm thời gặp sự cố khi quét tin \"{cleanTitle}\". Tin đã được chuyển vào hàng chờ để Quản lý kiểm duyệt thủ công."
+                : $"Nhà tuyển dụng vừa gửi tin \"{cleanTitle}\". Vui lòng kiểm tra và phê duyệt nội dung.";
 
             var notifications = managerIds.Select(uid => new Notification
             {
@@ -239,11 +249,16 @@ public class ModerationNotificationService : IModerationNotificationService
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
 
-            var authorId = await context.Posts
+            var postInfo = await context.Posts
                 .AsNoTracking()
                 .Where(p => p.Id == postId)
-                .Select(p => p.UserId)
+                .Select(p => new { p.UserId, p.AiModerationResultJson })
                 .SingleOrDefaultAsync(cancellationToken);
+            var authorId = postInfo?.UserId;
+            var aiFailedFallback = !string.IsNullOrWhiteSpace(postInfo?.AiModerationResultJson)
+                && (postInfo.AiModerationResultJson.Contains("\"Status\":\"Failed\"", StringComparison.OrdinalIgnoreCase)
+                    || postInfo.AiModerationResultJson.Contains("\"Status\":2", StringComparison.OrdinalIgnoreCase)
+                    || postInfo.AiModerationResultJson.Contains("tạm thời gặp sự cố", StringComparison.OrdinalIgnoreCase));
 
             var managerIds = await context.Users
                 .AsNoTracking()
@@ -257,10 +272,16 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var now = DateTime.UtcNow;
             var snippet = CleanSnippet(contentSnippet);
-            var title = "Bài viết cộng đồng mới cần kiểm duyệt";
-            var content = string.IsNullOrWhiteSpace(snippet)
-                ? "Có bài viết cộng đồng mới trong hàng đợi chờ Quản lý kiểm duyệt."
-                : $"Có bài viết mới trong hàng chờ duyệt: \"{snippet}\".";
+            var title = aiFailedFallback
+                ? "Bài viết cộng đồng cần Quản lý duyệt (AI gặp sự cố)"
+                : "Bài viết cộng đồng mới cần kiểm duyệt";
+            var content = aiFailedFallback
+                ? (string.IsNullOrWhiteSpace(snippet)
+                    ? "Hệ thống AI (Gemini) tạm thời gặp sự cố khi quét bài viết cộng đồng mới. Bài viết đã được chuyển vào hàng chờ để Quản lý duyệt thủ công."
+                    : $"Hệ thống AI (Gemini) tạm thời gặp sự cố khi quét bài viết \"{snippet}\". Bài viết đã được chuyển vào hàng chờ để Quản lý duyệt thủ công.")
+                : (string.IsNullOrWhiteSpace(snippet)
+                    ? "Có bài viết cộng đồng mới trong hàng đợi chờ Quản lý kiểm duyệt."
+                    : $"Có bài viết mới trong hàng chờ duyệt: \"{snippet}\".");
 
             var notifications = managerIds.Select(uid => new Notification
             {
@@ -288,6 +309,82 @@ public class ModerationNotificationService : IModerationNotificationService
         }
     }
 
+    public async Task NotifyAdminsGeminiFailureAsync(
+        string contentType,
+        long contentId,
+        string contentLabel,
+        string operation,
+        string errorCode,
+        string errorSummary,
+        string? providerDetail,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
+
+            var adminIds = await context.Users
+                .AsNoTracking()
+                .Where(u => u.Role.Name == "ADMIN" && u.AccountStatus == AccountStatus.Active)
+                .Select(u => u.Id)
+                .ToListAsync(cancellationToken);
+
+            if (adminIds.Count == 0) return;
+
+            var now = DateTime.UtcNow;
+            var isPost = string.Equals(contentType, "POST", StringComparison.OrdinalIgnoreCase);
+            var targetText = isPost ? "bài viết cộng đồng" : "tin tuyển dụng";
+            var snippet = CleanSnippet(contentLabel);
+            var snippetPart = string.IsNullOrWhiteSpace(snippet) ? string.Empty : $" (\"{snippet}\")";
+            var safeErrorCode = string.IsNullOrWhiteSpace(errorCode) ? "UNKNOWN" : errorCode.Trim();
+            var detailSuffix = string.IsNullOrWhiteSpace(providerDetail)
+                ? string.Empty
+                : $" Chi tiết: {CleanSnippet(providerDetail, 180)}.";
+
+            var title = $"Cảnh báo System Log: Gemini AI lỗi ({safeErrorCode})";
+            var content = $"Gemini AI gặp lỗi khi kiểm duyệt {targetText} #{contentId}{snippetPart}: {errorSummary}{detailSuffix} Nội dung đã được chuyển vào hàng chờ kiểm duyệt của Quản lý. Vui lòng kiểm tra Nhật ký hệ thống.";
+            var payloadObject = new
+            {
+                targetUrl = "/admin/logs?eventType=AI_MODERATION_FAILED&level=2",
+                eventType = "AI_MODERATION_FAILED",
+                service = "Gemini",
+                contentType = isPost ? "POST" : "JOB",
+                contentId,
+                operation,
+                errorCode = safeErrorCode,
+                errorSummary
+            };
+            var payloadJson = JsonSerializer.Serialize(payloadObject);
+
+            var notifications = adminIds.Select(uid => new Notification
+            {
+                UserId = uid,
+                NotificationType = "SYSTEM",
+                Title = title,
+                Content = content,
+                Payload = payloadJson,
+                IsRead = false,
+                CreatedAtUtc = now,
+                SourceEventType = "AI_MODERATION_FAILED",
+                SourceEventKey = $"AI_MOD_FAIL:{(isPost ? "POST" : "JOB")}:{contentId}:{uid}:{now.Ticks}"
+            }).ToList();
+
+            await context.Notifications.AddRangeAsync(notifications, cancellationToken);
+            await context.SaveChangesAsync(cancellationToken);
+
+            foreach (var n in notifications)
+            {
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, payloadObject, _logger, cancellationToken);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Lỗi gửi thông báo cảnh báo Gemini AI lỗi cho {ContentType} #{ContentId} tới Admins", contentType, contentId);
+        }
+    }
+
     public async Task NotifyManagersPostUpdatedByAuthorAsync(
         long postId,
         string contentSnippet,
@@ -302,11 +399,16 @@ public class ModerationNotificationService : IModerationNotificationService
             var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
             var notifier = scope.ServiceProvider.GetService<IRealtimeNotifier>();
 
-            var authorId = await context.Posts
+            var postInfo = await context.Posts
                 .AsNoTracking()
                 .Where(p => p.Id == postId)
-                .Select(p => p.UserId)
+                .Select(p => new { p.UserId, p.AiModerationResultJson })
                 .SingleOrDefaultAsync(cancellationToken);
+            var authorId = postInfo?.UserId;
+            var aiFailedFallback = !string.IsNullOrWhiteSpace(postInfo?.AiModerationResultJson)
+                && (postInfo.AiModerationResultJson.Contains("\"Status\":\"Failed\"", StringComparison.OrdinalIgnoreCase)
+                    || postInfo.AiModerationResultJson.Contains("\"Status\":2", StringComparison.OrdinalIgnoreCase)
+                    || postInfo.AiModerationResultJson.Contains("tạm thời gặp sự cố", StringComparison.OrdinalIgnoreCase));
 
             var managerIds = await context.Users
                 .AsNoTracking()
@@ -346,6 +448,12 @@ public class ModerationNotificationService : IModerationNotificationService
                 title = "Bài viết cập nhật lại bị AI chặn/ẩn trực tiếp";
                 content = $"Tác giả vừa chỉnh sửa bài viết #{postId}{snippetPart}, tuy nhiên AI phát hiện vi phạm nghiêm trọng và đã tự động chặn/ẩn bài viết.";
                 statusStr = "HIDDEN";
+            }
+            else if (aiFailedFallback)
+            {
+                title = "Bài viết sửa lại cần Quản lý kiểm duyệt thủ công";
+                content = $"Tác giả vừa chỉnh sửa bài viết #{postId}{snippetPart}. Hệ thống kiểm duyệt AI (Gemini) tạm thời gặp sự cố nên bài viết được chuyển vào hàng chờ để Quản lý duyệt thủ công.";
+                statusStr = "PENDING";
             }
             else
             {
