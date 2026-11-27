@@ -32,10 +32,19 @@ public static class ExternalAudit
         long durationMs = 0, int attempt = 1, Exception? exception = null)
     {
         if (audit is null) return Task.CompletedTask;
-        var log = AuditLog.Create("EXTERNAL_SERVICE_FAILED", "Gọi dịch vụ bên ngoài không thành công.",
-            new { service, operation, errorCode, durationMs, attempt, retryCount = Math.Max(0, attempt - 1) },
+        var errorDetail = exception?.Message;
+        if (!string.IsNullOrWhiteSpace(errorDetail) && errorDetail.Length > 500)
+            errorDetail = errorDetail[..500];
+        var message = string.IsNullOrWhiteSpace(errorDetail)
+            ? $"Gọi dịch vụ bên ngoài {service}.{operation} thất bại ({errorCode})."
+            : $"Gọi dịch vụ bên ngoài {service}.{operation} thất bại ({errorCode}): {errorDetail}";
+        var log = AuditLog.Create("EXTERNAL_SERVICE_FAILED", message,
+            new { service, operation, errorCode, errorDetail, durationMs, attempt, retryCount = Math.Max(0, attempt - 1) },
             SystemLogCategory.System, SystemLogLevel.Error, exception);
-        log.Source = service; log.DurationMilliseconds = durationMs;
+        log.Source = service;
+        log.DurationMilliseconds = durationMs;
+        if (exception is HttpRequestException { StatusCode: { } httpStatus })
+            log.StatusCode = (int)httpStatus;
         return audit.WriteAsync(log, CancellationToken.None);
     }
 }

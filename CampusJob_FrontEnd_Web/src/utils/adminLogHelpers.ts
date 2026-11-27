@@ -60,6 +60,7 @@ export const SYSTEM_EVENT_TYPES: EventTypeInfo[] = [
   { code: "MODERATION_ACTION", name: "Quyết định kiểm duyệt", category: "Kiểm duyệt", description: "Quản trị viên hoặc Quản lý thực hiện duyệt, từ chối hoặc ẩn nội dung" },
   { code: "COMMUNITY_POST_FLAGGED", name: "Bài viết bị gắn cờ", category: "Kiểm duyệt", description: "Bài viết cộng đồng vi phạm quy tắc và bị gắn cờ cảnh báo tự động" },
   { code: "AI_MODERATION_RESULT", name: "Kết quả kiểm duyệt AI", category: "Kiểm duyệt", description: "Hệ thống AI chấm điểm và ghi nhận trạng thái kiểm duyệt nội dung" },
+  { code: "AI_MODERATION_FAILED", name: "Lỗi kiểm duyệt AI (Gemini)", category: "Kiểm duyệt", description: "Gemini AI gặp sự cố khi kiểm duyệt tin tuyển dụng hoặc bài viết cộng đồng; nội dung tự động chuyển sang hàng chờ kiểm duyệt của Quản lý" },
   { code: "AI_POLICY_CREATED", name: "Tạo quy tắc kiểm duyệt AI", category: "Kiểm duyệt", description: "Thêm mới quy tắc hoặc ngưỡng kiểm duyệt AI tự động" },
   { code: "AI_POLICY_UPDATED", name: "Cập nhật quy tắc kiểm duyệt AI", category: "Kiểm duyệt", description: "Thay đổi ngưỡng độ tin cậy, phạm vi hoặc hành động kiểm duyệt AI" },
   { code: "AI_POLICY_DELETED", name: "Xóa quy tắc kiểm duyệt AI", category: "Kiểm duyệt", description: "Xóa bỏ một quy tắc kiểm duyệt AI khỏi hệ thống" },

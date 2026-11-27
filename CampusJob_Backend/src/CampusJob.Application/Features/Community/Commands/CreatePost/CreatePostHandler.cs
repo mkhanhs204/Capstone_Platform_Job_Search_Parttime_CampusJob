@@ -6,6 +6,7 @@ using CampusJob.Domain.Entities;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Common.Logging;
 using CampusJob.Application.Features.Community.DTOs;
+using CampusJob.Application.Features.Moderation;
 using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Enums;
 
@@ -63,6 +64,21 @@ namespace CampusJob.Application.Features.Community.Commands.CreatePost
                 await _audit.WriteAsync(AuditLog.Create("COMMUNITY_POST_FLAGGED", "Bài viết bị gắn cờ.",
                     new { postId = post.Id, status = PostModerationDecision.StatusCode(post.ModerationStatus), decision.Confidence, decision.RuleIds },
                     level: SystemLogLevel.Warning, metadata: (AuditLog.Current ?? new AuditMetadata()) with { ActorId = currentUserId }), cancellationToken);
+
+            if (decision.Failure is not null)
+            {
+                await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                    _audit,
+                    _moderationNotificationService,
+                    "POST",
+                    post.Id,
+                    post.Content,
+                    "CreatePost",
+                    currentUserId,
+                    decision.Failure,
+                    cancellationToken);
+            }
+
             return Result<CreatePostResultDto>.Success(new(post.Id, PostModerationDecision.StatusCode(post.ModerationStatus), PostModerationDecision.Message(post.ModerationStatus)));
         }
     }
