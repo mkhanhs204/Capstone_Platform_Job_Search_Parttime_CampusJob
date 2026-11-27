@@ -293,6 +293,35 @@ public class UpdateJobCriteriaHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_ShouldClearAiFlaggedHold_WhenFlaggedCriteriaFixedAndAiApproves()
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.AiModerationStatus = JobAiModerationStatus.Flagged;
+        job.AiConfidenceScore = 92m;
+        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        job.IsHidden = true;
+        _jobRepo.JobToReturn = job;
+
+        var command = new UpdateJobCriteriaCommand
+        {
+            JobId = 100,
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "Giao tiếp", CriterionValue = "Lịch sự, đúng giờ", IsRequired = true }
+            }
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _aiClient.Calls);
+        Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Null(job.AiConfidenceScore);
+        Assert.False(job.IsHidden);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldUpdateCriteriaAndResetModerationToPending_WhenJobIsDraftAndCriteriaChanged()
     {
         var job = CreateSampleJob(status: JobStatus.Draft);

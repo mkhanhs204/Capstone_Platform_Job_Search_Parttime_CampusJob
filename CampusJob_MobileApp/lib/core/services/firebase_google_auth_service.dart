@@ -95,6 +95,11 @@ class FirebaseGoogleAuthService {
       debugPrint(
         '[FirebaseGoogleAuthService] GoogleSignInException(${e.code}): ${e.description}',
       );
+      if (e.code == GoogleSignInExceptionCode.unknownError) {
+        // Fallback cho máy ảo / thiết bị có Google Play Services cũ (vd: GMS 23.18.18)
+        // bị crash NullPointerException trong Android Credential Manager BeginGetGoogleIdOption.
+        return _signInWithFirebaseProviderFallback();
+      }
       if (e.code == GoogleSignInExceptionCode.clientConfigurationError ||
           e.code == GoogleSignInExceptionCode.providerConfigurationError) {
         return const FirebaseGoogleSignInOutcome(
@@ -118,6 +123,39 @@ class FirebaseGoogleAuthService {
       return const FirebaseGoogleSignInOutcome(
         errorMessage:
             'Không thể hoàn tất đăng nhập Google qua Firebase. Vui lòng kiểm tra kết nối mạng và thử lại.',
+      );
+    }
+  }
+
+  Future<FirebaseGoogleSignInOutcome> _signInWithFirebaseProviderFallback() async {
+    try {
+      final provider = GoogleAuthProvider()
+        ..setCustomParameters({'prompt': 'select_account'});
+      final userCredential =
+          await FirebaseAuth.instance.signInWithProvider(provider);
+      final firebaseIdToken = await userCredential.user?.getIdToken(true);
+      if (firebaseIdToken == null || firebaseIdToken.isEmpty) {
+        return const FirebaseGoogleSignInOutcome(
+          errorMessage:
+              'Không thể lấy mã xác thực từ Firebase. Vui lòng thử lại.',
+        );
+      }
+      return FirebaseGoogleSignInOutcome(firebaseIdToken: firebaseIdToken);
+    } on FirebaseAuthException catch (e) {
+      if (e.code == 'web-context-canceled' || e.code == 'canceled') {
+        return const FirebaseGoogleSignInOutcome(cancelled: true);
+      }
+      debugPrint(
+        '[FirebaseGoogleAuthService] Provider fallback FirebaseAuthException(${e.code}): ${e.message}',
+      );
+      return FirebaseGoogleSignInOutcome(
+        errorMessage: _mapFirebaseAuthError(e),
+      );
+    } catch (e) {
+      debugPrint('[FirebaseGoogleAuthService] Provider fallback error: $e');
+      return const FirebaseGoogleSignInOutcome(
+        errorMessage:
+            'Không thể hoàn tất đăng nhập Google qua Firebase. Vui lòng thử lại.',
       );
     }
   }

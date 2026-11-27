@@ -424,7 +424,7 @@ void main() {
       expect(find.text('Trang chủ'), findsWidgets);
       expect(find.text('Tìm việc'), findsWidgets);
       expect(find.text('Lịch cá nhân'), findsWidgets);
-      expect(find.text('Việc của tôi'), findsWidgets);
+      expect(find.text('Cộng đồng'), findsWidgets);
       expect(find.text('Cá nhân'), findsWidgets);
 
       expect(find.text('Tổng quan'), findsNothing);
@@ -625,7 +625,7 @@ void main() {
     });
 
     testWidgets(
-        'LoginScreen keeps settings cog non-overlapping & shows OTP CTA on unactivated 401',
+        'LoginScreen hides API server settings & shows OTP CTA on unactivated 401',
         (tester) async {
       final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5042/api'));
       dio.httpClientAdapter = _StubAdapter((options) {
@@ -652,16 +652,10 @@ void main() {
         ),
       );
 
-      final cogFinder = find.byIcon(Icons.settings_outlined);
-      final formFinder = find.byType(Form);
-      expect(cogFinder, findsOneWidget);
+      expect(find.byIcon(Icons.settings_outlined), findsNothing);
       expect(find.text('Tên đăng nhập hoặc Email'), findsOneWidget);
       expect(find.text('Nhập tên đăng nhập hoặc email'), findsOneWidget);
       expect(find.text('Nhập mật khẩu của bạn'), findsOneWidget);
-      expect(
-        tester.getBottomRight(cogFinder).dy <= tester.getTopLeft(formFinder).dy,
-        isTrue,
-      );
 
       await tester.enterText(find.byType(TextFormField).at(0), 're@gmail.com');
       await tester.enterText(find.byType(TextFormField).at(1), 'Hieu2004.');
@@ -675,10 +669,6 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('Kích hoạt tài khoản bằng OTP'), findsOneWidget);
-      expect(
-        tester.getBottomRight(cogFinder).dy <= tester.getTopLeft(formFinder).dy,
-        isTrue,
-      );
     });
   });
 
