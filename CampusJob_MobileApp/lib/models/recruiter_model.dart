@@ -683,6 +683,10 @@ class RecruiterJobDetailDto {
   final String aiModerationStatus;
   final String managerModerationStatus;
   final String? moderationReason;
+  final String? moderationReasonSource;
+  final String? aiModerationReason;
+  final String? managerModerationNote;
+  final bool isResubmittedAfterChangesRequested;
   final String createdAtUtc;
   final String? expiredAtUtc;
   final int jobType;
@@ -725,6 +729,10 @@ class RecruiterJobDetailDto {
     this.aiModerationStatus = 'PENDING',
     this.managerModerationStatus = 'NOT_REQUIRED',
     this.moderationReason,
+    this.moderationReasonSource,
+    this.aiModerationReason,
+    this.managerModerationNote,
+    this.isResubmittedAfterChangesRequested = false,
     required this.createdAtUtc,
     this.expiredAtUtc,
     this.jobType = 1,
@@ -773,6 +781,11 @@ class RecruiterJobDetailDto {
         fallback: 'NOT_REQUIRED',
       ),
       moderationReason: json['moderationReason'] as String?,
+      moderationReasonSource: json['moderationReasonSource'] as String?,
+      aiModerationReason: json['aiModerationReason'] as String?,
+      managerModerationNote: json['managerModerationNote'] as String?,
+      isResubmittedAfterChangesRequested:
+          json['isResubmittedAfterChangesRequested'] as bool? ?? false,
       createdAtUtc: (json['createdAtUtc'] ?? '').toString(),
       expiredAtUtc: json['expiredAtUtc'] as String?,
       jobType: parseJobTypeInt(json['jobType']),

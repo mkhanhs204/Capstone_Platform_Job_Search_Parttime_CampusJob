@@ -28,6 +28,36 @@ internal static class JobAiModeration
             criterion.IsRequired)).ToArray()
     };
 
+    public static string? ExtractSummary(string? aiModerationResultJson)
+    {
+        if (string.IsNullOrWhiteSpace(aiModerationResultJson))
+            return null;
+
+        try
+        {
+            using var doc = JsonDocument.Parse(aiModerationResultJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return null;
+
+            foreach (var propertyName in new[] { "Summary", "summary", "Reason", "reason" })
+            {
+                if (root.TryGetProperty(propertyName, out var element) && element.ValueKind == JsonValueKind.String)
+                {
+                    var value = element.GetString()?.Trim();
+                    if (!string.IsNullOrWhiteSpace(value))
+                        return value;
+                }
+            }
+        }
+        catch
+        {
+            // Ignore malformed JSON
+        }
+
+        return null;
+    }
+
     public static void HoldPendingCoverModeration(Job job)
     {
         job.AiModerationStatus = JobAiModerationStatus.Pending;

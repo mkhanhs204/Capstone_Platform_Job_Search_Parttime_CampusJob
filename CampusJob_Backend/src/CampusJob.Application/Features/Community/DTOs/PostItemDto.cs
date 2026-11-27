@@ -87,5 +87,7 @@ namespace CampusJob.Application.Features.Community.DTOs
         public string? AuthorRole { get; set; }
         public int LikeCount { get; set; }
         public int CommentCount {  get; set; }
+        public IReadOnlyList<string> ImageUrls => CommunityPostImageExtractor.ExtractImageUrls(Content);
+        public string? ImageUrl => ImageUrls.Count > 0 ? ImageUrls[0] : null;
     }
 }

@@ -60,9 +60,22 @@ public interface IJobRepository
     Task<string?> GetLatestModerationReasonAsync(long jobId, CancellationToken cancellationToken = default)
         => Task.FromResult<string?>(null);
 
+    async Task<LatestJobModerationActionInfo?> GetLatestModerationActionAsync(long jobId, CancellationToken cancellationToken = default)
+    {
+        var reason = await GetLatestModerationReasonAsync(jobId, cancellationToken);
+        return string.IsNullOrWhiteSpace(reason)
+            ? null
+            : new LatestJobModerationActionInfo(reason, null, DateTime.MinValue);
+    }
+
     Task<int> CountDraftJobsByRecruiterAsync(string recruiterId, CancellationToken cancellationToken = default)
         => Task.FromResult(0);
 
     Task DeleteAsync(Job job, CancellationToken cancellationToken = default)
         => Task.CompletedTask;
 }
+
+public sealed record LatestJobModerationActionInfo(
+    string? Reason,
+    string? NewStatus,
+    DateTime CreatedAtUtc);

@@ -336,8 +336,20 @@ export default function RJobDetail({ id }: { id: number }) {
   const isMgrPending = mgrBadge[0] === "Chờ Quản lý duyệt"
   const isAiScanning = aiBadge[0] === "AI: Đang quét"
   const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
-  const isAiFlaggedPending = isAiFlagged && !isMgrApproved
+  const isResubmittedAfterChanges = Boolean(
+    isMgrPending && job.isResubmittedAfterChangesRequested
+  )
+  const isAiFlaggedPending = isAiFlagged && !isMgrApproved && !isResubmittedAfterChanges
   const isAiRejected = aiBadge[0] === "AI: Từ chối"
+  const moderationSource = (job.moderationReasonSource || "").toUpperCase()
+  const effectiveAiReason =
+    job.aiModerationReason?.trim() ||
+    (moderationSource === "AI" ? job.moderationReason?.trim() : "") ||
+    ""
+  const effectiveManagerNote =
+    job.managerModerationNote?.trim() ||
+    (moderationSource !== "AI" ? job.moderationReason?.trim() : "") ||
+    ""
 
   const jobType = normalizeJobType(job.jobType)
   const isRecurring = jobType === JobType.RecurringParttime
@@ -655,10 +667,10 @@ export default function RJobDetail({ id }: { id: number }) {
           <p className="text-amber-900 leading-relaxed">
             Lượt đăng tin (quota) của bạn vẫn được giữ nguyên. Hãy chỉnh sửa theo ghi chú bên dưới và lưu lại để gửi Quản lý duyệt tiếp mà không tốn thêm quota.
           </p>
-          {job.moderationReason && (
+          {effectiveManagerNote && (
             <div className="rounded-xl border border-amber-300/80 bg-white/90 px-3 py-2 text-ink leading-relaxed">
               <span className="font-bold text-amber-900">Ghi chú từ Quản lý: </span>
-              <span>{job.moderationReason}</span>
+              <span>{effectiveManagerNote}</span>
             </div>
           )}
         </div>
@@ -669,10 +681,12 @@ export default function RJobDetail({ id }: { id: number }) {
           <p className="font-bold text-danger text-sm">
             ⛔ Tin tuyển dụng đã bị từ chối kiểm duyệt
           </p>
-          {job.moderationReason && (
+          {(isMgrRejected ? effectiveManagerNote : effectiveAiReason || job.moderationReason) && (
             <div className="rounded-xl border border-danger/25 bg-white/90 px-3 py-2 text-ink leading-relaxed">
-              <span className="font-bold text-danger">Lý do từ chối: </span>
-              <span>{job.moderationReason}</span>
+              <span className="font-bold text-danger">
+                {isMgrRejected ? "Lý do từ chối từ Quản lý: " : "Lý do từ hệ thống AI: "}
+              </span>
+              <span>{isMgrRejected ? effectiveManagerNote : effectiveAiReason || job.moderationReason}</span>
             </div>
           )}
           <p className="text-ink leading-relaxed">
@@ -1245,15 +1259,15 @@ export default function RJobDetail({ id }: { id: number }) {
                 <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs space-y-2">
                   <div className="flex items-center gap-2 font-bold text-danger">
                     <span>🛑</span>
-                    <span>Quản trị viên đã từ chối tin tuyển dụng</span>
+                    <span>Quản lý đã từ chối tin tuyển dụng</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Tin tuyển dụng đã bị Quản trị viên từ chối phê duyệt do vi phạm tiêu chuẩn hoặc chính sách cộng đồng.
+                    Tin tuyển dụng đã bị Quản lý từ chối phê duyệt do vi phạm tiêu chuẩn hoặc chính sách cộng đồng.
                   </p>
-                  {job.moderationReason && (
+                  {effectiveManagerNote && (
                     <div className="rounded-xl border border-danger/25 bg-white/80 px-3 py-2 text-ink leading-relaxed">
-                      <span className="font-bold text-danger">Lý do từ Quản trị viên: </span>
-                      <span>{job.moderationReason}</span>
+                      <span className="font-bold text-danger">Lý do từ Quản lý: </span>
+                      <span>{effectiveManagerNote}</span>
                     </div>
                   )}
                 </div>
@@ -1270,10 +1284,10 @@ export default function RJobDetail({ id }: { id: number }) {
                   <p className="text-ink leading-relaxed">
                     Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản lý yêu cầu điều chỉnh lại nội dung.
                   </p>
-                  {job.moderationReason && (
+                  {effectiveManagerNote && (
                     <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
-                      <span className="font-bold text-amber-900">Ghi chú kiểm duyệt: </span>
-                      <span>{job.moderationReason}</span>
+                      <span className="font-bold text-amber-900">Ghi chú từ Quản lý: </span>
+                      <span>{effectiveManagerNote}</span>
                     </div>
                   )}
                   {isEditable && (
@@ -1288,6 +1302,37 @@ export default function RJobDetail({ id }: { id: number }) {
               )
             }
 
+            if (isResubmittedAfterChanges) {
+              return (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/75 p-4 text-xs space-y-2">
+                  <div className="flex items-center gap-2 font-semibold text-sky-900">
+                    <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-sky-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    <span>Tin đã chỉnh sửa, đang chờ Quản lý duyệt lại</span>
+                  </div>
+                  <p className="text-ink leading-relaxed">
+                    Bạn đã cập nhật tin theo yêu cầu chỉnh sửa trước đó. Quản lý đang xem xét lại tin tuyển dụng này trước khi cho phép hiển thị công khai.
+                  </p>
+                  {effectiveManagerNote && (
+                    <div className="rounded-xl border border-sky-200/80 bg-white/90 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-sky-900">Yêu cầu chỉnh sửa trước đó từ Quản lý: </span>
+                      <span>{effectiveManagerNote}</span>
+                    </div>
+                  )}
+                  {isEditable && (
+                    <a
+                      href={`#/r/edit/${job.id}`}
+                      className="inline-block font-bold text-sky-700 underline hover:text-sky-900"
+                    >
+                      Chỉnh sửa tin trong khi chờ →
+                    </a>
+                  )}
+                </div>
+              )
+            }
+
             if (isAiFlaggedPending) {
               return (
                 <div className="rounded-2xl border border-amber-200 bg-butter/25 p-4 text-xs space-y-2">
@@ -1296,15 +1341,15 @@ export default function RJobDetail({ id }: { id: number }) {
                       <circle cx="11" cy="11" r="7" />
                       <path d="m20 20-3.5-3.5" />
                     </svg>
-                    <span>Tin đang chờ Quản trị viên kiểm duyệt</span>
+                    <span>Tin đang chờ Quản lý kiểm duyệt</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Hệ thống AI đã gắn cờ cảnh báo nội dung nghi vấn. Quản trị viên đang xem xét tin tuyển dụng này trước khi cho phép hiển thị công khai.
+                    Hệ thống AI đã gắn cờ cảnh báo nội dung cần xem xét. Quản lý đang kiểm duyệt tin tuyển dụng này trước khi cho phép hiển thị công khai.
                   </p>
-                  {job.moderationReason && (
+                  {effectiveAiReason && (
                     <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
                       <span className="font-bold text-[#8a6a00]">Ghi chú kiểm duyệt AI: </span>
-                      <span>{job.moderationReason}</span>
+                      <span>{effectiveAiReason}</span>
                     </div>
                   )}
                   {isEditable && (
@@ -1329,10 +1374,10 @@ export default function RJobDetail({ id }: { id: number }) {
                   <p className="text-ink leading-relaxed">
                     Nội dung tin vi phạm chính sách đăng tin tự động của hệ thống. Tin đã bị từ chối không thể chỉnh sửa — vui lòng tạo tin mới tuân thủ quy định.
                   </p>
-                  {job.moderationReason && (
+                  {(effectiveAiReason || job.moderationReason) && (
                     <div className="rounded-xl border border-danger/25 bg-white/80 px-3 py-2 text-ink leading-relaxed">
-                      <span className="font-bold text-danger">Lý do từ chối: </span>
-                      <span>{job.moderationReason}</span>
+                      <span className="font-bold text-danger">Lý do từ hệ thống AI: </span>
+                      <span>{effectiveAiReason || job.moderationReason}</span>
                     </div>
                   )}
                 </div>
@@ -1358,14 +1403,22 @@ export default function RJobDetail({ id }: { id: number }) {
 
             if (isMgrPending && normStatus === "Open") {
               return (
-                <div className="mt-2 flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-800">
-                  <svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="12" cy="12" r="9" />
-                    <path d="M12 7v5l3 2" />
-                  </svg>
-                  <div>
-                    <span>Tin đã xuất bản nhưng <b>đang chờ Quản trị viên phê duyệt</b> trước khi hiển thị công khai tới ứng viên.</span>
+                <div className="mt-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-800 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    <div>
+                      <span>Tin đã xuất bản nhưng <b>đang chờ Quản lý phê duyệt</b> trước khi hiển thị công khai tới ứng viên.</span>
+                    </div>
                   </div>
+                  {effectiveAiReason && (
+                    <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-amber-900">Ghi chú kiểm duyệt AI: </span>
+                      <span>{effectiveAiReason}</span>
+                    </div>
+                  )}
                 </div>
               )
             }

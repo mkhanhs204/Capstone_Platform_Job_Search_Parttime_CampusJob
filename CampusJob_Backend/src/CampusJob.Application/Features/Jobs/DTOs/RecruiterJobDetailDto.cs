@@ -55,6 +55,10 @@ public record RecruiterJobDetailDto
     public decimal? AiConfidenceScore { get; init; }
     public JobManagerModerationStatus ManagerModerationStatus { get; init; }
     public string? ModerationReason { get; init; }
+    public string? ModerationReasonSource { get; init; }
+    public string? AiModerationReason { get; init; }
+    public string? ManagerModerationNote { get; init; }
+    public bool IsResubmittedAfterChangesRequested { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
     public JobType JobType { get; init; } = JobType.SpecificShift;
