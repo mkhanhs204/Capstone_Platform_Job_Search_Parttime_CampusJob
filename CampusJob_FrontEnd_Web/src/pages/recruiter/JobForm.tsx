@@ -6,6 +6,8 @@ import { Button, Field } from "../../components/ui"
 import { TimeInput24h } from "../../components/TimeInput24h"
 import LocationPickerModal from "../../components/LocationPickerModal"
 import CoverImageCropModal from "../../components/CoverImageCropModal"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
+import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 import { AiAssistantIllustration, CategorySticker } from "../../components/recruiter/JobFormIllustrations"
 import { categories as defaultCategories } from "../../data"
 import {
@@ -16,6 +18,7 @@ import {
   getErrorMessage,
   getValidationErrors,
   getManagerModerationBadge,
+  type JobLocationOriginPayload,
   JobType,
   normalizeJobStatus,
   normalizeJobType,
@@ -110,6 +113,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [categoriesList, setCategoriesList] = useState<CategoryDto[]>([])
   const [loading, setLoading] = useState(Boolean(id))
   const [submitting, setSubmitting] = useState(false)
+  const [confirmPublishModal, setConfirmPublishModal] = useState(false)
   const [existingJob, setExistingJob] = useState<RecruiterJobDetailDto | null>(null)
   const [activeStep, setActiveStep] = useState<"INFO" | "SCHEDULE" | "CRITERIA">("INFO")
 
@@ -120,9 +124,24 @@ export default function JobForm({ id }: { id?: number }) {
   const [latitude, setLatitude] = useState<string>("")
   const [longitude, setLongitude] = useState<string>("")
   const [isMapVerified, setIsMapVerified] = useState(false)
+  const [locationOrigin, setLocationOrigin] = useState<JobLocationOriginPayload>(() =>
+    id ? "Unchanged" : "GeocodedAddress"
+  )
+  const [isGeocodeFallback, setIsGeocodeFallback] = useState(false)
   const [isMapModalOpen, setIsMapModalOpen] = useState(false)
   const [geocoding, setGeocoding] = useState(false)
   const [geocodeNotice, setGeocodeNotice] = useState("")
+  const geocodeSeqRef = useRef(0)
+
+  const invalidateLocationForAddressChange = () => {
+    geocodeSeqRef.current += 1
+    setLatitude("")
+    setLongitude("")
+    setIsMapVerified(false)
+    setIsGeocodeFallback(false)
+    setLocationOrigin("GeocodedAddress")
+    setGeocodeNotice("")
+  }
 
   useAutoDismiss(geocodeNotice, () => setGeocodeNotice(""))
   const addressInputRef = useRef<HTMLInputElement>(null)
@@ -163,15 +182,31 @@ export default function JobForm({ id }: { id?: number }) {
       addressInputRef.current?.focus()
       return
     }
+    const reqSeq = ++geocodeSeqRef.current
     setGeocoding(true)
     setGeocodeNotice("")
     try {
       const res = await recruitersApi.geocodeAddress(trimmed)
-      if (res && res.latitude && res.longitude) {
+      if (reqSeq !== geocodeSeqRef.current) return
+      if (res && res.isFallback) {
+        // Không nạp tọa độ dự phòng (vd: TP.HCM mặc định) vào form và không truyền sang hộp thoại chọn ghim
+        setLatitude("")
+        setLongitude("")
+        setIsMapVerified(false)
+        setIsGeocodeFallback(true)
+        setLocationOrigin("FallbackCoordinate")
+        setGeocodeNotice(
+          "Chưa định vị được địa chỉ tự động; vui lòng bấm 'Chọn trên bản đồ' để chấm đúng ghim vị trí làm việc."
+        )
+      } else if (res && res.latitude && res.longitude) {
         setLatitude(String(res.latitude))
         setLongitude(String(res.longitude))
         setIsMapVerified(false)
-        setGeocodeNotice(`Đã định vị thành công: ${res.latitude.toFixed(4)}, ${res.longitude.toFixed(4)}${res.formattedAddress ? ` (${res.formattedAddress})` : ""}`)
+        setIsGeocodeFallback(false)
+        setLocationOrigin("GeocodedAddress")
+        setGeocodeNotice(
+          `Đã định vị thành công: ${res.latitude.toFixed(4)}, ${res.longitude.toFixed(4)}${res.formattedAddress ? ` (${res.formattedAddress})` : ""}`
+        )
         setErr((prev) => {
           const next = { ...prev }
           delete next.gps
@@ -180,13 +215,16 @@ export default function JobForm({ id }: { id?: number }) {
         })
       }
     } catch (e) {
+      if (reqSeq !== geocodeSeqRef.current) return
       console.warn("Geocoding failed:", e)
       setErr((prev) => ({
         ...prev,
         gps: "Không thể lấy tọa độ tự động. Bạn có thể nhập địa chỉ chi tiết hơn hoặc điền tọa độ thủ công.",
       }))
     } finally {
-      setGeocoding(false)
+      if (reqSeq === geocodeSeqRef.current) {
+        setGeocoding(false)
+      }
     }
   }
 
@@ -201,8 +239,12 @@ export default function JobForm({ id }: { id?: number }) {
       (pos) => {
         const lat = pos.coords.latitude
         const lng = pos.coords.longitude
+        geocodeSeqRef.current += 1
         setLatitude(String(lat))
         setLongitude(String(lng))
+        setIsMapVerified(true)
+        setIsGeocodeFallback(false)
+        setLocationOrigin("RecruiterConfirmedPin")
         setGeocodeNotice(`Đã lấy vị trí GPS thiết bị: ${lat.toFixed(4)}, ${lng.toFixed(4)}`)
         setErr((prev) => {
           const next = { ...prev }
@@ -466,7 +508,10 @@ export default function JobForm({ id }: { id?: number }) {
           if (job.latitude !== undefined && job.latitude !== null && job.longitude !== undefined && job.longitude !== null) {
             setLatitude(String(job.latitude))
             setLongitude(String(job.longitude))
-            setIsMapVerified(true)
+            const srcUpper = String(job.locationSource ?? "").toUpperCase()
+            setIsMapVerified(srcUpper === "RECRUITER_CONFIRMED_PIN" || srcUpper === "RECRUITERCONFIRMEDPIN")
+            setIsGeocodeFallback(srcUpper === "FALLBACK_COORDINATE" || srcUpper === "FALLBACKCOORDINATE")
+            setLocationOrigin("Unchanged")
           }
           setSalary(
             job.salary !== undefined && job.salary !== null && !Number.isNaN(Number(job.salary))
@@ -650,13 +695,15 @@ export default function JobForm({ id }: { id?: number }) {
     ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Cần chỉnh sửa"
     : false
   const isModerationRejected = existingJob
-    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản trị từ chối" ||
+    ? getManagerModerationBadge(existingJob.managerModerationStatus)[0] === "Quản lý từ chối" ||
       getAiModerationBadge(existingJob.aiModerationStatus)[0] === "AI: Từ chối"
     : false
   const isLockedByApplications = isExistingOpenJob && jobHasApplications && !isChangesRequested
   const isRestrictedChangesRequested = isExistingOpenJob && jobHasApplications && isChangesRequested
   const isFormReadOnly = isExistingClosedOrExpired || isLockedByApplications || isModerationRejected
   const isCoreTermsLocked = isFormReadOnly || isRestrictedChangesRequested
+
+  useUnsavedChangesGuard(!loading && !submitting && !isFormReadOnly && Boolean(title.trim() || desc.trim()))
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -1130,6 +1177,7 @@ export default function JobForm({ id }: { id?: number }) {
     const compAddr = (r?.company?.address ?? "").trim()
     if (compAddr && compAddr.length >= 5) {
       setAddress(compAddr)
+      invalidateLocationForAddressChange()
       if (err.address) {
         setErr((prev) => {
           const next = { ...prev }
@@ -1281,10 +1329,10 @@ export default function JobForm({ id }: { id?: number }) {
       return "Việc làm theo ca cụ thể không hỗ trợ mức lương theo tháng hoặc theo dự án."
     }
     if (sMode === "RECURRING" && sType === "PROJECT") {
-      return "Việc làm Part-time cố định không hỗ trợ mức lương theo dự án."
+      return "Việc làm Part-time định kỳ không hỗ trợ mức lương theo dự án."
     }
     if (sMode === "DEADLINE" && sType !== "PROJECT") {
-      return "Công việc theo dự án / Deadline chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
+      return "Công việc Dự án / Freelance chỉ hỗ trợ mức lương theo dự án (VNĐ/dự án)."
     }
     return undefined
   }
@@ -1431,7 +1479,7 @@ export default function JobForm({ id }: { id?: number }) {
     }
   }
 
-  const submit = async (publish: boolean) => {
+  const submit = async (publish: boolean, skipPublishConfirm = false) => {
     if (submitting) return
     const n: Record<string, string> = {}
     const titleErr = validateTitleField(title)
@@ -1546,6 +1594,12 @@ export default function JobForm({ id }: { id?: number }) {
       return
     }
 
+    if (publish && (!id || normStatus === "Draft") && !skipPublishConfirm) {
+      setConfirmPublishModal(true)
+      return
+    }
+
+    setConfirmPublishModal(false)
     setSubmitting(true)
     setMsg("")
 
@@ -1575,6 +1629,8 @@ export default function JobForm({ id }: { id?: number }) {
       address: finalAddress,
       latitude: isRemote && !parsedLat ? undefined : (parsedLat ?? undefined),
       longitude: isRemote && !parsedLng ? undefined : (parsedLng ?? undefined),
+      locationOrigin,
+      isGeocodeFallback,
       salary: parsedSalary,
       salaryType: salaryType,
       expiredAtUtc:
@@ -1619,12 +1675,18 @@ export default function JobForm({ id }: { id?: number }) {
 
     try {
       if (id) {
+        const shouldHoldForCover = Boolean(coverFile) && (publish || !isExistingDraft)
+        const shouldHoldForCoverRemoval = Boolean(!coverFile && coverRemoved && coverImageUrl) && (publish || !isExistingDraft)
         await recruitersApi.updateJob(id, {
-          ...payloadCommon, publishNow: publish, candidateCriteria: updateCriteria,
+          ...payloadCommon,
+          publishNow: publish,
+          hasPendingCoverImage: shouldHoldForCover,
+          hasPendingCoverRemoval: shouldHoldForCoverRemoval,
+          candidateCriteria: updateCriteria,
         })
         if (coverFile) {
-          const uploadedUrl = await recruitersApi.uploadJobCover(id, coverFile)
-          setCoverImageUrl(uploadedUrl)
+          const uploaded = await recruitersApi.uploadJobCover(id, coverFile)
+          setCoverImageUrl(uploaded.coverImageUrl)
           setCoverFile(null)
           setCoverRemoved(false)
         } else if (coverRemoved && coverImageUrl) {
@@ -1637,18 +1699,26 @@ export default function JobForm({ id }: { id?: number }) {
         }
         window.location.hash = `#/r/job/${id}`
       } else {
+        const hasPendingCoverImage = publish && Boolean(coverFile)
         const created: any = await recruitersApi.createJob({
           ...payloadCommon,
           publishNow: publish,
+          hasPendingCoverImage,
           candidateCriteria: updateCriteria.map(({ criterionName, criterionValue, isRequired }) => ({
             criterionName, criterionValue, isRequired,
           })),
         })
+        let finalManagerStatus = String(created?.managerModerationStatus ?? "").toUpperCase()
+        let moderationSummary: string | null | undefined = null
         if (coverFile && created?.jobId) {
           try {
-            await recruitersApi.uploadJobCover(created.jobId, coverFile)
+            const uploaded = await recruitersApi.uploadJobCover(created.jobId, coverFile)
+            if (uploaded?.managerModerationStatus) {
+              finalManagerStatus = String(uploaded.managerModerationStatus).toUpperCase()
+            }
+            moderationSummary = uploaded?.moderationSummary
           } catch (uploadErr) {
-            setMsg(`Tin tuyển dụng đã được tạo thành công, nhưng tải ảnh bìa thất bại: ${getErrorMessage(uploadErr)}`)
+            setMsg(`Tin tuyển dụng đã được tạo và đang tạm giữ kiểm duyệt, nhưng tải ảnh bìa thất bại: ${getErrorMessage(uploadErr)}`)
             window.location.hash = `#/r/edit/${created.jobId}`
             return
           }
@@ -1657,11 +1727,14 @@ export default function JobForm({ id }: { id?: number }) {
           void ractions.fetchQuota()
         }
         try {
-          const mgrStatus = String(created?.managerModerationStatus ?? "").toUpperCase()
           const flashText = !publish
             ? `Đã lưu bản nháp "${title.trim()}" thành công.`
-            : mgrStatus === "PENDING" || mgrStatus === "1"
-            ? `Đã tạo tin "${title.trim()}". Tin đang chờ Quản trị viên kiểm duyệt trước khi hiển thị công khai.`
+            : finalManagerStatus === "PENDING" || finalManagerStatus === "1"
+            ? moderationSummary
+              ? `Tin "${title.trim()}" đang được giữ lại để Quản lý duyệt/từ chối. (${moderationSummary})`
+              : `Tin "${title.trim()}" đang được giữ lại để Quản lý kiểm duyệt (nội dung/ảnh bìa cần xem xét) trước khi hiển thị công khai.`
+            : coverFile
+            ? `Đã đăng tin tuyển dụng "${title.trim()}" thành công! AI đã kiểm duyệt nội dung và ảnh bìa hợp lệ.`
             : `Đã đăng tin tuyển dụng "${title.trim()}" thành công!`
           sessionStorage.setItem("recruiter_jobs_flash", flashText)
         } catch {
@@ -1742,14 +1815,14 @@ export default function JobForm({ id }: { id?: number }) {
           !isRestrictedChangesRequested && (
           <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-1.5">
             <p className="font-bold text-amber-900 text-sm">
-              Tin tuyển dụng đang được Quản trị viên yêu cầu chỉnh sửa
+              Tin tuyển dụng đang được Quản lý yêu cầu chỉnh sửa
             </p>
             <p className="text-amber-900 leading-relaxed">
-              Vui lòng rà soát lại tiêu đề, mô tả, mức lương hoặc yêu cầu công việc theo quy chuẩn rồi bấm <b>Lưu cập nhật tin</b> để gửi duyệt lại.
+              Vui lòng cập nhật lại nội dung tin theo ghi chú bên dưới rồi bấm <b>Lưu cập nhật tin</b> để gửi duyệt lại. <b>Lượt đăng tin (quota) của bạn vẫn được giữ nguyên</b> — bạn sẽ không bị trừ thêm lượt khi sửa tin này.
             </p>
             {existingJob.moderationReason && (
               <div className="rounded-xl border border-amber-300/80 bg-white/85 px-3 py-2 text-ink leading-relaxed">
-                <span className="font-bold text-amber-900">Ghi chú từ Quản trị viên: </span>
+                <span className="font-bold text-amber-900">Ghi chú từ Quản lý: </span>
                 <span>{existingJob.moderationReason}</span>
               </div>
             )}
@@ -1769,7 +1842,7 @@ export default function JobForm({ id }: { id?: number }) {
               </div>
             )}
             <p className="text-ink leading-relaxed">
-              Tin tuyển dụng này đã bị từ chối kiểm duyệt nên không thể chỉnh sửa lại. Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
+              Tin tuyển dụng này đã bị từ chối thẳng nên không thể chỉnh sửa lại. Lượt đăng tin đã được hoàn lại vào số dư của bạn (nếu tin bị từ chối khi đang chờ duyệt) và hệ thống đã ghi nhận 1 lần cảnh cáo vi phạm (đủ 5 lần tài khoản sẽ bị tự động khóa). Vui lòng tạo tin tuyển dụng mới tuân thủ đúng chính sách hệ thống.
             </p>
           </div>
         )}
@@ -2022,8 +2095,9 @@ export default function JobForm({ id }: { id?: number }) {
                           <div className="flex items-center gap-2 shrink-0">
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={handleOpenRecrop}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-sky/50 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-sky cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-brand/30 bg-sky/50 px-3 py-1.5 text-xs font-bold text-brand transition hover:bg-sky cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <path d="M6 2v14a2 2 0 0 0 2 2h14" />
@@ -2033,8 +2107,9 @@ export default function JobForm({ id }: { id?: number }) {
                             </button>
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={() => coverInputRef.current?.click()}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-snow px-3 py-1.5 text-xs font-bold text-navy transition hover:border-brand hover:bg-sky/50 hover:text-brand cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rule bg-snow px-3 py-1.5 text-xs font-bold text-navy transition hover:border-brand hover:bg-sky/50 hover:text-brand cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -2045,8 +2120,9 @@ export default function JobForm({ id }: { id?: number }) {
                             </button>
                             <button
                               type="button"
+                              disabled={isFormReadOnly}
                               onClick={handleRemoveCover}
-                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-danger transition hover:bg-rose-100 cursor-pointer"
+                              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 bg-rose-50/70 px-3 py-1.5 text-xs font-bold text-danger transition hover:bg-rose-100 cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed"
                             >
                               <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                                 <polyline points="3 6 5 6 21 6" />
@@ -2653,14 +2729,19 @@ export default function JobForm({ id }: { id?: number }) {
                           <div className="relative flex-1 w-full">
                             <input
                               ref={addressInputRef}
+                              data-testid="job-form-address-input"
                               type="text"
                               disabled={isRestrictedChangesRequested}
                               placeholder="Số nhà, tên đường, phường/xã, quận/huyện..."
                               maxLength={255}
                               value={address}
                               onChange={(e) => {
-                                setAddress(e.target.value)
-                                setIsMapVerified(false)
+                                const nextVal = e.target.value
+                                const changedMeaningfully = nextVal.trim() !== address.trim()
+                                setAddress(nextVal)
+                                if (changedMeaningfully) {
+                                  invalidateLocationForAddressChange()
+                                }
                                 if (err.address) setErr((prev) => { const n = { ...prev }; delete n.address; return n })
                               }}
                               onBlur={() => {
@@ -2675,6 +2756,7 @@ export default function JobForm({ id }: { id?: number }) {
 
                           <button
                             type="button"
+                            data-testid="job-form-open-map-btn"
                             disabled={isRestrictedChangesRequested}
                             onClick={() => setIsMapModalOpen(true)}
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand text-white hover:bg-brand-hover px-4 py-2.5 text-xs font-bold shadow-xs hover:shadow transition cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
@@ -2698,7 +2780,10 @@ export default function JobForm({ id }: { id?: number }) {
                         {latitude && longitude && (
                           isMapVerified ? (
                             /* Trạng thái 1: Đã xác thực ghim trực tiếp trên bản đồ (Chính xác 100%) */
-                            <div className="mt-2.5 flex items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-950">
+                            <div
+                              data-testid="job-form-verified-badge"
+                              className="mt-2.5 flex items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50/80 px-3.5 py-2.5 text-xs text-emerald-950"
+                            >
                               <div className="flex items-start gap-2.5 min-w-0">
                                 <span className="shrink-0 mt-0.5 rounded-full bg-emerald-600 px-2 py-0.5 text-[10px] font-bold text-white uppercase tracking-wider">
                                   ✓ Đã xác thực bản đồ
@@ -2715,23 +2800,25 @@ export default function JobForm({ id }: { id?: number }) {
                               <div className="flex items-center gap-2 shrink-0">
                                 <button
                                   type="button"
-                                  disabled={isRestrictedChangesRequested}
+                                  disabled={isCoreTermsLocked}
                                   onClick={() => setIsMapModalOpen(true)}
-                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                                  className="font-bold text-emerald-800 hover:text-emerald-950 hover:underline cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Đổi vị trí
                                 </button>
                                 <span className="text-emerald-300">·</span>
                                 <button
                                   type="button"
-                                  disabled={isRestrictedChangesRequested}
+                                  disabled={isCoreTermsLocked}
                                   onClick={() => {
                                     setLatitude("")
                                     setLongitude("")
                                     setIsMapVerified(false)
+                                    setIsGeocodeFallback(false)
+                                    setLocationOrigin("GeocodedAddress")
                                     setGeocodeNotice("")
                                   }}
-                                  className="font-semibold text-danger hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed disabled:no-underline"
+                                  className="font-semibold text-danger hover:underline cursor-pointer disabled:opacity-40 disabled:pointer-events-none disabled:cursor-not-allowed disabled:no-underline"
                                 >
                                   Xóa
                                 </button>
@@ -2768,6 +2855,8 @@ export default function JobForm({ id }: { id?: number }) {
                                     setLatitude("")
                                     setLongitude("")
                                     setIsMapVerified(false)
+                                    setIsGeocodeFallback(false)
+                                    setLocationOrigin("GeocodedAddress")
                                     setGeocodeNotice("")
                                   }}
                                   className="text-xs font-semibold text-danger hover:underline cursor-pointer px-1"
@@ -2781,8 +2870,15 @@ export default function JobForm({ id }: { id?: number }) {
                       </div>
                     )}
                     {geocodeNotice && (
-                      <p className="mt-2 rounded-xl border border-emerald-200 bg-mint/40 px-3 py-1.5 text-xs font-semibold text-[#12793a]">
-                        ✓ {geocodeNotice}
+                      <p
+                        data-testid="job-form-geocode-notice"
+                        className={`mt-2 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
+                          isGeocodeFallback
+                            ? "border-amber-300 bg-amber-50 text-amber-900"
+                            : "border-emerald-200 bg-mint/40 text-[#12793a]"
+                        }`}
+                      >
+                        {isGeocodeFallback ? `⚠️ ${geocodeNotice}` : `✓ ${geocodeNotice}`}
                       </p>
                     )}
                   </div>
@@ -4025,10 +4121,20 @@ export default function JobForm({ id }: { id?: number }) {
         isOpen={isMapModalOpen}
         onClose={() => setIsMapModalOpen(false)}
         onConfirm={(loc) => {
+          if (loc.isFallback) {
+            setIsMapVerified(false)
+            setIsGeocodeFallback(true)
+            setLocationOrigin("FallbackCoordinate")
+            setGeocodeNotice("Không thể xác nhận tọa độ dự phòng. Vui lòng chọn ghim thật trên bản đồ.")
+            return
+          }
+          geocodeSeqRef.current += 1
           if (loc.address) setAddress(loc.address)
           setLatitude(String(loc.latitude))
           setLongitude(String(loc.longitude))
           setIsMapVerified(true)
+          setIsGeocodeFallback(false)
+          setLocationOrigin("RecruiterConfirmedPin")
           setGeocodeNotice(`Đã định vị thành công: ${loc.latitude.toFixed(4)}, ${loc.longitude.toFixed(4)}`)
           setErr((prev) => {
             const next = { ...prev }
@@ -4038,8 +4144,8 @@ export default function JobForm({ id }: { id?: number }) {
           })
         }}
         initialAddress={address}
-        initialLatitude={latitude ? Number(latitude) : null}
-        initialLongitude={longitude ? Number(longitude) : null}
+        initialLatitude={latitude && !isGeocodeFallback ? Number(latitude) : null}
+        initialLongitude={longitude && !isGeocodeFallback ? Number(longitude) : null}
         title="Chọn vị trí làm việc trên bản đồ"
       />
 
@@ -4055,6 +4161,43 @@ export default function JobForm({ id }: { id?: number }) {
           setCropRemoteUrl(null)
         }}
         onApply={handleApplyCroppedCover}
+      />
+
+      {/* Modal Xác nhận xuất bản tin & trừ Quota */}
+      <ConfirmDialog
+        open={confirmPublishModal}
+        title="Xác nhận đăng tin tuyển dụng?"
+        description={
+          <>
+            Tin <strong>"{title.trim() || "Chưa đặt tiêu đề"}"</strong> sẽ được xuất bản và đưa vào hệ thống kiểm duyệt AI.
+          </>
+        }
+        details={
+          <ul className="list-disc pl-4 space-y-1">
+            <li>
+              Hạn mức sử dụng:{" "}
+              <strong>{urgent ? "1 lượt Tin tuyển gấp (Urgent)" : "1 lượt Tin thường (Normal)"}</strong>.
+            </li>
+            <li>
+              Số dư còn lại sau khi đăng:{" "}
+              <strong>
+                {urgent
+                  ? `${Math.max(0, (r?.quota?.urgent ?? 0) - 1)} lượt gấp`
+                  : `${Math.max(0, (r?.quota?.normal ?? 0) - 1)} lượt thường`}
+              </strong>
+              .
+            </li>
+            <li>
+              Sau khi có ứng viên đầu tiên nộp đơn, nội dung chính và bộ tiêu chí sàng lọc AI sẽ bị khóa để đảm bảo công bằng.
+            </li>
+          </ul>
+        }
+        confirmLabel="Xác nhận đăng tin"
+        cancelLabel="Xem lại"
+        tone="primary"
+        busy={submitting}
+        onClose={() => setConfirmPublishModal(false)}
+        onConfirm={() => void submit(true, true)}
       />
     </RecruiterShell>
   )

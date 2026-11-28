@@ -230,8 +230,13 @@ void main() {
       });
 
       await tester.pumpWidget(
-        ChangeNotifierProvider<JobProvider>.value(
-          value: jp,
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<JobProvider>.value(value: jp),
+            ChangeNotifierProvider<ProfileProvider>(
+              create: (_) => ProfileProvider(dio: dio),
+            ),
+          ],
           child: MaterialApp(
             home: Scaffold(
               body: Builder(
@@ -254,12 +259,12 @@ void main() {
 
       expect(find.text('Chỉ hiện tin tuyển gấp'), findsOneWidget);
       expect(find.text('Khu vực làm việc'), findsOneWidget);
-      expect(find.text('Part-time định kỳ theo tuần'), findsOneWidget);
+      expect(find.text('Part-time định kỳ'), findsOneWidget);
       expect(find.text('Làm việc online từ xa'), findsWidgets);
       expect(find.text('+ Xem thêm (1)'), findsOneWidget);
-      expect(find.text('Dưới 25.000đ/giờ'), findsOneWidget);
-      expect(find.text('25.000 – 40.000đ/giờ'), findsOneWidget);
-      expect(find.text('Trên 40.000đ/giờ'), findsOneWidget);
+      expect(find.text('Dưới 25.000 VNĐ/giờ'), findsOneWidget);
+      expect(find.text('25.000 – 40.000 VNĐ/giờ'), findsOneWidget);
+      expect(find.text('Trên 40.000 VNĐ/giờ'), findsOneWidget);
 
       await tester.ensureVisible(find.text('F&B - Nhà hàng & Quán cà phê'));
       await tester.tap(find.text('F&B - Nhà hàng & Quán cà phê'));
@@ -267,8 +272,8 @@ void main() {
       await tester.ensureVisible(find.text('Bán hàng & Thu ngân'));
       await tester.tap(find.text('Bán hàng & Thu ngân'));
       await tester.pump();
-      await tester.ensureVisible(find.text('25.000 – 40.000đ/giờ'));
-      await tester.tap(find.text('25.000 – 40.000đ/giờ'));
+      await tester.ensureVisible(find.text('25.000 – 40.000 VNĐ/giờ'));
+      await tester.tap(find.text('25.000 – 40.000 VNĐ/giờ'));
       await tester.pump();
       await tester.ensureVisible(find.text('Áp dụng lọc'));
       await tester.tap(find.text('Áp dụng lọc'));

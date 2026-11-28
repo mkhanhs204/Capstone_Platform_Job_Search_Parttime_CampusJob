@@ -50,6 +50,9 @@ public static class DependencyInjection
 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<IJobRepository, JobRepository>();
+        services.AddScoped<IJobDiscoveryReadRepository, JobDiscoveryReadRepository>();
+        services.AddScoped<IAdminAreaResolver, AdminAreaResolver>();
+        services.AddScoped<IJobLocationAuditService, JobLocationAuditService>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
@@ -172,6 +175,14 @@ public static class DependencyInjection
                     settings.TimeoutSeconds);
             });
 
+        services.AddHttpClient<IModerationImageFetcher, HttpModerationImageFetcher>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+        });
+
         services.AddHttpClient<ICandidateEvaluationClient, GeminiCandidateEvaluationClient>(
            (serviceProvider, client) =>
            {
@@ -187,6 +198,7 @@ public static class DependencyInjection
            });
 
         services.Configure<FirebaseOptions>(configuration.GetSection(FirebaseOptions.SectionName));
+        services.AddSingleton<FirebaseAppProvider>();
         services.AddScoped<IPushSender, FirebasePushSender>();
         services.AddScoped<IFileStorage>(_ => new CloudinaryFileStorage(configuration));
         services.Configure<CloudinaryCvStorageOptions>(configuration.GetSection(CloudinaryCvStorageOptions.SectionName));
@@ -215,6 +227,13 @@ public static class DependencyInjection
             var settings = serviceProvider.GetRequiredService<IOptions<TrackAsiaSettings>>().Value;
             client.Timeout = TimeSpan.FromSeconds(settings.TimeoutSeconds > 0 ? settings.TimeoutSeconds : 15);
         });
+        services.AddHttpClient<IRouteEstimateProvider, TrackAsiaRouteProvider>((serviceProvider, client) =>
+        {
+            var settings = serviceProvider.GetRequiredService<IOptions<TrackAsiaSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.RouteTimeoutSeconds > 0 ? settings.RouteTimeoutSeconds : 10);
+        })
+            // Không log URL Distance Matrix vì chứa tọa độ xuất phát cá nhân và khóa API.
+            .RemoveAllLoggers();
 
         // CCCD Cryptographic Security (HMAC-SHA256 Hash + AES-256-GCM Encryption)
         services.Configure<CccdSecurityOptions>(configuration.GetSection(CccdSecurityOptions.SectionName));
@@ -354,6 +373,7 @@ public static class DependencyInjection
         services.AddScoped<IPostRepository, PostRepository>();
         services.AddScoped<IReportRepository, ReportRepository>();
         services.AddScoped<IModerationRepository, ModerationRepository>();
+        services.AddScoped<IJobModerationDecisionRepository, JobModerationDecisionRepository>();
         services.AddScoped<ISystemLogRepository, SystemLogRepository>();
         services.AddScoped<IBackupRestoreHistoryRepository, BackupRestoreHistoryRepository>();
         services.AddScoped<ISavedJobRepository, SavedJobRepository>();

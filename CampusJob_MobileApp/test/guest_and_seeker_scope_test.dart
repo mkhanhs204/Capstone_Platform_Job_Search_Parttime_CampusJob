@@ -20,6 +20,7 @@ import 'package:campusjob_mobileapp/providers/schedule_provider.dart';
 import 'package:campusjob_mobileapp/screens/applications/my_applications_screen.dart';
 import 'package:campusjob_mobileapp/screens/auth/login_screen.dart';
 import 'package:campusjob_mobileapp/screens/guest/guest_portal_screen.dart';
+import 'package:campusjob_mobileapp/screens/jobs/job_discovery_screen.dart';
 import 'package:campusjob_mobileapp/screens/main_nav_screen.dart';
 import 'package:campusjob_mobileapp/screens/profile/profile_workspace_screen.dart';
 import 'package:campusjob_mobileapp/screens/schedule/weekly_schedule_screen.dart';
@@ -487,8 +488,8 @@ void main() {
 
       expect(find.text('Trang chủ'), findsWidgets);
       expect(find.text('Tìm việc'), findsWidgets);
-      expect(find.text('Lịch rảnh'), findsWidgets);
-      expect(find.text('Đã lưu'), findsWidgets);
+      expect(find.text('Lịch cá nhân'), findsWidgets);
+      expect(find.text('Cộng đồng'), findsWidgets);
       expect(find.text('Cá nhân'), findsWidgets);
       expect(find.text('Khám phá theo ngành nghề'), findsOneWidget);
 
@@ -515,7 +516,7 @@ void main() {
   });
 
   group('JobSeeker New Workspaces Widget Tests', () {
-    testWidgets('MyApplicationsScreen shows Đã ứng tuyển & Hộp thư Offer tabs',
+    testWidgets('MyApplicationsScreen shows Đã ứng tuyển, Lời mời nhận ca & Đã lưu tabs',
         (tester) async {
       final dio = _buildStubDio();
       final auth = await _signedInSeeker(dio);
@@ -525,22 +526,25 @@ void main() {
           providers: [
             ChangeNotifierProvider<AuthProvider>.value(value: auth),
             ChangeNotifierProvider(create: (_) => ApplicationProvider(dio: dio)),
+            ChangeNotifierProvider(create: (_) => JobProvider(dio: dio)),
           ],
           child: const MaterialApp(home: MyApplicationsScreen()),
         ),
       );
       await tester.pumpAndSettle();
 
+      expect(find.text('Việc của tôi'), findsOneWidget);
       expect(find.text('Đã ứng tuyển'), findsOneWidget);
-      expect(find.text('Hộp thư Offer (1)'), findsOneWidget);
+      expect(find.text('Lời mời nhận ca (1)'), findsOneWidget);
+      expect(find.text('Đã lưu'), findsOneWidget);
 
-      await tester.tap(find.text('Hộp thư Offer (1)'));
+      await tester.tap(find.text('Lời mời nhận ca (1)'));
       await tester.pumpAndSettle();
       expect(find.text('Trợ giảng tiếng Anh tối T2-T4'), findsWidgets);
       expect(find.text('IELTS Arena'), findsWidgets);
     });
 
-    testWidgets('WeeklyScheduleScreen switches between Lịch rảnh tuần and Lịch làm việc',
+    testWidgets('WeeklyScheduleScreen switches between Lịch nhận ca and Ca làm đã nhận',
         (tester) async {
       final dio = _buildStubDio();
       final auth = await _signedInSeeker(dio);
@@ -557,10 +561,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Lịch rảnh tuần'), findsOneWidget);
-      expect(find.text('Lịch làm việc'), findsOneWidget);
+      expect(find.text('Lịch cá nhân'), findsOneWidget);
+      expect(find.text('Lịch nhận ca'), findsOneWidget);
+      expect(find.text('Ca làm đã nhận'), findsOneWidget);
 
-      await tester.tap(find.text('Lịch làm việc'));
+      await tester.tap(find.text('Ca làm đã nhận'));
       await tester.pumpAndSettle();
 
       expect(find.text('14 ngày'), findsOneWidget);
@@ -596,6 +601,65 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Hiếu xem trước'), findsOneWidget);
       expect(find.textContaining('Hồ sơ của bạn đang ở chế độ'), findsNothing);
+    });
+
+    testWidgets('JobDiscoveryScreen renders featured jobs with long address without overflow',
+        (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 800));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5042/api'));
+      dio.httpClientAdapter = _StubAdapter((options) {
+        final path = options.path;
+        if (path.contains('/categories')) {
+          return _jsonResponse([
+            {'id': 1, 'name': 'F&B - Pha chế'}
+          ]);
+        }
+        if (path.contains('/jobs/featured') || path.contains('/jobs')) {
+          return _jsonResponse({
+            'items': [
+              {
+                'id': 901,
+                'title': 'Nhân viên Pha chế Ca tối Quận Bình Thạnh',
+                'companyName': 'Cửa hàng Cà Phê Landmark 81',
+                'categoryName': 'F&B - Pha chế',
+                'address':
+                    'Số 208 Nguyễn Hữu Cảnh, Phường 22, Quận Bình Thạnh, TP. Hồ Chí Minh',
+                'salary': 350000,
+                'salaryType': 'DAILY',
+                'salaryDisplay': '350.000đ/ngày',
+                'isUrgent': false,
+                'availableShiftsCount': 2,
+              }
+            ],
+            'totalCount': 1,
+          });
+        }
+        if (path.contains('/notifications')) {
+          return _jsonResponse({'items': []});
+        }
+        return _jsonResponse({});
+      });
+
+      final auth = AuthProvider(dio: dio, storage: _MemStorage())..enterGuestMode();
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<AuthProvider>.value(value: auth),
+            ChangeNotifierProvider(create: (_) => JobProvider(dio: dio)),
+            ChangeNotifierProvider(create: (_) => NotificationProvider(dio: dio)),
+          ],
+          child: const MaterialApp(home: JobDiscoveryScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('Công việc nổi bật'), findsOneWidget);
+      expect(find.text('Nhân viên Pha chế Ca tối Quận Bình Thạnh'), findsWidgets);
+      expect(find.text('Quận Bình Thạnh, TP. Hồ Chí Minh'), findsWidgets);
     });
   });
 }

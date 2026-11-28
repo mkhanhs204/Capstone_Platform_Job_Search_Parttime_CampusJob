@@ -51,6 +51,7 @@ public sealed class NotificationRealtimeEndpointTests : IAsyncLifetime
         });
         builder.Services.AddControllers().AddApplicationPart(typeof(AdminNotificationsController).Assembly);
         builder.Services.AddJwtAuthentication(builder.Configuration);
+        builder.Services.AddTestJwtSession();
         builder.Services.AddCustomAuthorization();
         builder.Services.AddCustomSignalR();
         builder.Services.AddHttpContextAccessor();
@@ -255,7 +256,7 @@ public sealed class NotificationRealtimeEndpointTests : IAsyncLifetime
     private static User User(string id, Role role, AccountStatus status = AccountStatus.Active) =>
         new() { Id = id, Username = id, Email = id + "@example.test", Role = role, AccountStatus = status };
     private static string Token(string id, string role = "JOBSEEKER", bool expired = false) => new JwtSecurityTokenHandler().WriteToken(
-        new JwtSecurityToken("notification-tests", "notification-tests", [new(ClaimTypes.NameIdentifier, id), new(ClaimTypes.Role, role)],
+        new JwtSecurityToken("notification-tests", "notification-tests", TestJwtSessionHelper.CreateClaims(id, role),
             DateTime.UtcNow.AddHours(-2), expired ? DateTime.UtcNow.AddHours(-1) : DateTime.UtcNow.AddHours(1),
             new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256)));
     private async Task<HubSocket> ConnectAsync(string id, string role = "JOBSEEKER")

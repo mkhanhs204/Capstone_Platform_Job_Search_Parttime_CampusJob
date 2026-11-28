@@ -60,7 +60,7 @@ public sealed partial class AnalyticsRepository
             quota?.UrgentPostsRemaining ?? 0
         );
 
-        var recentPendingCandidates = await appsQuery
+        var recentPendingCandidates = (await appsQuery
             .Where(a => a.Status == ApplicationStatus.Pending)
             .OrderByDescending(a => a.AppliedAtUtc)
             .Take(5)
@@ -76,9 +76,11 @@ public sealed partial class AnalyticsRepository
                 a.ApplicationCriteriaResults.Count(r => r.MatchStatus == CriteriaMatchStatus.Match),
                 a.Job.JobCandidateCriteria.Count
             ))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken))
+            .Select(c => c with { AppliedAtUtc = DateTime.SpecifyKind(c.AppliedAtUtc, DateTimeKind.Utc) })
+            .ToList();
 
-        var recentJobs = await activeOpenJobsQuery
+        var recentJobs = (await activeOpenJobsQuery
             .OrderByDescending(j => j.CreatedAtUtc)
             .Take(5)
             .Select(j => new RecruiterDashboardRecentJobDto(
@@ -90,7 +92,9 @@ public sealed partial class AnalyticsRepository
                 j.Applications.Count,
                 j.JobType == JobType.RecurringParttime ? j.RecurringShifts.Count : j.JobTimeSlots.Count
             ))
-            .ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken))
+            .Select(j => j with { CreatedAtUtc = DateTime.SpecifyKind(j.CreatedAtUtc, DateTimeKind.Utc) })
+            .ToList();
 
         List<RecruiterDashboardTrendDto> weeklyTrends;
 

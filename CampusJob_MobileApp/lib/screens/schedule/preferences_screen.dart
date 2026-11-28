@@ -6,6 +6,7 @@ import '../../core/utils/currency_formatter.dart';
 import '../../providers/job_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 
 class PreferencesScreen extends StatefulWidget {
   const PreferencesScreen({super.key});
@@ -81,7 +82,17 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     }
   }
 
-  void _resetDefaults() {
+  Future<void> _resetDefaults() async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Khôi phục tiêu chí về mặc định?',
+      message:
+          'Toàn bộ ngành nghề đã chọn, mức lương kỳ vọng, 4 trọng số và cài đặt cảnh báo việc làm khớp cao sẽ được đặt lại về giá trị mặc định (chưa lưu cho tới khi bạn bấm Lưu).',
+      confirmLabel: 'Khôi phục mặc định',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+
     setState(() {
       _isDirty = true;
       _maxDistanceKm = 10.0;

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
-import { Card, SeekerShell } from "../../components/seeker"
+import { Card, SafeAvatar, SeekerShell } from "../../components/seeker"
+import { extractNameInitials } from "../../utils/nameInitials"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button, Field, PasswordField } from "../../components/ui"
 import LocationPickerModal from "../../components/LocationPickerModal"
 import { actions, useStore } from "../../store"
@@ -28,6 +30,7 @@ export default function Account() {
   const [pwSuccessMessage, setPwSuccessMessage] = useState("")
   const [savingProfile, setSavingProfile] = useState(false)
   const [savingPw, setSavingPw] = useState(false)
+  const [confirmPwLogoutOpen, setConfirmPwLogoutOpen] = useState(false)
 
   // Address and Geolocation state for Job Matching
   const [address, setAddress] = useState("")
@@ -182,8 +185,8 @@ export default function Account() {
   const isStrongPassword = (p: string) => p.length >= 8 && p.length <= 128 && /\d/.test(p) && /[^\p{L}\p{Nd}]/u.test(p)
 
   // Save Password Handler
-  const savePw = async (e: React.FormEvent) => {
-    e.preventDefault()
+  const savePw = async (e?: React.FormEvent, skipConfirm = false) => {
+    if (e) e.preventDefault()
     setWok(false)
     const n: Record<string, string> = {}
     if (!pw.cur) n.cur = "Vui lòng nhập mật khẩu hiện tại."
@@ -197,6 +200,11 @@ export default function Account() {
     setWe(n)
     if (Object.keys(n).length || savingPw) return
 
+    if (!staySignedIn && !skipConfirm) {
+      setConfirmPwLogoutOpen(true)
+      return
+    }
+    setConfirmPwLogoutOpen(false)
     setSavingPw(true)
     try {
       const res = await authApi.changePassword({
@@ -242,14 +250,7 @@ export default function Account() {
     }
   }
 
-  const initials = f.name
-    ? f.name
-        .split(" ")
-        .map((w) => w[0])
-        .join("")
-        .slice(-2)
-        .toUpperCase()
-    : "SV"
+  const initials = extractNameInitials(f.name, { position: "last", fallback: "SV" })
 
   return (
     <SeekerShell
@@ -262,17 +263,16 @@ export default function Account() {
         <Card title="Hồ sơ định danh & Liên hệ">
           <div className="mb-6 flex flex-wrap items-center gap-5 rounded-2xl border border-rule bg-snow/70 p-4">
             <div className="relative group size-20 shrink-0">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={f.name || "Ảnh đại diện"}
-                  className="size-20 rounded-3xl object-cover border-2 border-white shadow-sm"
-                />
-              ) : (
-                <div className="grid size-20 place-items-center rounded-3xl bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
-                  {initials}
-                </div>
-              )}
+              <SafeAvatar
+                src={avatarUrl}
+                alt={f.name || "Ảnh đại diện"}
+                className="size-20 rounded-3xl object-cover border-2 border-white shadow-sm"
+                fallback={
+                  <div className="grid size-20 place-items-center rounded-3xl bg-brand/10 font-display text-xl font-bold text-brand border border-brand/20">
+                    {initials}
+                  </div>
+                }
+              />
               {uploadingAvatar && (
                 <div className="absolute inset-0 grid place-items-center rounded-3xl bg-black/40 text-white text-xs font-semibold">
                   Đang tải...
@@ -493,7 +493,7 @@ export default function Account() {
             <Button
               variant="ghost"
               onClick={() => {
-                void actions.logout("/#/home")
+                actions.requestLogout("/#/home")
               }}
             >
               Đăng xuất
@@ -501,6 +501,18 @@ export default function Account() {
           </div>
         </Card>
       </div>
+
+      <ConfirmDialog
+        open={confirmPwLogoutOpen}
+        title="Đổi mật khẩu & đăng xuất toàn bộ thiết bị?"
+        description="Bạn đang tắt tùy chọn 'Duy trì đăng nhập trên thiết bị này'. Sau khi đổi mật khẩu, tất cả phiên đăng nhập (bao gồm thiết bị hiện tại) sẽ bị đăng xuất ngay lập tức."
+        confirmLabel="Xác nhận đổi mật khẩu"
+        cancelLabel="Hủy"
+        tone="warning"
+        busy={savingPw}
+        onClose={() => setConfirmPwLogoutOpen(false)}
+        onConfirm={() => void savePw(undefined, true)}
+      />
     </SeekerShell>
   )
 }

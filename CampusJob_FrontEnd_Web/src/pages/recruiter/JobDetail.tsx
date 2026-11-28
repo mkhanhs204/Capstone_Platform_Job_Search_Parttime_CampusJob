@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { JobLocationMap } from "../../components/JobLocationMap"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
@@ -83,6 +84,7 @@ export default function RJobDetail({ id }: { id: number }) {
   const [newCritValue, setNewCritValue] = useState("")
   const [newCritRequired, setNewCritRequired] = useState(true)
   const [critSaving, setCritSaving] = useState(false)
+  const [confirmCriteriaModal, setConfirmCriteriaModal] = useState(false)
   const [critError, setCritError] = useState("")
   const [critSuccess, setCritSuccess] = useState("")
 
@@ -233,8 +235,13 @@ export default function RJobDetail({ id }: { id: number }) {
     setDraftCriteria((prev) => prev.filter((_, i) => i !== idx))
   }
 
-  const saveCriteria = async () => {
+  const saveCriteria = async (skipConfirm = false) => {
     if (!job) return
+    if (!skipConfirm) {
+      setConfirmCriteriaModal(true)
+      return
+    }
+    setConfirmCriteriaModal(false)
     setCritSaving(true)
     setCritError("")
     setCritSuccess("")
@@ -324,19 +331,25 @@ export default function RJobDetail({ id }: { id: number }) {
   const aiBadge = getAiModerationBadge(job.aiModerationStatus)
   const mgrBadge = getManagerModerationBadge(job.managerModerationStatus)
   const isChangesRequested = mgrBadge[0] === "Cần chỉnh sửa"
-  const isMgrApproved = mgrBadge[0] === "Quản trị đã duyệt"
-  const isMgrRejected = mgrBadge[0] === "Quản trị từ chối"
-  const isMgrPending = mgrBadge[0] === "Chờ Quản trị duyệt"
+  const isMgrApproved = mgrBadge[0] === "Quản lý đã duyệt"
+  const isMgrRejected = mgrBadge[0] === "Quản lý từ chối"
+  const isMgrPending = mgrBadge[0] === "Chờ Quản lý duyệt"
   const isAiScanning = aiBadge[0] === "AI: Đang quét"
   const isAiFlagged = aiBadge[0] === "AI: Gắn cờ"
-  const isAiFlaggedPending = isAiFlagged && !isMgrApproved
+  const isResubmittedAfterChanges = Boolean(
+    isMgrPending && job.isResubmittedAfterChangesRequested
+  )
+  const isAiFlaggedPending = isAiFlagged && !isMgrApproved && !isResubmittedAfterChanges
   const isAiRejected = aiBadge[0] === "AI: Từ chối"
-
-  const isEditable =
-    !isMgrRejected &&
-    !isAiRejected &&
-    (normStatus === "Draft" ||
-      (normStatus === "Open" && ((job.totalApplications ?? 0) === 0 || isChangesRequested)))
+  const moderationSource = (job.moderationReasonSource || "").toUpperCase()
+  const effectiveAiReason =
+    job.aiModerationReason?.trim() ||
+    (moderationSource === "AI" ? job.moderationReason?.trim() : "") ||
+    ""
+  const effectiveManagerNote =
+    job.managerModerationNote?.trim() ||
+    (moderationSource !== "AI" ? job.moderationReason?.trim() : "") ||
+    ""
 
   const jobType = normalizeJobType(job.jobType)
   const isRecurring = jobType === JobType.RecurringParttime
@@ -350,6 +363,12 @@ export default function RJobDetail({ id }: { id: number }) {
   const isExpired =
     normStatus !== "Draft" &&
     (normStatus === "Expired" || Boolean(effectiveExpiredAt && effectiveExpiredAt.getTime() < Date.now()))
+
+  const isEditable =
+    !isMgrRejected &&
+    !isAiRejected &&
+    (normStatus === "Draft" ||
+      (normStatus === "Open" && !isExpired && ((job.totalApplications ?? 0) === 0 || isChangesRequested)))
 
   const { canToggleVisibility, canCloseJob } = getJobActionPermissions({
     normStatus,
@@ -426,12 +445,31 @@ export default function RJobDetail({ id }: { id: number }) {
       active="jobs"
       title={job.title}
       titleClassName="text-navy"
-      intro={[
-        "Ngành nghề: " + job.categoryName,
-        formatSalary(job.salary, job.salaryType, isProject),
-        getJobTypeBadge(jobType)[0],
-        ...(job.isRemote ? ["Online / Từ xa"] : []),
-      ].join(" · ")}
+      intro={
+        <div className="flex flex-wrap items-center gap-2 text-[13px] tabular-nums text-ink-soft">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-rule bg-white px-2.5 py-1 font-medium text-navy whitespace-nowrap">
+            <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-slate-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z" />
+            </svg>
+            <span>{job.categoryName}</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200/80 bg-emerald-50/70 px-2.5 py-1 font-semibold text-emerald-700 whitespace-nowrap">
+            <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-emerald-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="2" y="6" width="20" height="12" rx="2" />
+              <circle cx="12" cy="12" r="2" />
+            </svg>
+            <span>{formatSalary(job.salary, job.salaryType, isProject)}</span>
+          </span>
+          <span className="inline-flex items-center rounded-lg border border-blue-200/70 bg-sky px-2.5 py-1 text-xs font-semibold text-brand whitespace-nowrap">
+            {getJobTypeBadge(jobType)[0]}
+          </span>
+          {job.isRemote && (
+            <span className="inline-flex items-center rounded-lg border border-emerald-200/80 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 whitespace-nowrap">
+              Online / Từ xa
+            </span>
+          )}
+        </div>
+      }
       action={
         <div className="flex flex-wrap items-center gap-2">
           <a
@@ -463,9 +501,12 @@ export default function RJobDetail({ id }: { id: number }) {
               type="button"
               disabled
               title="Tin đã quá hạn nhận hồ sơ, không thể chỉnh sửa."
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-4 text-xs font-semibold text-slate-400 cursor-not-allowed opacity-80"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-slate-200 bg-slate-100 px-4 text-xs font-medium text-slate-500 cursor-not-allowed"
             >
-              <span>🔒</span>
+              <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
               <span>Đã hết hạn nộp</span>
             </button>
           ) : normStatus === "Open" && totalApplications > 0 ? (
@@ -475,7 +516,10 @@ export default function RJobDetail({ id }: { id: number }) {
               title="Tin đang mở đã có ứng viên nộp hồ sơ nên không thể chỉnh sửa nội dung."
               className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-amber-200 bg-amber-50/70 px-4 text-xs font-semibold text-amber-800/80 cursor-not-allowed"
             >
-              <span>🔒</span>
+              <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
               <span>Đã có ứng viên (khóa sửa)</span>
             </button>
           ) : null}
@@ -605,102 +649,179 @@ export default function RJobDetail({ id }: { id: number }) {
         </div>
       )}
 
+      {isChangesRequested && (
+        <div className="mb-6 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-bold text-amber-900 text-sm">
+              ⚠️ Quản lý yêu cầu chỉnh sửa tin tuyển dụng
+            </p>
+            {isEditable && !isExpired && (
+              <a
+                href={`#/r/edit/${job.id}`}
+                className="inline-flex items-center rounded-full bg-amber-500 px-3.5 py-1 text-xs font-bold text-white shadow-2xs hover:bg-amber-600 transition-colors"
+              >
+                Sửa tin ngay →
+              </a>
+            )}
+          </div>
+          <p className="text-amber-900 leading-relaxed">
+            Lượt đăng tin (quota) của bạn vẫn được giữ nguyên. Hãy chỉnh sửa theo ghi chú bên dưới và lưu lại để gửi Quản lý duyệt tiếp mà không tốn thêm quota.
+          </p>
+          {effectiveManagerNote && (
+            <div className="rounded-xl border border-amber-300/80 bg-white/90 px-3 py-2 text-ink leading-relaxed">
+              <span className="font-bold text-amber-900">Ghi chú từ Quản lý: </span>
+              <span>{effectiveManagerNote}</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {(isMgrRejected || isAiRejected) && (
+        <div className="mb-6 rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs space-y-2">
+          <p className="font-bold text-danger text-sm">
+            ⛔ Tin tuyển dụng đã bị từ chối kiểm duyệt
+          </p>
+          {(isMgrRejected ? effectiveManagerNote : effectiveAiReason || job.moderationReason) && (
+            <div className="rounded-xl border border-danger/25 bg-white/90 px-3 py-2 text-ink leading-relaxed">
+              <span className="font-bold text-danger">
+                {isMgrRejected ? "Lý do từ chối từ Quản lý: " : "Lý do từ hệ thống AI: "}
+              </span>
+              <span>{isMgrRejected ? effectiveManagerNote : effectiveAiReason || job.moderationReason}</span>
+            </div>
+          )}
+          <p className="text-ink leading-relaxed">
+            Tin tuyển dụng này đã bị từ chối thẳng và ẩn khỏi hệ thống. Lượt đăng tin đã được hoàn lại vào số dư của bạn (nếu bị từ chối khi đang chờ duyệt) và hệ thống đã ghi nhận cảnh cáo vi phạm (đủ 5 lần tài khoản sẽ tự động bị khóa).
+          </p>
+        </div>
+      )}
+
       {/* 4 THẺ CHỈ SỐ NHANH (KEY METRICS BAR) */}
       <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
         {/* Thẻ 1: Loại công việc / Số ca */}
-        <div className="rounded-2xl border border-rule bg-white p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-rule bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink-soft">
               {isRecurring ? "Số nhóm ca" : isProject ? "Hình thức" : "Tổng số ca"}
             </span>
-            <span className="text-sm opacity-80">{isRecurring ? "🔄" : isProject ? "⏳" : "📅"}</span>
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-sky text-brand" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                {isRecurring ? (
+                  <>
+                    <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                    <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                    <path d="M16 16h5v5" />
+                  </>
+                ) : isProject ? (
+                  <>
+                    <rect x="2" y="7" width="20" height="14" rx="2" />
+                    <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
+                  </>
+                ) : (
+                  <>
+                    <rect x="3" y="4" width="18" height="18" rx="2" />
+                    <path d="M16 2v4M8 2v4M3 10h18" />
+                  </>
+                )}
+              </svg>
+            </span>
           </div>
-          <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="font-display text-xl sm:text-2xl font-extrabold text-navy">
+          <div className="mt-3 flex items-baseline gap-1.5">
+            <span className="font-display text-xl sm:text-2xl font-bold tabular-nums text-navy">
               {isRecurring
                 ? job.recurringShifts?.length ?? 0
                 : isProject
                 ? "Dự án"
                 : job.shifts.length}
             </span>
-            <span className="text-xs font-semibold text-ink-soft">
+            <span className="text-xs font-medium text-ink-soft">
               {isRecurring ? "nhóm" : isProject ? "· Khoán việc" : "ca"}
             </span>
           </div>
         </div>
 
         {/* Thẻ 2: Chỉ tiêu & Tiến độ tuyển (có progress bar động) */}
-        <div className="rounded-2xl border border-rule bg-white p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-rule bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink-soft">Tiến độ tuyển</span>
             <span
-              className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                fillPct >= 100 ? "bg-mint text-[#12793a]" : "bg-sky text-brand"
+              className={`rounded-md px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+                fillPct >= 100 ? "bg-mint text-emerald-700" : "bg-sky text-brand"
               }`}
             >
               {fillPct}%
             </span>
           </div>
-          <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className="font-display text-2xl font-extrabold text-[#12793a]">
-              {totalConfirmed}
-            </span>
-            <span className="text-xs font-semibold text-ink-soft">/ {totalVacancies} người</span>
-          </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-mist">
-            <div
-              className={`h-full rounded-full transition-all duration-700 ease-out ${
-                fillPct >= 100 ? "bg-[#12793a]" : "bg-brand"
-              }`}
-              style={{ width: `${fillPct}%` }}
-            />
+          <div className="mt-3">
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-display text-2xl font-bold tabular-nums text-emerald-700">
+                {totalConfirmed}
+              </span>
+              <span className="text-xs font-medium tabular-nums text-ink-soft">/ {totalVacancies} người</span>
+            </div>
+            <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-mist">
+              <div
+                className={`h-full rounded-full transition-all duration-700 ease-out ${
+                  fillPct >= 100 ? "bg-emerald-600" : "bg-brand"
+                }`}
+                style={{ width: `${fillPct}%` }}
+              />
+            </div>
           </div>
         </div>
 
         {/* Thẻ 3: Còn trống & Đang chờ Offer */}
-        <div className="rounded-2xl border border-rule bg-white p-4 shadow-sm hover:-translate-y-0.5 hover:shadow-md transition-all duration-200">
-          <div className="flex items-center justify-between">
+        <div className="flex h-full flex-col justify-between rounded-2xl border border-rule bg-white p-4 shadow-xs">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-medium text-ink-soft">Chỉ tiêu còn trống</span>
-            <span className="text-sm opacity-80">🎯</span>
-          </div>
-          <div className="mt-1.5 flex items-baseline gap-1.5">
-            <span className={`font-display text-2xl font-extrabold ${totalRemaining > 0 ? "text-navy" : "text-[#b4235a]"}`}>
-              {totalRemaining}
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-amber-50 text-amber-600" aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <circle cx="12" cy="12" r="5" />
+                <circle cx="12" cy="12" r="1.5" fill="currentColor" />
+              </svg>
             </span>
-            <span className="text-xs font-semibold text-ink-soft">vị trí</span>
           </div>
-          {totalOffered > 0 && (
-            <span className="mt-1 block text-[11px] font-semibold text-[#8a6a00]">
-              +{totalOffered} đang chờ phản hồi lời mời
-            </span>
-          )}
+          <div className="mt-3">
+            <div className="flex items-baseline gap-1.5">
+              <span className={`font-display text-2xl font-bold tabular-nums ${totalRemaining > 0 ? "text-navy" : "text-rose-700"}`}>
+                {totalRemaining}
+              </span>
+              <span className="text-xs font-medium text-ink-soft">vị trí</span>
+            </div>
+            {totalOffered > 0 && (
+              <span className="mt-1 block text-[11px] font-medium text-amber-700">
+                +{totalOffered} đang chờ phản hồi lời mời
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Thẻ 4: Đơn ứng tuyển (bấm nhảy thẳng sang duyệt ứng viên) */}
         {normStatus !== "Draft" ? (
           <a
             href={`#/r/candidates?jobId=${job.id}`}
-            className="group block rounded-2xl border border-rule bg-white p-4 shadow-sm hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md transition-all duration-200"
+            className="group flex h-full flex-col justify-between rounded-2xl border border-blue-200/70 bg-gradient-to-br from-white to-blue-50/40 p-4 shadow-xs hover:border-brand/60 hover:shadow-sm transition-all duration-150"
           >
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-medium text-ink-soft">Đơn ứng tuyển</span>
-              <span className="text-xs font-bold text-brand opacity-70 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
+              <span className="text-xs font-semibold text-brand opacity-85 group-hover:opacity-100 group-hover:translate-x-0.5 transition-all">
                 Xem →
               </span>
             </div>
-            <div className="mt-1.5 flex items-baseline gap-1.5">
-              <span className="font-display text-2xl font-extrabold text-navy">
+            <div className="mt-3 flex items-baseline gap-1.5">
+              <span className="font-display text-2xl font-bold tabular-nums text-navy">
                 {totalApplications}
               </span>
-              <span className="text-xs font-semibold text-ink-soft">đơn</span>
+              <span className="text-xs font-medium text-ink-soft">đơn</span>
             </div>
           </a>
         ) : (
-          <div className="rounded-2xl border border-rule bg-white p-4 shadow-sm">
+          <div className="flex h-full flex-col justify-between rounded-2xl border border-rule bg-white p-4 shadow-xs">
             <span className="block text-xs font-medium text-ink-soft">Đơn ứng tuyển</span>
-            <div className="mt-1.5 flex items-baseline gap-1.5">
-              <span className="font-display text-2xl font-extrabold text-ink-soft">0</span>
-              <span className="text-xs font-semibold text-ink-soft">chưa mở tuyển</span>
+            <div className="mt-3 flex items-baseline gap-1.5">
+              <span className="font-display text-2xl font-bold tabular-nums text-ink-soft">0</span>
+              <span className="text-xs font-medium text-ink-soft">chưa mở tuyển</span>
             </div>
           </div>
         )}
@@ -835,11 +956,17 @@ export default function RJobDetail({ id }: { id: number }) {
                           : "bg-indigo-50 text-indigo-700 border border-indigo-200"
                       }`}
                     >
-                      {diffDays > 0
-                        ? `⏳ Còn ${diffDays} ngày`
-                        : diffDays === 0
-                        ? "⏳ Hạn chót hôm nay"
-                        : `⛔ Đã quá hạn ${Math.abs(diffDays)} ngày`}
+                      <span className="inline-flex items-center gap-1.5">
+                        <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                          <circle cx="12" cy="12" r="9" />
+                          <path d="M12 7v5l3 2" />
+                        </svg>
+                        {diffDays > 0
+                          ? `Còn ${diffDays} ngày`
+                          : diffDays === 0
+                          ? "Hạn chót hôm nay"
+                          : `Đã quá hạn ${Math.abs(diffDays)} ngày`}
+                      </span>
                     </span>
                   )
                 })()}
@@ -1102,7 +1229,7 @@ export default function RJobDetail({ id }: { id: number }) {
             <div className="space-y-5">
               <div>
                 <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  Mô tả nhiệm vụ
+                  Mô tả công việc
                 </span>
                 <p className="whitespace-pre-line text-sm leading-relaxed text-ink">
                   {job.description || "Chưa có mô tả."}
@@ -1112,7 +1239,7 @@ export default function RJobDetail({ id }: { id: number }) {
               {job.requirements && (
                 <div className="border-t border-rule pt-4">
                   <span className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                    Yêu cầu đối với ứng viên
+                    Yêu cầu ứng viên
                   </span>
                   <p className="whitespace-pre-line text-sm leading-relaxed text-ink">
                     {job.requirements}
@@ -1132,15 +1259,15 @@ export default function RJobDetail({ id }: { id: number }) {
                 <div className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-xs space-y-2">
                   <div className="flex items-center gap-2 font-bold text-danger">
                     <span>🛑</span>
-                    <span>Quản trị viên đã từ chối tin tuyển dụng</span>
+                    <span>Quản lý đã từ chối tin tuyển dụng</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Tin tuyển dụng đã bị Quản trị viên từ chối phê duyệt do vi phạm tiêu chuẩn hoặc chính sách cộng đồng.
+                    Tin tuyển dụng đã bị Quản lý từ chối phê duyệt do vi phạm tiêu chuẩn hoặc chính sách cộng đồng.
                   </p>
-                  {job.moderationReason && (
+                  {effectiveManagerNote && (
                     <div className="rounded-xl border border-danger/25 bg-white/80 px-3 py-2 text-ink leading-relaxed">
-                      <span className="font-bold text-danger">Lý do từ Quản trị viên: </span>
-                      <span>{job.moderationReason}</span>
+                      <span className="font-bold text-danger">Lý do từ Quản lý: </span>
+                      <span>{effectiveManagerNote}</span>
                     </div>
                   )}
                 </div>
@@ -1152,15 +1279,15 @@ export default function RJobDetail({ id }: { id: number }) {
                 <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs space-y-2">
                   <div className="flex items-center gap-2 font-bold text-amber-900">
                     <span>⚠️</span>
-                    <span>Quản trị viên yêu cầu chỉnh sửa lại tin tuyển dụng</span>
+                    <span>Quản lý yêu cầu chỉnh sửa tin tuyển dụng</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản trị viên yêu cầu điều chỉnh lại nội dung.
+                    Tin đã xuất bản nhưng <b>đang tạm ngừng hiển thị trên Chợ việc làm</b> do Quản lý yêu cầu điều chỉnh lại nội dung.
                   </p>
-                  {job.moderationReason && (
+                  {effectiveManagerNote && (
                     <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
-                      <span className="font-bold text-amber-900">Ghi chú kiểm duyệt: </span>
-                      <span>{job.moderationReason}</span>
+                      <span className="font-bold text-amber-900">Ghi chú từ Quản lý: </span>
+                      <span>{effectiveManagerNote}</span>
                     </div>
                   )}
                   {isEditable && (
@@ -1175,20 +1302,54 @@ export default function RJobDetail({ id }: { id: number }) {
               )
             }
 
+            if (isResubmittedAfterChanges) {
+              return (
+                <div className="rounded-2xl border border-sky-200 bg-sky-50/75 p-4 text-xs space-y-2">
+                  <div className="flex items-center gap-2 font-semibold text-sky-900">
+                    <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-sky-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    <span>Tin đã chỉnh sửa, đang chờ Quản lý duyệt lại</span>
+                  </div>
+                  <p className="text-ink leading-relaxed">
+                    Bạn đã cập nhật tin theo yêu cầu chỉnh sửa trước đó. Quản lý đang xem xét lại tin tuyển dụng này trước khi cho phép hiển thị công khai.
+                  </p>
+                  {effectiveManagerNote && (
+                    <div className="rounded-xl border border-sky-200/80 bg-white/90 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-sky-900">Yêu cầu chỉnh sửa trước đó từ Quản lý: </span>
+                      <span>{effectiveManagerNote}</span>
+                    </div>
+                  )}
+                  {isEditable && (
+                    <a
+                      href={`#/r/edit/${job.id}`}
+                      className="inline-block font-bold text-sky-700 underline hover:text-sky-900"
+                    >
+                      Chỉnh sửa tin trong khi chờ →
+                    </a>
+                  )}
+                </div>
+              )
+            }
+
             if (isAiFlaggedPending) {
               return (
                 <div className="rounded-2xl border border-amber-200 bg-butter/25 p-4 text-xs space-y-2">
-                  <div className="flex items-center gap-2 font-bold text-[#8a6a00]">
-                    <span>🔍</span>
-                    <span>Tin đang chờ Quản trị viên kiểm duyệt</span>
+                  <div className="flex items-center gap-2 font-semibold text-amber-800">
+                    <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="11" cy="11" r="7" />
+                      <path d="m20 20-3.5-3.5" />
+                    </svg>
+                    <span>Tin đang chờ Quản lý kiểm duyệt</span>
                   </div>
                   <p className="text-ink leading-relaxed">
-                    Hệ thống AI đã gắn cờ cảnh báo nội dung nghi vấn. Quản trị viên đang xem xét tin tuyển dụng này trước khi cho phép hiển thị công khai.
+                    Hệ thống AI đã gắn cờ cảnh báo nội dung cần xem xét. Quản lý đang kiểm duyệt tin tuyển dụng này trước khi cho phép hiển thị công khai.
                   </p>
-                  {job.moderationReason && (
+                  {effectiveAiReason && (
                     <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
                       <span className="font-bold text-[#8a6a00]">Ghi chú kiểm duyệt AI: </span>
-                      <span>{job.moderationReason}</span>
+                      <span>{effectiveAiReason}</span>
                     </div>
                   )}
                   {isEditable && (
@@ -1213,10 +1374,10 @@ export default function RJobDetail({ id }: { id: number }) {
                   <p className="text-ink leading-relaxed">
                     Nội dung tin vi phạm chính sách đăng tin tự động của hệ thống. Tin đã bị từ chối không thể chỉnh sửa — vui lòng tạo tin mới tuân thủ quy định.
                   </p>
-                  {job.moderationReason && (
+                  {(effectiveAiReason || job.moderationReason) && (
                     <div className="rounded-xl border border-danger/25 bg-white/80 px-3 py-2 text-ink leading-relaxed">
-                      <span className="font-bold text-danger">Lý do từ chối: </span>
-                      <span>{job.moderationReason}</span>
+                      <span className="font-bold text-danger">Lý do từ hệ thống AI: </span>
+                      <span>{effectiveAiReason || job.moderationReason}</span>
                     </div>
                   )}
                 </div>
@@ -1226,8 +1387,11 @@ export default function RJobDetail({ id }: { id: number }) {
             if (isAiScanning) {
               return (
                 <div className="rounded-2xl border border-blue-200 bg-blue-50/70 p-4 text-xs space-y-2">
-                  <div className="flex items-center gap-2 font-bold text-blue-900">
-                    <span>⏳</span>
+                  <div className="flex items-center gap-2 font-semibold text-blue-900">
+                    <svg viewBox="0 0 24 24" className="size-4 shrink-0 text-brand" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
                     <span>Hệ thống AI đang quét kiểm duyệt nội dung</span>
                   </div>
                   <p className="text-ink leading-relaxed">
@@ -1239,11 +1403,22 @@ export default function RJobDetail({ id }: { id: number }) {
 
             if (isMgrPending && normStatus === "Open") {
               return (
-                <div className="mt-2 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-800">
-                  <span className="text-sm">⏳</span>
-                  <div>
-                    <span>Tin đã xuất bản nhưng <b>đang chờ Quản trị viên phê duyệt</b> trước khi hiển thị công khai tới ứng viên.</span>
+                <div className="mt-2 rounded-2xl border border-amber-200 bg-amber-50/80 p-4 text-xs leading-relaxed text-amber-800 space-y-2">
+                  <div className="flex items-start gap-2.5">
+                    <svg viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path d="M12 7v5l3 2" />
+                    </svg>
+                    <div>
+                      <span>Tin đã xuất bản nhưng <b>đang chờ Quản lý phê duyệt</b> trước khi hiển thị công khai tới ứng viên.</span>
+                    </div>
                   </div>
+                  {effectiveAiReason && (
+                    <div className="rounded-xl border border-amber-300/70 bg-white/85 px-3 py-2 text-ink leading-relaxed">
+                      <span className="font-bold text-amber-900">Ghi chú kiểm duyệt AI: </span>
+                      <span>{effectiveAiReason}</span>
+                    </div>
+                  )}
                 </div>
               )
             }
@@ -1296,13 +1471,13 @@ export default function RJobDetail({ id }: { id: number }) {
                 </div>
               )}
 
-              <div className="space-y-3 rounded-2xl border border-rule bg-snow p-4 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-ink-soft">Hình thức công việc</span>
-                  <div className="flex items-center gap-1.5">
-                    <b className="text-navy">{getJobTypeBadge(jobType)[0]}</b>
+              <div className="divide-y divide-rule/70 rounded-2xl border border-rule bg-snow px-4 py-1 text-[13px] tabular-nums">
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <span className="shrink-0 text-ink-soft">Hình thức</span>
+                  <div className="flex flex-col items-end gap-1 text-right">
+                    <b className="font-semibold text-navy">{getJobTypeBadge(jobType)[0]}</b>
                     {job.isRemote && (
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 border border-emerald-200">
+                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 border border-emerald-200/80">
                         Online / Từ xa
                       </span>
                     )}
@@ -1310,9 +1485,9 @@ export default function RJobDetail({ id }: { id: number }) {
                 </div>
 
                 {isProject && job.deadline && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-ink-soft">Hạn hoàn thành</span>
-                    <b className="text-navy">
+                  <div className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="shrink-0 text-ink-soft">Hạn hoàn thành</span>
+                    <b className="text-right font-semibold text-navy">
                       {new Date(job.deadline).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" })} ·{" "}
                       {new Date(job.deadline).toLocaleDateString("vi-VN", {
                         day: "2-digit",
@@ -1323,16 +1498,16 @@ export default function RJobDetail({ id }: { id: number }) {
                   </div>
                 )}
 
-                <div className="flex items-center justify-between">
-                  <span className="text-ink-soft">Mức lương</span>
-                  <b className="text-sm text-[#12793a]">
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="shrink-0 text-ink-soft">Mức lương</span>
+                  <b className="text-right text-sm font-semibold text-emerald-700">
                     {formatSalary(job.salary, job.salaryType, isProject)}
                   </b>
                 </div>
 
-                <div className="flex items-center justify-between">
-                  <span className="text-ink-soft">Ngày đăng tin</span>
-                  <b className="text-navy">
+                <div className="flex items-center justify-between gap-3 py-2.5">
+                  <span className="shrink-0 text-ink-soft">Ngày đăng tin</span>
+                  <b className="text-right font-semibold text-navy">
                     {new Date(job.createdAtUtc).toLocaleDateString("vi-VN", {
                       day: "2-digit",
                       month: "2-digit",
@@ -1341,10 +1516,10 @@ export default function RJobDetail({ id }: { id: number }) {
                   </b>
                 </div>
 
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-ink-soft">Hạn nhận hồ sơ</span>
+                <div className="flex items-start justify-between gap-3 py-2.5">
+                  <span className="shrink-0 text-ink-soft">Hạn nhận hồ sơ</span>
                   <div className="text-right">
-                    <b className={`block ${isExpired ? "text-danger font-bold" : "text-navy font-bold"}`}>
+                    <b className={`block font-semibold ${isExpired ? "text-danger" : "text-navy"}`}>
                       {effectiveExpiredAt ? (
                         <>
                           <span className={isExpired ? "text-danger" : ""}>
@@ -1364,8 +1539,12 @@ export default function RJobDetail({ id }: { id: number }) {
                       const diffMs = effectiveExpiredAt.getTime() - Date.now()
                       if (diffMs <= 0) {
                         return (
-                          <span className="mt-0.5 inline-block text-[10px] font-extrabold text-danger">
-                            🔒 Đã quá hạn
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-semibold text-danger">
+                            <svg viewBox="0 0 24 24" className="size-3 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="3" y="11" width="18" height="11" rx="2" />
+                              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+                            </svg>
+                            Đã quá hạn
                           </span>
                         )
                       }
@@ -1380,7 +1559,7 @@ export default function RJobDetail({ id }: { id: number }) {
                               : "bg-sky text-brand"
                           }`}
                         >
-                          {diffHours < 24 ? `⏳ Còn ${diffHours} giờ` : `⏳ Còn ${diffDays} ngày`}
+                          {diffHours < 24 ? `Còn ${diffHours} giờ` : `Còn ${diffDays} ngày`}
                         </span>
                       )
                     })()}
@@ -1415,25 +1594,25 @@ export default function RJobDetail({ id }: { id: number }) {
                       <span className="rounded-full bg-pink px-2.5 py-0.5 text-xs font-bold text-[#b4235a]">
                         Đã đóng
                       </span>
+                    ) : isMgrRejected || isAiRejected ? (
+                      <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-bold text-white">
+                        Bị từ chối
+                      </span>
                     ) : isExpired ? (
                       <span className="rounded-full bg-danger/10 px-2.5 py-0.5 text-xs font-bold text-danger">
                         Đã hết hạn
-                      </span>
-                    ) : job.isHidden ? (
-                      <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
-                        Đang tạm ẩn
                       </span>
                     ) : isChangesRequested ? (
                       <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 border border-amber-300">
                         Tạm giữ: Cần chỉnh sửa
                       </span>
-                    ) : isMgrRejected || isAiRejected ? (
-                      <span className="rounded-full bg-danger px-2.5 py-0.5 text-xs font-bold text-white">
-                        Bị từ chối
+                    ) : job.isHidden ? (
+                      <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
+                        Đang tạm ẩn
                       </span>
                     ) : isMgrPending || isAiFlaggedPending ? (
                       <span className="rounded-full bg-butter px-2.5 py-0.5 text-xs font-bold text-[#8a6a00]">
-                        Chờ Quản trị duyệt
+                        Chờ Quản lý duyệt
                       </span>
                     ) : isAiScanning ? (
                       <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-900">
@@ -1476,6 +1655,29 @@ export default function RJobDetail({ id }: { id: number }) {
         loading={deletingDraft}
         onClose={() => setConfirmDeleteDraftModal(false)}
         onConfirm={() => void handleConfirmDeleteDraft()}
+      />
+
+      <ConfirmDialog
+        open={confirmCriteriaModal && Boolean(job)}
+        title="Xác nhận lưu tiêu chí sàng lọc AI?"
+        description={
+          <>
+            Bạn sắp cập nhật bộ tiêu chí sàng lọc AI gồm <strong>{draftCriteria.length} tiêu chí</strong> cho tin{" "}
+            <strong>"{job.title}"</strong>.
+          </>
+        }
+        details={
+          <ul className="list-disc pl-4 space-y-1">
+            <li>Số tiêu chí bắt buộc: <strong>{draftCriteria.filter((c) => c.isRequired).length}</strong>.</li>
+            <li>Lưu ý quy tắc công bằng (BR-29): Ngay khi có ứng viên đầu tiên nộp đơn, bộ tiêu chí này sẽ bị <strong>khóa cứng</strong> và không thể chỉnh sửa nữa.</li>
+          </ul>
+        }
+        confirmLabel="Xác nhận lưu tiêu chí"
+        cancelLabel="Xem lại"
+        tone="primary"
+        busy={critSaving}
+        onClose={() => setConfirmCriteriaModal(false)}
+        onConfirm={() => void saveCriteria(true)}
       />
 
       {showMapModal && !job.isRemote && Boolean(job.latitude && job.longitude) && (

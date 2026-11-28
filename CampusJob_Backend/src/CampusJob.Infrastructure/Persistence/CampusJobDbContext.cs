@@ -61,6 +61,11 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<SystemLog> SystemLogs => Set<SystemLog>();
     public DbSet<BackupRecord> BackupRecords => Set<BackupRecord>();
     public DbSet<RestoreHistory> RestoreHistories => Set<RestoreHistory>();
+    public DbSet<AdminProvince> AdminProvinces => Set<AdminProvince>();
+    public DbSet<AdminWard> AdminWards => Set<AdminWard>();
+    public DbSet<LegacyDistrict> LegacyDistricts => Set<LegacyDistrict>();
+    public DbSet<WardLegacyDistrict> WardLegacyDistricts => Set<WardLegacyDistrict>();
+    public DbSet<Campus> Campuses => Set<Campus>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -72,5 +77,11 @@ public partial class CampusJobDbContext : DbContext
         modelBuilder.ApplyConfiguration<WorkExperienceEvidenceCleanup>(new WorkExperienceEvidenceConfiguration());
         modelBuilder.ApplyConfiguration<RecruiterVerificationRequest>(new RecruiterVerificationConfiguration());
         modelBuilder.ApplyConfiguration<RecruiterVerificationDocument>(new RecruiterVerificationConfiguration());
+        var adminCatalogConfig = new AdministrativeCatalogConfiguration();
+        modelBuilder.ApplyConfiguration<AdminProvince>(adminCatalogConfig);
+        modelBuilder.ApplyConfiguration<AdminWard>(adminCatalogConfig);
+        modelBuilder.ApplyConfiguration<LegacyDistrict>(adminCatalogConfig);
+        modelBuilder.ApplyConfiguration<WardLegacyDistrict>(adminCatalogConfig);
+        modelBuilder.ApplyConfiguration<Campus>(adminCatalogConfig);
     }
 }

@@ -22,6 +22,7 @@ class ApplicationProvider extends ChangeNotifier {
   bool _isLoadingOfferDetail = false;
   bool _isSubmitting = false;
   String? _errorMessage;
+  int? _lastErrorCode;
   int _sessionEpoch = 0;
 
   List<ApplicationSummaryDto> get applications => _applications;
@@ -36,6 +37,7 @@ class ApplicationProvider extends ChangeNotifier {
   bool get isLoadingOfferDetail => _isLoadingOfferDetail;
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
+  int? get lastErrorCode => _lastErrorCode;
 
   void clearState() {
     _sessionEpoch++;
@@ -50,6 +52,7 @@ class ApplicationProvider extends ChangeNotifier {
     _isLoadingOfferDetail = false;
     _isSubmitting = false;
     _errorMessage = null;
+    _lastErrorCode = null;
     notifyListeners();
   }
 
@@ -336,7 +339,7 @@ class ApplicationProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Phản hồi Offer từ nhà tuyển dụng (Confirm kèm ImpactVersion từ /api/offers/{id})
+  /// Phản hồi Offer từ nhà tuyển dụng (Confirm bắt buộc kèm ImpactVersion từ preview đã hiển thị)
   Future<bool> respondToOffer({
     required int applicationId,
     required bool accept,
@@ -344,19 +347,18 @@ class ApplicationProvider extends ChangeNotifier {
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
+    _lastErrorCode = null;
     notifyListeners();
 
     try {
       if (accept) {
-        String impactVersion = impactVersionOverride ?? '';
+        final impactVersion = (impactVersionOverride ?? '').trim();
         if (impactVersion.isEmpty) {
-          final offerDetailRes = await _dio.get(
-            ApiEndpoints.offerDetail(applicationId),
-          );
-          final impact = (offerDetailRes.data is Map<String, dynamic>)
-              ? (offerDetailRes.data['impact'] as Map<String, dynamic>?)
-              : null;
-          impactVersion = (impact?['impactVersion'] ?? '').toString();
+          _errorMessage =
+              'Chưa tải xong thông tin ảnh hưởng lịch trình. Vui lòng tải lại trước khi xác nhận Offer.';
+          _isSubmitting = false;
+          notifyListeners();
+          return false;
         }
 
         final response = await _dio.post(
@@ -389,6 +391,7 @@ class ApplicationProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
+      _lastErrorCode = ApiClient.extractErrorCode(e);
       _errorMessage = ApiClient.extractErrorMessage(e);
     }
 
@@ -423,11 +426,41 @@ class ApplicationProvider extends ChangeNotifier {
     }
   }
 
+  /// Tải 1 ảnh làm bằng chứng báo cáo vi phạm (/api/reports/evidence-images)
+  Future<String?> uploadReportEvidenceImage({
+    required Uint8List bytes,
+    required String fileName,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: fileName),
+      });
+      final response = await _dio.post(
+        ApiEndpoints.reportEvidenceImages,
+        data: formData,
+        options: Options(contentType: 'multipart/form-data'),
+      );
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = response.data;
+        if (data is Map) {
+          final url = (data['imageUrl'] ?? data['ImageUrl'])?.toString();
+          if (url != null && url.isNotEmpty) {
+            return url;
+          }
+        }
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+    return null;
+  }
+
   /// Gửi báo cáo vi phạm (/api/reports) cho USER / JOB / APPLICATION / REVIEW / POST / COMMENT
   Future<bool> submitReport({
     required String targetType,
     required String targetId,
     required String reason,
+    List<String> evidenceImageUrls = const [],
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -440,6 +473,7 @@ class ApplicationProvider extends ChangeNotifier {
           'targetType': _reportTargetTypeToInt(targetType),
           'targetId': targetId.trim(),
           'reason': reason.trim(),
+          'evidenceImageUrls': evidenceImageUrls,
         },
       );
       if (response.statusCode == 200 || response.statusCode == 201) {

@@ -3,9 +3,12 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.JobDiscovery;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail;
+using CampusJob.Application.Features.Moderation;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
@@ -33,6 +36,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         private readonly AnalyzeJobHandler _analyzeJobHandler;
         private readonly IContentModerationPolicyRepository? _moderationPolicies;
         private readonly ILogger<UpdateJobPostingHandler>? _logger;
+        private readonly IAdminAreaResolver? _adminAreaResolver;
+        private readonly ISystemAudit? _audit;
         public UpdateJobPostingHandler(
         ICurrentUser currentUser,
         IJobRepository jobRepository,
@@ -44,7 +49,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         IModerationNotificationService? moderationNotifications = null,
         ILogger<UpdateJobPostingHandler>? logger = null,
         INotificationOutboxRepository? notificationOutboxRepository = null,
-        IContentModerationPolicyRepository? moderationPolicies = null)
+        IContentModerationPolicyRepository? moderationPolicies = null,
+        IAdminAreaResolver? adminAreaResolver = null,
+        ISystemAudit? audit = null)
         {
             _moderationNotifications = moderationNotifications;
             _notificationOutboxRepository = notificationOutboxRepository;
@@ -57,6 +64,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             _analyzeJobHandler = analyzeJobHandler;
             _moderationPolicies = moderationPolicies;
             _logger = logger;
+            _adminAreaResolver = adminAreaResolver;
+            _audit = audit;
         }
 
         public async Task<Result<RecruiterJobDetailDto>> HandleAsync(UpdateJobPostingCommand command, CancellationToken cancellationToken = default)
@@ -76,9 +85,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 throw new AppException(ErrorCode.JobForbidden);
 
             var previousModerationStatus = job.ManagerModerationStatus;
+            var previousAiStatus = job.AiModerationStatus;
 
-            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN (va khong bi tu choi kiem duyet)
+            // Chi cho phep chinh sua Job khi dang trang thai DRAFT hoac OPEN (chua qua han va khong bi tu choi kiem duyet)
+            var isExpiredByTime = job.Status == JobStatus.Open
+                && job.ExpiredAtUtc.HasValue
+                && job.ExpiredAtUtc.Value <= DateTime.UtcNow;
             if (job.Status is JobStatus.Closed or JobStatus.Expired
+                || isExpiredByTime
                 || job.ManagerModerationStatus == JobManagerModerationStatus.Rejected
                 || job.AiModerationStatus == JobAiModerationStatus.Rejected)
                 throw new AppException(ErrorCode.JobStatusNotEditable);
@@ -324,24 +338,115 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 !previousCriteria.SetEquals(job.JobCandidateCriteria.Select(criterion =>
                     (criterion.CriterionName, criterion.CriterionValue, criterion.IsRequired)));
 
-            // Cap nhat toa do neu truyen moi hoac doi Address
-            if (command.Latitude.HasValue && command.Longitude.HasValue)
+            // BR-JMAP-01: Chi cap nhat toa do va LocationSource khi vi tri thuc su thay doi hoac LocationOrigin khac Unchanged.
+            // Neu chi sua luong / mo ta / ca lam ma giu nguyen vi tri (LocationOrigin == Unchanged), BAO TOAN LocationSource cu!
+            bool coordsProvided = command.Latitude.HasValue && command.Longitude.HasValue;
+            bool coordsChanged = coordsProvided &&
+                (job.Location is null ||
+                 Math.Abs(job.Location.Y - command.Latitude!.Value) > 1e-6 ||
+                 Math.Abs(job.Location.X - command.Longitude!.Value) > 1e-6);
+            bool addressChanged = !string.Equals(job.Address, newAddress, StringComparison.Ordinal);
+            bool remoteChanged = job.IsRemote != command.IsRemote;
+            bool explicitOriginChanged = command.LocationOrigin != JobLocationOrigin.Unchanged;
+
+            if (command.IsRemote)
             {
-                job.Location = new Point(command.Longitude.Value, command.Latitude.Value) { SRID = 4326 };
-            }
-            else if (!string.Equals(job.Address, newAddress, StringComparison.Ordinal))
-            {
-                if (command.IsRemote)
+                if (coordsProvided)
                 {
-                    // Voi tin Online khong bat buoc geocoding toa do moi
-                    job.Location ??= new Point(105.5253, 21.0134) { SRID = 4326 };
+                    job.Location = new Point(command.Longitude!.Value, command.Latitude!.Value) { SRID = 4326 };
                 }
                 else
                 {
-                    var geocoded = await _locationService.GeocodeAddressAsync(newAddress, cancellationToken);
-                    if (geocoded is null)
-                        throw new AppException(ErrorCode.GeocodingFailed);
-                    job.Location = new Point(geocoded.Value.Longitude, geocoded.Value.Latitude) { SRID = 4326 };
+                    job.Location ??= new Point(105.5253, 21.0134) { SRID = 4326 };
+                }
+
+                if (remoteChanged || explicitOriginChanged)
+                {
+                    job.LocationSource = JobLocationSource.FallbackCoordinate;
+                    job.LocationConfirmedAtUtc = null;
+                    job.ProvinceCode = null;
+                    job.WardCode = null;
+                    job.LegacyDistrictCode = null;
+                    job.AreaResolvedBy = JobAreaResolutionSource.Unresolved;
+                }
+            }
+            else if (coordsChanged || addressChanged || remoteChanged || explicitOriginChanged)
+            {
+                string? oldFormattedAddress = null;
+                // P1-1: Khi địa chỉ thay đổi mà tọa độ vẫn giống cũ (coordsChanged == false),
+                // chỉ chấp nhận tọa độ gửi lên nếu NTD xác nhận ghim trực tiếp trên bản đồ (RecruiterConfirmedPin).
+                // Tránh lưu lại tọa độ cũ của quận trước dưới nhãn GeocodedAddress cho địa chỉ mới.
+                bool canAcceptProvidedCoords = coordsProvided &&
+                    (!addressChanged || coordsChanged || command.LocationOrigin == JobLocationOrigin.RecruiterConfirmedPin);
+
+                if (canAcceptProvidedCoords)
+                {
+                    var nextLat = command.Latitude!.Value;
+                    var nextLng = command.Longitude!.Value;
+                    job.Location = new Point(nextLng, nextLat) { SRID = 4326 };
+
+                    if (command.IsGeocodeFallback ||
+                        command.LocationOrigin == JobLocationOrigin.FallbackCoordinate ||
+                        JobDiscoveryLocationRules.IsKnownFallbackForAddress(nextLat, nextLng, newAddress))
+                    {
+                        job.LocationSource = JobLocationSource.FallbackCoordinate;
+                        job.LocationConfirmedAtUtc = null;
+                    }
+                    else if (command.LocationOrigin == JobLocationOrigin.RecruiterConfirmedPin)
+                    {
+                        job.LocationSource = JobLocationSource.RecruiterConfirmedPin;
+                        job.LocationConfirmedAtUtc = nowUtc;
+                    }
+                    else
+                    {
+                        job.LocationSource = JobLocationSource.GeocodedAddress;
+                        job.LocationConfirmedAtUtc = null;
+                    }
+                }
+                else
+                {
+                    var detailed = await _locationService.GeocodeAddressDetailedAsync(newAddress, cancellationToken);
+                    if (detailed is not null)
+                    {
+                        job.Location = new Point(detailed.Longitude, detailed.Latitude) { SRID = 4326 };
+                        oldFormattedAddress = detailed.OldFormattedAddress;
+                        job.LocationSource = detailed.IsFallback || JobDiscoveryLocationRules.IsKnownFallbackForAddress(detailed.Latitude, detailed.Longitude, newAddress)
+                            ? JobLocationSource.FallbackCoordinate
+                            : JobLocationSource.GeocodedAddress;
+                        job.LocationConfirmedAtUtc = null;
+                    }
+                    else
+                    {
+                        var geocoded = await _locationService.GeocodeAddressAsync(newAddress, cancellationToken);
+                        if (geocoded is null)
+                            throw new AppException(ErrorCode.GeocodingFailed);
+                        job.Location = new Point(geocoded.Value.Longitude, geocoded.Value.Latitude) { SRID = 4326 };
+                        job.LocationSource = JobDiscoveryLocationRules.IsKnownFallbackForAddress(geocoded.Value.Latitude, geocoded.Value.Longitude, newAddress)
+                            ? JobLocationSource.FallbackCoordinate
+                            : JobLocationSource.GeocodedAddress;
+                        job.LocationConfirmedAtUtc = null;
+                    }
+                }
+
+                if (job.LocationSource == JobLocationSource.FallbackCoordinate)
+                {
+                    job.ProvinceCode = null;
+                    job.WardCode = null;
+                    job.LegacyDistrictCode = null;
+                    job.AreaResolvedBy = JobAreaResolutionSource.Unresolved;
+                }
+                else if (_adminAreaResolver is not null && job.Location is not null)
+                {
+                    var resolved = await _adminAreaResolver.ResolveJobAreaAsync(
+                        job.Location.Y,
+                        job.Location.X,
+                        newAddress,
+                        oldFormattedAddress,
+                        cancellationToken);
+                    job.ProvinceCode = resolved.ProvinceCode;
+                    job.WardCode = resolved.WardCode;
+                    job.LegacyDistrictCode = resolved.LegacyDistrictCode;
+                    job.AreaResolvedBy = resolved.ResolvedBy;
                 }
             }
 
@@ -364,22 +469,68 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             }
             job.IsRemote = command.IsRemote;
 
-            if ((job.Status == JobStatus.Open || publishingFromDraft)
+            bool heldForPendingCoverImage = (job.Status == JobStatus.Open || publishingFromDraft)
+                && (command.HasPendingCoverImage || (command.HasPendingCoverRemoval && !string.IsNullOrWhiteSpace(job.CoverImageUrl)))
+                && previousModerationStatus != JobManagerModerationStatus.ChangesRequested;
+            AiModerationFailureInfo? geminiFailure = null;
+
+            if (job.Status == JobStatus.Open && previousModerationStatus == JobManagerModerationStatus.ChangesRequested)
+            {
+                // Tin bị yêu cầu chỉnh sửa khi nhà tuyển dụng sửa & gửi lại KHÔNG chạy qua AI nữa,
+                // chuyển thẳng về hàng chờ Pending để Manager tự kiểm duyệt.
+                job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+            }
+            else if (heldForPendingCoverImage)
+            {
+                // Giữ tin lại (chưa công khai) chờ bước tải/xóa ảnh bìa để AI kiểm duyệt đồng thời cả văn bản lẫn ảnh bìa mới nhất.
+                JobAiModeration.HoldPendingCoverModeration(job);
+            }
+            else if ((job.Status == JobStatus.Open || publishingFromDraft)
                 && (contentChanged || publishingFromDraft
-                    || job.AiModerationStatus == JobAiModerationStatus.Pending
-                    || previousModerationStatus == JobManagerModerationStatus.ChangesRequested
+                    || previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged
                     || previousModerationStatus == JobManagerModerationStatus.Pending))
             {
-                var result = await _analyzeJobHandler.HandleAsync(
-                    JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-                await JobAiModeration.ApplyResultAsync(job, result.Value, _moderationPolicies, cancellationToken);
-
-                // Tin dang duoc Manager yeu cau chinh sua hoac cho duyet phai quay lai hang doi Pending de Manager xac nhan
-                if (previousModerationStatus is JobManagerModerationStatus.ChangesRequested or JobManagerModerationStatus.Pending
-                    && job.AiModerationStatus != JobAiModerationStatus.Rejected
-                    && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+                bool wasAiHeld = previousAiStatus is JobAiModerationStatus.Pending or JobAiModerationStatus.Flagged;
+                try
                 {
-                    job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                    var result = await _analyzeJobHandler.HandleAsync(
+                        JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
+                    if (result.Value.Status == AiAnalysisStatus.Failed)
+                    {
+                        geminiFailure = AiModerationFailureDiagnostics.FromFailedResult(result.Value);
+                        JobAiModeration.HoldModerationUnavailableForManager(
+                            job,
+                            AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                            geminiFailure.ErrorCode);
+                    }
+                    else
+                    {
+                        await JobAiModeration.ApplyResultAsync(
+                            job,
+                            result.Value,
+                            _moderationPolicies,
+                            cancellationToken,
+                            clearPendingHoldOnClean: wasAiHeld && previousModerationStatus != JobManagerModerationStatus.ChangesRequested,
+                            convertBlockedToFlagged: true,
+                            hideOnFindings: true);
+
+                        // Chỉ giữ lại hàng đợi Pending nếu tin đang chờ duyệt thủ công từ trước mà KHÔNG phải do AI gắn cờ/tạm giữ
+                        if (!wasAiHeld
+                            && previousModerationStatus == JobManagerModerationStatus.Pending
+                            && job.AiModerationStatus != JobAiModerationStatus.Rejected
+                            && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected)
+                        {
+                            job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+                        }
+                    }
+                }
+                catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
+                {
+                    geminiFailure = AiModerationFailureDiagnostics.Describe(ex);
+                    JobAiModeration.HoldModerationUnavailableForManager(
+                        job,
+                        AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                        geminiFailure.ErrorCode);
                 }
             }
             else if (job.Status == JobStatus.Draft && contentChanged)
@@ -394,6 +545,14 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
             await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             try
             {
+                if (job.Status == JobStatus.Open
+                    && !jobHasApplications
+                    && previousModerationStatus != JobManagerModerationStatus.ChangesRequested
+                    && await _jobRepository.HasApplicationsForJobForUpdateAsync(job.Id, cancellationToken))
+                {
+                    throw new AppException(ErrorCode.AppliedJobCannotBeModified);
+                }
+
                 await _jobRepository.ValidateShiftChangesForUpdateAsync(job, nowUtc, cancellationToken);
                 if (publishingFromDraft)
                 {
@@ -415,30 +574,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                     job.Status = JobStatus.Open;
                     job.Urgent = command.Urgent;
                     job.CreatedAtUtc = nowUtc;
-                    if (JobPublicationRules.IsPublic(job, nowUtc))
-                    {
-                        var recruiterProfile = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
-                        var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
-                        job.FeaturedScore = FeaturedJobScoring.Compute(
-                            new FeaturedJobScoringInput(
-                                job.Urgent,
-                                nowUtc,
-                                ValidApplicationCount: 0,
-                                SaveCount: 0,
-                                ViewCount: 0,
-                                HasAvailableShift: job.JobType switch
-                                {
-                                    JobType.RecurringParttime => job.RecurringShifts.Count > 0,
-                                    JobType.ProjectDeadline => true,
-                                    _ => job.JobTimeSlots.Count > 0
-                                },
-                                RecruiterIsVerified: isVerifiedRecruiter,
-                                ConfirmedReportCount: 0,
-                                PendingReportCount: 0),
-                            nowUtc,
-                            new FeaturedJobScoringWeights());
-                        job.FeaturedScoreUpdatedAtUtc = nowUtc;
-                    }
                     await _recruiterRepository.AddQuotaLedgerAsync(new RecruiterQuotaLedger
                     {
                         RecruiterId = recruiterId,
@@ -455,6 +590,31 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 {
                     // Cho phep doi tu tin thuong va gap qua lai neu o trang thai DRAFT
                     job.Urgent = command.Urgent;
+                }
+
+                if (job.Status == JobStatus.Open && job.FeaturedScore <= 0 && JobPublicationRules.IsPublic(job, nowUtc))
+                {
+                    var recruiterProfile = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
+                    var isVerifiedRecruiter = recruiterProfile?.IsVerified ?? job.Recruiter?.IsVerified ?? false;
+                    job.FeaturedScore = FeaturedJobScoring.Compute(
+                        new FeaturedJobScoringInput(
+                            job.Urgent,
+                            job.CreatedAtUtc == default ? nowUtc : job.CreatedAtUtc,
+                            ValidApplicationCount: 0,
+                            SaveCount: 0,
+                            ViewCount: job.ViewCount,
+                            HasAvailableShift: job.JobType switch
+                            {
+                                JobType.RecurringParttime => job.RecurringShifts.Count > 0,
+                                JobType.ProjectDeadline => true,
+                                _ => job.JobTimeSlots.Count > 0
+                            },
+                            RecruiterIsVerified: isVerifiedRecruiter,
+                            ConfirmedReportCount: 0,
+                            PendingReportCount: 0),
+                        nowUtc,
+                        new FeaturedJobScoringWeights());
+                    job.FeaturedScoreUpdatedAtUtc = nowUtc;
                 }
 
                 if (jobHasApplications && textContentChanged && _notificationOutboxRepository is not null)
@@ -475,26 +635,20 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 or JobManagerModerationStatus.Pending
                 or JobManagerModerationStatus.Rejected;
 
-            if (_moderationNotifications is not null)
+            if (!heldForPendingCoverImage && _moderationNotifications is not null)
             {
                 try
                 {
                     if (wasUnderModerationReview)
                     {
-                        // Quản lý đang theo dõi/xử lý tin này, cần thông báo ngay kết quả AI sau khi NTD sửa
+                        // Quản lý đang theo dõi/xử lý tin này, cần thông báo ngay khi NTD cập nhật lại tin
                         await _moderationNotifications.NotifyManagersJobUpdatedByRecruiterAsync(
                             job.Id, job.Title, job.AiModerationStatus, job.ManagerModerationStatus, previousModerationStatus, cancellationToken);
-
-                        if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
-                        {
-                            await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
-                        }
                     }
                     else if (previousModerationStatus != JobManagerModerationStatus.Pending
                         && job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
                     {
                         await _moderationNotifications.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                        await _moderationNotifications.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
                     }
                 }
                 catch (Exception ex)
@@ -503,8 +657,24 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 }
             }
 
+            if (geminiFailure is not null)
+            {
+                await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                    _audit,
+                    _moderationNotifications,
+                    "JOB",
+                    job.Id,
+                    job.Title,
+                    publishingFromDraft ? "PublishDraftJobPosting" : "UpdateJobPosting",
+                    recruiterId,
+                    geminiFailure,
+                    cancellationToken);
+            }
+
             var updatedJob = await _jobRepository.GetWithDetailsByIdAsync(job.Id, cancellationToken) ?? job;
-            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob));
+            var moderation = await GetRecruiterJobDetailHandler.ResolveModerationContextAsync(
+                _jobRepository, updatedJob, cancellationToken);
+            return Result<RecruiterJobDetailDto>.Success(GetRecruiterJobDetailHandler.MapToDetailDto(updatedJob, moderation));
         }
 
         private static void EnsureAppliedJobCoreTermsUnchanged(
@@ -592,7 +762,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
         {
             var activeApplications = job.Applications
                 .Where(a => a.Status is ApplicationStatus.Pending or ApplicationStatus.Offered or ApplicationStatus.Confirmed
-                    && !string.IsNullOrWhiteSpace(a.JobSeekerId))
+                    && !string.IsNullOrWhiteSpace(a.JobSeekerId)
+                    && !string.Equals(a.JobSeekerId, job.RecruiterId, StringComparison.OrdinalIgnoreCase))
                 .GroupBy(a => a.JobSeekerId)
                 .Select(g => g.OrderBy(a => a.Id).First())
                 .ToList();

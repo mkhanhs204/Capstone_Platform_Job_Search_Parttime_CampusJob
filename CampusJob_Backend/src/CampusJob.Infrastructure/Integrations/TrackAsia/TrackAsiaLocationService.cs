@@ -86,7 +86,8 @@ public class TrackAsiaLocationService : ILocationService
                 Longitude: 106.68111,
                 InputAddress: trimmedAddress,
                 FormattedAddress: "86 Đường Cao Thắng, Phường Bàn Cờ, Thành phố Hồ Chí Minh",
-                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh"
+                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh",
+                IsFallback: true
             );
         }
 
@@ -107,7 +108,8 @@ public class TrackAsiaLocationService : ILocationService
                     Longitude: loc.Lng,
                     InputAddress: trimmedAddress,
                     FormattedAddress: string.IsNullOrWhiteSpace(first.FormattedAddress) ? trimmedAddress : first.FormattedAddress,
-                    OldFormattedAddress: string.IsNullOrWhiteSpace(first.OldFormattedAddress) ? null : first.OldFormattedAddress
+                    OldFormattedAddress: string.IsNullOrWhiteSpace(first.OldFormattedAddress) ? null : first.OldFormattedAddress,
+                    IsFallback: false
                 );
             }
 
@@ -176,6 +178,71 @@ public class TrackAsiaLocationService : ILocationService
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error occurred while calling TrackAsia Convert v2 API for address '{Address}'", trimmedAddress);
+            return null;
+        }
+    }
+
+    public async Task<GeocodeResultDto?> ReverseGeocodeAsync(
+        double latitude,
+        double longitude,
+        CancellationToken cancellationToken = default)
+    {
+        var watch = Stopwatch.StartNew();
+        if (double.IsNaN(latitude) || double.IsInfinity(latitude) || latitude is < -90 or > 90 ||
+            double.IsNaN(longitude) || double.IsInfinity(longitude) || longitude is < -180 or > 180)
+        {
+            return null;
+        }
+
+        var latStr = latitude.ToString(CultureInfo.InvariantCulture);
+        var lngStr = longitude.ToString(CultureInfo.InvariantCulture);
+        var inputCoords = $"{latStr},{lngStr}";
+
+        if (string.IsNullOrWhiteSpace(_apiKey) || _apiKey == "YOUR_TRACK_ASIA_API_KEY")
+        {
+            await ExternalAudit.FailureAsync(_audit, "TrackAsia", "ReverseGeocode", "NOT_CONFIGURED", watch.ElapsedMilliseconds, attempt: 0);
+            _logger.LogWarning("TrackAsia API key is not configured. Returning coordinate fallback for reverse geocoding.");
+            return new GeocodeResultDto(
+                Latitude: latitude,
+                Longitude: longitude,
+                InputAddress: inputCoords,
+                FormattedAddress: "86 Đường Cao Thắng, Phường Bàn Cờ, Thành phố Hồ Chí Minh",
+                OldFormattedAddress: "86 Đường Cao Thắng, Phường 4, Quận 3, Thành phố Hồ Chí Minh",
+                IsFallback: true
+            );
+        }
+
+        try
+        {
+            var newAdminParam = _newAdmin ? "true" : "false";
+            var includeOldAdminParam = (_newAdmin && _includeOldAdmin) ? "&include_old_admin=true" : string.Empty;
+            var url = $"{_baseUrl}/api/v2/geocode/json?latlng={Uri.EscapeDataString(inputCoords)}&key={Uri.EscapeDataString(_apiKey)}&new_admin={newAdminParam}{includeOldAdminParam}&size=1";
+
+            var response = await ExternalAudit.RunAsync(_audit, "TrackAsia", "ReverseGeocode",
+                () => _httpClient.GetFromJsonAsync<TrackAsiaGeocodeResponse>(url, cancellationToken), cancellationToken);
+            if (response?.Status == "OK" && response.Results.Count > 0)
+            {
+                var first = response.Results[0];
+                if (!string.IsNullOrWhiteSpace(first.FormattedAddress))
+                {
+                    return new GeocodeResultDto(
+                        Latitude: latitude,
+                        Longitude: longitude,
+                        InputAddress: inputCoords,
+                        FormattedAddress: first.FormattedAddress.Trim(),
+                        OldFormattedAddress: string.IsNullOrWhiteSpace(first.OldFormattedAddress) ? null : first.OldFormattedAddress.Trim(),
+                        IsFallback: false
+                    );
+                }
+            }
+
+            _logger.LogWarning("TrackAsia Reverse Geocoding v2 returned status '{Status}' for coordinates '{Coords}'", response?.Status, inputCoords);
+            await ExternalAudit.FailureAsync(_audit, "TrackAsia", "ReverseGeocode", response?.Status ?? "EMPTY_RESPONSE", watch.ElapsedMilliseconds);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error occurred while calling TrackAsia Reverse Geocoding v2 API for coordinates '{Coords}'", inputCoords);
             return null;
         }
     }

@@ -45,6 +45,9 @@ public sealed class RespondToJobOfferHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(ApplicationStatus.Confirmed, store.OfferedApp.Status);
         Assert.Equal(1, store.Commits);
+        var notif = Assert.Single(store.Notifications);
+        Assert.Equal("recruiter-1", notif.UserId);
+        Assert.DoesNotContain(store.Notifications, n => n.UserId == store.OfferedApp.JobSeekerId);
     }
 
     [Fact]
@@ -57,6 +60,9 @@ public sealed class RespondToJobOfferHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(ApplicationStatus.Declined, store.OfferedApp.Status);
         Assert.Equal(1, store.Commits);
+        var notif = Assert.Single(store.Notifications);
+        Assert.Equal("recruiter-1", notif.UserId);
+        Assert.DoesNotContain(store.Notifications, n => n.UserId == store.OfferedApp.JobSeekerId);
     }
 
     private static JobApplication CreateOfferedApplication(JobStatus jobStatus, bool isHidden)
@@ -101,6 +107,7 @@ public sealed class RespondToJobOfferHandlerTests
         : IApplicationRepository, ICurrentUser, IUserRepository, IUnitOfWork, IClock
     {
         public JobApplication OfferedApp { get; } = offeredApp;
+        public List<Notification> Notifications { get; } = [];
         public int Commits { get; private set; }
         public int Rollbacks { get; private set; }
 
@@ -131,7 +138,10 @@ public sealed class RespondToJobOfferHandlerTests
             => Task.CompletedTask;
 
         public Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        {
+            Notifications.Add(notification);
+            return Task.CompletedTask;
+        }
 
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) { Commits++; return Task.CompletedTask; }

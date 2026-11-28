@@ -269,13 +269,22 @@ void main() {
             'endTime': '${((h + 1) % 24).toString().padLeft(2, '0')}:00:00',
           }
       ];
-      // Mark hours 6..21 busy on MONDAY so available hours are 22, 23, 0, 1, 2, 3, 4, 5
+      // Mark hours 0..21 busy on MONDAY (free 22..23) and hours 6..23 busy on TUESDAY (free 0..5)
+      // matching CJS-DF-40 cross-midnight overnight rule: D[22..23] + (D+1)[00..05]
       final busyMonday = [
-        for (int h = 6; h <= 21; h++)
+        for (int h = 0; h <= 21; h++)
           {
             'timeSlotId': h + 1,
             'startTime': '${h.toString().padLeft(2, '0')}:00:00',
             'endTime': '${(h + 1).toString().padLeft(2, '0')}:00:00',
+          }
+      ];
+      final busyTuesday = [
+        for (int h = 6; h <= 23; h++)
+          {
+            'timeSlotId': h + 1,
+            'startTime': '${h.toString().padLeft(2, '0')}:00:00',
+            'endTime': '${((h + 1) % 24).toString().padLeft(2, '0')}:00:00',
           }
       ];
       final adapter = _RecordingAdapter((opts) {
@@ -285,7 +294,8 @@ void main() {
             'availableGridSlots': all24Slots,
             'weeklySchedule': [
               {'dayOfWeek': 'MONDAY', 'busySlots': busyMonday},
-              for (final d in ['TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'])
+              {'dayOfWeek': 'TUESDAY', 'busySlots': busyTuesday},
+              for (final d in ['WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'])
                 {'dayOfWeek': d, 'busySlots': all24Slots},
             ],
             'specificBusyDates': [],

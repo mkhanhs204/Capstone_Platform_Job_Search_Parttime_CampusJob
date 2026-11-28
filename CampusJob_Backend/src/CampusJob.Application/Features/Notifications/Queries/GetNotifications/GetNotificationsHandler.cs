@@ -50,7 +50,7 @@ public class GetNotificationsHandler
             n.Title,
             n.Content,
             n.IsRead,
-            n.CreatedAtUtc,
+            DateTime.SpecifyKind(n.CreatedAtUtc, DateTimeKind.Utc),
             n.Payload
         )).ToList();
 

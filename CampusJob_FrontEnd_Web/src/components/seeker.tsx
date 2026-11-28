@@ -1,6 +1,37 @@
-import { useEffect, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { useStore } from "../store"
+import { extractNameInitials } from "../utils/nameInitials"
 import { useBodyScrollLock } from "../utils/useBodyScrollLock"
+
+export function SafeAvatar({
+  src,
+  alt,
+  className,
+  fallback,
+}: {
+  src?: string | null
+  alt: string
+  className: string
+  fallback: ReactNode
+}) {
+  const [failed, setFailed] = useState(false)
+
+  useEffect(() => {
+    setFailed(false)
+  }, [src])
+
+  if (!src || failed) return <>{fallback}</>
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className={className}
+    />
+  )
+}
 
 export const seekerNav = [
   { key: "me", label: "Hồ sơ của tôi", href: "#/me", hint: "Giới thiệu, kỹ năng, CV" },
@@ -11,7 +42,8 @@ export const seekerNav = [
   { key: "account", label: "Tài khoản", href: "#/account", hint: "Thông tin & mật khẩu" },
 ]
 
-export const initials = (name: string) => name.split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase()
+export const initials = (name: string) =>
+  extractNameInitials(name, { position: "last", fallback: "" })
 
 const AVATAR_TONES = [
   "bg-[#DBEAFE] text-[#1D4ED8]",
@@ -99,11 +131,14 @@ export function SeekerShell({ active, title, intro, children, action }: { active
         <aside className="min-w-0 lg:sticky lg:top-24 lg:h-fit">
           <div className="rounded-[28px] border border-rule/60 bg-white p-5 shadow-[0_20px_50px_-30px_rgba(29,78,216,.38)]">
             <div className="flex items-center gap-3.5 border-b border-rule/70 pb-4">
-              {user.avatarUrl ? (
-                <img src={user.avatarUrl} alt={user.name} className="size-12 shrink-0 rounded-2xl border border-rule object-cover shadow-xs" />
-              ) : (
-                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">{initials(user.name)}</span>
-              )}
+              <SafeAvatar
+                src={user.avatarUrl}
+                alt={user.name}
+                className="size-12 shrink-0 rounded-2xl border border-rule object-cover shadow-xs"
+                fallback={
+                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun font-display text-lg font-bold text-navy">{initials(user.name)}</span>
+                }
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate font-display text-[15px] font-bold text-navy">{user.name}</p>
               </div>

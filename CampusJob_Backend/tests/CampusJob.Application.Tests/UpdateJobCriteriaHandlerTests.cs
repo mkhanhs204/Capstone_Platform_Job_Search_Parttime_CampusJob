@@ -293,6 +293,35 @@ public class UpdateJobCriteriaHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_ShouldClearAiFlaggedHold_WhenFlaggedCriteriaFixedAndAiApproves()
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.AiModerationStatus = JobAiModerationStatus.Flagged;
+        job.AiConfidenceScore = 92m;
+        job.ManagerModerationStatus = JobManagerModerationStatus.Pending;
+        job.IsHidden = true;
+        _jobRepo.JobToReturn = job;
+
+        var command = new UpdateJobCriteriaCommand
+        {
+            JobId = 100,
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "Giao tiếp", CriterionValue = "Lịch sự, đúng giờ", IsRequired = true }
+            }
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, _aiClient.Calls);
+        Assert.Equal(JobAiModerationStatus.Approved, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.NotRequired, job.ManagerModerationStatus);
+        Assert.Null(job.AiConfidenceScore);
+        Assert.False(job.IsHidden);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldUpdateCriteriaAndResetModerationToPending_WhenJobIsDraftAndCriteriaChanged()
     {
         var job = CreateSampleJob(status: JobStatus.Draft);
@@ -353,6 +382,55 @@ public class UpdateJobCriteriaHandlerTests
         };
 
         await Assert.ThrowsAsync<ValidationException>(() => handler.HandleAsync(command));
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldBypassAiModerationAndMoveToPending_WhenJobIsChangesRequested()
+    {
+        var job = CreateSampleJob(status: JobStatus.Open);
+        job.ManagerModerationStatus = JobManagerModerationStatus.ChangesRequested;
+        job.AiModerationStatus = JobAiModerationStatus.Flagged;
+        _jobRepo.JobToReturn = job;
+        _aiClient.Response = new(AiAnalysisStatus.Failed, [], "AI must not be invoked when ChangesRequested.");
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "IELTS", CriterionValue = "6.5 trở lên", IsRequired = true }
+            }
+        };
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.Single(job.JobCandidateCriteria);
+        Assert.Equal("IELTS", job.JobCandidateCriteria.First().CriterionName);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldAllowUpdatingCriteria_WhenDraftJobHasPastExpiredAtUtc()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        job.ExpiredAtUtc = DateTime.UtcNow.AddDays(-3);
+        _jobRepo.JobToReturn = job;
+
+        var handler = CreateHandler();
+        var command = CreateValidCommand() with
+        {
+            Criteria = new List<JobCriterionInputDto>
+            {
+                new() { CriterionName = "Kinh nghiệm", CriterionValue = "Ít nhất 6 tháng", IsRequired = true }
+            }
+        };
+
+        var result = await handler.HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Single(job.JobCandidateCriteria);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
     }
 
     // =========================================================================

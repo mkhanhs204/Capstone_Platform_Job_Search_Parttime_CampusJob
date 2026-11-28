@@ -138,6 +138,14 @@ CREATE TABLE recruiter (
 
    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
 
+   employer_type ENUM('INDIVIDUAL','HOUSEHOLD_STORE','ENTERPRISE') NULL,
+
+   verification_status ENUM('UNVERIFIED','PENDING_REVIEW','VERIFIED','CHANGES_REQUESTED','REJECTED','REVOKED') NOT NULL DEFAULT 'UNVERIFIED',
+
+   verified_employer_type ENUM('INDIVIDUAL','HOUSEHOLD_STORE','ENTERPRISE') NULL,
+
+   verified_tax_code VARCHAR(20) NULL,
+
    citizen_id_hash VARCHAR(64) NULL,
 
    citizen_id_masked VARCHAR(20) NULL,
@@ -152,10 +160,65 @@ CREATE TABLE recruiter (
 
    privacy_consent_at DATETIME NULL,
 
+   job_rejection_warning_count INT NOT NULL DEFAULT 0,
+
+   UNIQUE KEY uq_recruiter_citizen_id_hash (citizen_id_hash),
+
    CONSTRAINT fk_recruiter_user FOREIGN KEY (id) REFERENCES users(id) ON DELETE CASCADE,
 
    SPATIAL INDEX idx_recruiter_location (location)
 
+) ENGINE=InnoDB;
+
+CREATE TABLE recruiter_verification_requests (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    recruiter_id VARCHAR(50) NOT NULL,
+    employer_type ENUM('INDIVIDUAL','HOUSEHOLD_STORE','ENTERPRISE') NOT NULL,
+    status ENUM('UNVERIFIED','PENDING_REVIEW','VERIFIED','CHANGES_REQUESTED','REJECTED','REVOKED') NOT NULL,
+    contact_person_name VARCHAR(150) NOT NULL,
+    contact_person_role VARCHAR(100) NOT NULL,
+    contact_phone VARCHAR(30) NOT NULL,
+    contact_email VARCHAR(150) NOT NULL,
+    workplace_address VARCHAR(255) NOT NULL,
+    relation_to_job VARCHAR(150) NULL,
+    recruitment_purpose TEXT NULL,
+    social_profile_url VARCHAR(500) NULL,
+    backup_contact_phone VARCHAR(30) NULL,
+    citizen_id_masked_snapshot VARCHAR(20) NULL,
+    store_name VARCHAR(255) NULL,
+    owner_or_manager_name VARCHAR(150) NULL,
+    household_tax_code VARCHAR(20) NULL,
+    storefront_public_url VARCHAR(500) NULL,
+    legal_company_name VARCHAR(255) NULL,
+    brand_name VARCHAR(255) NULL,
+    enterprise_tax_code VARCHAR(20) NULL,
+    registered_hq_address VARCHAR(255) NULL,
+    branch_address VARCHAR(255) NULL,
+    legal_representative_name VARCHAR(150) NULL,
+    company_website_url VARCHAR(500) NULL,
+    privacy_consent_at_utc DATETIME(6) NOT NULL,
+    submitted_at_utc DATETIME(6) NOT NULL,
+    reviewed_by_manager_id VARCHAR(50) NULL,
+    reviewed_at_utc DATETIME(6) NULL,
+    review_notes TEXT NULL,
+    rejection_reason TEXT NULL,
+    version CHAR(36) NOT NULL,
+    CONSTRAINT fk_rec_verif_recruiter FOREIGN KEY (recruiter_id) REFERENCES recruiter(id) ON DELETE CASCADE,
+    CONSTRAINT fk_rec_verif_manager FOREIGN KEY (reviewed_by_manager_id) REFERENCES users(id) ON DELETE SET NULL,
+    INDEX idx_rec_verif_recruiter_time (recruiter_id, submitted_at_utc),
+    INDEX idx_rec_verif_status_time (status, submitted_at_utc)
+) ENGINE=InnoDB;
+
+CREATE TABLE recruiter_verification_documents (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    verification_request_id BIGINT NOT NULL,
+    document_type ENUM('BUSINESS_LICENSE','STOREFRONT_PHOTO','AUTHORIZATION_LETTER','REPRESENTATIVE_ID_CARD','OTHER_PROOF') NOT NULL,
+    storage_reference VARCHAR(500) NOT NULL,
+    original_file_name VARCHAR(255) NOT NULL,
+    content_type VARCHAR(100) NOT NULL,
+    file_size_bytes BIGINT NOT NULL,
+    uploaded_at_utc DATETIME(6) NOT NULL,
+    CONSTRAINT fk_rec_verif_doc_request FOREIGN KEY (verification_request_id) REFERENCES recruiter_verification_requests(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE jobseeker_skills (
@@ -284,6 +347,10 @@ CREATE TABLE jobseeker_preferences (
 
    weight_schedule DECIMAL(4,2) NOT NULL DEFAULT 1.00,
 
+   high_match_alert_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+
+   high_match_alert_threshold INT NOT NULL DEFAULT 80,
+
    CONSTRAINT fk_pref_jobseeker FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE
 
 ) ENGINE=InnoDB;
@@ -378,6 +445,12 @@ CREATE TABLE jobs (
     urgent BOOLEAN NOT NULL DEFAULT FALSE,  
     address VARCHAR(255) NOT NULL,  
     location POINT SRID 4326 NOT NULL,  
+    province_code VARCHAR(4) NULL,
+    ward_code VARCHAR(8) NULL,
+    legacy_district_code VARCHAR(8) NULL,
+    area_resolved_by ENUM('UNRESOLVED','POLYGON','REVERSE_GEOCODE','TEXT_MATCH','MANUAL') NOT NULL DEFAULT 'UNRESOLVED',
+    location_source ENUM('LEGACY_UNVERIFIED','RECRUITER_CONFIRMED_PIN','GEOCODED_ADDRESS','FALLBACK_COORDINATE') NOT NULL DEFAULT 'LEGACY_UNVERIFIED',
+    location_confirmed_at_utc DATETIME NULL,
     job_type VARCHAR(30) NOT NULL DEFAULT 'SPECIFIC_SHIFT',
     vacancies INT NOT NULL DEFAULT 1,
     deadline DATETIME NULL,
@@ -399,6 +472,10 @@ CREATE TABLE jobs (
     CONSTRAINT fk_jobs_recruiter FOREIGN KEY (recruiter_id) REFERENCES recruiter(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_jobs_category FOREIGN KEY (category_id) REFERENCES categories(id) ON DELETE RESTRICT,  
     SPATIAL INDEX idx_jobs_location (location),
+    INDEX idx_jobs_province_code (province_code),
+    INDEX idx_jobs_ward_code (ward_code),
+    INDEX idx_jobs_legacy_district_code (legacy_district_code),
+    INDEX idx_jobs_location_source (location_source),
     INDEX idx_jobs_created_at (created_at),
     INDEX idx_jobs_featured_score (featured_score),
     INDEX idx_jobs_status_expired (job_status, expired_at)
@@ -680,7 +757,7 @@ CREATE TABLE recruiter_quota_ledger (
 
    quantity_change INT NOT NULL,
 
-   reason ENUM('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED') NOT NULL,
+   reason ENUM('PACKAGE_PURCHASE','JOB_POSTED','JOB_REJECTED_REFUND') NOT NULL,
 
    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -760,6 +837,7 @@ CREATE TABLE report (
     target_type ENUM('USER','JOB','APPLICATION','REVIEW','POST','COMMENT') NOT NULL,  
     target_id VARCHAR(50) NOT NULL COMMENT 'Polymorphic ID; .NET must validate target_type+ID',  
     reason TEXT NOT NULL,  
+    evidence_images_json JSON NULL COMMENT 'JSON array of evidence image URLs uploaded by reporter',
     status ENUM('PENDING','IN_REVIEW','ACCEPTED','REJECTED','RESOLVED') NOT NULL DEFAULT 'PENDING',  
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     CONSTRAINT fk_report_reporter FOREIGN KEY (reporter_id) REFERENCES users(id) ON DELETE RESTRICT,  
@@ -794,6 +872,8 @@ CREATE TABLE notification (
 
    content TEXT NOT NULL,
 
+   payload JSON NULL,
+
    is_read BOOLEAN NOT NULL DEFAULT FALSE,
 
    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -827,6 +907,7 @@ CREATE TABLE notification_outbox (
     claimed_until DATETIME NULL,
     realtime_delivered_at DATETIME NULL,
     email_delivered_at DATETIME NULL,
+    push_delivered_at DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     CONSTRAINT fk_outbox_user FOREIGN KEY (recipient_user_id) REFERENCES users(id) ON DELETE RESTRICT,  
     CONSTRAINT fk_outbox_application FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE SET NULL,  
@@ -834,6 +915,33 @@ CREATE TABLE notification_outbox (
     INDEX idx_outbox_dispatch (delivery_status,next_attempt_at),  
     INDEX idx_outbox_lease (delivery_status,claimed_until),
     CONSTRAINT chk_outbox_attempt CHECK (attempt_count >= 0)  
+) ENGINE=InnoDB;
+
+CREATE TABLE user_device_tokens (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id VARCHAR(50) NOT NULL,
+    device_token VARCHAR(512) NOT NULL,
+    platform VARCHAR(20) NOT NULL DEFAULT 'android',
+    device_id VARCHAR(128) NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_user_device_tokens_token (device_token),
+    INDEX idx_user_device_tokens_user_active (user_id, is_active),
+    CONSTRAINT fk_user_device_tokens_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE high_match_alert_deliveries (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    jobseeker_id VARCHAR(50) NOT NULL,
+    job_id BIGINT NOT NULL,
+    match_score DECIMAL(5,2) NOT NULL,
+    notification_id BIGINT NULL,
+    alerted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_high_match_alert_seeker_job (jobseeker_id, job_id),
+    CONSTRAINT fk_high_match_alert_js FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE,
+    CONSTRAINT fk_high_match_alert_job FOREIGN KEY (job_id) REFERENCES jobs(id) ON DELETE CASCADE,
+    CONSTRAINT fk_high_match_alert_notif FOREIGN KEY (notification_id) REFERENCES notification(id) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
 CREATE TABLE moderation_rules (  
@@ -925,6 +1033,60 @@ CREATE TABLE restore_history (
     error_message VARCHAR(500) NULL,
     INDEX idx_restore_status_id (status, id),
     CONSTRAINT fk_restore_backup FOREIGN KEY (backup_id) REFERENCES backup_records(id) ON DELETE RESTRICT
+) ENGINE=InnoDB;
+
+CREATE TABLE admin_provinces (
+    code VARCHAR(4) PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    is_major BOOLEAN NOT NULL DEFAULT FALSE
+) ENGINE=InnoDB;
+
+CREATE TABLE admin_wards (
+    code VARCHAR(8) PRIMARY KEY,
+    province_code VARCHAR(4) NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    boundary_geojson JSON NULL,
+    label_point POINT SRID 4326 NULL,
+    INDEX idx_admin_wards_prov_name (province_code, name),
+    CONSTRAINT fk_admin_wards_province FOREIGN KEY (province_code) REFERENCES admin_provinces(code) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE legacy_districts (
+    code VARCHAR(8) PRIMARY KEY,
+    province_code VARCHAR(4) NOT NULL,
+    name VARCHAR(150) NOT NULL,
+    boundary_geojson JSON NULL,
+    label_point POINT SRID 4326 NULL,
+    INDEX idx_legacy_districts_prov_name (province_code, name),
+    CONSTRAINT fk_legacy_districts_province FOREIGN KEY (province_code) REFERENCES admin_provinces(code) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE ward_legacy_districts (
+    ward_code VARCHAR(8) NOT NULL,
+    legacy_district_code VARCHAR(8) NOT NULL,
+    is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+    PRIMARY KEY (ward_code, legacy_district_code),
+    INDEX idx_wld_legacy_district (legacy_district_code),
+    CONSTRAINT fk_wld_ward FOREIGN KEY (ward_code) REFERENCES admin_wards(code) ON DELETE CASCADE,
+    CONSTRAINT fk_wld_legacy_district FOREIGN KEY (legacy_district_code) REFERENCES legacy_districts(code) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
+CREATE TABLE campuses (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    code VARCHAR(40) NOT NULL,
+    university_name VARCHAR(200) NOT NULL,
+    campus_name VARCHAR(200) NOT NULL,
+    short_label VARCHAR(120) NOT NULL,
+    address VARCHAR(255) NOT NULL,
+    province_code VARCHAR(4) NOT NULL,
+    ward_code VARCHAR(8) NULL,
+    legacy_district_code VARCHAR(8) NULL,
+    location POINT SRID 4326 NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    UNIQUE KEY uq_campuses_code (code),
+    SPATIAL INDEX idx_campuses_location (location),
+    INDEX idx_campuses_prov_active (province_code, is_active),
+    CONSTRAINT fk_campuses_province FOREIGN KEY (province_code) REFERENCES admin_provinces(code) ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
 -- ============================================================================  

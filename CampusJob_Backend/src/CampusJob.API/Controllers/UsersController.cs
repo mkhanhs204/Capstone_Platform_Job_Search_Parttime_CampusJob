@@ -1,6 +1,5 @@
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
-using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.DTOs;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
@@ -12,30 +11,28 @@ namespace CampusJob.API.Controllers;
 
 [ApiController]
 [Route("api/users")]
-[Authorize(Roles = "ADMIN")]
+[Authorize]
 public class UsersController : ControllerBase
 {
     private readonly GetUserAccountsHandler _handler;
     private readonly CreateUserAccountHandler _createHandler;
     private readonly GetUserAccountDetailHandler _detailHandler;
-    private readonly UpdateUserAccountHandler _updateHandler;
     private readonly UpdateUserAccountStatusHandler _updateStatusHandler;
 
     public UsersController(
         GetUserAccountsHandler handler,
         CreateUserAccountHandler createHandler,
         GetUserAccountDetailHandler detailHandler,
-        UpdateUserAccountHandler updateHandler,
         UpdateUserAccountStatusHandler updateStatusHandler)
     {
         _handler = handler;
         _createHandler = createHandler;
         _detailHandler = detailHandler;
-        _updateHandler = updateHandler;
         _updateStatusHandler = updateStatusHandler;
     }
 
     [HttpGet]
+    [Authorize(Roles = "ADMIN")]
     public async Task<ActionResult<PaginatedResult<UserAccountDto>>> GetAccounts(
         [FromQuery] GetUserAccountsQuery query,
         CancellationToken cancellationToken)
@@ -45,6 +42,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpPost]
+    [Authorize(Roles = "ADMIN")]
     public async Task<IActionResult> CreateAccount(
         [FromBody] CreateUserAccountCommand command,
         CancellationToken cancellationToken)
@@ -63,6 +61,7 @@ public class UsersController : ControllerBase
     }
 
     [HttpGet("{id}")]
+    [Authorize(Roles = "ADMIN")]
     public async Task<ActionResult<UserAccountDetailDto>> GetAccountDetail(
         [FromRoute] string id,
         CancellationToken cancellationToken)
@@ -75,18 +74,8 @@ public class UsersController : ControllerBase
         return Ok(result.Value);
     }
 
-    [HttpPut("{id}")]
-    public async Task<IActionResult> UpdateAccount(
-        [FromRoute] string id,
-        [FromBody] UpdateUserAccountCommand command,
-        CancellationToken cancellationToken)
-    {
-        command = command with { UserId = id };
-        await _updateHandler.HandleAsync(command, cancellationToken);
-        return NoContent();
-    }
-
     [HttpPatch("{id}/status")]
+    [Authorize(Roles = "ADMIN,MANAGER")]
     public async Task<IActionResult> UpdateAccountStatus(
         [FromRoute] string id,
         [FromBody] UpdateUserAccountStatusCommand command,

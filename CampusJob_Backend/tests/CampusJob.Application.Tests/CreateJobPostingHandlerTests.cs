@@ -214,7 +214,10 @@ public class CreateJobPostingHandlerTests
         _jobRepo.ExistingCategoryIds.Add(1);
     }
 
-    private CreateJobPostingHandler CreateHandler(IContentModerationPolicyRepository? policies = null)
+    private CreateJobPostingHandler CreateHandler(
+        IContentModerationPolicyRepository? policies = null,
+        IModerationNotificationService? notifications = null,
+        ISystemAudit? audit = null)
     {
         return new CreateJobPostingHandler(
             _currentUser,
@@ -223,7 +226,10 @@ public class CreateJobPostingHandlerTests
             _locationService,
             _unitOfWork,
             _validator,
-            new AnalyzeJobHandler(_aiClient, new()), moderationPolicies: policies);
+            new AnalyzeJobHandler(_aiClient, new()),
+            moderationNotificationService: notifications,
+            moderationPolicies: policies,
+            audit: audit);
     }
 
     private static CreateJobPostingCommand CreateValidCommand()
@@ -732,38 +738,118 @@ public class CreateJobPostingHandlerTests
             Assert.Equal(91, matched[0].GetProperty("Id").GetInt64());
     }
 
-    [Theory]
-    [InlineData(AiAnalysisStatus.Blocked)]
-    [InlineData(AiAnalysisStatus.Failed)]
-    public async Task UnavailableAnalysisStopsBeforeTransactionAndQuotaChanges(AiAnalysisStatus status)
+    [Fact]
+    public async Task BlockedAnalysisRoutesJobToManagerPendingQueueHidden()
     {
-        _aiClient.Response = new(status, [], "Analysis unavailable.");
+        _aiClient.Response = new(AiAnalysisStatus.Blocked, [], "Safety filter blocked.");
 
-        var exception = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(
-            CreateValidCommand() with { PublishNow = true }));
+        var result = await CreateHandler().HandleAsync(
+            CreateValidCommand() with { PublishNow = true });
 
-        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
-        Assert.Empty(_jobRepo.AddedJobs);
-        Assert.Empty(_recruiterRepo.Ledgers);
-        Assert.Equal(5, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
-        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
-        Assert.False(_unitOfWork.TransactionCommitted);
-        Assert.False(_unitOfWork.TransactionRolledBack);
+        Assert.True(result.IsSuccess);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.Equal(JobAiModerationStatus.Flagged, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.True(job.IsHidden);
+        Assert.True(_unitOfWork.TransactionCommitted);
     }
 
     [Fact]
-    public async Task ProviderFailureDoesNotCreateJobOrConsumeQuota()
+    public async Task FailedAnalysisRoutesJobToManagerQueueLogsSystemErrorAndNotifiesAdmins()
     {
-        _aiClient.Failure = new HttpRequestException("Provider unavailable.");
+        _aiClient.Response = new(AiAnalysisStatus.Failed, [], "Gemini internal failure.");
+        var audit = new FakeSystemAudit();
+        var notifications = new FakeModerationNotifications();
 
-        var exception = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(
-            CreateValidCommand() with { PublishNow = true }));
+        var result = await CreateHandler(notifications: notifications, audit: audit).HandleAsync(
+            CreateValidCommand() with { PublishNow = true });
 
-        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
-        Assert.Empty(_jobRepo.AddedJobs);
-        Assert.Empty(_recruiterRepo.Ledgers);
-        Assert.Equal(5, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
-        Assert.Equal(0, _unitOfWork.SaveChangesCallCount);
+        Assert.True(result.IsSuccess);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.True(job.IsHidden);
+        Assert.True(_unitOfWork.TransactionCommitted);
+        Assert.Contains(job.Id, notifications.PendingJobIds);
+        var adminAlert = Assert.Single(notifications.AdminGeminiFailures);
+        Assert.Equal("JOB", adminAlert.ContentType);
+        Assert.Equal(job.Id, adminAlert.ContentId);
+        Assert.Equal("AI_ANALYSIS_FAILED", adminAlert.ErrorCode);
+        var log = Assert.Single(audit.Logs);
+        Assert.Equal("AI_MODERATION_FAILED", log.EventType);
+        Assert.Equal(SystemLogLevel.Error, log.Level);
+        Assert.Contains("AI_ANALYSIS_FAILED", log.Message);
+    }
+
+    [Fact]
+    public async Task ProviderFailureRoutesJobToManagerQueueLogsSystemErrorAndNotifiesAdmins()
+    {
+        _aiClient.Failure = new HttpRequestException(
+            "HTTP 429 (RESOURCE_EXHAUSTED): Quota exceeded for Gemini API.",
+            null,
+            System.Net.HttpStatusCode.TooManyRequests);
+        var audit = new FakeSystemAudit();
+        var notifications = new FakeModerationNotifications();
+
+        var result = await CreateHandler(notifications: notifications, audit: audit).HandleAsync(
+            CreateValidCommand() with { PublishNow = true });
+
+        Assert.True(result.IsSuccess);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.True(job.IsHidden);
+        Assert.Equal(4, _recruiterRepo.Quotas["recruiter_test_1"].NormalPostsRemaining);
+        Assert.Contains(job.Id, notifications.PendingJobIds);
+        var adminAlert = Assert.Single(notifications.AdminGeminiFailures);
+        Assert.Equal("JOB", adminAlert.ContentType);
+        Assert.Equal(job.Id, adminAlert.ContentId);
+        Assert.Equal("HTTP_429", adminAlert.ErrorCode);
+        var log = Assert.Single(audit.Logs);
+        Assert.Equal("AI_MODERATION_FAILED", log.EventType);
+        Assert.Equal(SystemLogLevel.Error, log.Level);
+        Assert.Equal(429, log.StatusCode);
+        Assert.Contains("HTTP_429", log.Message);
+        Assert.Contains("RESOURCE_EXHAUSTED", log.DetailsJson!);
+    }
+
+    private sealed class FakeSystemAudit : ISystemAudit
+    {
+        public List<SystemLog> Logs { get; } = [];
+        public Task WriteAsync(SystemLog log, CancellationToken cancellationToken = default)
+        {
+            Logs.Add(log);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeModerationNotifications : IModerationNotificationService
+    {
+        public List<long> PendingJobIds { get; } = [];
+        public List<(string ContentType, long ContentId, string ErrorCode, string ErrorSummary)> AdminGeminiFailures { get; } = [];
+
+        public Task NotifyManagersPendingJobAsync(long jobId, string jobTitle, CancellationToken cancellationToken = default)
+        {
+            PendingJobIds.Add(jobId);
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobModeratedAsync(string recruiterId, long jobId, string jobTitle, string decision, string? note, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostModeratedAsync(string authorId, long postId, string contentSnippet, bool isHidden, string? reason, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task NotifyAdminsGeminiFailureAsync(
+            string contentType, long contentId, string contentLabel, string operation,
+            string errorCode, string errorSummary, string? providerDetail, CancellationToken cancellationToken = default)
+        {
+            AdminGeminiFailures.Add((contentType, contentId, errorCode, errorSummary));
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
@@ -785,5 +871,29 @@ public class CreateJobPostingHandlerTests
 
         Assert.True(result.IsSuccess);
         Assert.Single(_jobRepo.AddedJobs);
+    }
+
+    [Fact]
+    public async Task PublishNowWithPendingCoverImage_HoldsJobHiddenPendingAiImageModeration()
+    {
+        var command = CreateValidCommand() with
+        {
+            PublishNow = true,
+            HasPendingCoverImage = true
+        };
+
+        var result = await CreateHandler().HandleAsync(command);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(0, _aiClient.Calls);
+        var job = Assert.Single(_jobRepo.AddedJobs);
+        Assert.Equal(JobStatus.Open, job.Status);
+        Assert.Equal(JobAiModerationStatus.Pending, job.AiModerationStatus);
+        Assert.Equal(JobManagerModerationStatus.Pending, job.ManagerModerationStatus);
+        Assert.True(job.IsHidden);
+        Assert.False(CampusJob.Domain.Rules.JobPublicationRules.IsPublic(job, DateTime.UtcNow));
+        Assert.Equal("PENDING", result.Value.AiModerationStatus);
+        Assert.Equal("PENDING", result.Value.ManagerModerationStatus);
+        Assert.True(result.Value.QuotaConsumed);
     }
 }

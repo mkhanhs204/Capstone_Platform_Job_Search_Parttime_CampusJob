@@ -5,5 +5,6 @@ public record GeocodeResultDto(
     double Longitude,
     string InputAddress,
     string? FormattedAddress = null,
-    string? OldFormattedAddress = null
+    string? OldFormattedAddress = null,
+    bool IsFallback = false
 );

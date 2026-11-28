@@ -118,9 +118,11 @@ using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePrevie
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
 using CampusJob.Application.Features.Locations.Commands.ConvertAddress;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
+using CampusJob.Application.Features.Locations.Commands.ReverseGeocode;
 using CampusJob.Application.Features.Matching.Queries.GetMatchingJobs;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.Commands.DecideJobModeration;
 using CampusJob.Application.Features.Moderation.Commands.ModerationJobContent;
 using CampusJob.Application.Features.Moderation.Queries.GetHistoryJobs;
 using CampusJob.Application.Features.Moderation.Queries.GetPendingJobs;
@@ -151,6 +153,7 @@ using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
+using CampusJob.Application.Features.Report.Commands.UploadEvidenceImage;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
 using CampusJob.Application.Features.Report.Queries.GetReports;
 using CampusJob.Application.Features.Reviews.Queries.GetReviews;
@@ -165,7 +168,6 @@ using CampusJob.Application.Features.SystemLog.Query.GetSystemLogDetail;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogReport;
 using CampusJob.Application.Features.SystemLog.Query.GetSystemLogs;
 using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
-using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 using CampusJob.Application.Features.Users.Commands.UpdateUserAccountStatus;
 using CampusJob.Application.Features.Users.Queries.GetUserAccountDetail;
 using CampusJob.Application.Features.Users.Queries.GetUserAccounts;
@@ -310,8 +312,6 @@ public static class DependencyInjection
         services.AddScoped<CreateUserAccountHandler>();
         services.AddScoped<GetUserAccountDetailValidator>();
         services.AddScoped<GetUserAccountDetailHandler>();
-        services.AddScoped<UpdateUserAccountValidator>();
-        services.AddScoped<UpdateUserAccountHandler>();
         services.AddScoped<UpdateUserAccountStatusValidator>();
         services.AddScoped<UpdateUserAccountStatusHandler>();
 
@@ -353,6 +353,7 @@ public static class DependencyInjection
         // Reports
         services.AddScoped<CreateReportCommandValidator>();
         services.AddScoped<CreateReportHandler>();
+        services.AddScoped<UploadReportEvidenceImageHandler>();
         services.AddScoped<CreateModerationActionValidate>();
         services.AddScoped<CreateModerationActionHandler>();
         services.AddScoped<GetReportsValidator>();
@@ -375,6 +376,7 @@ public static class DependencyInjection
         // Categories, Locations & Jobs Discovery
         services.AddScoped<GeocodeAddressHandler>();
         services.AddScoped<ConvertAddressHandler>();
+        services.AddScoped<ReverseGeocodeHandler>();
         services.AddScoped<GetCategoriesHandler>();
         services.AddScoped<GetJobDetailHandler>();
         services.AddScoped<GetFeaturedJobsHandler>();
@@ -410,6 +412,7 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
         services.AddScoped<GetRecruiterCandidateCvAccessHandler>();
         services.AddScoped<GetCandidateHistoricalReviewsHandler>();
+        services.AddScoped<CampusJob.Application.Features.Reviews.Commands.ToggleReviewVisibility.ToggleReviewVisibilityHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<RecalculateFeaturedScoresHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();
@@ -434,6 +437,7 @@ public static class DependencyInjection
 
         services.AddScoped<ModerationJobContentValidator>();
         services.AddScoped<ModerationJobContentHandler>();
+        services.AddScoped<DecideJobModerationHandler>();
         services.AddScoped<AnalyzeJobValidator>();
         services.AddScoped<AnalyzeJobHandler>();
         services.AddScoped<GetPendingJobsHandler>();
@@ -452,6 +456,13 @@ public static class DependencyInjection
         services.AddScoped<MarkAllNotificationsAsReadHandler>();
         services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.RegisterDeviceTokenHandler>();
         services.AddScoped<CampusJob.Application.Features.Notifications.Commands.DeviceTokens.UnregisterDeviceTokenHandler>();
+
+        // Job Map Discovery (Mốc 1 & Mốc 2) & Journey Evaluation (Mốc 3)
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.SearchJobDiscovery.SearchJobDiscoveryHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetLocationJobs.GetLocationJobsHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetAreaCounts.GetAreaCountsHandler>();
+        services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetReferenceAreas.GetReferenceAreasHandler>();
+        services.AddScoped<CampusJob.Application.Features.Journeys.Queries.EvaluateJourney.EvaluateJourneyHandler>();
         return services;
     }
 }

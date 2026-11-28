@@ -184,13 +184,13 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("http", 503, 7406)]
-    [InlineData("timeout", 503, 7406)]
-    [InlineData("json", 503, 7406)]
-    [InlineData("invalid", 503, 7406)]
-    [InlineData("blocked", 503, 7406)]
-    [InlineData("failed", 503, 7406)]
-    public async Task AiFailuresReturnExpectedStatusAndNeverSavePost(string failure, int status, int code)
+    [InlineData("http")]
+    [InlineData("timeout")]
+    [InlineData("json")]
+    [InlineData("invalid")]
+    [InlineData("blocked")]
+    [InlineData("failed")]
+    public async Task AiFailuresQuarantinePostToManagerReviewQueue(string failure)
     {
         _client.DefaultRequestHeaders.Add("X-Test-Role", "JOBSEEKER");
         _ai.Failure = failure switch
@@ -211,11 +211,17 @@ public sealed class CommunityPostEndpointTests : IAsyncLifetime
 
         using var response = await _client.PostAsJsonAsync("/api/community/posts", new { content = "New post", type = 1 });
 
-        Assert.Equal(status, (int)response.StatusCode);
-        using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        Assert.Equal(code, error.RootElement.GetProperty("Code").GetInt32());
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var id = body.RootElement.GetProperty("id").GetInt64();
         Assert.Equal(1, _ai.Calls);
-        Assert.Equal(3, await CountPostsAsync());
+        Assert.Equal(4, await CountPostsAsync());
+
+        await using var scope = _app.Services.CreateAsyncScope();
+        var saved = await scope.ServiceProvider.GetRequiredService<CampusJobDbContext>().Posts.FindAsync(id);
+        Assert.NotNull(saved);
+        Assert.True(saved!.IsHidden);
+        Assert.Equal(PostModerationStatus.PendingReview, saved.ModerationStatus);
     }
 
     [Fact]

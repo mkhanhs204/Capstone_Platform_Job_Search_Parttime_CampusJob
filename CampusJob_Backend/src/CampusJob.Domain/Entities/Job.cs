@@ -16,6 +16,12 @@ public class Job : BaseEntity<long>
     public bool Urgent { get; set; } = false;
     public string Address { get; set; } = string.Empty;
     public Point Location { get; set; } = null!;
+    public string? ProvinceCode { get; set; }
+    public string? WardCode { get; set; }
+    public string? LegacyDistrictCode { get; set; }
+    public JobAreaResolutionSource AreaResolvedBy { get; set; } = JobAreaResolutionSource.Unresolved;
+    public JobLocationSource LocationSource { get; set; } = JobLocationSource.LegacyUnverified;
+    public DateTime? LocationConfirmedAtUtc { get; set; }
     public JobType JobType { get; set; } = JobType.SpecificShift;
     public int Vacancies { get; set; } = 1;
     public DateTime? Deadline { get; set; }

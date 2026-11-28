@@ -57,15 +57,6 @@ export interface CreateUserAccountPayload {
   phoneNumber?: string | null
 }
 
-export interface UpdateUserAccountPayload {
-  username: string
-  email: string
-  fullName: string
-  phoneNumber?: string | null
-  dateOfBirth?: string | null
-  gender?: UserGender | "" | null
-}
-
 export interface UpdateUserAccountStatusPayload {
   status: UserAccountStatus
   reason: string
@@ -92,10 +83,25 @@ export function normalizeUserStatus(raw?: string | null): UserAccountStatus {
   return "ACTIVE"
 }
 
+const TZ_SUFFIX_REGEX = /(Z|[+-]\d{2}:?\d{2})$/i
+
+export function parseUtcDate(iso?: string | null): Date | null {
+  if (!iso) return null
+  const trimmed = iso.trim()
+  if (!trimmed) return null
+  const hasTimePart = trimmed.includes("T") || trimmed.includes(" ")
+  const normalized =
+    hasTimePart && !TZ_SUFFIX_REGEX.test(trimmed)
+      ? `${trimmed.replace(" ", "T")}Z`
+      : trimmed
+  const d = new Date(normalized)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
 export function formatUtcDateVi(iso?: string | null): string {
   if (!iso) return "—"
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+  const d = parseUtcDate(iso)
+  if (!d) return iso
   return d.toLocaleDateString("vi-VN", {
     day: "2-digit",
     month: "2-digit",
@@ -105,24 +111,19 @@ export function formatUtcDateVi(iso?: string | null): string {
 
 export function formatUtcDateTimeVi(iso?: string | null): string {
   if (!iso) return "—"
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
-  return `${d.toLocaleDateString("vi-VN", {
+  const d = parseUtcDate(iso)
+  if (!d) return iso
+  const time = d.toLocaleTimeString("vi-VN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+  const date = d.toLocaleDateString("vi-VN", {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
-  })} ${d.toLocaleTimeString("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-  })}`
-}
-
-function mapGenderToBackendEnum(gender?: string | null): number | null {
-  const norm = (gender || "").trim().toUpperCase()
-  if (norm === "MALE") return 0
-  if (norm === "FEMALE") return 1
-  if (norm === "OTHER") return 2
-  return null
+  })
+  return `${time} · ${date}`
 }
 
 export const usersApi = {
@@ -170,21 +171,6 @@ export const usersApi = {
       phoneNumber: payload.phoneNumber?.trim() || null,
     })
     return data
-  },
-
-  /**
-   * Cập nhật thông tin tài khoản người dùng (dành cho System Admin)
-   */
-  async updateUser(id: string, payload: UpdateUserAccountPayload): Promise<void> {
-    await apiClient.put(`/users/${encodeURIComponent(id)}`, {
-      userId: id,
-      username: payload.username.trim(),
-      email: payload.email.trim(),
-      fullName: payload.fullName.trim(),
-      phoneNumber: payload.phoneNumber?.trim() || null,
-      dateOfBirth: payload.dateOfBirth || null,
-      gender: mapGenderToBackendEnum(payload.gender),
-    })
   },
 
   /**

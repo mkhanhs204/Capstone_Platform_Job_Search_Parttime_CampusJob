@@ -2824,5 +2824,25 @@ flowchart TD
 > **Điểm ưu việt của thiết kế tái cấu trúc:**
 > 1. **Zero Logic Drift:** Không còn sự sai lệch về điều kiện biên giữa Tạo tin và Cập nhật tin nhờ sử dụng chung lớp tĩnh `JobPostingValidationRules`.
 > 2. **Phòng thủ đa lớp (Defense-in-depth):** Mọi điều kiện biên đều được kiểm tra ngay trên Frontend để tạo phản hồi tức thì cho người dùng, đồng thời được chốt chặn nghiêm ngặt tại Backend nhằm ngăn chặn hoàn toàn việc bypass qua API trực tiếp.
-> 3. **Bảo toàn 100% kiểm thử:** Cả giải pháp Backend đều vượt qua toàn bộ **2.177 bài kiểm thử tự động** (1.484 Application tests, 46 Domain tests, 2 Architecture tests, 645 Integration tests).
+> 3. **Bảo toàn 100% kiểm thử:** Hệ thống vượt qua toàn bộ bộ test tự động liên quan (Application, TrackAsia Integration, Web Map Discovery và Flutter Mobile).
+
+---
+
+## 📍 Phụ Lục Cập Nhật (26/11/2026): Định Vị 2 Chiều, Reverse Geocoding & `LocationSource`
+
+Để đồng bộ hoàn toàn giữa **Đăng tin / Sửa tin Recruiter**, **Bản đồ quét việc (Job Map Discovery)** và **Địa chỉ Job Seeker** trên cả Backend, Web và Flutter Mobile, các quy tắc sau đã được bổ sung:
+
+1. **Endpoint Reverse Geocoding mới (`POST /api/locations/reverse-geocode`):**
+   - Nhận `{ "latitude": double, "longitude": double }` (kiểm tra `[-90, 90]`, `[-180, 180]`, chặn `NaN`/`Infinity`), gọi TrackAsia v2 `/api/v2/geocode/json?latlng={lat},{lng}&new_admin=true&include_old_admin=true&size=1` và trả về `GeocodeResultDto` kèm `IsFallback` (`true` khi thiếu API key, `false` khi gọi API thật).
+   - Dùng cho Mobile Recruiter (`recruiter_create_job_screen.dart`), Mobile Job Seeker (`edit_account_screen.dart`) khi chạm bản đồ/lấy GPS, và fallback tự điền địa chỉ trong `UpdateAddressHandler`.
+2. **Trường mới trong `POST /api/jobs` & `PUT /api/jobs/{id}`:**
+   - `LocationOrigin` (`Unchanged` | `RecruiterConfirmedPin` | `GeocodedAddress` | `FallbackCoordinate`, mặc định `Unchanged` khi sửa tin) và `IsGeocodeFallback` (`bool`, mặc định `false`).
+   - **Rule `BR-JMAP-01`:** Khi sửa tin mà không đổi địa chỉ/tọa độ (`LocationOrigin = Unchanged`), `UpdateJobPostingHandler` giữ nguyên `Location`, `LocationSource`, `LocationConfirmedAtUtc` và mã khu vực cũ.
+   - **Rule `P1-1`:** Khi đổi `Address` mới nhưng tọa độ gửi lên giống tọa độ cũ và không có `RecruiterConfirmedPin`, BE từ chối tọa độ cũ và tự động geocode lại `newAddress` + gọi `IAdminAreaResolver` cập nhật `ProvinceCode`, `WardCode`, `LegacyDistrictCode`.
+3. **Trường mới trả về trong `GET /api/jobs/{id}/manage` (`RecruiterJobDetailDto`):**
+   - Bổ sung `LocationSource`, `LocationConfirmedAtUtc`, `ProvinceCode`, `WardCode`, `LegacyDistrictCode`.
+   - Web (`JobForm.tsx`) và Mobile (`recruiter_create_job_screen.dart`) chỉ hiển thị badge xanh **`✓ Đã xác thực bản đồ`** khi `locationSource == RECRUITER_CONFIRMED_PIN`, còn lại hiển thị **`📍 Vị trí ước tính`**; đồng thời chặn nạp tọa độ fallback (`isFallback == true`) vào form/bản đồ.
+4. **Luồng tin làm việc từ xa (`IsRemote = true`):**
+   - BE gán `LocationSource = FallbackCoordinate` và để trống mã tỉnh/phường; bản đồ quét việc loại tin `IsRemote = true` khỏi tập ghim tọa độ nhưng đếm và hiển thị riêng trong cụm `+N Online`.
+
 

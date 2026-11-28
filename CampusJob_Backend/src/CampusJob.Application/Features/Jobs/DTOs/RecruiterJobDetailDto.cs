@@ -42,6 +42,11 @@ public record RecruiterJobDetailDto
     public string Address { get; init; } = string.Empty;
     public double Latitude { get; init; }
     public double Longitude { get; init; }
+    public JobLocationSource LocationSource { get; init; } = JobLocationSource.LegacyUnverified;
+    public DateTime? LocationConfirmedAtUtc { get; init; }
+    public string? ProvinceCode { get; init; }
+    public string? WardCode { get; init; }
+    public string? LegacyDistrictCode { get; init; }
     public decimal? Salary { get; init; }
     public SalaryType SalaryType { get; init; }
     public JobStatus Status { get; init; }
@@ -50,6 +55,10 @@ public record RecruiterJobDetailDto
     public decimal? AiConfidenceScore { get; init; }
     public JobManagerModerationStatus ManagerModerationStatus { get; init; }
     public string? ModerationReason { get; init; }
+    public string? ModerationReasonSource { get; init; }
+    public string? AiModerationReason { get; init; }
+    public string? ManagerModerationNote { get; init; }
+    public bool IsResubmittedAfterChangesRequested { get; init; }
     public DateTime CreatedAtUtc { get; init; }
     public DateTime? ExpiredAtUtc { get; init; }
     public JobType JobType { get; init; } = JobType.SpecificShift;

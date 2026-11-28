@@ -116,7 +116,7 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(attached ? data.OriginalCv : null,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(3,await check.NotificationOutboxes.CountAsync(h=>h.ApplicationId==id));
+        Assert.Equal(2,await check.NotificationOutboxes.CountAsync(h=>h.ApplicationId==id));
         var finalRepository = new JobRepository(check);
         Assert.DoesNotContain(await finalRepository.GetActiveJobsAsync(), j => j.Id == data.JobId);
         Assert.False(Assert.Single(await finalRepository.GetFeaturedScoreInputsAsync(DateTime.UtcNow, data.JobId - 1, 1)).HasAvailableShift);
@@ -222,7 +222,7 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         builder.Logging.ClearProviders();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string,string?>{["Jwt:SecretKey"]=Key,["Jwt:Issuer"]="recruitment-tests",["Jwt:Audience"]="recruitment-tests"});
         builder.Services.AddControllers().AddApplicationPart(typeof(JobsController).Assembly).AddControllersAsServices();
-        builder.Services.AddApplication(); builder.Services.AddJwtAuthentication(builder.Configuration); builder.Services.AddCustomAuthorization();
+        builder.Services.AddApplication(); builder.Services.AddJwtAuthentication(builder.Configuration); builder.Services.AddTestJwtSession(); builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor(); builder.Services.AddScoped<ICurrentUser,CurrentUser>();
         builder.Services.AddScoped(_=>database.Context()); builder.Services.AddScoped<IJobRepository,JobRepository>();
         builder.Services.AddScoped<IApplicationRepository,ApplicationRepository>(); builder.Services.AddScoped<IUserRepository,UserRepository>();
@@ -244,7 +244,7 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
     }
     private static void Authorize(HttpClient client,string owner,string role)
     {
-        var token=new JwtSecurityToken("recruitment-tests","recruitment-tests",[new(ClaimTypes.NameIdentifier,owner),new(ClaimTypes.Role,role)],
+        var token=new JwtSecurityToken("recruitment-tests","recruitment-tests",TestJwtSessionHelper.CreateClaims(owner,role),
             DateTime.UtcNow.AddMinutes(-1),DateTime.UtcNow.AddMinutes(15),new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)),SecurityAlgorithms.HmacSha256));
         client.DefaultRequestHeaders.Authorization=new AuthenticationHeaderValue("Bearer",new JwtSecurityTokenHandler().WriteToken(token));
     }

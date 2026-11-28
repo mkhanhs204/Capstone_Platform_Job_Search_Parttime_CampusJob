@@ -6,7 +6,7 @@ namespace CampusJob.Application.Features.Report.Commands.CreateReport;
 
 public sealed class CreateReportCommandValidator
 {
-    public (ReportTargetType Type, string TargetId, string Reason) Validate(CreateReportCommand command)
+    public (ReportTargetType Type, string TargetId, string Reason, IReadOnlyList<string> EvidenceImageUrls) Validate(CreateReportCommand command)
     {
         if (!command.TargetType.HasValue || !Enum.IsDefined(command.TargetType.Value))
             throw new AppException(ErrorCode.ReportTargetTypeInvalid);
@@ -28,6 +28,32 @@ public sealed class CreateReportCommandValidator
         var reason = command.Reason.Trim();
         if (reason.Length > 1000)
             throw new AppException(ErrorCode.ReportReasonTooLong);
-        return (command.TargetType.Value, targetId, reason);
+
+        if (command.EvidenceImageUrls is null || command.EvidenceImageUrls.Count == 0)
+            return (command.TargetType.Value, targetId, reason, Array.Empty<string>());
+
+        if (command.EvidenceImageUrls.Count > ReportEvidenceSerializer.MaxEvidenceImages)
+            throw new AppException(ErrorCode.ReportEvidenceInvalid);
+
+        var normalizedUrls = new List<string>(command.EvidenceImageUrls.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var rawUrl in command.EvidenceImageUrls)
+        {
+            if (string.IsNullOrWhiteSpace(rawUrl))
+                throw new AppException(ErrorCode.ReportEvidenceInvalid);
+
+            var trimmed = rawUrl.Trim();
+            if (trimmed.Length > ReportEvidenceSerializer.MaxImageUrlLength ||
+                !Uri.TryCreate(trimmed, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+            {
+                throw new AppException(ErrorCode.ReportEvidenceInvalid);
+            }
+
+            if (seen.Add(trimmed))
+                normalizedUrls.Add(trimmed);
+        }
+
+        return (command.TargetType.Value, targetId, reason, normalizedUrls);
     }
 }

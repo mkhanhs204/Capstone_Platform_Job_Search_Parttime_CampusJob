@@ -1,3 +1,4 @@
+using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Abstractions.ExternalServices;
@@ -141,34 +142,43 @@ public class PostHandlerTests
     [InlineData(false, AiAnalysisStatus.Failed)]
     [InlineData(true, AiAnalysisStatus.Blocked)]
     [InlineData(true, AiAnalysisStatus.Failed)]
-    public async Task CreateAndUpdate_RejectUnavailableModerationWithoutSaving(
+    public async Task CreateAndUpdate_RouteUnavailableOrBlockedModerationToManagerReview(
         bool update, AiAnalysisStatus status)
     {
         var store = new Store();
         store.AiClient.Response = new(status, Array.Empty<AiFinding>(), "Analysis unavailable.");
 
-        var exception = await Assert.ThrowsAsync<AppException>(() =>
-            HandleAsync(store, update, "Updated content", PostType.Warning));
+        await HandleAsync(store, update, "Updated content", PostType.Warning);
 
-        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
-        Assert.Equal(ErrorType.Unavailable, exception.ErrorCode.Type);
-        Assert.Equal("Content moderation is currently unavailable. Please try again later.", exception.Message);
-        Assert.Equal(0, store.Adds);
-        Assert.Equal(0, store.Saves);
-        Assert.Equal("Original", store.Post!.Content);
-        Assert.Equal(PostType.Experience, store.Post.Type);
+        Assert.Equal(update ? 0 : 1, store.Adds);
+        Assert.Equal(1, store.Saves);
+        Assert.True(store.Post!.IsHidden);
+        Assert.Equal(PostModerationStatus.PendingReview, store.Post.ModerationStatus);
+        Assert.Equal("Updated content", store.Post.Content);
+        Assert.Equal(PostType.Warning, store.Post.Type);
+
+        if (status == AiAnalysisStatus.Failed)
+        {
+            var log = Assert.Single(store.AuditLogs);
+            Assert.Equal("AI_MODERATION_FAILED", log.EventType);
+            Assert.Equal(SystemLogLevel.Error, log.Level);
+            var alert = Assert.Single(store.AdminGeminiFailures);
+            Assert.Equal("POST", alert.ContentType);
+            Assert.Equal("AI_ANALYSIS_FAILED", alert.ErrorCode);
+        }
     }
 
     [Theory]
-    [InlineData(false, "http")]
-    [InlineData(true, "http")]
-    [InlineData(false, "timeout")]
-    [InlineData(true, "timeout")]
-    [InlineData(false, "json")]
-    [InlineData(true, "json")]
-    [InlineData(false, "invalid")]
-    [InlineData(true, "invalid")]
-    public async Task CreateAndUpdate_ReturnUnavailableForProviderFailureWithoutSaving(bool update, string failureKind)
+    [InlineData(false, "http", "HTTP_429")]
+    [InlineData(true, "http", "HTTP_429")]
+    [InlineData(false, "timeout", "TIMEOUT")]
+    [InlineData(true, "timeout", "TIMEOUT")]
+    [InlineData(false, "json", "INVALID_JSON")]
+    [InlineData(true, "json", "INVALID_JSON")]
+    [InlineData(false, "invalid", "INVALID_RESPONSE")]
+    [InlineData(true, "invalid", "INVALID_RESPONSE")]
+    public async Task CreateAndUpdate_RouteProviderFailureToManagerQueueLogSystemErrorAndNotifyAdmins(
+        bool update, string failureKind, string expectedErrorCode)
     {
         var store = new Store();
         store.AiClient.Failure = failureKind switch
@@ -180,15 +190,29 @@ public class PostHandlerTests
             _ => throw new ArgumentOutOfRangeException(nameof(failureKind))
         };
 
-        var exception = await Assert.ThrowsAsync<AppException>(() =>
-            HandleAsync(store, update, "Updated content", PostType.Tip));
+        await HandleAsync(store, update, "Updated content", PostType.Tip);
 
-        Assert.Same(ErrorCode.AiModerationUnavailable, exception.ErrorCode);
-        Assert.Equal(ErrorType.Unavailable, exception.ErrorCode.Type);
-        Assert.Equal(0, store.Adds);
-        Assert.Equal(0, store.Saves);
-        Assert.Equal("Original", store.Post!.Content);
-        Assert.Equal(PostType.Experience, store.Post.Type);
+        Assert.Equal(update ? 0 : 1, store.Adds);
+        Assert.Equal(1, store.Saves);
+        Assert.True(store.Post!.IsHidden);
+        Assert.Equal(PostModerationStatus.PendingReview, store.Post.ModerationStatus);
+        Assert.Equal("Updated content", store.Post.Content);
+        Assert.Equal(PostType.Tip, store.Post.Type);
+
+        if (update)
+            Assert.Equal(1, store.ManagerPostUpdatedAlerts);
+        else
+            Assert.Contains(store.Post.Id, store.ManagerPendingPostIds);
+
+        var log = Assert.Single(store.AuditLogs);
+        Assert.Equal("AI_MODERATION_FAILED", log.EventType);
+        Assert.Equal(SystemLogLevel.Error, log.Level);
+        Assert.Contains(expectedErrorCode, log.Message);
+
+        var alert = Assert.Single(store.AdminGeminiFailures);
+        Assert.Equal("POST", alert.ContentType);
+        Assert.Equal(store.Post.Id, alert.ContentId);
+        Assert.Equal(expectedErrorCode, alert.ErrorCode);
     }
 
     [Theory]
@@ -250,21 +274,52 @@ public class PostHandlerTests
         var analyzer = new AnalyzeContentPostHandler(store.AiClient, store);
         if (update)
         {
-            var result = await new UpdatePostHandler(store, store, new UpdatePostCommandValidator(), analyzer)
+            var result = await new UpdatePostHandler(store, store, new UpdatePostCommandValidator(), analyzer, store, store)
                 .HandleAsync(1, new() { Content = content, Type = type }, userId, cancellationToken);
             Assert.True(result.IsSuccess);
         }
         else
         {
-            var result = await new CreatePostHandler(store, store, new CreatePostCommandValidator(), analyzer)
+            var result = await new CreatePostHandler(store, store, new CreatePostCommandValidator(), analyzer, store, store)
                 .HandleAsync(new() { Content = content, Type = type }, userId, cancellationToken);
             Assert.True(result.IsSuccess);
             Assert.Equal(10, result.Value.Id);
         }
     }
 
-    private sealed class Store : IPostRepository, IUnitOfWork, IContentModerationPolicyRepository
+    private sealed class Store : IPostRepository, IUnitOfWork, IContentModerationPolicyRepository, ISystemAudit, IModerationNotificationService
     {
+        public List<SystemLog> AuditLogs { get; } = [];
+        public List<long> ManagerPendingPostIds { get; } = [];
+        public int ManagerPostUpdatedAlerts { get; private set; }
+        public List<(string ContentType, long ContentId, string ErrorCode, string ErrorSummary)> AdminGeminiFailures { get; } = [];
+
+        public Task WriteAsync(SystemLog log, CancellationToken cancellationToken = default)
+        {
+            AuditLogs.Add(log);
+            return Task.CompletedTask;
+        }
+
+        public Task NotifyManagersPendingJobAsync(long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyManagersPendingPostAsync(long postId, string contentSnippet, CancellationToken cancellationToken = default)
+        {
+            ManagerPendingPostIds.Add(postId);
+            return Task.CompletedTask;
+        }
+        public Task NotifyManagersPostUpdatedByAuthorAsync(long postId, string contentSnippet, PostModerationStatus aiDecisionStatus, PostModerationStatus effectiveStatus, bool isHidden, CancellationToken cancellationToken = default)
+        {
+            ManagerPostUpdatedAlerts++;
+            return Task.CompletedTask;
+        }
+        public Task NotifyAdminsGeminiFailureAsync(string contentType, long contentId, string contentLabel, string operation, string errorCode, string errorSummary, string? providerDetail, CancellationToken cancellationToken = default)
+        {
+            AdminGeminiFailures.Add((contentType, contentId, errorCode, errorSummary));
+            return Task.CompletedTask;
+        }
+        public Task NotifyAuthorPostPendingReviewAsync(string authorId, long postId, string contentSnippet, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobPendingReviewAsync(string recruiterId, long jobId, string jobTitle, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyRecruiterJobModeratedAsync(string recruiterId, long jobId, string jobTitle, string decision, string? note, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task NotifyAuthorPostModeratedAsync(string authorId, long postId, string contentSnippet, bool isHidden, string? reason, string? managerId = null, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<IReadOnlyList<ModerationRule>> GetActiveAsync(ModerationRuleRuleScope scope, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<ModerationRule>>([new() { Id = 1, RuleScope = ModerationRuleRuleScope.Post, ConfidenceThreshold = 90m, ModerationAction = ModerationRuleModerationAction.PendingReview }]);
         public AiClientStub AiClient { get; } = new();

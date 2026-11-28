@@ -448,7 +448,11 @@ public class JobRepository : IJobRepository
             query = status.Value switch
             {
                 JobStatus.Open => query.Where(j =>
-                    j.Status == JobStatus.Open && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc)),
+                    j.Status == JobStatus.Open
+                    && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc)
+                    && (moderationFilter.HasValue
+                        || (j.AiModerationStatus != JobAiModerationStatus.Rejected
+                            && j.ManagerModerationStatus != JobManagerModerationStatus.Rejected))),
                 JobStatus.Expired => query.Where(j =>
                     j.Status == JobStatus.Expired ||
                     (j.Status == JobStatus.Open && j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc <= nowUtc)),
@@ -781,6 +785,19 @@ public class JobRepository : IJobRepository
             .OrderByDescending(m => m.CreatedAtUtc)
             .ThenByDescending(m => m.Id)
             .Select(m => m.Reason)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<LatestJobModerationActionInfo?> GetLatestModerationActionAsync(long jobId, CancellationToken cancellationToken = default)
+    {
+        var targetId = jobId.ToString(CultureInfo.InvariantCulture);
+        return await _dbContext.ModerationActions
+            .AsNoTracking()
+            .Where(m => m.ContentType == ModerationActionContentType.Job
+                && m.TargetId == targetId)
+            .OrderByDescending(m => m.CreatedAtUtc)
+            .ThenByDescending(m => m.Id)
+            .Select(m => new LatestJobModerationActionInfo(m.Reason, m.NewStatus, m.CreatedAtUtc))
             .FirstOrDefaultAsync(cancellationToken);
     }
 

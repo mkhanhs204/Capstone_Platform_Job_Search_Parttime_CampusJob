@@ -1,7 +1,20 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../core/constants/app_colors.dart';
 import '../providers/application_provider.dart';
+
+class _PickedEvidenceImage {
+  _PickedEvidenceImage({
+    required this.bytes,
+    required this.fileName,
+  });
+
+  final Uint8List bytes;
+  final String fileName;
+  String? uploadedUrl;
+}
 
 /// Hiển thị BottomSheet báo cáo vi phạm gọn gàng (Người dùng / Tin tuyển dụng / Đơn ứng tuyển / Bài viết / Bình luận)
 Future<void> showReportDialog(
@@ -9,6 +22,7 @@ Future<void> showReportDialog(
   required String targetType, // 'USER' | 'JOB' | 'APPLICATION' | 'REVIEW' | 'POST' | 'COMMENT'
   required String targetId,
   required String targetLabel,
+  bool isCandidateHired = false,
 }) async {
   final normalizedType = targetType.trim().toUpperCase();
   final presets = switch (normalizedType) {
@@ -17,13 +31,18 @@ Future<void> showReportDialog(
         'Có dấu hiệu lừa đảo hoặc thu phí ứng viên',
         'Nội dung không phù hợp / vi phạm quy định',
       ],
-    'APPLICATION' => const [
-        'Ứng viên bùng ca / Không bàn giao sản phẩm và không thể liên lạc',
-        'Gian lận hồ sơ / Cung cấp giấy tờ hoặc thông tin liên lạc giả mạo',
-        'Thái độ bất lịch sự / Hành vi quấy rối hoặc đe dọa tại nơi làm việc',
-        'Đòi hỏi thanh toán sai quy định hoặc không đúng thỏa thuận ứng tuyển',
-        'Vi phạm nội quy an toàn lao động / Quy định nơi làm việc',
-      ],
+    'APPLICATION' => isCandidateHired
+        ? const [
+            'Bùng ca / Không đến làm việc',
+            'Thông tin hồ sơ không trung thực',
+            'Thái độ không phù hợp / Quấy rối',
+            'Vi phạm nội quy / Gây thiệt hại',
+          ]
+        : const [
+            'Thông tin hồ sơ / CV giả mạo',
+            'Spam đơn ứng tuyển / Tài khoản ảo',
+            'Nội dung CV / Lời nhắn không phù hợp',
+          ],
     'USER' => const [
         'Tài khoản giả mạo / có dấu hiệu lừa đảo',
         'Quấy rối / ngôn từ xúc phạm người khác',
@@ -39,6 +58,10 @@ Future<void> showReportDialog(
   String selectedReason = presets.first;
   final customCtrl = TextEditingController();
   final detailsCtrl = TextEditingController();
+  final picker = ImagePicker();
+  final pickedImages = <_PickedEvidenceImage>[];
+  const maxImages = 1;
+  const maxImageBytes = 5 * 1024 * 1024;
   bool useCustom = false;
   bool submitting = false;
   String? inlineError;
@@ -282,6 +305,175 @@ Future<void> showReportDialog(
                               ),
                             ),
                           ),
+                          const SizedBox(height: 10),
+                          const Text(
+                            'Ảnh làm bằng chứng (không bắt buộc)',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.navy,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          if (pickedImages.length < maxImages)
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: submitting
+                                        ? null
+                                        : () async {
+                                            final file = await picker.pickImage(
+                                              source: ImageSource.gallery,
+                                              imageQuality: 85,
+                                            );
+                                            if (file == null) return;
+                                            final bytes =
+                                                await file.readAsBytes();
+                                            if (bytes.length > maxImageBytes) {
+                                              setModalState(() {
+                                                inlineError =
+                                                    'Ảnh bằng chứng không được vượt quá 5 MB.';
+                                              });
+                                              return;
+                                            }
+                                            setModalState(() {
+                                              inlineError = null;
+                                              pickedImages
+                                                ..clear()
+                                                ..add(
+                                                  _PickedEvidenceImage(
+                                                    bytes: bytes,
+                                                    fileName: file.name.isNotEmpty
+                                                        ? file.name
+                                                        : 'evidence_${DateTime.now().millisecondsSinceEpoch}.jpg',
+                                                  ),
+                                                );
+                                            });
+                                          },
+                                    icon: const Icon(
+                                      Icons.photo_library_outlined,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'Chọn từ thư viện',
+                                      style: TextStyle(fontSize: 12.5),
+                                    ),
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 10,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                OutlinedButton.icon(
+                                  onPressed: submitting
+                                      ? null
+                                      : () async {
+                                          final file = await picker.pickImage(
+                                            source: ImageSource.camera,
+                                            imageQuality: 85,
+                                          );
+                                          if (file == null) return;
+                                          final bytes =
+                                              await file.readAsBytes();
+                                          if (bytes.length > maxImageBytes) {
+                                            setModalState(() {
+                                              inlineError =
+                                                  'Mỗi ảnh bằng chứng không được vượt quá 5 MB.';
+                                            });
+                                            return;
+                                          }
+                                          setModalState(() {
+                                            inlineError = null;
+                                            pickedImages.add(
+                                              _PickedEvidenceImage(
+                                                bytes: bytes,
+                                                fileName: file.name.isNotEmpty
+                                                    ? file.name
+                                                    : 'evidence_${DateTime.now().millisecondsSinceEpoch}.jpg',
+                                              ),
+                                            );
+                                          });
+                                        },
+                                  icon: const Icon(
+                                    Icons.camera_alt_outlined,
+                                    size: 16,
+                                  ),
+                                  label: const Text(
+                                    'Chụp ảnh',
+                                    style: TextStyle(fontSize: 12.5),
+                                  ),
+                                  style: OutlinedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 10,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          if (pickedImages.isEmpty) ...[
+                            const SizedBox(height: 5),
+                            const Text(
+                              'Bạn có thể đính kèm tối đa 1 ảnh chụp màn hình hoặc bằng chứng liên quan (không bắt buộc).',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 8),
+                            SizedBox(
+                              height: 76,
+                              child: ListView.separated(
+                                scrollDirection: Axis.horizontal,
+                                itemCount: pickedImages.length,
+                                separatorBuilder: (_, _) =>
+                                    const SizedBox(width: 8),
+                                itemBuilder: (_, index) {
+                                  final item = pickedImages[index];
+                                  return Stack(
+                                    children: [
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.memory(
+                                          item.bytes,
+                                          width: 76,
+                                          height: 76,
+                                          fit: BoxFit.cover,
+                                        ),
+                                      ),
+                                      if (!submitting)
+                                        Positioned(
+                                          top: 3,
+                                          right: 3,
+                                          child: GestureDetector(
+                                            onTap: () => setModalState(() {
+                                              pickedImages.removeAt(index);
+                                            }),
+                                            child: Container(
+                                              width: 20,
+                                              height: 20,
+                                              decoration: const BoxDecoration(
+                                                color: Colors.black87,
+                                                shape: BoxShape.circle,
+                                              ),
+                                              child: const Icon(
+                                                Icons.close_rounded,
+                                                size: 13,
+                                                color: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  );
+                                },
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -355,10 +547,36 @@ Future<void> showReportDialog(
                                     });
                                     final appProvider =
                                         context.read<ApplicationProvider>();
+                                    final uploadedUrls = <String>[];
+                                    for (final item in pickedImages) {
+                                      if (item.uploadedUrl != null &&
+                                          item.uploadedUrl!.isNotEmpty) {
+                                        uploadedUrls.add(item.uploadedUrl!);
+                                        continue;
+                                      }
+                                      final url = await appProvider
+                                          .uploadReportEvidenceImage(
+                                        bytes: item.bytes,
+                                        fileName: item.fileName,
+                                      );
+                                      if (url == null || url.isEmpty) {
+                                        if (!ctx.mounted) return;
+                                        setModalState(() {
+                                          submitting = false;
+                                          inlineError = appProvider
+                                                  .errorMessage ??
+                                              'Không thể tải ảnh bằng chứng lên. Vui lòng thử lại.';
+                                        });
+                                        return;
+                                      }
+                                      item.uploadedUrl = url;
+                                      uploadedUrls.add(url);
+                                    }
                                     final ok = await appProvider.submitReport(
                                       targetType: normalizedType,
                                       targetId: targetId,
                                       reason: combinedReason,
+                                      evidenceImageUrls: uploadedUrls,
                                     );
                                     if (!ctx.mounted) return;
                                     if (ok) {

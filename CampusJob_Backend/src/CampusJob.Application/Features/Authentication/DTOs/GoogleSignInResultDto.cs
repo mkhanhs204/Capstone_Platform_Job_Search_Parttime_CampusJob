@@ -6,4 +6,5 @@ public sealed record GoogleSignInResultDto(
     string? Ticket = null,
     string? Email = null,
     string? FullName = null,
-    DateTime? ExpiresAtUtc = null);
+    DateTime? ExpiresAtUtc = null,
+    string? BindingToken = null);

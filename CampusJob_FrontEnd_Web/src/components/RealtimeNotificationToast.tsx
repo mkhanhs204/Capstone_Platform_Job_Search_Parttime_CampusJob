@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react"
+import { formatUtcDateTimeVi } from "../api"
 import { onRealtimeNotification, type RealtimeNotificationEvent } from "../services/realtimeNotifications"
 import { navigate } from "../routing"
-import { useStore } from "../store"
+import { ractions, useStore } from "../store"
 
 export function RealtimeNotificationToast() {
   const { user } = useStore()
@@ -12,6 +13,9 @@ export function RealtimeNotificationToast() {
     const unsubscribe = onRealtimeNotification((event) => {
       setCurrentToast({ ...event, ownerId: user?.id })
       setVisible(true)
+      if (user?.role === "recruiter" && event.payload?.quotaRefunded === true) {
+        void ractions.fetchQuota?.()
+      }
     })
     const reset = () => { setVisible(false); setCurrentToast(null) }
     window.addEventListener("cjs-notification-session-reset", reset)
@@ -20,7 +24,7 @@ export function RealtimeNotificationToast() {
       unsubscribe()
       window.removeEventListener("cjs-notification-session-reset", reset)
     }
-  }, [user?.id])
+  }, [user?.id, user?.role])
 
   useEffect(() => {
     if (!currentToast) return
@@ -47,7 +51,15 @@ export function RealtimeNotificationToast() {
         const ids = Array.isArray(p.jobIds) ? p.jobIds.join(",") : ""
         return `#/jobs?tab=matching&minScore=${p.minScore}${ids ? `&alertJobs=${ids}` : ""}`
       }
-      if (p.jobId != null) return `#/job/${p.jobId}`
+      if (p.jobId != null) {
+        if (user?.role === "recruiter" && event.notificationType === "JOB_MODERATION") {
+          const decision = String(p.decision ?? p.status ?? "").toUpperCase()
+          return decision === "CHANGES_REQUESTED"
+            ? `#/r/edit/${p.jobId}`
+            : `#/r/job/${p.jobId}`
+        }
+        return `#/job/${p.jobId}`
+      }
     }
     return "#/notifications"
   }
@@ -103,7 +115,13 @@ export function RealtimeNotificationToast() {
               <span className="text-[11px] font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
                 Thông báo mới
               </span>
-              <span className="text-xs text-neutral-400">Vừa xong</span>
+              <span className="inline-flex items-center gap-1 text-xs font-medium tabular-nums text-neutral-500">
+                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" />
+                  <polyline points="12 6 12 12 16 14" />
+                </svg>
+                {formatUtcDateTimeVi(currentToast.timestamp)}
+              </span>
             </div>
 
             <h4 className="mt-1 text-sm font-semibold text-neutral-900 line-clamp-1">

@@ -12,6 +12,7 @@ import '../../core/utils/date_formatter.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import 'recruiter_packages_screen.dart';
@@ -66,7 +67,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   double? _latitude;
   double? _longitude;
   bool _isMapVerified = false;
+  String _locationOrigin = 'GeocodedAddress';
+  bool _isGeocodeFallback = false;
   bool _geocoding = false;
+  String _lastAddressTrimmed = '';
 
   AutovalidateMode _fieldValidateMode(String fieldKey, int step) {
     return (_touchedFields.contains(fieldKey) || _attemptedSteps.contains(step))
@@ -320,12 +324,19 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       _descriptionController.text = job.description;
       _requirementsController.text = job.requirements ?? '';
       _addressController.text = job.address;
+      _lastAddressTrimmed = job.address.trim();
+      _locationOrigin = 'Unchanged';
+      _isGeocodeFallback = false;
       if (job.latitude != null &&
           job.longitude != null &&
           (job.latitude != 0 || job.longitude != 0)) {
+        final srcUpper = (job.locationSource ?? '').trim().toUpperCase();
         _latitude = job.latitude;
         _longitude = job.longitude;
-        _isMapVerified = true;
+        _isMapVerified = srcUpper == 'RECRUITER_CONFIRMED_PIN' ||
+            srcUpper == 'RECRUITERCONFIRMEDPIN';
+        _isGeocodeFallback = srcUpper == 'FALLBACK_COORDINATE' ||
+            srcUpper == 'FALLBACKCOORDINATE';
       }
       if (job.salary != null) {
         _salaryController.text = job.salary!.toStringAsFixed(0);
@@ -544,40 +555,61 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
     setState(() {
       _addressController.text = companyAddr;
+      _lastAddressTrimmed = companyAddr.trim();
       _touchedFields.add('address');
+      _latitude = null;
+      _longitude = null;
       _isMapVerified = false;
+      _locationOrigin = 'GeocodedAddress';
+      _isGeocodeFallback = false;
       _geocoding = true;
     });
     final geo = await rec.geocodeAddress(companyAddr);
     if (!mounted) return;
     setState(() {
       _geocoding = false;
-      if (geo != null) {
+      if (geo != null && geo.isFallback) {
+        _latitude = null;
+        _longitude = null;
+        _isMapVerified = false;
+        _isGeocodeFallback = true;
+        _locationOrigin = 'FallbackCoordinate';
+      } else if (geo != null) {
         _latitude = geo.latitude;
         _longitude = geo.longitude;
         _isMapVerified = false;
+        _isGeocodeFallback = false;
+        _locationOrigin = 'GeocodedAddress';
       }
     });
     _showNotice(
-      geo != null
-          ? 'Đã lấy địa chỉ trong hồ sơ & ước tính tọa độ. Bạn nên kiểm tra lại trên bản đồ!'
-          : 'Đã lấy địa chỉ trong hồ sơ.',
-      color: AppColors.success,
+      geo == null
+          ? 'Đã lấy địa chỉ trong hồ sơ.'
+          : (geo.isFallback
+              ? 'Đã lấy địa chỉ trong hồ sơ nhưng chưa định vị tự động được. Vui lòng bấm "Chọn trên bản đồ" để chấm vị trí!'
+              : 'Đã lấy địa chỉ trong hồ sơ & ước tính tọa độ. Bạn nên kiểm tra lại trên bản đồ!'),
+      color: (geo != null && geo.isFallback)
+          ? AppColors.warning
+          : AppColors.success,
     );
   }
 
   Future<void> _pickOnMap() async {
     final rec = context.read<RecruiterProvider>();
-    double initLat = _latitude ?? 21.0285;
-    double initLng = _longitude ?? 105.8542;
+    double initLat = (!_isGeocodeFallback && _latitude != null)
+        ? _latitude!
+        : 21.0285;
+    double initLng = (!_isGeocodeFallback && _longitude != null)
+        ? _longitude!
+        : 105.8542;
 
-    if ((_latitude == null || _longitude == null) &&
+    if ((_latitude == null || _longitude == null || _isGeocodeFallback) &&
         _addressController.text.trim().length >= 5) {
       setState(() => _geocoding = true);
       final geo = await rec.geocodeAddress(_addressController.text.trim());
       if (!mounted) return;
       setState(() => _geocoding = false);
-      if (geo != null) {
+      if (geo != null && !geo.isFallback) {
         initLat = geo.latitude;
         initLng = geo.longitude;
       }
@@ -589,6 +621,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         TextEditingController(text: _addressController.text.trim());
     bool locatingInSheet = false;
     bool searchingInSheet = false;
+    bool reverseGeocodingInSheet = false;
+    int reverseRequestSeq = 0;
     bool useGoogleMaps = true;
     String? searchedAddress;
     String? searchError;
@@ -597,11 +631,31 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         await showModalBottomSheet<({LatLng point, String? address})>(
       context: context,
       isScrollControlled: true,
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (ctx, setModalState) {
+          Future<void> runReverseGeocode(LatLng point) async {
+            final reqId = ++reverseRequestSeq;
+            setModalState(() {
+              reverseGeocodingInSheet = true;
+              searchedAddress = null;
+              searchError = null;
+            });
+            final addr =
+                await rec.reverseGeocode(point.latitude, point.longitude);
+            if (!ctx.mounted || reqId != reverseRequestSeq) return;
+            setModalState(() {
+              reverseGeocodingInSheet = false;
+              if (addr != null && addr.isNotEmpty) {
+                searchedAddress = addr;
+                searchCtrl.text = addr;
+              }
+            });
+          }
+
           Future<void> runMapSearch() async {
             final q = searchCtrl.text.trim();
             if (q.length < 3) {
@@ -611,15 +665,17 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
               return;
             }
             FocusScope.of(ctx).unfocus();
+            reverseRequestSeq++;
             setModalState(() {
               searchingInSheet = true;
+              reverseGeocodingInSheet = false;
               searchError = null;
             });
             final geo = await rec.geocodeAddress(q);
             if (!ctx.mounted) return;
             setModalState(() {
               searchingInSheet = false;
-              if (geo != null) {
+              if (geo != null && !geo.isFallback) {
                 selected = LatLng(geo.latitude, geo.longitude);
                 searchedAddress =
                     (geo.formattedAddress?.trim().isNotEmpty == true)
@@ -772,6 +828,28 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                           ),
                         ),
                       )
+                    else if (reverseGeocodingInSheet)
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 12,
+                              height: 12,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            ),
+                            SizedBox(width: 6),
+                            Text(
+                              'Đang tra cứu địa chỉ từ tọa độ...',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
                     else if (searchedAddress != null)
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
@@ -826,6 +904,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                         mapController.move(selected, 16);
                                       }
                                     });
+                                    if (pos != null) {
+                                      runReverseGeocode(
+                                          LatLng(pos.latitude, pos.longitude));
+                                    }
                                   },
                             icon: locatingInSheet
                                 ? const SizedBox(
@@ -854,6 +936,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               maxZoom: 19,
                               onTap: (_, point) {
                                 setModalState(() => selected = point);
+                                runReverseGeocode(point);
                               },
                             ),
                             children: [
@@ -981,12 +1064,27 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             backgroundColor: RecruiterPalette.brand,
                             padding: const EdgeInsets.symmetric(vertical: 13),
                           ),
-                          onPressed: () => Navigator.pop(
-                            ctx,
-                            (point: selected, address: searchedAddress),
+                          onPressed: reverseGeocodingInSheet
+                              ? null
+                              : () => Navigator.pop(
+                                    ctx,
+                                    (point: selected, address: searchedAddress),
+                                  ),
+                          icon: reverseGeocodingInSheet
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.check_circle_outline),
+                          label: Text(
+                            reverseGeocodingInSheet
+                                ? 'Đang xác định địa chỉ...'
+                                : 'Xác nhận vị trí trên bản đồ',
                           ),
-                          icon: const Icon(Icons.check_circle_outline),
-                          label: const Text('Xác nhận vị trí trên bản đồ'),
                         ),
                       ),
                     ),
@@ -1006,11 +1104,14 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         _latitude = result.point.latitude;
         _longitude = result.point.longitude;
         _isMapVerified = true;
+        _locationOrigin = 'RecruiterConfirmedPin';
+        _isGeocodeFallback = false;
         if (result.address != null &&
             result.address!.isNotEmpty &&
             (_addressController.text.trim().isEmpty ||
                 result.address != _addressController.text.trim())) {
           _addressController.text = result.address!;
+          _lastAddressTrimmed = result.address!.trim();
           _touchedFields.add('address');
         }
       });
@@ -1342,11 +1443,11 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       return 'Nhập mức lương hợp lệ (> 0)';
     }
     final bounds = switch (_salaryType) {
-      'SHIFT' => (50000, 5000000, '50.000 - 5.000.000đ / ca'),
-      'DAILY' => (100000, 10000000, '100.000 - 10.000.000đ / ngày'),
-      'MONTHLY' => (1000000, 50000000, '1.000.000 - 50.000.000đ / tháng'),
-      'PROJECT' => (50000, 100000000, '50.000 - 100.000.000đ / dự án'),
-      _ => (10000, 1000000, '10.000 - 1.000.000đ / giờ'),
+      'SHIFT' => (50000, 5000000, '50.000 - 5.000.000 VNĐ/ca'),
+      'DAILY' => (100000, 10000000, '100.000 - 10.000.000 VNĐ/ngày'),
+      'MONTHLY' => (1000000, 50000000, '1.000.000 - 50.000.000 VNĐ/tháng'),
+      'PROJECT' => (50000, 100000000, '50.000 - 100.000.000 VNĐ/dự án'),
+      _ => (10000, 1000000, '10.000 - 1.000.000 VNĐ/giờ'),
     };
     if (salary < bounds.$1 || salary > bounds.$2) {
       return 'Mức hợp lệ: ${bounds.$3}';
@@ -1802,6 +1903,34 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
       }
     }
 
+    if (requiresQuota) {
+      final q = provider.quota;
+      final remainingAfter = q == null
+          ? null
+          : (_urgent
+              ? (q.urgentPostsRemaining - 1).clamp(0, 999999)
+              : (q.normalPostsRemaining - 1).clamp(0, 999999));
+      final confirmed = await showConfirmDialog(
+        context,
+        title: 'Xác nhận đăng tin tuyển dụng?',
+        message:
+            'Tin "${_titleController.text.trim()}" sẽ được xuất bản và đưa vào kiểm duyệt AI.',
+        bullets: [
+          _urgent
+              ? 'Hạn mức sử dụng: 1 lượt Tin tuyển gấp (Urgent).'
+              : 'Hạn mức sử dụng: 1 lượt Tin thường (Normal).',
+          if (remainingAfter != null)
+            _urgent
+                ? 'Số dư còn lại sau khi đăng: $remainingAfter lượt gấp.'
+                : 'Số dư còn lại sau khi đăng: $remainingAfter lượt thường.',
+          'Sau khi có ứng viên đầu tiên nộp đơn, nội dung chính và tiêu chí AI sẽ bị khóa để đảm bảo công bằng.',
+        ],
+        confirmLabel: 'Xác nhận đăng tin',
+        cancelLabel: 'Xem lại',
+      );
+      if (!confirmed || !mounted) return;
+    }
+
     final bool ok;
     if (_isEditing) {
       final keepExistingCoords =
@@ -1822,6 +1951,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         address: resolvedAddress,
         latitude: submitLat,
         longitude: submitLng,
+        locationOrigin: _isRemote ? 'FallbackCoordinate' : _locationOrigin,
+        isGeocodeFallback: _isRemote ? false : _isGeocodeFallback,
         salary: salary,
         salaryType: _salaryType,
         jobType: _jobType,
@@ -1846,6 +1977,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
         address: resolvedAddress,
         latitude: _isRemote ? null : _latitude,
         longitude: _isRemote ? null : _longitude,
+        locationOrigin: _isRemote ? 'FallbackCoordinate' : _locationOrigin,
+        isGeocodeFallback: _isRemote ? false : _isGeocodeFallback,
         salary: salary,
         salaryType: _salaryType,
         jobType: _jobType,
@@ -2212,10 +2345,18 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
           enabled: !_isRestrictedChangesRequested,
           maxLines: 2,
           autovalidateMode: _fieldValidateMode('address', 0),
-          onChanged: (_) {
+          onChanged: (val) {
             _markTouched('address');
-            if (_isMapVerified) {
-              setState(() => _isMapVerified = false);
+            final trimmed = val.trim();
+            if (trimmed != _lastAddressTrimmed) {
+              _lastAddressTrimmed = trimmed;
+              setState(() {
+                _latitude = null;
+                _longitude = null;
+                _isMapVerified = false;
+                _locationOrigin = 'GeocodedAddress';
+                _isGeocodeFallback = false;
+              });
             }
           },
           validator: (v) {
@@ -2341,6 +2482,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             _latitude = null;
                             _longitude = null;
                             _isMapVerified = false;
+                            _locationOrigin = 'GeocodedAddress';
+                            _isGeocodeFallback = false;
                           }),
                           child: const Text(
                             'Xóa',
@@ -2404,6 +2547,8 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                             _latitude = null;
                             _longitude = null;
                             _isMapVerified = false;
+                            _locationOrigin = 'GeocodedAddress';
+                            _isGeocodeFallback = false;
                           }),
                           child: const Text(
                             'Xóa',
@@ -2668,7 +2813,31 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                         : 'Cập nhật tin tuyển dụng')))
             : (_publishNow ? 'Đăng tin tuyển dụng' : 'Lưu bản nháp'));
 
-    return Scaffold(
+    final hasUnsavedInput = !rec.isSubmitting &&
+        (_titleController.text.trim().isNotEmpty ||
+            _descriptionController.text.trim().isNotEmpty ||
+            _shifts.isNotEmpty ||
+            _recurringShifts.isNotEmpty ||
+            _criteria.isNotEmpty);
+
+    return PopScope(
+      canPop: !hasUnsavedInput,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final discard = await showConfirmDialog(
+          context,
+          title: 'Rời khỏi biểu mẫu đăng tin?',
+          message:
+              'Các thông tin bạn đang soạn thảo chưa được lưu sẽ bị mất nếu rời trang lúc này.',
+          confirmLabel: 'Rời trang',
+          cancelLabel: 'Tiếp tục soạn',
+          isDanger: true,
+        );
+        if (discard && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
       backgroundColor: RecruiterPalette.canvas,
       appBar: AppBar(
         backgroundColor: RecruiterPalette.surface,
@@ -2784,10 +2953,19 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                             color: AppColors.navy,
                                           ),
                                         ),
+                                        const SizedBox(height: 4),
+                                        const Text(
+                                          'Lượt đăng tin (quota) của bạn vẫn được giữ nguyên — bạn sẽ không bị trừ thêm lượt khi sửa tin này.',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w500,
+                                            color: AppColors.navy,
+                                          ),
+                                        ),
                                         if (_isRestrictedChangesRequested) ...[
                                           const SizedBox(height: 6),
                                           const Text(
-                                            'Tin đã công khai và có ứng viên nộp đơn — bạn chỉ được phép chỉnh sửa Tiêu đề, Mô tả và Yêu cầu ứng viên. Các trường thông tin cốt lõi đã được khóa.',
+                                            'Tin đã công khai và có ứng viên nộp đơn — bạn chỉ được phép chỉnh sửa Tiêu đề, Mô tả, Yêu cầu ứng viên và Ảnh bìa. Các trường thông tin cốt lõi đã được khóa.',
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.w500,
@@ -2867,7 +3045,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                               runSpacing: 8,
                               children: [
                                 ChoiceChip(
-                                  label: const Text('Ca lẻ cụ thể'),
+                                  label: const Text('Theo ca cụ thể'),
                                   selected: _jobType == 1,
                                   onSelected: _isOpenEditing
                                       ? null
@@ -2880,7 +3058,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                           }),
                                 ),
                                 ChoiceChip(
-                                  label: const Text('Lịch lặp hàng tuần'),
+                                  label: const Text('Part-time định kỳ'),
                                   selected: _jobType == 2,
                                   onSelected: _isOpenEditing
                                       ? null
@@ -2893,7 +3071,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                           }),
                                 ),
                                 ChoiceChip(
-                                  label: const Text('Theo dự án / Deadline'),
+                                  label: const Text('Dự án / Freelance'),
                                   selected: _jobType == 3,
                                   onSelected: _isOpenEditing
                                       ? null
@@ -4071,6 +4249,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                   ),
           ),
         ),
+      ),
       ),
     );
   }

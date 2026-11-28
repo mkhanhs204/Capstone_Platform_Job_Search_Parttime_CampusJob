@@ -9,4 +9,6 @@ public class TrackAsiaSettings
     public bool NewAdmin { get; set; } = true;
     public bool IncludeOldAdmin { get; set; } = true;
     public int TimeoutSeconds { get; set; } = 15;
+    public int RouteTimeoutSeconds { get; set; } = 10;
+    public int RouteCacheMinutes { get; set; } = 15;
 }

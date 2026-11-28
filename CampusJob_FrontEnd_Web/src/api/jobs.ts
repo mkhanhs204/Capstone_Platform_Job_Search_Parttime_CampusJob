@@ -65,6 +65,8 @@ export interface JobDetailDto {
   latitude: number
   longitude: number
   salaryPerHour?: number | null
+  salaryType?: string | number | null
+  salaryDisplay?: string | null
   createdAtUtc: string
   expiredAtUtc?: string | null
   categoryId: number
@@ -83,6 +85,9 @@ export interface ScoreExplanationDto {
   categoryScore: number
   scheduleScore: number
   highlights: string[]
+  isDistanceApplicable?: boolean
+  isScheduleApplicable?: boolean
+  isSalaryApplicable?: boolean
 }
 
 export interface MatchingJobDto {
@@ -118,6 +123,9 @@ export interface JobSearchQuery {
   keyword?: string
   provinceCode?: string
   districtCode?: string
+  wardCode?: string
+  legacyDistrictCode?: string
+  legacyDistrictName?: string
   provinceName?: string
   districtName?: string
   categoryId?: number

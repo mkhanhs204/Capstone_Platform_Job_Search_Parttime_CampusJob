@@ -27,7 +27,7 @@ public class DatabaseEntityMappingTests
         var sql = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "schema.sql"));
         var tables = Regex.Matches(sql, @"CREATE TABLE (\w+) \(([\s\S]*?)\) ENGINE=InnoDB;");
         var entities = context.GetService<IDesignTimeModel>().Model.GetEntityTypes().ToList();
-        Assert.Equal(46, tables.Count);
+        Assert.Equal(55, tables.Count);
         Assert.Equal(tables.Count, entities.Count);
 
         foreach (Match table in tables)

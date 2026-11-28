@@ -21,6 +21,8 @@ import {
   type PublicJobDetailDto,
 } from "../api"
 import { Modal, areaCls } from "../components/seeker"
+import { extractNameInitials } from "../utils/nameInitials"
+import ReportEvidenceUploader from "../components/ReportEvidenceUploader"
 import { JobCard } from "../components/JobCard"
 import { JobLocationMap } from "../components/JobLocationMap"
 import { Button, linkBtn } from "../components/ui"
@@ -34,6 +36,29 @@ function splitLines(text?: string | null, fallback: string[] = []): string[] {
     .filter(Boolean)
   return lines.length > 0 ? lines : fallback
 }
+
+const JOB_REPORT_OPTIONS = [
+  {
+    id: "Yêu cầu đặt cọc hoặc thu phí",
+    label: "Yêu cầu đặt cọc hoặc thu phí",
+    desc: "Yêu cầu nộp tiền giữ chỗ, phí đồng phục hoặc phí đào tạo trái quy định.",
+  },
+  {
+    id: "Thông tin sai lệch hoặc lừa đảo",
+    label: "Thông tin sai lệch hoặc lừa đảo",
+    desc: "Mức lương, địa điểm, mô tả công việc không trung thực hoặc có dấu hiệu lừa đảo.",
+  },
+  {
+    id: "Nội dung không phù hợp",
+    label: "Nội dung không phù hợp",
+    desc: "Chứa nội dung phản cảm, vi phạm pháp luật hoặc tiêu chuẩn cộng đồng.",
+  },
+  {
+    id: "Lý do khác",
+    label: "Lý do khác",
+    desc: "Mô tả điều bạn muốn ban quản lý xem xét.",
+  },
+] as const
 
 export default function JobDetail({ id }: { id: number }) {
   const [copied, setCopied] = useState(false)
@@ -94,10 +119,22 @@ export default function JobDetail({ id }: { id: number }) {
   const [note, setNote] = useState("")
   const [submittingApply, setSubmittingApply] = useState(false)
 
-  const [reason, setReason] = useState("")
+  const [reason, setReason] = useState<string>(JOB_REPORT_OPTIONS[0].id)
   const [detail, setDetail] = useState("")
+  const [reportEvidenceUrls, setReportEvidenceUrls] = useState<string[]>([])
+  const [uploadingReportEvidence, setUploadingReportEvidence] = useState(false)
   const [submittingReport, setSubmittingReport] = useState(false)
+  const reportOtherInputRef = useRef<HTMLTextAreaElement>(null)
   const [err, setErr] = useState("")
+
+  const openReportModal = () => {
+    setErr("")
+    setReason(JOB_REPORT_OPTIONS[0].id)
+    setDetail("")
+    setReportEvidenceUrls([])
+    setUploadingReportEvidence(false)
+    setModal("report")
+  }
   const [done, setDone] = useState("")
   const [doneKind, setDoneKind] = useState<"apply" | "report">("apply")
 
@@ -405,15 +442,10 @@ export default function JobDetail({ id }: { id: number }) {
 
   const requirementItems = splitLines(jobDetail.requirements)
 
-  const companyInitials = companyName
-    ? companyName
-        .split(" ")
-        .filter(Boolean)
-        .map((w) => w[0])
-        .join("")
-        .slice(0, 2)
-        .toUpperCase()
-    : "CJ"
+  const companyInitials = extractNameInitials(companyName, {
+    position: "first",
+    fallback: "CJ",
+  })
 
   const share = () => {
     navigator.clipboard?.writeText(window.location.href).catch(() => {})
@@ -448,9 +480,10 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   const close = () => {
-    if (submittingApply || submittingReport) return
+    if (submittingApply || submittingReport || uploadingReportEvidence) return
     setModal(null)
     setErr("")
+    setReportEvidenceUrls([])
   }
 
   const canSubmitApply =
@@ -545,13 +578,24 @@ export default function JobDetail({ id }: { id: number }) {
   const submitReport = async () => {
     if (submittingReport) return
     if (!reason) return setErr("Vui lòng chọn lý do báo cáo.")
+    if (reason === "Lý do khác" && !detail.trim()) {
+      return setErr("Vui lòng nhập mô tả lý do cụ thể khi chọn 'Lý do khác'.")
+    }
     if (isOwnJob) {
       return setErr("Bạn không thể báo cáo tin tuyển dụng của chính mình.")
     }
     const trimmedDetail = detail.trim()
-    const combinedReason = trimmedDetail ? `${reason}: ${trimmedDetail}` : reason
+    const combinedReason =
+      reason === "Lý do khác"
+        ? `Lý do khác: ${trimmedDetail}`
+        : trimmedDetail
+          ? `${reason}: ${trimmedDetail}`
+          : reason
     if (combinedReason.length > 1000) {
       return setErr("Nội dung báo cáo không được vượt quá 1000 ký tự.")
+    }
+    if (uploadingReportEvidence) {
+      return setErr("Vui lòng đợi ảnh bằng chứng tải lên hoàn tất.")
     }
 
     setErr("")
@@ -561,10 +605,12 @@ export default function JobDetail({ id }: { id: number }) {
         targetType: "JOB",
         targetId: String(jobDetail.id),
         reason: combinedReason,
+        evidenceImageUrls: reportEvidenceUrls,
       })
       setModal(null)
       setReason("")
       setDetail("")
+      setReportEvidenceUrls([])
       setDoneKind("report")
       setDone("Cảm ơn bạn, báo cáo vi phạm đã được gửi tới Quản trị viên để xem xét.")
     } catch (error) {
@@ -582,10 +628,10 @@ export default function JobDetail({ id }: { id: number }) {
   }
 
   return (
-    <div className="min-h-screen bg-[#f4f7fc] pb-14 pt-4 text-ink">
+    <div className="min-h-screen overflow-x-hidden bg-[#f4f7fc] pb-14 pt-4 text-ink">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         {/* 1. Breadcrumb navigation */}
-        <nav className="flex items-center gap-2 text-xs sm:text-sm text-gray-500 py-2">
+        <nav className="flex flex-wrap items-center gap-2 min-w-0 text-xs sm:text-sm text-gray-500 py-2">
           <a
             href="#/jobs"
             className="font-medium hover:text-brand transition"
@@ -690,7 +736,7 @@ export default function JobDetail({ id }: { id: number }) {
                     </span>
                   ) : isRecurringJob ? (
                     <span className="inline-flex items-center rounded-full bg-purple-50 border border-purple-200 px-3 py-1 text-xs font-bold text-purple-700">
-                      Part-time cố định tuần
+                      Part-time định kỳ
                     </span>
                   ) : (
                     <span className="inline-flex items-center rounded-full bg-sky-50 border border-sky-200 px-3 py-1 text-xs font-bold text-sky-700">
@@ -760,25 +806,25 @@ export default function JobDetail({ id }: { id: number }) {
           </div>
 
           {/* 4-column overview row inside top card */}
-          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-4 border-t border-gray-100 pt-5">
+          <div className="mt-6 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 border-t border-gray-100 pt-5">
             {/* 1. Mức lương */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-50 text-emerald-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-gray-500 font-medium">Mức lương</p>
-                <p className="font-bold text-emerald-600 text-sm sm:text-base leading-tight mt-0.5">
+                <p className="font-bold text-emerald-600 text-sm sm:text-base leading-tight mt-0.5 break-words">
                   {salaryLabel}
                 </p>
               </div>
             </div>
 
             {/* 2. Địa điểm */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-blue-50 text-blue-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -795,8 +841,8 @@ export default function JobDetail({ id }: { id: number }) {
             </div>
 
             {/* 3. Ca làm */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-amber-50 text-amber-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-amber-50 text-amber-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
@@ -813,15 +859,15 @@ export default function JobDetail({ id }: { id: number }) {
             </div>
 
             {/* 4. Hạn ứng tuyển */}
-            <div className="flex items-center gap-3">
-              <div className="grid size-10 place-items-center rounded-xl bg-rose-50 text-rose-600">
+            <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+              <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-rose-600">
                 <svg className="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
               </div>
-              <div>
+              <div className="min-w-0">
                 <p className="text-xs text-gray-500 font-medium">Hạn ứng tuyển</p>
-                <p className="font-bold text-gray-900 text-sm sm:text-base leading-tight mt-0.5">
+                <p className="font-bold text-gray-900 text-sm sm:text-base leading-tight mt-0.5 break-words">
                   {deadlineLabel}
                 </p>
                 {daysRemaining && (
@@ -835,7 +881,7 @@ export default function JobDetail({ id }: { id: number }) {
         {/* 3. Main Grid layout: Left Content (2fr) + Right Sidebar (1fr) */}
         <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
           {/* LEFT COLUMN: Main Information Card */}
-          <div className="space-y-6">
+          <div className="space-y-6 min-w-0">
             <div className="overflow-hidden rounded-3xl border border-[#e5edf8] bg-white shadow-xs">
               {jobDetail.coverImageUrl && (
                 <div className="border-b border-[#e5edf8] bg-slate-100">
@@ -1162,7 +1208,7 @@ export default function JobDetail({ id }: { id: number }) {
           </div>
 
           {/* RIGHT COLUMN: Sidebar Cards */}
-          <aside className="space-y-5">
+          <aside className="space-y-5 min-w-0">
             {/* 1. Blue CTA Card với Minh họa cốc cà phê 3D và Nút Ứng tuyển vàng */}
             <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#1966ff] via-[#165aeb] to-[#0f4bd8] p-6 text-white shadow-xl shadow-blue-500/20">
               <div className="flex items-start justify-between gap-3">
@@ -1263,10 +1309,7 @@ export default function JobDetail({ id }: { id: number }) {
                   (user ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setErr("")
-                        setModal("report")
-                      }}
+                      onClick={openReportModal}
                       className="rounded-full border border-white/30 bg-white/10 hover:bg-white/20 py-2 text-center font-medium text-white transition cursor-pointer"
                     >
                       Báo cáo tin
@@ -1396,7 +1439,7 @@ export default function JobDetail({ id }: { id: number }) {
                 {user ? (
                   <button
                     type="button"
-                    onClick={() => setModal("report")}
+                    onClick={openReportModal}
                     className="inline-flex items-center gap-1 font-bold text-amber-900 hover:text-danger transition cursor-pointer"
                   >
                     <span>Báo cáo ngay</span>
@@ -1661,56 +1704,183 @@ export default function JobDetail({ id }: { id: number }) {
 
         {/* Report Modal */}
         {modal === "report" && (
-          <Modal title="Báo cáo tin tuyển dụng" onClose={close}>
-            <fieldset>
-              <legend className="text-sm font-semibold">Lý do báo cáo</legend>
-              <div className="mt-2 space-y-2">
-                {[
-                  "Yêu cầu đặt cọc hoặc thu phí",
-                  "Thông tin sai lệch hoặc lừa đảo",
-                  "Nội dung không phù hợp",
-                  "Khác",
-                ].map((r) => (
-                  <label
-                    key={r}
-                    className="flex cursor-pointer items-center gap-3 rounded-2xl border-2 border-rule px-4 py-2.5 text-sm has-[:checked]:border-brand has-[:checked]:bg-sky"
-                  >
-                    <input
-                      type="radio"
-                      name="reason"
-                      checked={reason === r}
-                      onChange={() => setReason(r)}
-                      className="accent-[var(--color-brand)]"
-                    />
-                    {r}
-                  </label>
-                ))}
+          <div
+            className="theme-pro fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-[2px] transition-opacity"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="job-report-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !submittingReport && !uploadingReportEvidence) close()
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !submittingReport && !uploadingReportEvidence) close()
+            }}
+          >
+            <div className="relative my-auto flex max-h-[min(90vh,680px)] sm:max-h-[min(92vh,740px)] w-full max-w-[500px] sm:max-w-[520px] flex-col rounded-2xl border border-rule/80 bg-white shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+              {/* Fixed Header */}
+              <div className="flex shrink-0 items-center justify-between border-b border-rule/60 bg-white px-5 py-3.5 sm:px-6 sm:py-4">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-9 place-items-center rounded-xl border border-rose-100 bg-rose-50 text-danger shrink-0">
+                    <svg className="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
+                      <line x1="4" y1="22" x2="4" y2="15" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2 id="job-report-modal-title" className="font-display text-base sm:text-lg font-bold text-navy">
+                      Báo cáo tin tuyển dụng
+                    </h2>
+                    <p className="text-xs text-[#64748B] mt-0.5">
+                      Ban quản lý sẽ xem xét báo cáo của bạn.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={close}
+                  disabled={submittingReport || uploadingReportEvidence}
+                  className="grid size-8 place-items-center rounded-full text-ink-soft hover:bg-slate-100 hover:text-navy cursor-pointer transition disabled:opacity-40"
+                  title="Đóng"
+                  aria-label="Đóng"
+                >
+                  <svg className="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
               </div>
-            </fieldset>
-            <textarea
-              value={detail}
-              onChange={(e) => setDetail(e.target.value)}
-              rows={3}
-              maxLength={900}
-              disabled={submittingReport}
-              className={`${areaCls} mt-4`}
-              placeholder="Mô tả thêm (không bắt buộc)"
-              aria-label="Mô tả thêm"
-            />
-            {err && (
-              <p role="alert" className="mt-3 rounded-2xl bg-danger/10 px-3.5 py-2.5 text-xs font-medium text-danger">
-                {err}
-              </p>
-            )}
-            <div className="mt-6 flex justify-end gap-3">
-              <Button type="button" variant="ghost" disabled={submittingReport} onClick={close}>
-                Hủy
-              </Button>
-              <Button type="button" disabled={submittingReport} onClick={() => void submitReport()}>
-                {submittingReport ? "Đang gửi báo cáo..." : "Gửi báo cáo"}
-              </Button>
+
+              {/* Scrollable Body */}
+              <div className="flex-1 overflow-y-auto px-5 py-3.5 sm:px-6 space-y-3.5 min-h-0">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-2">
+                    Chọn lý do báo cáo:
+                  </label>
+                  <div className="rounded-xl border border-slate-200/90 bg-white divide-y divide-slate-100 overflow-hidden shadow-2xs">
+                    {JOB_REPORT_OPTIONS.map((opt) => {
+                      const isSelected = reason === opt.id
+                      const isOther = opt.id === "Lý do khác"
+                      return (
+                        <div
+                          key={opt.id}
+                          onClick={() => {
+                            if (reason !== opt.id) {
+                              if (reason === "Lý do khác" || opt.id === "Lý do khác") {
+                                setDetail("")
+                              }
+                              setReason(opt.id)
+                              if (err) setErr("")
+                            }
+                            if (isOther) {
+                              setTimeout(() => {
+                                reportOtherInputRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" })
+                                reportOtherInputRef.current?.focus()
+                              }, 60)
+                            }
+                          }}
+                          className={`transition cursor-pointer ${
+                            isSelected ? "bg-[#EFF6FF]/70" : "bg-white hover:bg-slate-50/70"
+                          }`}
+                        >
+                          <div className="flex w-full items-start gap-3 px-3.5 py-2.5">
+                            <span
+                              className={`size-4 rounded-full border-2 grid place-items-center mt-0.5 shrink-0 transition-colors ${
+                                isSelected ? "border-brand bg-brand" : "border-slate-300 bg-white"
+                              }`}
+                            >
+                              {isSelected && <span className="size-1.5 rounded-full bg-white" />}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <p className={`text-xs sm:text-sm font-semibold ${isSelected ? "text-brand" : "text-slate-800"}`}>
+                                {opt.label}
+                              </p>
+                              <p className="text-[11px] sm:text-xs text-[#64748B] mt-0.5 leading-snug">
+                                {opt.desc}
+                              </p>
+                            </div>
+                          </div>
+
+                          {isSelected && isOther && (
+                            <div
+                              className="px-3.5 pb-3.5 pt-1.5 pl-10 border-t border-blue-100/60 mt-1"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <label htmlFor="job-custom-reason-input" className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                Mô tả lý do <span className="text-danger">*</span>
+                              </label>
+                              <textarea
+                                ref={reportOtherInputRef}
+                                id="job-custom-reason-input"
+                                autoFocus
+                                rows={2}
+                                maxLength={900}
+                                value={detail}
+                                onChange={(e) => {
+                                  setDetail(e.target.value)
+                                  if (err) setErr("")
+                                }}
+                                disabled={submittingReport}
+                                placeholder="Bạn thấy vấn đề gì trong tin tuyển dụng này?"
+                                className="w-full rounded-lg border border-slate-300 bg-white p-2.5 text-xs text-navy outline-none transition focus:border-transparent focus:ring-2 focus:ring-brand focus:outline-none resize-none placeholder:text-slate-400"
+                              />
+                              {!detail.trim() && (
+                                <p className="mt-1 text-[11px] text-amber-600 font-medium">
+                                  * Vui lòng nhập mô tả trước khi gửi báo cáo
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+
+                <div className="pt-1">
+                  <ReportEvidenceUploader
+                    urls={reportEvidenceUrls}
+                    onChange={(nextUrls) => {
+                      setReportEvidenceUrls(nextUrls)
+                      if (nextUrls.length > 0 && err) setErr("")
+                    }}
+                    onUploadingChange={setUploadingReportEvidence}
+                    disabled={submittingReport}
+                  />
+                </div>
+
+                {err && (
+                  <p role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">
+                    {err}
+                  </p>
+                )}
+              </div>
+
+              {/* Sticky Footer */}
+              <div className="flex shrink-0 items-center justify-end gap-2.5 border-t border-rule/50 bg-slate-50/70 px-5 py-3 sm:px-6">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={submittingReport || uploadingReportEvidence}
+                  onClick={close}
+                  className="!rounded-xl !px-4 !py-2 text-xs"
+                >
+                  Hủy
+                </Button>
+                <Button
+                  type="button"
+                  disabled={
+                    submittingReport ||
+                    uploadingReportEvidence ||
+                    !reason ||
+                    (reason === "Lý do khác" && !detail.trim())
+                  }
+                  onClick={() => void submitReport()}
+                  className="!rounded-xl !px-5 !py-2 text-xs !bg-brand hover:!bg-[#1741b8] text-white font-semibold disabled:opacity-40 shadow-xs transition"
+                >
+                  {submittingReport ? "Đang gửi..." : "Gửi báo cáo"}
+                </Button>
+              </div>
             </div>
-          </Modal>
+          </div>
         )}
       </div>
     </div>

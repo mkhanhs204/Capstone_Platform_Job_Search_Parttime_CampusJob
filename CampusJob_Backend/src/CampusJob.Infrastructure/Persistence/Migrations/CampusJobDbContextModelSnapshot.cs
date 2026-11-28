@@ -23,6 +23,66 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
             MySqlModelBuilderExtensions.AutoIncrementColumns(modelBuilder);
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.AdminProvince", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(4)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("code");
+
+                    b.Property<bool>("IsMajor")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_major");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Code");
+
+                    b.ToTable("admin_provinces", (string)null);
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.AdminWard", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("BoundaryGeoJson")
+                        .HasColumnType("json")
+                        .HasColumnName("boundary_geojson");
+
+                    b.Property<Point>("LabelPoint")
+                        .HasColumnType("point")
+                        .HasColumnName("label_point")
+                        .HasAnnotation("MySql:SpatialReferenceSystemId", 4326);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProvinceCode")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("province_code");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("ProvinceCode", "Name")
+                        .HasDatabaseName("idx_admin_wards_prov_name");
+
+                    b.ToTable("admin_wards", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.AiScreeningTask", b =>
                 {
                     b.Property<long>("Id")
@@ -407,6 +467,89 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("backup_records", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.Campus", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Address")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)")
+                        .HasColumnName("address");
+
+                    b.Property<string>("CampusName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("campus_name");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("varchar(40)")
+                        .HasColumnName("code");
+
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(true)
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("LegacyDistrictCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("legacy_district_code");
+
+                    b.Property<Point>("Location")
+                        .IsRequired()
+                        .HasColumnType("point")
+                        .HasColumnName("location")
+                        .HasAnnotation("MySql:SpatialReferenceSystemId", 4326);
+
+                    b.Property<string>("ProvinceCode")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("province_code");
+
+                    b.Property<string>("ShortLabel")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)")
+                        .HasColumnName("short_label");
+
+                    b.Property<string>("UniversityName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)")
+                        .HasColumnName("university_name");
+
+                    b.Property<string>("WardCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("ward_code");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique()
+                        .HasDatabaseName("uq_campuses_code");
+
+                    b.HasIndex("Location")
+                        .HasDatabaseName("idx_campuses_location")
+                        .HasAnnotation("MySql:SpatialIndex", true);
+
+                    b.HasIndex("ProvinceCode", "IsActive")
+                        .HasDatabaseName("idx_campuses_prov_active");
+
+                    b.ToTable("campuses", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Category", b =>
                 {
                     b.Property<int>("Id")
@@ -533,6 +676,13 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("PENDING")
                         .HasColumnName("ai_moderation_status");
 
+                    b.Property<string>("AreaResolvedBy")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("enum('UNRESOLVED','POLYGON','REVERSE_GEOCODE','TEXT_MATCH','MANUAL')")
+                        .HasDefaultValue("UNRESOLVED")
+                        .HasColumnName("area_resolved_by");
+
                     b.Property<int>("CategoryId")
                         .HasColumnType("int")
                         .HasColumnName("category_id");
@@ -590,11 +740,27 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue("SPECIFIC_SHIFT")
                         .HasColumnName("job_type");
 
+                    b.Property<string>("LegacyDistrictCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("legacy_district_code");
+
                     b.Property<Point>("Location")
                         .IsRequired()
                         .HasColumnType("point")
                         .HasColumnName("location")
                         .HasAnnotation("MySql:SpatialReferenceSystemId", 4326);
+
+                    b.Property<DateTime?>("LocationConfirmedAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("location_confirmed_at_utc");
+
+                    b.Property<string>("LocationSource")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("enum('LEGACY_UNVERIFIED','RECRUITER_CONFIRMED_PIN','GEOCODED_ADDRESS','FALLBACK_COORDINATE')")
+                        .HasDefaultValue("LEGACY_UNVERIFIED")
+                        .HasColumnName("location_source");
 
                     b.Property<string>("ManagerModerationStatus")
                         .IsRequired()
@@ -602,6 +768,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("enum('NOT_REQUIRED','PENDING','APPROVED','REJECTED','CHANGES_REQUESTED')")
                         .HasDefaultValue("NOT_REQUIRED")
                         .HasColumnName("manager_moderation_status");
+
+                    b.Property<string>("ProvinceCode")
+                        .HasMaxLength(4)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("province_code");
 
                     b.Property<string>("RecruiterId")
                         .IsRequired()
@@ -661,6 +832,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(0)
                         .HasColumnName("view_count");
 
+                    b.Property<string>("WardCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("ward_code");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CategoryId");
@@ -671,11 +847,23 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.HasIndex("FeaturedScore")
                         .HasDatabaseName("idx_jobs_featured_score");
 
+                    b.HasIndex("LegacyDistrictCode")
+                        .HasDatabaseName("idx_jobs_legacy_district_code");
+
                     b.HasIndex("Location")
                         .HasDatabaseName("idx_jobs_location")
                         .HasAnnotation("MySql:SpatialIndex", true);
 
+                    b.HasIndex("LocationSource")
+                        .HasDatabaseName("idx_jobs_location_source");
+
+                    b.HasIndex("ProvinceCode")
+                        .HasDatabaseName("idx_jobs_province_code");
+
                     b.HasIndex("RecruiterId");
+
+                    b.HasIndex("WardCode")
+                        .HasDatabaseName("idx_jobs_ward_code");
 
                     b.HasIndex("Status", "ExpiredAtUtc")
                         .HasDatabaseName("idx_jobs_status_expired");
@@ -1330,6 +1518,42 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.LegacyDistrict", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("BoundaryGeoJson")
+                        .HasColumnType("json")
+                        .HasColumnName("boundary_geojson");
+
+                    b.Property<Point>("LabelPoint")
+                        .HasColumnType("point")
+                        .HasColumnName("label_point")
+                        .HasAnnotation("MySql:SpatialReferenceSystemId", 4326);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProvinceCode")
+                        .IsRequired()
+                        .HasMaxLength(4)
+                        .HasColumnType("varchar(4)")
+                        .HasColumnName("province_code");
+
+                    b.HasKey("Code");
+
+                    b.HasIndex("ProvinceCode", "Name")
+                        .HasDatabaseName("idx_legacy_districts_prov_name");
+
+                    b.ToTable("legacy_districts", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.ModerationAction", b =>
                 {
                     b.Property<long>("Id")
@@ -1944,6 +2168,12 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_verified");
 
+                    b.Property<int>("JobRejectionWarningCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("job_rejection_warning_count");
+
                     b.Property<Point>("Location")
                         .IsRequired()
                         .HasColumnType("point")
@@ -2112,7 +2342,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.Property<string>("Reason")
                         .IsRequired()
-                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','PACKAGE_EXPIRED')")
+                        .HasColumnType("enum('PACKAGE_PURCHASE','JOB_POSTED','JOB_REJECTED_REFUND')")
                         .HasColumnName("reason");
 
                     b.Property<string>("RecruiterId")
@@ -2372,6 +2602,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("datetime")
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("EvidenceImagesJson")
+                        .HasColumnType("json")
+                        .HasColumnName("evidence_images_json");
 
                     b.Property<string>("Reason")
                         .IsRequired()
@@ -2918,6 +3152,32 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("user_device_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.WardLegacyDistrict", b =>
+                {
+                    b.Property<string>("WardCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("ward_code");
+
+                    b.Property<string>("LegacyDistrictCode")
+                        .HasMaxLength(8)
+                        .HasColumnType("varchar(8)")
+                        .HasColumnName("legacy_district_code");
+
+                    b.Property<bool>("IsPrimary")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_primary");
+
+                    b.HasKey("WardCode", "LegacyDistrictCode");
+
+                    b.HasIndex("LegacyDistrictCode")
+                        .HasDatabaseName("idx_wld_legacy_district");
+
+                    b.ToTable("ward_legacy_districts", (string)null);
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.WorkExperienceEvidenceCleanup", b =>
                 {
                     b.Property<long>("Id")
@@ -2957,6 +3217,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_experience_cleanup_due");
 
                     b.ToTable("work_experience_evidence_cleanup", (string)null);
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.AdminWard", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.AdminProvince", "Province")
+                        .WithMany("Wards")
+                        .HasForeignKey("ProvinceCode")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_admin_wards_province");
+
+                    b.Navigation("Province");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.AiScreeningTask", b =>
@@ -3048,6 +3320,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("ActorUser");
 
                     b.Navigation("Application");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.Campus", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.AdminProvince", "Province")
+                        .WithMany("Campuses")
+                        .HasForeignKey("ProvinceCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_campuses_province");
+
+                    b.Navigation("Province");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.HighMatchAlertDelivery", b =>
@@ -3314,6 +3598,18 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_jts_job");
 
                     b.Navigation("Job");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.LegacyDistrict", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.AdminProvince", "Province")
+                        .WithMany("LegacyDistricts")
+                        .HasForeignKey("ProvinceCode")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_legacy_districts_province");
+
+                    b.Navigation("Province");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.ModerationAction", b =>
@@ -3612,6 +3908,41 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.WardLegacyDistrict", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.LegacyDistrict", "LegacyDistrict")
+                        .WithMany("WardMappings")
+                        .HasForeignKey("LegacyDistrictCode")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_wld_legacy_district");
+
+                    b.HasOne("CampusJob.Domain.Entities.AdminWard", "Ward")
+                        .WithMany("LegacyDistrictMappings")
+                        .HasForeignKey("WardCode")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_wld_ward");
+
+                    b.Navigation("LegacyDistrict");
+
+                    b.Navigation("Ward");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.AdminProvince", b =>
+                {
+                    b.Navigation("Campuses");
+
+                    b.Navigation("LegacyDistricts");
+
+                    b.Navigation("Wards");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.AdminWard", b =>
+                {
+                    b.Navigation("LegacyDistrictMappings");
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Application", b =>
                 {
                     b.Navigation("AiScreeningTask");
@@ -3696,6 +4027,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("CampusJob.Domain.Entities.JobTimeSlot", b =>
                 {
                     b.Navigation("Applications");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.LegacyDistrict", b =>
+                {
+                    b.Navigation("WardMappings");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.Package", b =>

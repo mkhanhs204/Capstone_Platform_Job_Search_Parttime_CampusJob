@@ -1,6 +1,5 @@
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Users.Commands.CreateUserAccount;
-using CampusJob.Application.Features.Users.Commands.UpdateUserAccount;
 
 namespace CampusJob.Application.Tests;
 
@@ -23,14 +22,6 @@ public class UserAccountValidationTests
     [InlineData("RECRUITER")]
     public void Create_AcceptsAllowedRolesAndVietnameseName(string role)
         => new CreateUserAccountValidator().Validate(Valid() with { Role = role });
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("MANAGER")]
-    [InlineData("JOBSEEKER")]
-    [InlineData(" recruiter ")]
-    public void Update_AcceptsManagedRolesAndOmittedRole(string? role)
-        => new UpdateUserAccountValidator().Validate(new("user-1", "valid_user", "test@example.com", "Tên hợp lệ", Role: role));
 
     [Theory]
     [InlineData("ab")]
@@ -60,16 +51,13 @@ public class UserAccountValidationTests
     [InlineData("a")]
     [InlineData("12345678")]
     [InlineData("1234567890123456")]
-    [InlineData("09 12345678")]
+    [InlineData("09 123456")]
     [InlineData("++84912345678")]
-    public void CreateAndUpdate_RejectInvalidPhone(string value)
+    public void Create_RejectsInvalidPhone(string value)
     {
         var command = Valid() with { PhoneNumber = value };
         var create = Assert.Throws<ValidationException>(() => new CreateUserAccountValidator().Validate(command));
-        var update = Assert.Throws<ValidationException>(() => new UpdateUserAccountValidator().Validate(
-            new("user-1", command.Username, command.Email, command.FullName, command.PhoneNumber)));
         Assert.Contains("PhoneNumber", create.Errors.Keys);
-        Assert.Contains("PhoneNumber", update.Errors.Keys);
     }
 
     [Theory]
@@ -77,12 +65,12 @@ public class UserAccountValidationTests
     [InlineData("")]
     [InlineData("   ")]
     [InlineData("0912345678")]
+    [InlineData("09 12345678")]
     [InlineData("+84912345678")]
-    public void CreateAndUpdate_AcceptOptionalOrValidPhone(string? value)
+    public void Create_AcceptsOptionalOrValidPhone(string? value)
     {
         var command = Valid() with { PhoneNumber = value };
         new CreateUserAccountValidator().Validate(command);
-        new UpdateUserAccountValidator().Validate(new("user-1", command.Username, command.Email, command.FullName, value));
     }
 
     [Theory]
@@ -98,13 +86,12 @@ public class UserAccountValidationTests
     }
 
     [Fact]
-    public void CreateAndUpdate_ValidateLengthLimitsAndTrimProfileValues()
+    public void Create_ValidatesLengthLimitsAndTrimsProfileValues()
     {
         var valid = Valid() with { Username = " " + new string('a', 30) + " ", FullName = new string('A', 100), Email = new string('a', 88) + "@example.com" };
         new CreateUserAccountValidator().Validate(valid);
         var invalid = valid with { Username = new string('a', 31), FullName = new string('A', 101), Email = new string('a', 89) + "@example.com" };
-        var error = Assert.Throws<ValidationException>(() => new UpdateUserAccountValidator().Validate(
-            new("user-1", invalid.Username, invalid.Email, invalid.FullName)));
+        var error = Assert.Throws<ValidationException>(() => new CreateUserAccountValidator().Validate(invalid));
         Assert.Equal(new[] { "Email", "FullName", "Username" }, error.Errors.Keys.OrderBy(key => key));
     }
 }

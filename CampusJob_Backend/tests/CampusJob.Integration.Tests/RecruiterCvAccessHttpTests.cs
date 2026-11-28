@@ -90,6 +90,7 @@ public class RecruiterCvAccessHttpTests(ApplicationMySqlTestDatabase database) :
         { ["Jwt:SecretKey"] = Key, ["Jwt:Issuer"] = "media-fix-tests", ["Jwt:Audience"] = "media-fix-tests" });
         builder.Services.AddControllers().AddApplicationPart(typeof(JobsController).Assembly).AddControllersAsServices();
         builder.Services.AddJwtAuthentication(builder.Configuration);
+        builder.Services.AddTestJwtSession();
         builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -111,7 +112,7 @@ public class RecruiterCvAccessHttpTests(ApplicationMySqlTestDatabase database) :
     }
     private sealed class Clock : IClock { public DateTime UtcNow => DateTime.UtcNow; }
     private static string Token(string owner, string role) => new JwtSecurityTokenHandler().WriteToken(new JwtSecurityToken(
-        "media-fix-tests", "media-fix-tests", [new(ClaimTypes.NameIdentifier, owner), new(ClaimTypes.Role, role)],
+        "media-fix-tests", "media-fix-tests", TestJwtSessionHelper.CreateClaims(owner, role),
         DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(15),
         new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256)));
 }

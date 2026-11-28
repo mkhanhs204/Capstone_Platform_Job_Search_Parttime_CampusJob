@@ -43,19 +43,135 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
             if(!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
 
-            string? moderationReason = null;
-            if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested ||
-                job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
-                job.AiModerationStatus == JobAiModerationStatus.Flagged ||
-                job.AiModerationStatus == JobAiModerationStatus.Rejected)
-            {
-                moderationReason = await _jobRepository.GetLatestModerationReasonAsync(job.Id, cancellationToken);
-            }
+            var moderation = await ResolveModerationContextAsync(_jobRepository, job, cancellationToken);
 
-            return Result<RecruiterJobDetailDto>.Success(MapToDetailDto(job, moderationReason));
+            return Result<RecruiterJobDetailDto>.Success(MapToDetailDto(job, moderation));
         }
 
+        public sealed record RecruiterJobModerationContext(
+            string? ModerationReason = null,
+            string? ModerationReasonSource = null,
+            string? AiModerationReason = null,
+            string? ManagerModerationNote = null,
+            bool IsResubmittedAfterChangesRequested = false);
+
+        public static async Task<RecruiterJobModerationContext> ResolveModerationContextAsync(
+            IJobRepository jobRepository,
+            Job job,
+            CancellationToken cancellationToken = default)
+        {
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.Approved ||
+                (job.ManagerModerationStatus == JobManagerModerationStatus.NotRequired &&
+                 job.AiModerationStatus == JobAiModerationStatus.Approved))
+            {
+                return new RecruiterJobModerationContext();
+            }
+
+            var aiSummary = job.AiModerationStatus is JobAiModerationStatus.Flagged
+                or JobAiModerationStatus.Rejected
+                or JobAiModerationStatus.Pending
+                ? JobAiModeration.ExtractSummary(job.AiModerationResultJson)
+                : null;
+
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.ChangesRequested)
+            {
+                var latestAction = await jobRepository.GetLatestModerationActionAsync(job.Id, cancellationToken);
+                var managerNote = !IsStatus(latestAction?.NewStatus, JobManagerModerationStatus.Approved)
+                    ? TrimOrNull(latestAction?.Reason)
+                    : null;
+
+                return new RecruiterJobModerationContext(
+                    ModerationReason: managerNote,
+                    ModerationReasonSource: managerNote is not null ? "MANAGER" : null,
+                    AiModerationReason: aiSummary,
+                    ManagerModerationNote: managerNote,
+                    IsResubmittedAfterChangesRequested: false);
+            }
+
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.Rejected)
+            {
+                var latestAction = await jobRepository.GetLatestModerationActionAsync(job.Id, cancellationToken);
+                var managerNote = !IsStatus(latestAction?.NewStatus, JobManagerModerationStatus.Approved)
+                    ? TrimOrNull(latestAction?.Reason)
+                    : null;
+                var primary = managerNote ?? aiSummary;
+                var source = managerNote is not null ? "MANAGER" : (aiSummary is not null ? "AI" : null);
+
+                return new RecruiterJobModerationContext(
+                    ModerationReason: primary,
+                    ModerationReasonSource: source,
+                    AiModerationReason: aiSummary,
+                    ManagerModerationNote: managerNote,
+                    IsResubmittedAfterChangesRequested: false);
+            }
+
+            if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending)
+            {
+                var latestAction = await jobRepository.GetLatestModerationActionAsync(job.Id, cancellationToken);
+                var isResubmitted = IsStatus(latestAction?.NewStatus, JobManagerModerationStatus.ChangesRequested);
+
+                if (isResubmitted)
+                {
+                    var managerNote = TrimOrNull(latestAction?.Reason);
+                    return new RecruiterJobModerationContext(
+                        ModerationReason: managerNote,
+                        ModerationReasonSource: managerNote is not null ? "MANAGER" : null,
+                        AiModerationReason: null,
+                        ManagerModerationNote: managerNote,
+                        IsResubmittedAfterChangesRequested: true);
+                }
+
+                return new RecruiterJobModerationContext(
+                    ModerationReason: aiSummary,
+                    ModerationReasonSource: aiSummary is not null ? "AI" : null,
+                    AiModerationReason: aiSummary,
+                    ManagerModerationNote: null,
+                    IsResubmittedAfterChangesRequested: false);
+            }
+
+            if (job.AiModerationStatus is JobAiModerationStatus.Flagged or JobAiModerationStatus.Rejected)
+            {
+                if (aiSummary is not null)
+                {
+                    return new RecruiterJobModerationContext(
+                        ModerationReason: aiSummary,
+                        ModerationReasonSource: "AI",
+                        AiModerationReason: aiSummary,
+                        ManagerModerationNote: null,
+                        IsResubmittedAfterChangesRequested: false);
+                }
+
+                var latestAction = await jobRepository.GetLatestModerationActionAsync(job.Id, cancellationToken);
+                var fallbackReason = !IsStatus(latestAction?.NewStatus, JobManagerModerationStatus.Approved)
+                    ? TrimOrNull(latestAction?.Reason)
+                    : null;
+                return new RecruiterJobModerationContext(
+                    ModerationReason: fallbackReason,
+                    ModerationReasonSource: fallbackReason is not null ? "MANAGER" : null,
+                    AiModerationReason: null,
+                    ManagerModerationNote: fallbackReason,
+                    IsResubmittedAfterChangesRequested: false);
+            }
+
+            return new RecruiterJobModerationContext();
+        }
+
+        private static bool IsStatus(string? value, JobManagerModerationStatus expected)
+        {
+            if (string.IsNullOrWhiteSpace(value))
+                return false;
+
+            var normalized = new string(value.Where(char.IsLetter).ToArray());
+            return string.Equals(normalized, expected.ToString(), StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string? TrimOrNull(string? value)
+            => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
         public static RecruiterJobDetailDto MapToDetailDto(Job job, string? moderationReason = null)
+            => MapToDetailDto(job, new RecruiterJobModerationContext(ModerationReason: moderationReason));
+
+        public static RecruiterJobDetailDto MapToDetailDto(Job job, RecruiterJobModerationContext? moderation)
         {
             var nowUtc = DateTime.UtcNow;
 
@@ -132,6 +248,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 Address = job.Address,
                 Latitude = job.Location?.Y ?? 0,
                 Longitude = job.Location?.X ?? 0,
+                LocationSource = job.LocationSource,
+                LocationConfirmedAtUtc = job.LocationConfirmedAtUtc.HasValue ? DateTime.SpecifyKind(job.LocationConfirmedAtUtc.Value, DateTimeKind.Utc) : null,
+                ProvinceCode = job.ProvinceCode,
+                WardCode = job.WardCode,
+                LegacyDistrictCode = job.LegacyDistrictCode,
                 Salary = job.Salary,
                 SalaryType = job.SalaryType,
                 Status = job.Status,
@@ -139,7 +260,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                 AiModerationStatus = job.AiModerationStatus,
                 AiConfidenceScore = job.AiConfidenceScore,
                 ManagerModerationStatus = job.ManagerModerationStatus,
-                ModerationReason = moderationReason,
+                ModerationReason = moderation?.ModerationReason,
+                ModerationReasonSource = moderation?.ModerationReasonSource,
+                AiModerationReason = moderation?.AiModerationReason,
+                ManagerModerationNote = moderation?.ManagerModerationNote,
+                IsResubmittedAfterChangesRequested = moderation?.IsResubmittedAfterChangesRequested ?? false,
                 CreatedAtUtc = DateTime.SpecifyKind(job.CreatedAtUtc, DateTimeKind.Utc),
                 ExpiredAtUtc = job.ExpiredAtUtc.HasValue ? DateTime.SpecifyKind(job.ExpiredAtUtc.Value, DateTimeKind.Utc) : null,
                 JobType = job.JobType,

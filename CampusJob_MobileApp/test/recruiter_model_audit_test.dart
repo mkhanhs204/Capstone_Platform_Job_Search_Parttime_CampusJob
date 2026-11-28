@@ -425,5 +425,47 @@ void main() {
       expect(candidateStatusStyle('REJECTED').label, 'Đã từ chối');
       expect(candidateStatusStyle('DECLINED').label, 'Từ chối lời mời');
     });
+
+    test('RecruiterJobDetailDto & RecruiterJobSummaryDto parse locationSource accurately', () {
+      final confirmedDetail = RecruiterJobDetailDto.fromJson({
+        'id': 91,
+        'categoryId': 1,
+        'title': 'Pha chế Hòa Lạc',
+        'description': 'Mô tả',
+        'urgent': false,
+        'address': 'Đại học FPT Hòa Lạc',
+        'latitude': 21.0134,
+        'longitude': 105.5253,
+        'locationSource': 'RECRUITER_CONFIRMED_PIN',
+        'status': 'OPEN',
+        'createdAtUtc': '2026-11-20T00:00:00Z',
+      });
+      final estimatedDetail = RecruiterJobDetailDto.fromJson({
+        'id': 92,
+        'categoryId': 1,
+        'title': 'Phục vụ Cầu Giấy',
+        'description': 'Mô tả',
+        'urgent': false,
+        'address': '122 Cầu Giấy, Hà Nội',
+        'latitude': 21.0325,
+        'longitude': 105.7990,
+        'locationSource': 'GEOCODED_ADDRESS',
+        'status': 'OPEN',
+        'createdAtUtc': '2026-11-20T00:00:00Z',
+      });
+      final legacySummary = RecruiterJobSummaryDto.fromJson({
+        'id': 93,
+        'categoryId': 1,
+        'title': 'Tin cũ',
+        'urgent': false,
+        'address': 'Hà Nội',
+        'status': 'OPEN',
+        'createdAtUtc': '2026-11-20T00:00:00Z',
+      });
+
+      expect(confirmedDetail.locationSource, 'RECRUITER_CONFIRMED_PIN');
+      expect(estimatedDetail.locationSource, 'GEOCODED_ADDRESS');
+      expect(legacySummary.locationSource, isNull);
+    });
   });
 }

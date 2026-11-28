@@ -7,6 +7,7 @@
   --color-ink: #0b1a4a;
   --color-ink-soft: #4b5a85;
   --color-brand: #1d4ed8;
+  --color-brand-deep: #1e3a8a;
   --color-navy: #0a1a4a;
   --color-sky: #dfeaff;
   --color-sun: #ffd426;
@@ -315,6 +316,237 @@
   border-color: rgba(148, 163, 184, 0.8);
 }
 
+/*
+ * Theme riêng cho Không gian Nhà tuyển dụng (.recruiter-shell):
+ * Bảng màu trung tính, hiện đại, đồng bộ với Admin/Manager và dùng thống nhất Be Vietnam Pro.
+ * Cô lập hoàn toàn trong .recruiter-shell nên không ảnh hưởng Trang chủ, Sinh viên, Admin hay Manager.
+ */
+.recruiter-shell {
+  --color-snow: #F8FAFC;
+  --color-mist: #F1F5F9;
+  --color-ink: #0F172A;
+  --color-ink-soft: #64748B;
+  --color-navy: #0F172A;
+  --color-brand: #2563EB;
+  --color-sky: #EFF6FF;
+  --color-sun: #F59E0B;
+  --color-sun-deep: #B45309;
+  --color-rule: #E2E8F0;
+  --color-danger: #DC2626;
+  --color-aqua: #059669;
+  --color-pink: #FEE2E2;
+  --color-butter: #FEF3C7;
+  --color-ice: #DBEAFE;
+  --color-mint: #DCFCE7;
+  --color-lilac: #EDE9FE;
+  --color-peach: #FFEDD5;
+  --font-display: 'Be Vietnam Pro', system-ui, sans-serif;
+  color: var(--color-ink);
+}
+.recruiter-shell input::placeholder,
+.recruiter-shell textarea::placeholder {
+  color: #64748B;
+  opacity: 1;
+}
+.recruiter-shell ::selection {
+  background: #DBEAFE;
+  color: #0F172A;
+}
+.recruiter-shell .rounded-\[28px\],
+.recruiter-shell .rounded-\[26px\],
+.recruiter-shell .rounded-\[24px\],
+.recruiter-shell .rounded-\[22px\] {
+  border-radius: 16px;
+}
+.recruiter-shell [class*="shadow-[0_20px_50px"] {
+  border-color: var(--color-rule);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+.recruiter-shell .font-extrabold {
+  font-weight: 700;
+}
+
 .font-facebook {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+}
+
+/* Thẻ đánh dấu việc làm dạng tag khi zoom sâu trên bản đồ — neo cố định tuyệt đối tại điểm tọa độ thực */
+.maplibregl-marker:has(.cjs-map-tag-root) {
+  z-index: 5;
+}
+.maplibregl-marker:has(.cjs-map-tag-root:hover) {
+  z-index: 40 !important;
+}
+.maplibregl-marker:has(.cjs-map-tag-root--active) {
+  z-index: 50 !important;
+}
+
+/* Container gốc 0×0 đặt tại đúng [lng, lat] — giữ nguyên position:absolute của .maplibregl-marker và KHÔNG gắn transition/transform */
+.cjs-map-tag-root {
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none;
+  transition: none !important;
+}
+
+/* Chấm định vị neo chính xác ngay trên tòa nhà / tuyến đường tại [lng, lat] */
+.cjs-map-tag-pin {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: #ff6300;
+  border: 2px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.36);
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+  cursor: pointer;
+  transition: box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.cjs-map-tag-root:hover .cjs-map-tag-pin,
+.cjs-map-tag-root--active .cjs-map-tag-pin {
+  background: #ea580c;
+  box-shadow: 0 0 0 4px rgba(255, 99, 0, 0.3), 0 1px 4px rgba(15, 23, 42, 0.38);
+}
+
+.cjs-map-tag {
+  position: absolute;
+  left: 0;
+  bottom: 10px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  max-width: 152px;
+  padding: 5px 10px 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  color: #0f172a;
+  text-align: center;
+  cursor: pointer;
+  box-shadow: 0 2px 9px rgba(15, 23, 42, 0.16), 0 1px 2px rgba(15, 23, 42, 0.08);
+  transition: box-shadow 0.14s ease, border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease;
+  font-family: var(--font-sans);
+  user-select: none;
+}
+
+.cjs-map-tag::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  background: #ffffff;
+  border-right: 1px solid rgba(15, 23, 42, 0.12);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.12);
+  transform: translateX(-50%) rotate(45deg);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+  pointer-events: none;
+}
+
+.cjs-map-tag:hover {
+  border-color: #ff6300;
+  box-shadow: 0 6px 18px -4px rgba(15, 23, 42, 0.26);
+}
+
+.cjs-map-tag:hover::after {
+  border-right-color: #ff6300;
+  border-bottom-color: #ff6300;
+}
+
+.cjs-map-tag--active {
+  background: #ff6300;
+  border-color: #ea580c;
+  color: #ffffff;
+  box-shadow: 0 8px 20px -4px rgba(255, 99, 0, 0.45);
+}
+
+.cjs-map-tag--active::after {
+  background: #ff6300;
+  border-right-color: #ea580c;
+  border-bottom-color: #ea580c;
+}
+
+.cjs-map-tag-root--passthrough .cjs-map-tag,
+.cjs-map-tag-root--passthrough .cjs-map-tag-pin {
+  pointer-events: none;
+  opacity: 0.55;
+}
+
+.cjs-map-tag-title {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  color: #475569;
+}
+
+.cjs-map-tag--active .cjs-map-tag-title {
+  color: rgba(255, 255, 255, 0.94);
+}
+
+.cjs-map-tag-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cjs-map-tag-salary {
+  margin-top: 1px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  color: #0f172a;
+}
+
+.cjs-map-tag--active .cjs-map-tag-salary {
+  color: #ffffff;
+}
+
+.cjs-map-tag-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  flex-shrink: 0;
+}
+
+.cjs-map-tag-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9999px;
+  background: #ff6300;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  border: 1.5px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.25);
+}
+
+.cjs-map-tag--active .cjs-map-tag-count {
+  background: #0f172a;
+  color: #ffffff;
 }

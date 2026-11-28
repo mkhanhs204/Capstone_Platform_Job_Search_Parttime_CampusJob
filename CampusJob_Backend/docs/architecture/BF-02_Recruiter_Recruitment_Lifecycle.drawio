@@ -1,0 +1,400 @@
+<mxfile host="app.diagrams.net" modified="2026-11-25T08:06:00.000Z" agent="Antigravity" version="24.7.17" type="device">
+  <diagram id="bf02-recruiter-recruitment-lifecycle" name="BF-02 Recruiter Recruitment Lifecycle">
+    <mxGraphModel dx="1800" dy="1000" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2590" pageHeight="880" background="#FFFFFF" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- ==================== TITLE ==================== -->
+        <mxCell id="title" value="BF-02 — Recruiter Recruitment Lifecycle" style="text;html=1;strokeColor=none;fillColor=none;align=center;verticalAlign=middle;whiteSpace=wrap;rounded=0;fontFamily=Arial;fontSize=24;fontStyle=1;fontColor=#1A1A1A;" vertex="1" parent="1">
+          <mxGeometry x="810" y="14" width="1200" height="38" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== LEFT LEGEND: Process flow shapes ==================== -->
+        <mxCell id="legend_box" value="" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#999999;strokeWidth=1.2;arcSize=6;" vertex="1" parent="1">
+          <mxGeometry x="20" y="68" width="212" height="252" as="geometry" />
+        </mxCell>
+        <mxCell id="legend_lbl" value="Process flow shapes" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#1A1A1A;" vertex="1" parent="1">
+          <mxGeometry x="34" y="80" width="180" height="24" as="geometry" />
+        </mxCell>
+
+        <!-- Legend: RECRUITER -->
+        <mxCell id="leg_rec_dot" value="" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#A9F3E8;strokeColor=#4DB6AC;strokeWidth=1.2;" vertex="1" parent="1">
+          <mxGeometry x="38" y="114" width="22" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_rec_txt" value="RECRUITER" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=11;fontStyle=1;fontColor=#222222;" vertex="1" parent="1">
+          <mxGeometry x="72" y="114" width="146" height="22" as="geometry" />
+        </mxCell>
+
+        <!-- Legend: CAMPUSJOB SYSTEM -->
+        <mxCell id="leg_sys_dot" value="" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.2;" vertex="1" parent="1">
+          <mxGeometry x="38" y="148" width="22" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_sys_txt" value="CAMPUSJOB SYSTEM" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=11;fontStyle=1;fontColor=#222222;" vertex="1" parent="1">
+          <mxGeometry x="72" y="148" width="148" height="22" as="geometry" />
+        </mxCell>
+
+        <!-- Legend: JOB SEEKER -->
+        <mxCell id="leg_js_dot" value="" style="ellipse;whiteSpace=wrap;html=1;aspect=fixed;fillColor=#6BA5F7;strokeColor=#2F6FD6;strokeWidth=1.2;" vertex="1" parent="1">
+          <mxGeometry x="38" y="182" width="22" height="22" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_js_txt" value="JOB SEEKER" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=11;fontStyle=1;fontColor=#222222;" vertex="1" parent="1">
+          <mxGeometry x="72" y="182" width="146" height="22" as="geometry" />
+        </mxCell>
+
+        <!-- Legend: START / END -->
+        <mxCell id="leg_start_icon" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF8C1A;strokeColor=#C86400;strokeWidth=1.2;" vertex="1" parent="1">
+          <mxGeometry x="33" y="226" width="32" height="18" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_start_txt" value="START / END" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=11;fontStyle=1;fontColor=#222222;" vertex="1" parent="1">
+          <mxGeometry x="72" y="224" width="146" height="22" as="geometry" />
+        </mxCell>
+
+        <!-- Legend: DECISION -->
+        <mxCell id="leg_dec_icon" value="" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF29C;strokeColor=#D4A71D;strokeWidth=1.2;" vertex="1" parent="1">
+          <mxGeometry x="37" y="264" width="24" height="24" as="geometry" />
+        </mxCell>
+        <mxCell id="leg_dec_txt" value="DECISION" style="text;html=1;strokeColor=none;fillColor=none;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=11;fontStyle=1;fontColor=#222222;" vertex="1" parent="1">
+          <mxGeometry x="72" y="265" width="146" height="22" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== SWIMLANES (x=254..2566) ==================== -->
+        <!-- Lane 1: RECRUITER (y=68..348, h=280) -->
+        <mxCell id="lane_recruiter_bg" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#666666;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="298" y="68" width="2268" height="280" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_recruiter_hdr" value="RECRUITER" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#A9F3E8;strokeColor=#666666;strokeWidth=1.5;fontFamily=Arial;fontSize=13;fontStyle=1;fontColor=#111111;horizontal=0;" vertex="1" parent="1">
+          <mxGeometry x="254" y="68" width="44" height="280" as="geometry" />
+        </mxCell>
+
+        <!-- Lane 2: CAMPUSJOB SYSTEM (y=348..658, h=310) -->
+        <mxCell id="lane_system_bg" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#666666;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="298" y="348" width="2268" height="310" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_system_hdr" value="CAMPUSJOB SYSTEM" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#BDD7FA;strokeColor=#666666;strokeWidth=1.5;fontFamily=Arial;fontSize=13;fontStyle=1;fontColor=#111111;horizontal=0;" vertex="1" parent="1">
+          <mxGeometry x="254" y="348" width="44" height="310" as="geometry" />
+        </mxCell>
+
+        <!-- Lane 3: JOB SEEKER (y=658..850, h=192) -->
+        <mxCell id="lane_seeker_bg" value="" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#FFFFFF;strokeColor=#666666;strokeWidth=1.5;" vertex="1" parent="1">
+          <mxGeometry x="298" y="658" width="2268" height="192" as="geometry" />
+        </mxCell>
+        <mxCell id="lane_seeker_hdr" value="JOB SEEKER" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#6BA5F7;strokeColor=#666666;strokeWidth=1.5;fontFamily=Arial;fontSize=13;fontStyle=1;fontColor=#111111;horizontal=0;" vertex="1" parent="1">
+          <mxGeometry x="254" y="658" width="44" height="192" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== NODES: RECRUITER LANE ==================== -->
+        <mxCell id="start" value="Start" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF8C1A;strokeColor=#C86400;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="314" y="154" width="76" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r_screen" value="Screen &amp; Filter&#xa;Candidates" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#A9F3E8;strokeColor=#3EB8A8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="414" y="142" width="136" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r_review_app" value="Review Application&#xa;Details" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#A9F3E8;strokeColor=#3EB8A8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="582" y="142" width="136" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_send_offer" value="Send Offer?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF29C;strokeColor=#D4A71D;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="746" y="131" width="140" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r_check_attendance" value="Check Attendance /&#xa;Delivery" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#A9F3E8;strokeColor=#3EB8A8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1688" y="142" width="144" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_show_up" value="Completed&#xa;Work?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF29C;strokeColor=#D4A71D;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1866" y="131" width="142" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r_report_noshow" value="Report No-Show /&#xa;Non-Delivery" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#A9F3E8;strokeColor=#3EB8A8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1865" y="262" width="144" height="58" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r_confirm_comp" value="Confirm Work&#xa;Completion" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#A9F3E8;strokeColor=#3EB8A8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="2046" y="142" width="144" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_submit_review" value="Submit&#xa;Review?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF29C;strokeColor=#D4A71D;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="2224" y="131" width="140" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="r_rate_review" value="Rate &amp; Review&#xa;Candidate (1–5 ★)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#A9F3E8;strokeColor=#3EB8A8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="2400" y="142" width="146" height="68" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== NODES: CAMPUSJOB SYSTEM LANE ==================== -->
+        <mxCell id="s_display" value="Display Filtered&#xa;Candidates" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="414" y="394" width="136" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_reject" value="Set REJECTED &amp;&#xa;Notify Candidate" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="744" y="394" width="144" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="end_rejected" value="End (Rejected)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF8C1A;strokeColor=#C86400;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="748" y="500" width="136" height="44" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_send_offer" value="Set OFFERED (≤12h),&#xa;Reserve Vacancy &amp;&#xa;Notify Candidate" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="920" y="388" width="166" height="84" as="geometry" />
+        </mxCell>
+
+        <mxCell id="end_offer" value="End (Offer Closed)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF8C1A;strokeColor=#C86400;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1216" y="366" width="148" height="42" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_expired" value="Set OFFER_EXPIRED,&#xa;Release Vacancy &amp;&#xa;Notify Both" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1120" y="456" width="152" height="84" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_declined" value="Set DECLINED,&#xa;Release Vacancy &amp;&#xa;Notify Recruiter" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1308" y="456" width="152" height="84" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_confirmed" value="Set CONFIRMED,&#xa;Cancel Schedule Conflicts&#xa;(if any) &amp; Notify" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1488" y="386" width="168" height="88" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_within_72h" value="Outcome Recorded&#xa;Within 72h?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF29C;strokeColor=#D4A71D;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1684" y="385" width="152" height="90" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_auto_complete" value="Auto-Set COMPLETED&#xa;&amp; Notify Candidate" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1682" y="554" width="156" height="72" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_noshow" value="Set NO_SHOW &amp;&#xa;Notify Candidate" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1865" y="394" width="144" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="end_noshow" value="End (No-Show)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF8C1A;strokeColor=#C86400;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1869" y="492" width="136" height="42" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_completed" value="Set COMPLETED &amp;&#xa;Notify Candidate" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="2046" y="394" width="144" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="s_save_review" value="Save Review &amp;&#xa;Notify Candidate" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#C3DBFC;strokeColor=#6B9BE8;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="2400" y="394" width="146" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="end_completed" value="End (Completed)" style="rounded=1;whiteSpace=wrap;html=1;arcSize=50;fillColor=#FF8C1A;strokeColor=#C86400;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=12;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="2400" y="524" width="146" height="44" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== NODES: JOB SEEKER LANE ==================== -->
+        <mxCell id="j_receive_offer" value="Receive &amp; Review&#xa;Job Offer" style="rounded=1;whiteSpace=wrap;html=1;arcSize=10;fillColor=#6BA5F7;strokeColor=#2F6FD6;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="930" y="698" width="146" height="68" as="geometry" />
+        </mxCell>
+
+        <mxCell id="d_offer_response" value="Offer&#xa;Response?" style="rhombus;whiteSpace=wrap;html=1;fillColor=#FFF29C;strokeColor=#D4A71D;strokeWidth=1.5;fontColor=#111111;fontFamily=Arial;fontSize=13;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="1124" y="687" width="144" height="90" as="geometry" />
+        </mxCell>
+
+        <!-- ==================== EDGES / CONNECTORS (BF-03 clean #333333 style) ==================== -->
+        <!-- 1. Start -> Screen & Filter -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="start" target="r_screen">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 2. Screen & Filter -> Display Filtered Candidates -->
+        <mxCell id="e2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="r_screen" target="s_display">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 3. Display Filtered Candidates -> Review Application Details -->
+        <mxCell id="e3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="s_display" target="r_review_app">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="566" y="428" />
+              <mxPoint x="566" y="176" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 4. Review Application Details -> Send Offer? -->
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="r_review_app" target="d_send_offer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 5. Send Offer? (No) -> Set REJECTED -->
+        <mxCell id="e5" value="No (Reject)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="d_send_offer" target="s_reject">
+          <mxGeometry x="-0.15" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 6. Set REJECTED -> End (Rejected) -->
+        <mxCell id="e6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="s_reject" target="end_rejected">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 7. Send Offer? (Yes) -> Set OFFERED -->
+        <mxCell id="e7" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.5;entryY=0;" edge="1" parent="1" source="d_send_offer" target="s_send_offer">
+          <mxGeometry x="-0.55" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1003" y="176" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 8. Set OFFERED -> Receive & Review Job Offer -->
+        <mxCell id="e8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="s_send_offer" target="j_receive_offer">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 9. Receive & Review Job Offer -> Offer Response? -->
+        <mxCell id="e9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="j_receive_offer" target="d_offer_response">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 10. Offer Response? (No Response / Expired) -> Set OFFER_EXPIRED -->
+        <mxCell id="e10" value="No Response&#xa;(Expired)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=11;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="d_offer_response" target="s_expired">
+          <mxGeometry x="-0.05" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 11. Offer Response? (Decline) -> Set DECLINED -->
+        <mxCell id="e11" value="Decline" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.5;entryY=1;" edge="1" parent="1" source="d_offer_response" target="s_declined">
+          <mxGeometry x="-0.55" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1384" y="732" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 12. Set OFFER_EXPIRED -> End (Offer Closed) -->
+        <mxCell id="e12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;exitX=0.5;exitY=0;entryX=0;entryY=0.5;" edge="1" parent="1" source="s_expired" target="end_offer">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1196" y="387" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 13. Set DECLINED -> End (Offer Closed) -->
+        <mxCell id="e13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;exitX=0.5;exitY=0;entryX=1;entryY=0.5;" edge="1" parent="1" source="s_declined" target="end_offer">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1384" y="387" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 14. Offer Response? (Confirm) -> Set CONFIRMED -->
+        <mxCell id="e14" value="Confirm" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=1;" edge="1" parent="1" source="d_offer_response" target="s_confirmed">
+          <mxGeometry x="-0.25" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1196" y="818" />
+              <mxPoint x="1572" y="818" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 15. Set CONFIRMED -> Outcome Recorded Within 72h? -->
+        <mxCell id="e15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="s_confirmed" target="d_within_72h">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 16. Outcome Recorded Within 72h? (No >72h) -> Auto-Set COMPLETED -->
+        <mxCell id="e16" value="No (&gt;72h)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="d_within_72h" target="s_auto_complete">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 17. Outcome Recorded Within 72h? (Yes) -> Check Attendance -->
+        <mxCell id="e17" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=0;entryX=0.5;entryY=1;" edge="1" parent="1" source="d_within_72h" target="r_check_attendance">
+          <mxGeometry x="-0.15" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 18. Check Attendance -> Completed Work? -->
+        <mxCell id="e18" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="r_check_attendance" target="d_show_up">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 19. Completed Work? (No) -> Report No-Show / Non-Delivery -->
+        <mxCell id="e19" value="No" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" edge="1" parent="1" source="d_show_up" target="r_report_noshow">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 20. Report No-Show -> Set NO_SHOW -->
+        <mxCell id="e20" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="r_report_noshow" target="s_noshow">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 21. Set NO_SHOW -> End (No-Show) -->
+        <mxCell id="e21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="s_noshow" target="end_noshow">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 22. Completed Work? (Yes) -> Confirm Work Completion -->
+        <mxCell id="e22" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d_show_up" target="r_confirm_comp">
+          <mxGeometry y="14" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 23. Confirm Work Completion -> Set COMPLETED -->
+        <mxCell id="e23" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="r_confirm_comp" target="s_completed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 24. Set COMPLETED -> Submit Review? -->
+        <mxCell id="e24" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="s_completed" target="d_submit_review">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2207" y="428" />
+              <mxPoint x="2207" y="176" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 25. Auto-Set COMPLETED -> Submit Review? -->
+        <mxCell id="e25" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;exitX=1;exitY=0.5;entryX=0;entryY=0.5;" edge="1" parent="1" source="s_auto_complete" target="d_submit_review">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2207" y="590" />
+              <mxPoint x="2207" y="176" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 26. Submit Review? (Yes) -> Rate & Review Candidate -->
+        <mxCell id="e26" value="Yes" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;" edge="1" parent="1" source="d_submit_review" target="r_rate_review">
+          <mxGeometry y="14" relative="1" as="geometry">
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+        <!-- 27. Rate & Review Candidate -> Save Review -->
+        <mxCell id="e27" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="r_rate_review" target="s_save_review">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 28. Save Review -> End (Completed) -->
+        <mxCell id="e28" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#333333;strokeWidth=1.5;endArrow=classic;endFill=1;" edge="1" parent="1" source="s_save_review" target="end_completed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- 29. Submit Review? (No / Skip) -> End (Completed) -->
+        <mxCell id="e29" value="No (Skip)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#555555;strokeWidth=1.5;dashed=1;dashPattern=6 4;endArrow=classic;endFill=1;fontFamily=Arial;fontSize=12;fontStyle=1;fontColor=#111111;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;entryX=0;entryY=0.5;" edge="1" parent="1" source="d_submit_review" target="end_completed">
+          <mxGeometry x="0.05" relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="2294" y="546" />
+            </Array>
+            <mxPoint as="offset" />
+          </mxGeometry>
+        </mxCell>
+
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

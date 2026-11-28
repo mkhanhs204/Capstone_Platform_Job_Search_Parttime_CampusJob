@@ -8,7 +8,7 @@ import {
   type RecruiterVerificationRequestDto,
   type RecruiterVerificationStatus,
 } from "../../api/recruiters"
-import { ManagerShell, ReasonModal } from "../../components/manager"
+import { ConfirmModal, ManagerShell, ReasonModal } from "../../components/manager"
 import { avatarTone, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import { useBodyScrollLock } from "../../utils/useBodyScrollLock"
@@ -90,6 +90,7 @@ export default function RecruiterVerifications() {
   useBodyScrollLock(Boolean(previewDoc))
   const [loadingDocId, setLoadingDocId] = useState<number | null>(null)
 
+  const [confirmApproveOpen, setConfirmApproveOpen] = useState(false)
   const [reasonModal, setReasonModal] = useState<{
     open: boolean
     decision: "CHANGES_REQUESTED" | "REJECTED" | "REVOKED"
@@ -452,7 +453,7 @@ export default function RecruiterVerifications() {
                       </span>
                       {selected.hasEkycVerified && (
                         <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-semibold text-[#12793a]">
-                          CCCD eKYC: {selected.citizenIdMaskedSnapshot || "Đã lưu"}
+                          CCCD đã định danh: {selected.citizenIdMaskedSnapshot || "Đã lưu"}
                         </span>
                       )}
                     </div>
@@ -687,7 +688,7 @@ export default function RecruiterVerifications() {
                           <Button
                             variant="primary"
                             disabled={submittingDecision}
-                            onClick={() => void handleApprove()}
+                            onClick={() => setConfirmApproveOpen(true)}
                           >
                             {submittingDecision ? "Đang xử lý..." : "✓ Phê duyệt & Cấp dấu xác minh"}
                           </Button>
@@ -749,6 +750,23 @@ export default function RecruiterVerifications() {
           </div>
         </div>
       </div>
+
+      {/* Confirm approve modal */}
+      {confirmApproveOpen && selected && (
+        <ConfirmModal
+          title={`Xác nhận phê duyệt hồ sơ #${selected.id}`}
+          subtitle={`${selected.companyName} · ${EMPLOYER_TYPE_META[selected.employerType].label}`}
+          description={`Hệ thống sẽ phê duyệt hồ sơ và cấp huy hiệu "${EMPLOYER_TYPE_META[selected.employerType].shortLabel} đã xác minh" cho nhà tuyển dụng này. Bạn chắc chắn muốn tiếp tục?`}
+          confirm="Phê duyệt & Cấp dấu"
+          tone="success"
+          loading={submittingDecision}
+          onClose={() => setConfirmApproveOpen(false)}
+          onConfirm={async () => {
+            await handleApprove()
+            setConfirmApproveOpen(false)
+          }}
+        />
+      )}
 
       {/* Reason modal */}
       {reasonModal && reasonModal.open && (

@@ -47,7 +47,7 @@ public class NewBackgroundJobsIntegrationTests
         var role = new Role { Id = 1, Name = "JOBSEEKER" };
         db.Roles.Add(role);
 
-        // 1. Tài khoản rác: Pending quá 24h -> Cần bị xóa
+        // 1. Tài khoản rác: Pending quá 24h (không còn hoạt động cập nhật) -> Cần bị xóa
         var spammer = new User
         {
             Id = "user-spam-old",
@@ -56,6 +56,7 @@ public class NewBackgroundJobsIntegrationTests
             AccountStatus = AccountStatus.PendingVerification,
             EmailVerifiedAtUtc = null,
             CreatedAtUtc = now.AddHours(-25),
+            UpdatedAtUtc = now.AddHours(-25),
             RoleId = 1
         };
 
@@ -68,6 +69,20 @@ public class NewBackgroundJobsIntegrationTests
             AccountStatus = AccountStatus.PendingVerification,
             EmailVerifiedAtUtc = null,
             CreatedAtUtc = now.AddHours(-2),
+            UpdatedAtUtc = now.AddHours(-2),
+            RoleId = 1
+        };
+
+        // 2b. Tài khoản tạo > 48h nhưng vừa được cập nhật 1h trước -> Giữ lại (theo UpdatedAtUtc)
+        var recentlyUpdatedPending = new User
+        {
+            Id = "user-pending-updated",
+            Username = "pending_updated",
+            Email = "pending_updated@example.com",
+            AccountStatus = AccountStatus.PendingVerification,
+            EmailVerifiedAtUtc = null,
+            CreatedAtUtc = now.AddHours(-48),
+            UpdatedAtUtc = now.AddHours(-1),
             RoleId = 1
         };
 
@@ -80,10 +95,11 @@ public class NewBackgroundJobsIntegrationTests
             AccountStatus = AccountStatus.Active,
             EmailVerifiedAtUtc = now.AddDays(-3),
             CreatedAtUtc = now.AddDays(-3),
+            UpdatedAtUtc = now.AddDays(-3),
             RoleId = 1
         };
 
-        db.Users.AddRange(spammer, newPending, activeUser);
+        db.Users.AddRange(spammer, newPending, recentlyUpdatedPending, activeUser);
         await db.SaveChangesAsync();
 
         var prunerOptions = Options.Create(new UnverifiedAccountPrunerOptions
@@ -107,6 +123,7 @@ public class NewBackgroundJobsIntegrationTests
         var remainingUsers = await db.Users.Select(u => u.Id).ToListAsync();
         Assert.DoesNotContain("user-spam-old", remainingUsers);
         Assert.Contains("user-pending-new", remainingUsers);
+        Assert.Contains("user-pending-updated", remainingUsers);
         Assert.Contains("user-active", remainingUsers);
 
         // Kiểm tra SystemLog đã ghi nhận

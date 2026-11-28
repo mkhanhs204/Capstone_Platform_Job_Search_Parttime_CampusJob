@@ -160,29 +160,6 @@ export interface UpdateRecruiterProfilePayload {
   employerType?: RecruiterEmployerType | null
 }
 
-export interface VerifyRecruiterEkycPayload {
-  cardImage?: File
-  selfieImage?: File
-  agreePrivacyPolicy: boolean
-  declaredIdNumber?: string
-  declaredFullName?: string
-  declaredDateOfBirth?: string
-  declaredGender?: string
-  declaredExpiryDate?: string
-  qrRawPayload?: string
-}
-
-export interface RecruiterEkycVerificationResultDto {
-  isVerified: boolean
-  message: string
-  citizenIdMasked?: string | null
-  verifiedFullName?: string | null
-  cccdExpiryDate?: string | null
-  faceMatchScore?: number | null
-  verifiedAtUtc?: string | null
-  privacyConsentAtUtc?: string | null
-}
-
 // --- Job Posting Types ---
 
 export enum JobType {
@@ -216,6 +193,12 @@ export interface CreateJobCriterionPayload {
   isRequired: boolean
 }
 
+export type JobLocationOriginPayload =
+  | "Unchanged"
+  | "RecruiterConfirmedPin"
+  | "GeocodedAddress"
+  | "FallbackCoordinate"
+
 export interface CreateJobPayload {
   jobType?: number
   vacancies?: number | null
@@ -229,10 +212,13 @@ export interface CreateJobPayload {
   address: string
   latitude?: number | null
   longitude?: number | null
+  locationOrigin?: JobLocationOriginPayload
+  isGeocodeFallback?: boolean
   salary?: number | null
   salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
+  hasPendingCoverImage?: boolean
   shifts?: CreateJobShiftPayload[]
   recurringShifts?: CreateRecurringShiftPayload[]
   candidateCriteria: CreateJobCriterionPayload[]
@@ -277,10 +263,14 @@ export interface UpdateJobPayload {
   address: string
   latitude?: number | null
   longitude?: number | null
+  locationOrigin?: JobLocationOriginPayload
+  isGeocodeFallback?: boolean
   salary?: number | null
   salaryType?: SalaryType
   expiredAtUtc?: string | null
   publishNow: boolean
+  hasPendingCoverImage?: boolean
+  hasPendingCoverRemoval?: boolean
   shifts?: UpdateJobShiftPayload[]
   recurringShifts?: UpdateRecurringShiftPayload[]
   candidateCriteria: UpdateJobCriterionPayload[]
@@ -361,6 +351,11 @@ export interface RecruiterJobDetailDto {
   address: string
   latitude: number
   longitude: number
+  locationSource?: string
+  locationConfirmedAtUtc?: string | null
+  provinceCode?: string | null
+  wardCode?: string | null
+  legacyDistrictCode?: string | null
   salary?: number | null
   salaryType?: SalaryType | string
   status: "Draft" | "Open" | "Closed" | "Expired" | number | string
@@ -369,6 +364,10 @@ export interface RecruiterJobDetailDto {
   aiConfidenceScore?: number | null
   managerModerationStatus: number | string
   moderationReason?: string | null
+  moderationReasonSource?: "AI" | "MANAGER" | string | null
+  aiModerationReason?: string | null
+  managerModerationNote?: string | null
+  isResubmittedAfterChangesRequested?: boolean
   createdAtUtc: string
   expiredAtUtc?: string | null
   jobType?: number | string
@@ -483,7 +482,6 @@ export interface JobCandidateItemDto {
   workDate?: string | null
   startTime?: string | null
   endTime?: string | null
-  deadline?: string | null
   workStartsAtUtc?: string | null
   workEndsAtUtc?: string | null
   firstShiftEndsAtUtc?: string | null
@@ -648,6 +646,7 @@ export interface GeocodeResultDto {
   inputAddress: string
   formattedAddress?: string | null
   oldFormattedAddress?: string | null
+  isFallback?: boolean
 }
 
 export interface CandidateHistoricalReviewsResponseDto {
@@ -756,6 +755,7 @@ export interface CreateReportDto {
   targetType: "JOB" | "APPLICATION" | "USER" | "REVIEW" | "POST" | "COMMENT" | number
   targetId: string
   reason: string
+  evidenceImageUrls?: string[]
 }
 
 export interface CreateReportResultDto {
@@ -817,7 +817,7 @@ export function getJobTypeBadge(type: unknown): [string, string] {
   const norm = normalizeJobType(type)
   switch (norm) {
     case JobType.RecurringParttime:
-      return ["Part-time cố định", "bg-purple-100 text-purple-800 border border-purple-200"]
+      return ["Part-time định kỳ", "bg-purple-100 text-purple-800 border border-purple-200"]
     case JobType.ProjectDeadline:
       return ["Dự án / Freelance", "bg-indigo-100 text-indigo-800 border border-indigo-200"]
     case JobType.SpecificShift:
@@ -881,13 +881,13 @@ export function getManagerModerationBadge(status: unknown): [string, string] {
     return ["Tự động duyệt", "bg-sky text-brand"]
   }
   if (status === 1 || status === "1" || upper === "PENDING") {
-    return ["Chờ Quản trị duyệt", "bg-butter text-[#8a6a00]"]
+    return ["Chờ Quản lý duyệt", "bg-butter text-[#8a6a00]"]
   }
   if (status === 2 || status === "2" || upper === "APPROVED") {
-    return ["Quản trị đã duyệt", "bg-mint text-[#12793a]"]
+    return ["Quản lý đã duyệt", "bg-mint text-[#12793a]"]
   }
   if (status === 3 || status === "3" || upper === "REJECTED") {
-    return ["Quản trị từ chối", "bg-pink text-[#b4235a]"]
+    return ["Quản lý từ chối", "bg-pink text-[#b4235a]"]
   }
   if (status === 4 || status === "4" || upper === "CHANGES_REQUESTED") {
     return ["Cần chỉnh sửa", "bg-amber-100 text-amber-900 border border-amber-300 font-bold"]
@@ -1021,44 +1021,6 @@ export const recruitersApi = {
     return data
   },
 
-  async verifyEkyc(payload: VerifyRecruiterEkycPayload): Promise<RecruiterEkycVerificationResultDto> {
-    const formData = new FormData()
-    if (payload.cardImage) {
-      formData.append("cardImage", payload.cardImage)
-    }
-    if (payload.selfieImage) {
-      formData.append("selfieImage", payload.selfieImage)
-    }
-    formData.append("agreePrivacyPolicy", String(payload.agreePrivacyPolicy))
-
-    if (payload.declaredIdNumber?.trim()) {
-      formData.append("declaredIdNumber", payload.declaredIdNumber.trim())
-    }
-    if (payload.declaredFullName?.trim()) {
-      formData.append("declaredFullName", payload.declaredFullName.trim())
-    }
-    if (payload.declaredDateOfBirth?.trim()) {
-      formData.append("declaredDateOfBirth", payload.declaredDateOfBirth.trim())
-    }
-    if (payload.declaredGender?.trim()) {
-      formData.append("declaredGender", payload.declaredGender.trim())
-    }
-    if (payload.declaredExpiryDate?.trim()) {
-      formData.append("declaredExpiryDate", payload.declaredExpiryDate.trim())
-    }
-    if (payload.qrRawPayload?.trim()) {
-      formData.append("qrRawPayload", payload.qrRawPayload.trim())
-    }
-
-    const { data } = await apiClient.post<RecruiterEkycVerificationResultDto>("/recruiters/me/ekyc", formData, {
-      headers: {
-        "Content-Type": "multipart/form-data",
-      },
-      timeout: 65000,
-    })
-    return data
-  },
-
   // --- Job Postings Management ---
   async getMyJobs(params?: GetRecruiterJobsQueryParams, signal?: AbortSignal): Promise<PaginatedResult<RecruiterJobSummaryDto>> {
     const { data } = await apiClient.get<PaginatedResult<RecruiterJobSummaryDto>>("/jobs/my-jobs", {
@@ -1083,17 +1045,30 @@ export const recruitersApi = {
     return data
   },
 
-  async uploadJobCover(id: number, file: File): Promise<string> {
+  async uploadJobCover(id: number, file: File): Promise<{
+    coverImageUrl: string
+    aiModerationStatus?: string
+    managerModerationStatus?: string
+    isHidden?: boolean
+    moderationSummary?: string | null
+  }> {
     const formData = new FormData()
     formData.append("file", file)
-    const { data } = await apiClient.put<{ coverImageUrl: string }>(`/jobs/${id}/cover-image`, formData, {
+    const { data } = await apiClient.put<{
+      coverImageUrl: string
+      aiModerationStatus?: string
+      managerModerationStatus?: string
+      isHidden?: boolean
+      moderationSummary?: string | null
+    }>(`/jobs/${id}/cover-image`, formData, {
       headers: { "Content-Type": "multipart/form-data" },
+      timeout: 65000,
     })
-    return data.coverImageUrl
+    return data
   },
 
   async removeJobCover(id: number): Promise<void> {
-    await apiClient.delete(`/jobs/${id}/cover-image`)
+    await apiClient.delete(`/jobs/${id}/cover-image`, { timeout: 65000 })
   },
 
   async toggleJobVisibility(id: number, isHidden: boolean): Promise<JobVisibilityResultDto> {
@@ -1240,6 +1215,7 @@ export const recruitersApi = {
       targetType: numericType,
       targetId: String(dto.targetId),
       reason: dto.reason,
+      evidenceImageUrls: dto.evidenceImageUrls ?? [],
     })
     return data
   },

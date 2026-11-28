@@ -127,6 +127,34 @@ Dio _buildHomeStubDio() {
         'hasApplied': false,
       });
     }
+    if (options.path.contains('/auth/me')) {
+      return _json({
+        'userId': 'seeker-1',
+        'fullName': 'Nguyễn Văn A',
+        'email': 'student@fpt.edu.vn',
+        'role': 'JOBSEEKER',
+        'accountStatus': 'ACTIVE',
+      });
+    }
+    if (options.path.contains('/job-seekers/me/profile')) {
+      return _json({
+        'userId': 'seeker-1',
+        'displayName': 'Nguyễn Văn A',
+        'latitude': 21.03,
+        'longitude': 105.78,
+      });
+    }
+    if (options.path.contains('/job-seekers/me/schedule')) {
+      return _json({
+        'jobSeekerId': 'seeker-1',
+        'availableGridSlots': [],
+        'weeklySchedule': [],
+        'specificBusyDates': [],
+      });
+    }
+    if (options.path.contains('/notifications') || options.path.contains('/community')) {
+      return _json({'items': [], 'totalCount': 0, 'unreadCount': 0});
+    }
     if (options.path.contains('/categories')) {
       return _json([
         {'id': 1, 'name': 'F&B - Nhà hàng & Quán cà phê'},
@@ -245,7 +273,7 @@ void main() {
     expect(find.text('Linh hoạt thời gian'), findsOneWidget);
     expect(find.text('Gần bạn'), findsOneWidget);
     expect(find.text('Tuyển gấp'), findsWidgets);
-    expect(find.text('Việc đã lưu'), findsOneWidget);
+    expect(find.text('Việc của tôi'), findsWidgets);
     expect(find.text('Khám phá theo ngành nghề'), findsOneWidget);
     expect(find.text('Việc làm tuyển gấp'), findsOneWidget);
     expect(find.text('Việc làm nổi bật'), findsOneWidget);
@@ -271,16 +299,20 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final dio = _buildHomeStubDio();
-    final storage = _MemStorage()
-      ..accessToken = 'fake-jwt-token'
-      ..cachedUser = jsonEncode({
-        'userId': 'seeker-1',
-        'fullName': 'Nguyễn Văn A',
+    final auth = AuthProvider(dio: dio, storage: _MemStorage());
+    await auth.loginWithGoogleSessionData({
+      'accessToken': 'fake-jwt-token',
+      'refreshToken': 'fake-refresh-token',
+      'expiresInSeconds': 3600,
+      'user': {
+        'id': 'seeker-1',
+        'username': 'seeker_1',
         'email': 'student@fpt.edu.vn',
+        'fullName': 'Nguyễn Văn A',
         'role': 'JOBSEEKER',
-      });
-    final auth = AuthProvider(dio: dio, storage: storage);
-    await auth.tryAutoLogin();
+        'accountStatus': 'ACTIVE',
+      },
+    });
 
     await tester.pumpWidget(
       MultiProvider(
@@ -297,7 +329,8 @@ void main() {
         child: const MaterialApp(home: MainNavScreen()),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Việc làm tuyển gấp'), findsOneWidget);
     expect(find.text('Việc làm nổi bật'), findsOneWidget);

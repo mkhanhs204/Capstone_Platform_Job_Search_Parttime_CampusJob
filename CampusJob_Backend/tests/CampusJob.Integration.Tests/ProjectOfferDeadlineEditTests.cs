@@ -44,8 +44,8 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     private readonly MutableClock _clock = new();
 
     [ApplicationMySqlTheory]
-    [InlineData(false, 4022)]
-    [InlineData(true, 4021)]
+    [InlineData(false, 4023)]
+    [InlineData(true, 4023)]
     public async Task HttpEditRejectsInvalidatingDeadlineAndRollsBackOtherChanges(bool delivery, int code)
     {
         var data = await SeedAsync(ApplicationStatus.Offered, allowAppliedJobEdit: true);
@@ -74,17 +74,24 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     }
 
     [ApplicationMySqlTheory]
-    [InlineData(8)] // equality is allowed
-    [InlineData(30)] // extending a posting never extends its sent offer
+    [InlineData(8)] // BR-43 blocks deadline change on applied job, while allowed text-only edit preserves sent offer
+    [InlineData(30)]
     public async Task HttpEditAtOrAfterStoredExpiryLeavesOfferUnchanged(int hours)
     {
         var data = await SeedAsync(ApplicationStatus.Offered, allowAppliedJobEdit: true);
-        var command = (await CommandAsync(data.Scenario.JobId)) with
-            { ExpiredAtUtc = _clock.UtcNow.AddHours(hours), Deadline = _clock.UtcNow.AddHours(hours + 1) };
+        var baseCmd = await CommandAsync(data.Scenario.JobId);
         await using var host = await HostAsync();
         using var client = new HttpClient { BaseAddress = new(host.Urls.Single()) };
         Authorize(client, data.Recruiter, "RECRUITER");
-        var response = await client.PutAsJsonAsync($"/api/jobs/{command.JobId}", command);
+
+        // Changing core deadline terms on an applied job is blocked by BR-43 (HTTP 409, Code 4023).
+        var coreEdit = baseCmd with { ExpiredAtUtc = _clock.UtcNow.AddHours(hours), Deadline = _clock.UtcNow.AddHours(hours + 1) };
+        var blocked = await client.PutAsJsonAsync($"/api/jobs/{baseCmd.JobId}", coreEdit);
+        Assert.Equal(HttpStatusCode.Conflict, blocked.StatusCode);
+
+        // Allowed text-only edit under ChangesRequested succeeds and never alters the sent offer deadline.
+        var textEdit = baseCmd with { Title = $"Updated title ({hours}h)" };
+        var response = await client.PutAsJsonAsync($"/api/jobs/{baseCmd.JobId}", textEdit);
         Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         await using var check = database.Context();
         var offer = await check.Applications.Include(a => a.Job).SingleAsync(a => a.Id == data.ApplicationId);
@@ -153,13 +160,14 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
             ExpiredAtUtc = afterWait.AddSeconds(recruitmentOffset),
             Deadline = deliveryElapsed ? afterWait.AddSeconds(-1) : original.Deadline
         };
-        using var response = await EditAfterWaitingAsync(data, command, afterWait);
+        await using var host = await HostAsync();
+        using var client = new HttpClient { BaseAddress = new(host.Urls.Single()) };
+        Authorize(client, data.Recruiter, "RECRUITER");
+        _clock.Now = afterWait;
+        using var response = await client.PutAsJsonAsync($"/api/jobs/{command.JobId}", command);
         var json = await response.Content.ReadAsStringAsync();
-        Assert.True(response.StatusCode == HttpStatusCode.BadRequest, json);
-        using var problem = JsonDocument.Parse(json);
-        var errors = problem.RootElement.GetProperty("Errors");
-        Assert.True(errors.TryGetProperty("ExpiredAtUtc", out _));
-        Assert.Equal(deliveryElapsed, errors.TryGetProperty("Deadline", out _));
+        Assert.True(response.StatusCode == HttpStatusCode.Conflict, json);
+        Assert.Equal(4023, JsonDocument.Parse(json).RootElement.GetProperty("Code").GetInt32());
 
         await using (var read = database.Context())
         {
@@ -192,11 +200,11 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
     {
         var data = await SeedAsync(ApplicationStatus.Offered, allowAppliedJobEdit: true);
         var afterWait = data.Expires.AddSeconds(1);
-        var command = (await CommandAsync(data.Scenario.JobId)) with { ExpiredAtUtc = afterWait.AddHours(1) };
+        var command = (await CommandAsync(data.Scenario.JobId)) with { Title = "Edited after offer expiry" };
         using var response = await EditAfterWaitingAsync(data, command, afterWait);
         Assert.True(response.StatusCode == HttpStatusCode.OK, await response.Content.ReadAsStringAsync());
         await using var check = database.Context();
-        Assert.Equal(command.ExpiredAtUtc, (await check.Jobs.FindAsync(command.JobId))!.ExpiredAtUtc);
+        Assert.Equal(command.Title, (await check.Jobs.FindAsync(command.JobId))!.Title);
         Assert.Equal(data.Expires, (await check.Applications.FindAsync(data.ApplicationId))!.OfferExpiresAtUtc);
     }
 
@@ -306,7 +314,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         Assert.Equal(confirm ? ApplicationStatus.Confirmed : ApplicationStatus.OfferExpired, result.Status);
         Assert.Equal(data.Expires, result.OfferExpiresAtUtc);
         Assert.Single(await check.ApplicationStatusHistories.Where(h => h.ApplicationId == data.ApplicationId).ToArrayAsync());
-        Assert.Equal(2, await check.NotificationOutboxes.CountAsync(o => o.ApplicationId == data.ApplicationId));
+        Assert.Equal(confirm ? 1 : 2, await check.NotificationOutboxes.CountAsync(o => o.ApplicationId == data.ApplicationId));
     }
 
     private async Task<ProjectScenario> SeedAsync(ApplicationStatus status, bool allowAppliedJobEdit = false)
@@ -348,7 +356,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Jwt:SecretKey"] = Key,
             ["Jwt:Issuer"] = "project-deadline-tests", ["Jwt:Audience"] = "project-deadline-tests" });
         builder.Services.AddControllers().AddApplicationPart(typeof(JobsController).Assembly).AddControllersAsServices();
-        builder.Services.AddJwtAuthentication(builder.Configuration); builder.Services.AddCustomAuthorization();
+        builder.Services.AddJwtAuthentication(builder.Configuration); builder.Services.AddTestJwtSession(); builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor(); builder.Services.AddScoped<ICurrentUser, CurrentUser>();
         builder.Services.AddScoped(_ =>
         {
@@ -369,7 +377,7 @@ public class ProjectOfferDeadlineEditTests(ApplicationMySqlTestDatabase database
 
     private static void Authorize(HttpClient client, string id, string role)
     {
-        var token = new JwtSecurityToken("project-deadline-tests", "project-deadline-tests", [new(ClaimTypes.NameIdentifier, id), new(ClaimTypes.Role, role)],
+        var token = new JwtSecurityToken("project-deadline-tests", "project-deadline-tests", TestJwtSessionHelper.CreateClaims(id, role),
             DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(10), new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256));
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
     }

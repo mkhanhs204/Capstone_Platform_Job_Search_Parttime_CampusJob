@@ -14,7 +14,6 @@ import {
   type UserAccountDetailDto,
   type UserAccountRole,
   type UserAccountStatus,
-  type UserGender,
 } from "../../api"
 import { aactions, type AcctStatus, type SysUser } from "../../store"
 
@@ -249,13 +248,6 @@ const roleSelectOptions: FormSelectOption<UserAccountRole>[] = roles.map((r) => 
   dotColor: roleDotStyle[r],
 }))
 
-const genderSelectOptions: FormSelectOption<"" | UserGender>[] = [
-  { value: "", label: "Chưa cập nhật" },
-  { value: "MALE", label: "Nam" },
-  { value: "FEMALE", label: "Nữ" },
-  { value: "OTHER", label: "Khác" },
-]
-
 type SortKey = "name" | "role" | "createdAt" | "status"
 type SortDir = "asc" | "desc"
 
@@ -443,7 +435,7 @@ export default function Users() {
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState("")
 
-  const [mode, setMode] = useState<null | "create" | "edit" | "status">(null)
+  const [mode, setMode] = useState<null | "create" | "status">(null)
 
   useEffect(() => {
     const trimmed = q.trim()
@@ -562,23 +554,6 @@ export default function Users() {
       setDetail(dto)
     } catch (err) {
       setDetailError(getErrorMessage(err))
-    } finally {
-      setDetailLoading(false)
-    }
-  }, [])
-
-  const openQuickEdit = useCallback(async (id: string) => {
-    setViewId(id)
-    setDetail(null)
-    setDetailError("")
-    setDetailLoading(true)
-    try {
-      const dto = await usersApi.getUserDetail(id)
-      setDetail(dto)
-      setMode("edit")
-    } catch (err) {
-      setDetailError(getErrorMessage(err))
-      setMode(null)
     } finally {
       setDetailLoading(false)
     }
@@ -858,21 +833,6 @@ export default function Users() {
 
                               <span className="h-3.5 w-px shrink-0 bg-rule" aria-hidden="true" />
 
-                              {/* Chỉnh sửa */}
-                              <button
-                                type="button"
-                                onClick={() => void openQuickEdit(u.id)}
-                                title="Chỉnh sửa thông tin tài khoản"
-                                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-navy/80 transition-colors hover:bg-mist/80 hover:text-navy cursor-pointer"
-                              >
-                                <svg viewBox="0 0 20 20" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                                  <path d="M13.5 3.5a2.1 2.1 0 0 1 3 3L6 17l-4 1 1-4Z" />
-                                </svg>
-                                <span>Sửa</span>
-                              </button>
-
-                              <span className="h-3.5 w-px shrink-0 bg-rule" aria-hidden="true" />
-
                               {/* Đổi trạng thái / Khóa / Mở khóa */}
                               <button
                                 type="button"
@@ -1056,7 +1016,6 @@ export default function Users() {
             setViewId(null)
             setDetail(null)
           }}
-          onEdit={() => setMode("edit")}
           onToggleStatus={() => setMode("status")}
         />
       )}
@@ -1077,25 +1036,6 @@ export default function Users() {
                 ? "Đã tạo tài khoản (chờ xác minh email), nhưng chưa gửi được email OTP. Người dùng có thể bấm Gửi lại mã khi đăng nhập."
                 : "Đã tạo tài khoản và gửi mã xác minh đến email người dùng.",
             )
-          }}
-        />
-      )}
-
-      {mode === "edit" && detail && (
-        <EditForm
-          u={detail}
-          onClose={() => {
-            setMode(null)
-            setViewId(null)
-            setDetail(null)
-          }}
-          onSaved={async () => {
-            const id = detail.id
-            setMode(null)
-            setViewId(null)
-            setDetail(null)
-            await refreshAfterMutation(id)
-            showAdminToast("Đã cập nhật thông tin tài khoản thành công.")
           }}
         />
       )}
@@ -1137,7 +1077,6 @@ function UserDetailModal({
   activeEmail,
   fallbackCreatedAt,
   onClose,
-  onEdit,
   onToggleStatus,
 }: {
   detail: UserAccountDetailDto | null
@@ -1150,7 +1089,6 @@ function UserDetailModal({
   activeEmail: string
   fallbackCreatedAt?: string
   onClose: () => void
-  onEdit: () => void
   onToggleStatus: () => void
 }) {
   const [copiedKey, setCopiedKey] = useState<"username" | "email" | "phone" | null>(null)
@@ -1189,6 +1127,7 @@ function UserDetailModal({
             <img
               src={detail.avatarUrl}
               alt={activeName}
+              referrerPolicy="no-referrer"
               onError={() => setAvatarFailed(true)}
               className="size-13 shrink-0 rounded-2xl object-cover shadow-xs ring-2 ring-white"
             />
@@ -1441,18 +1380,6 @@ function UserDetailModal({
           Đóng
         </button>
         <div className="flex items-center gap-2.5">
-          <Button
-            type="button"
-            variant="ghost"
-            className="!px-4 !py-2.5"
-            disabled={loading || !detail}
-            onClick={onEdit}
-          >
-            <svg viewBox="0 0 16 16" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M11.3 2.5a1.5 1.5 0 0 1 2.2 2.2l-7.5 7.5-3 .8.8-3 7.5-7.5Z" />
-            </svg>
-            Chỉnh sửa
-          </Button>
           <button
             type="button"
             disabled={loading}
@@ -1481,7 +1408,6 @@ function UserDetailModal({
     </Modal>
   )
 }
-type EditFieldKey = "username" | "name" | "email" | "phone"
 
 function validateCreateField(field: CreateFieldKey, value: string): string {
   if (field === "username") {
@@ -1676,129 +1602,6 @@ function CreateForm({
           </Button>
           <Button type="submit" className="!px-5 !py-2.5" disabled={submitting}>
             {submitting ? "Đang tạo…" : "Tạo tài khoản"}
-          </Button>
-        </div>
-      </form>
-    </Modal>
-  )
-}
-
-function EditForm({ u, onClose, onSaved }: { u: UserAccountDetailDto; onClose: () => void; onSaved: () => Promise<void> }) {
-  const initialGender = (u.gender?.toUpperCase() || "") as "" | UserGender
-  const [f, setF] = useState({
-    username: u.username,
-    name: u.fullName || "",
-    phone: u.phoneNumber || "",
-    email: u.email,
-    dateOfBirth: u.dateOfBirth || "",
-    gender: initialGender,
-  })
-  const [e, setE] = useState<Partial<Record<EditFieldKey, string>>>({})
-  const [touched, setTouched] = useState<Partial<Record<EditFieldKey, boolean>>>({})
-  const [submitted, setSubmitted] = useState(false)
-  const [serverError, setServerError] = useState("")
-  const [submitting, setSubmitting] = useState(false)
-
-  const handleFieldChange = (field: EditFieldKey, value: string) => {
-    setF((prev) => ({ ...prev, [field]: value }))
-    setServerError("")
-    if (touched[field] || submitted || e[field]) {
-      const errMsg = validateCreateField(field, value)
-      setE((prev) => ({ ...prev, [field]: errMsg || undefined }))
-    }
-  }
-
-  const handleFieldBlur = (field: EditFieldKey) => {
-    setTouched((prev) => ({ ...prev, [field]: true }))
-    const errMsg = validateCreateField(field, f[field])
-    setE((prev) => ({ ...prev, [field]: errMsg || undefined }))
-  }
-
-  const submit = async (ev: React.FormEvent) => {
-    ev.preventDefault()
-    if (submitting) return
-    setSubmitted(true)
-    const fields: EditFieldKey[] = ["username", "name", "email", "phone"]
-    const n: Partial<Record<EditFieldKey, string>> = {}
-    const nextTouched: Partial<Record<EditFieldKey, boolean>> = {}
-    for (const field of fields) {
-      nextTouched[field] = true
-      const errMsg = validateCreateField(field, f[field])
-      if (errMsg) n[field] = errMsg
-    }
-    setTouched(nextTouched)
-    setE(n)
-    setServerError("")
-    if (Object.keys(n).length) return
-
-    setSubmitting(true)
-    try {
-      await usersApi.updateUser(u.id, {
-        username: f.username.trim(),
-        fullName: f.name.trim(),
-        email: f.email.trim(),
-        phoneNumber: f.phone.trim() || null,
-        dateOfBirth: f.dateOfBirth || null,
-        gender: f.gender || null,
-      })
-      await onSaved()
-    } catch (err) {
-      const msg = getErrorMessage(err)
-      if (/username/i.test(msg)) setE((prev) => ({ ...prev, username: msg }))
-      else if (/email/i.test(msg)) setE((prev) => ({ ...prev, email: msg }))
-      else setServerError(msg)
-    } finally {
-      setSubmitting(false)
-    }
-  }
-
-  const r = normalizeUserRole(u.role)
-
-  return (
-    <Modal title="Chỉnh sửa tài khoản" onClose={onClose} className="max-w-[560px] !p-6">
-      <form onSubmit={submit} noValidate className="grid gap-3 sm:grid-cols-2">
-        {serverError && (
-          <p role="alert" className="rounded-xl border border-[#FECACA] bg-[#FEF2F2] px-3.5 py-2.5 text-sm text-[#B91C1C] sm:col-span-2">
-            {serverError}
-          </p>
-        )}
-        <Field label="Tên đăng nhập" className="!px-3.5 !py-2.5 !text-sm" value={f.username} readOnly />
-        <Field label="Họ và tên *" className="!px-3.5 !py-2.5 !text-sm" value={f.name} onChange={(x) => handleFieldChange("name", x.target.value)} onBlur={() => handleFieldBlur("name")} error={e.name} />
-        <Field label="Email *" type="email" className="!px-3.5 !py-2.5 !text-sm" value={f.email} onChange={(x) => handleFieldChange("email", x.target.value)} onBlur={() => handleFieldBlur("email")} error={e.email} />
-        <Field label="Số điện thoại" className="!px-3.5 !py-2.5 !text-sm" value={f.phone} onChange={(x) => handleFieldChange("phone", x.target.value)} onBlur={() => handleFieldBlur("phone")} error={e.phone} />
-        <Field label="Ngày sinh" type="date" className="!px-3.5 !py-2.5 !text-sm" value={f.dateOfBirth} onChange={(x) => setF({ ...f, dateOfBirth: x.target.value })} />
-        <FormSelectDropdown
-          label="Giới tính"
-          value={f.gender}
-          options={genderSelectOptions}
-          onChange={(val) => setF({ ...f, gender: val })}
-        />
-        <div className="block sm:col-span-2">
-          <span className="mb-1.5 block text-sm font-semibold text-ink">Vai trò</span>
-          <div
-            title="Vai trò tài khoản không thể thay đổi sau khi tạo."
-            aria-label={`Vai trò: ${roleLabel[r]} — Vai trò tài khoản không thể thay đổi sau khi tạo.`}
-            className="flex w-full items-center justify-between gap-2 rounded-xl border-2 border-slate-200/90 bg-slate-100/75 px-3.5 py-2.5 text-sm leading-5 select-none"
-          >
-            <span className="flex min-w-0 items-center gap-2.5 font-semibold text-navy">
-              <span className={`size-2.5 shrink-0 rounded-full ${roleDotStyle[r]}`} aria-hidden="true" />
-              <span className="truncate">{roleLabel[r]}</span>
-            </span>
-            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft ring-1 ring-slate-200">
-              <svg viewBox="0 0 16 16" className="size-3" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="3.5" y="7" width="9" height="6.5" rx="1.5" />
-                <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" />
-              </svg>
-              Cố định
-            </span>
-          </div>
-        </div>
-        <div className="mt-1 flex justify-end gap-2.5 border-t border-slate-100 pt-3.5 sm:col-span-2">
-          <Button type="button" variant="ghost" className="!px-5 !py-2.5" disabled={submitting} onClick={onClose}>
-            Hủy
-          </Button>
-          <Button type="submit" className="!px-5 !py-2.5" disabled={submitting}>
-            {submitting ? "Đang lưu…" : "Lưu thay đổi"}
           </Button>
         </div>
       </form>

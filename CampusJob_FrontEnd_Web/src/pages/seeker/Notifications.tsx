@@ -122,7 +122,13 @@ export default function Notifications() {
                         {n.body}
                       </p>
                       <div className="mt-3 flex flex-wrap items-center gap-4 text-xs">
-                        <span className="text-ink-soft">{n.at}</span>
+                        <span className="inline-flex items-center gap-1.5 font-medium tabular-nums text-ink-soft">
+                          <svg viewBox="0 0 24 24" className="size-3.5 shrink-0 text-ink-soft/75" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" />
+                            <polyline points="12 6 12 12 16 14" />
+                          </svg>
+                          {n.at}
+                        </span>
                         {n.href && (
                           <a
                             href={n.href}

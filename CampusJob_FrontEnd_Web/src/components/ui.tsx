@@ -1,5 +1,5 @@
 import { actions, useStore } from "../store"
-import { avatarTone, initials } from "./seeker"
+import { SafeAvatar, avatarTone, initials } from "./seeker"
 import { NotificationDropdown } from "./NotificationDropdown"
 import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react"
 
@@ -192,6 +192,12 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
     </div>
   )
 }
+
+const guestNav = [
+  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
+  { label: "Nhà tuyển dụng", href: "#/for-recruiters", match: ["for-recruiters"], icon: "building" },
+]
 
 const seekerNav = [
   { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
@@ -472,13 +478,17 @@ function shortDisplayName(name: string): string {
 }
 
 function AccountAvatar({ name, avatarUrl, size = "size-8" }: { name: string; avatarUrl?: string | null; size?: string }) {
-  if (avatarUrl) {
-    return <img src={avatarUrl} alt={name} className={`${size} shrink-0 rounded-full object-cover`} />
-  }
   return (
-    <span className={`grid ${size} shrink-0 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(name)}`}>
-      {initials(name)}
-    </span>
+    <SafeAvatar
+      src={avatarUrl}
+      alt={name}
+      className={`${size} shrink-0 rounded-full object-cover`}
+      fallback={
+        <span className={`grid ${size} shrink-0 place-items-center rounded-full font-display text-xs font-bold ${avatarTone(name)}`}>
+          {initials(name)}
+        </span>
+      }
+    />
   )
 }
 
@@ -490,7 +500,15 @@ export function Header({ route }: { route: string }) {
   const roleKey = user?.role ?? "seeker"
   const isAdmin = roleKey === "admin"
   const unread = unreadNotificationCount
-  const activeNav = roleKey === "recruiter" ? publicPortalNav : roleKey === "manager" ? managerHeaderNav : seekerNav
+  const activeNav = !user
+    ? guestNav
+    : roleKey === "recruiter"
+      ? publicPortalNav
+      : roleKey === "manager"
+        ? managerHeaderNav
+        : roleKey === "seeker"
+          ? seekerNav
+          : guestNav
   const headerNav = isAdmin ? adminHeaderNav : activeNav
   const consoleCta =
     roleKey === "admin" || roleKey === "manager" || roleKey === "recruiter"
@@ -657,7 +675,7 @@ export function Header({ route }: { route: string }) {
                       role="menuitem"
                       onClick={() => {
                         setMenu(false)
-                        void actions.logout("/#/home")
+                        actions.requestLogout("/#/home")
                       }}
                       className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700"
                     >
@@ -722,7 +740,7 @@ export function Header({ route }: { route: string }) {
             </a>
           ))}
           {user && (
-            <button onClick={() => { void actions.logout("/#/home") }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
+            <button onClick={() => { actions.requestLogout("/#/home") }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
               Đăng xuất
             </button>
           )}

@@ -115,6 +115,8 @@ class ErrorLocalizer {
         'Tên tệp CV không hợp lệ (tối đa 255 ký tự).',
     'the cv must be a pdf with matching file extension, content type, and file content.':
         'CV phải là tệp định dạng PDF hợp lệ.',
+    'the current cv must be migrated to supported protected storage before it can be accessed.':
+        'CV này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật mới nên không thể xem trực tiếp.',
     'uploaded portfolio file exceeds the maximum allowed size (10 mb for images, 50 mb for videos).':
         'Tệp vượt quá dung lượng cho phép (tối đa 10 MB với ảnh, 50 MB với video).',
     'work experience was not found.':
@@ -146,7 +148,7 @@ class ErrorLocalizer {
     'evidence file name must contain 1 to 255 characters without control characters.':
         'Tên ảnh minh chứng không hợp lệ.',
     'the evidence storage reference is invalid.':
-        'Tệp minh chứng không hợp lệ. Vui lòng tải lại ảnh khác.',
+        'Ảnh minh chứng này thuộc dữ liệu cũ chưa được chuyển sang kho lưu trữ bảo mật nên không thể xem trực tiếp.',
 
     // --- 3000: Applications, Offers, Shifts & Reviews ---
     'the application was not found for this job posting.':
@@ -412,9 +414,9 @@ class ErrorLocalizer {
     'longitude must be between -180 and 180.':
         'Kinh độ không hợp lệ (phải từ -180 đến 180).',
     'specific shift jobs do not support monthly salary.':
-        'Công việc ca lẻ không hỗ trợ hình thức lương theo tháng.',
+        'Công việc theo ca cụ thể không hỗ trợ hình thức lương theo tháng.',
     'specific shift jobs do not support project salary.':
-        'Công việc ca lẻ không hỗ trợ hình thức lương theo dự án.',
+        'Công việc theo ca cụ thể không hỗ trợ hình thức lương theo dự án.',
     'recurring part-time jobs do not support project salary.':
         'Công việc part-time định kỳ không hỗ trợ hình thức lương theo dự án.',
     'project deadline jobs only support project salary (vnđ/project).':

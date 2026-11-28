@@ -4,19 +4,30 @@ import '../../core/constants/app_colors.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../providers/application_provider.dart';
+import '../../providers/job_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
+import '../jobs/saved_jobs_screen.dart';
 import 'application_detail_screen.dart';
 
 class MyApplicationsScreen extends StatefulWidget {
-  const MyApplicationsScreen({super.key});
+  final int initialTabIndex;
+  final VoidCallback? onExploreJobs;
+
+  const MyApplicationsScreen({
+    super.key,
+    this.initialTabIndex = 0,
+    this.onExploreJobs,
+  });
 
   @override
   State<MyApplicationsScreen> createState() => _MyApplicationsScreenState();
 }
 
-class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
+class _MyApplicationsScreenState extends State<MyApplicationsScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabController;
   String _selectedStatus = 'ALL';
 
   final List<Map<String, String>> _statusFilters = const [
@@ -31,14 +42,45 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(
+      length: 3,
+      vsync: this,
+      initialIndex: widget.initialTabIndex.clamp(0, 2),
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAll();
     });
   }
 
+  @override
+  void didUpdateWidget(covariant MyApplicationsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTabIndex != widget.initialTabIndex) {
+      final target = widget.initialTabIndex.clamp(0, 2);
+      if (_tabController.index != target) {
+        _tabController.animateTo(target);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  JobProvider? _maybeJobProvider(BuildContext context, {bool listen = true}) {
+    try {
+      return Provider.of<JobProvider>(context, listen: listen);
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
   void _loadAll() {
     _loadApplications();
     context.read<ApplicationProvider>().fetchMyOffers();
+    _maybeJobProvider(context, listen: false)?.fetchSavedJobs();
   }
 
   void _loadApplications() {
@@ -50,33 +92,40 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
   @override
   Widget build(BuildContext context) {
     final appProvider = context.watch<ApplicationProvider>();
+    final jobProvider = _maybeJobProvider(context);
     final activeOfferCount = appProvider.offers
         .where((o) => o.status.toUpperCase() == 'OFFERED' && !o.isExpired)
         .length;
+    final savedCount = jobProvider?.savedJobs.length ?? 0;
 
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Ca làm & Ứng tuyển'),
-          bottom: TabBar(
-            labelColor: AppColors.primary,
-            unselectedLabelColor: AppColors.textSecondary,
-            indicatorColor: AppColors.primary,
-            tabs: [
-              const Tab(text: 'Đã ứng tuyển'),
-              Tab(
-                text: activeOfferCount > 0
-                    ? 'Hộp thư Offer ($activeOfferCount)'
-                    : 'Hộp thư Offer',
-              ),
-            ],
-          ),
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Việc của tôi'),
+        bottom: TabBar(
+          controller: _tabController,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          labelColor: AppColors.primary,
+          unselectedLabelColor: AppColors.textSecondary,
+          indicatorColor: AppColors.primary,
+          tabs: [
+            const Tab(text: 'Đã ứng tuyển'),
+            Tab(
+              text: activeOfferCount > 0
+                  ? 'Lời mời nhận ca ($activeOfferCount)'
+                  : 'Lời mời nhận ca',
+            ),
+            Tab(
+              text: savedCount > 0 ? 'Đã lưu ($savedCount)' : 'Đã lưu',
+            ),
+          ],
         ),
-        body: ResponsiveContainer(
-          maxWidth: 980,
-          child: TabBarView(
-            children: [
+      ),
+      body: ResponsiveContainer(
+        maxWidth: 980,
+        child: TabBarView(
+          controller: _tabController,
+          children: [
               // Tab 1: Danh sách đơn ứng tuyển
               Column(
                 children: [
@@ -387,10 +436,19 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen> {
                             },
                           ),
               ),
+              // Tab 3: Đã lưu (đồng bộ tab Đã lưu trong Việc của tôi trên Web)
+              if (jobProvider != null)
+                SavedJobsBody(onExploreJobs: widget.onExploreJobs)
+              else
+                const EmptyState(
+                  icon: Icons.bookmark_border,
+                  title: 'Chưa có tin nào được lưu',
+                  description:
+                      'Nhấn vào biểu tượng bookmark trên thẻ việc làm để lưu lại và xem lại sau.',
+                ),
             ],
           ),
         ),
-      ),
-    );
+      );
   }
 }

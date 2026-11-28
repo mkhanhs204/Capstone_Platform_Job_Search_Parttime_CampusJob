@@ -82,8 +82,27 @@ public class AuthorizeAndUserIdContractTests
     [Fact]
     public void UsersController_ShouldRestrictToAdmin()
     {
-        var authAttr = typeof(UsersController).GetCustomAttribute<AuthorizeAttribute>();
-        Assert.NotNull(authAttr);
-        Assert.Equal("ADMIN", authAttr!.Roles);
+        var classAuthAttr = typeof(UsersController).GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(classAuthAttr);
+
+        foreach (var adminOnlyMethod in new[]
+        {
+            nameof(UsersController.GetAccounts),
+            nameof(UsersController.CreateAccount),
+            nameof(UsersController.GetAccountDetail)
+        })
+        {
+            var method = typeof(UsersController).GetMethod(adminOnlyMethod);
+            Assert.NotNull(method);
+            var authAttr = method!.GetCustomAttribute<AuthorizeAttribute>();
+            Assert.NotNull(authAttr);
+            Assert.Equal("ADMIN", authAttr!.Roles);
+        }
+
+        var statusMethod = typeof(UsersController).GetMethod(nameof(UsersController.UpdateAccountStatus));
+        Assert.NotNull(statusMethod);
+        var statusAuthAttr = statusMethod!.GetCustomAttribute<AuthorizeAttribute>();
+        Assert.NotNull(statusAuthAttr);
+        Assert.Equal("ADMIN,MANAGER", statusAuthAttr!.Roles);
     }
 }

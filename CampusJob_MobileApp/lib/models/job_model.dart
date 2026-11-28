@@ -92,6 +92,9 @@ class ScoreExplanationDto {
   final double categoryScore;
   final double scheduleScore;
   final List<String> highlights;
+  final bool isDistanceApplicable;
+  final bool isScheduleApplicable;
+  final bool isSalaryApplicable;
 
   const ScoreExplanationDto({
     required this.totalScore,
@@ -100,6 +103,9 @@ class ScoreExplanationDto {
     required this.categoryScore,
     required this.scheduleScore,
     this.highlights = const [],
+    this.isDistanceApplicable = true,
+    this.isScheduleApplicable = true,
+    this.isSalaryApplicable = true,
   });
 
   factory ScoreExplanationDto.fromJson(Map<String, dynamic> json) {
@@ -114,6 +120,9 @@ class ScoreExplanationDto {
               .where((e) => e.trim().isNotEmpty)
               .toList() ??
           const [],
+      isDistanceApplicable: json['isDistanceApplicable'] as bool? ?? true,
+      isScheduleApplicable: json['isScheduleApplicable'] as bool? ?? true,
+      isSalaryApplicable: json['isSalaryApplicable'] as bool? ?? true,
     );
   }
 }

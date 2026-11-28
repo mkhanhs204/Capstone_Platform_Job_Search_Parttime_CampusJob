@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/camera_service.dart';
-import '../../core/storage/secure_storage.dart';
 import '../../providers/application_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/community_provider.dart';
@@ -14,9 +13,9 @@ import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/logout_confirm_dialog.dart';
 import '../applications/my_applications_screen.dart';
 import '../community/community_feed_screen.dart';
-import '../jobs/saved_jobs_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../schedule/preferences_screen.dart';
 import 'change_password_screen.dart';
@@ -66,63 +65,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
-  void _showServerSettingsDialog() async {
-    final storage = SecureStorage();
-    final savedUrl = await storage.getBaseUrl();
-    final urlController = TextEditingController(
-      text: savedUrl ?? ApiClient().dio.options.baseUrl,
-    );
-
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Cấu hình máy chủ API'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Mặc định Windows: http://localhost:5042/api\n'
-              'Mặc định Android Emulator: http://10.0.2.2:5042/api',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: urlController,
-              decoration: const InputDecoration(
-                labelText: 'Base URL',
-                hintText: 'http://localhost:5042/api',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () {
-              final url = urlController.text.trim();
-              if (url.isNotEmpty) {
-                ApiClient().updateBaseUrl(url);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text('Đã cập nhật API URL: $url'),
-                    backgroundColor: AppColors.success,
-                  ),
-                );
-              }
-            },
-            child: const Text('Áp dụng'),
-          ),
-        ],
-      ),
-    );
-  }
-
   void _performLogout({bool allDevices = false}) async {
     context.read<JobProvider>().clearState();
     context.read<ApplicationProvider>().clearState();
@@ -134,41 +76,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await context.read<AuthProvider>().logout(allDevices: allDevices);
   }
 
-  void _logout() {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Đăng xuất tài khoản'),
-        content: const Text(
-          'Chọn đăng xuất chỉ trên thiết bị này hoặc đăng xuất khỏi toàn bộ thiết bị đang đăng nhập.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppColors.error,
-              side: const BorderSide(color: AppColors.error),
-            ),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _performLogout(allDevices: true);
-            },
-            child: const Text('Tất cả thiết bị'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
-            onPressed: () {
-              Navigator.pop(ctx);
-              _performLogout(allDevices: false);
-            },
-            child: const Text('Thiết bị này'),
-          ),
-        ],
-      ),
-    );
+  Future<void> _logout() async {
+    final allDevices = await showLogoutConfirmDialog(context);
+    if (!mounted || allDevices == null) return;
+    _performLogout(allDevices: allDevices);
   }
 
   @override
@@ -190,13 +101,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Hồ sơ & Tài khoản Sinh viên'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.settings_outlined),
-            tooltip: 'Cấu hình API Server',
-            onPressed: _showServerSettingsDialog,
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -400,9 +304,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ListTile(
                         leading: const Icon(Icons.work_history_outlined,
                             color: AppColors.primary),
-                        title: const Text('Ca làm & Đơn ứng tuyển'),
+                        title: const Text('Việc của tôi'),
                         subtitle: const Text(
-                          'Theo dõi ứng tuyển, Offer & check-in QR',
+                          'Đơn ứng tuyển, lời mời nhận ca & tin đã lưu',
                           style: TextStyle(fontSize: 12),
                         ),
                         trailing: const Icon(Icons.chevron_right),
@@ -474,12 +378,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ListTile(
                         leading: const Icon(Icons.bookmark_outline_rounded,
                             color: AppColors.primary),
-                        title: const Text('Việc làm đã lưu'),
+                        title: const Text('Đã lưu'),
                         trailing: const Icon(Icons.chevron_right),
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
-                              builder: (_) => const SavedJobsScreen()),
+                              builder: (_) => const MyApplicationsScreen(
+                                    initialTabIndex: 2,
+                                  )),
                         ),
                       ),
                       const Divider(height: 1),

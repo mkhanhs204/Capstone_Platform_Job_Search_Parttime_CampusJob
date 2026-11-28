@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
@@ -22,15 +23,34 @@ public sealed class GoogleLoginHandler(
         if (string.IsNullOrWhiteSpace(command.IdToken) || command.IdToken.Length > 16000)
             throw new AppException(ErrorCode.GoogleTokenInvalid);
 
-        var identity = await verifier.VerifyAsync(command.IdToken, cancellationToken);
-        if (string.IsNullOrWhiteSpace(identity.Subject) || identity.Subject.Length > 255
-            || !AuthValidationRules.IsValidEmail(identity.Email) || !identity.EmailVerified)
-            throw new AppException(ErrorCode.GoogleTokenInvalid);
-
-        if (!await challenges.ConsumeAsync(browserToken, identity.Nonce, cancellationToken))
-            throw new AppException(ErrorCode.GoogleTokenInvalid);
-
         var clientType = AuthSignIn.NormalizeClientType(command.ClientType);
+        var isMobileFirebase = clientType == "MOBILE"
+            && string.Equals(command.AuthProvider?.Trim(), "FIREBASE", StringComparison.OrdinalIgnoreCase);
+
+        GoogleIdentity identity;
+        string ticketBindingToken;
+        if (isMobileFirebase)
+        {
+            identity = await verifier.VerifyFirebaseAsync(command.IdToken, cancellationToken);
+            if (string.IsNullOrWhiteSpace(identity.Subject) || identity.Subject.Length > 255
+                || !AuthValidationRules.IsValidEmail(identity.Email) || !identity.EmailVerified)
+                throw new AppException(ErrorCode.GoogleTokenInvalid);
+
+            ticketBindingToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        }
+        else
+        {
+            identity = await verifier.VerifyAsync(command.IdToken, cancellationToken);
+            if (string.IsNullOrWhiteSpace(identity.Subject) || identity.Subject.Length > 255
+                || !AuthValidationRules.IsValidEmail(identity.Email) || !identity.EmailVerified)
+                throw new AppException(ErrorCode.GoogleTokenInvalid);
+
+            if (!await challenges.ConsumeAsync(browserToken, identity.Nonce, cancellationToken))
+                throw new AppException(ErrorCode.GoogleTokenInvalid);
+
+            ticketBindingToken = browserToken!;
+        }
+
         var user = await googleAccounts.GetBySubjectWithRoleAsync(identity.Subject, cancellationToken);
         if (user is not null)
         {
@@ -54,10 +74,16 @@ public sealed class GoogleLoginHandler(
         var purpose = existing is null ? "REGISTER_REQUIRED" : "LINK_REQUIRED";
         var expiresAt = DateTime.UtcNow.AddMinutes(5);
         var ticket = await tickets.CreateAsync(new GoogleSignInTicket(
-            identity with { Email = email }, purpose, existing?.Id, expiresAt), browserToken!, cancellationToken);
+            identity with { Email = email }, purpose, existing?.Id, expiresAt), ticketBindingToken, cancellationToken);
         var name = identity.FullName?.Trim();
         if (name?.Length > AuthValidationRules.MaxFullNameLength)
             name = name[..AuthValidationRules.MaxFullNameLength];
-        return new(purpose, Ticket: ticket, Email: email, FullName: name, ExpiresAtUtc: expiresAt);
+        return new(
+            purpose,
+            Ticket: ticket,
+            Email: email,
+            FullName: name,
+            ExpiresAtUtc: expiresAt,
+            BindingToken: isMobileFirebase ? ticketBindingToken : null);
     }
 }

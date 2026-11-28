@@ -1,8 +1,11 @@
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Report;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
+using CampusJob.Application.Features.Report.Commands.UploadEvidenceImage;
 using CampusJob.Application.Features.Report.DTOs;
 using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Application.Features.Report.Queries.GetReportDetail;
@@ -17,7 +20,10 @@ public class ReportHandlerTests
 {
     private static CreateReportCommand ValidCommand() => new()
     {
-        TargetType = ReportTargetType.Post, TargetId = "1", Reason = "Spam content"
+        TargetType = ReportTargetType.Post,
+        TargetId = "1",
+        Reason = "Spam content",
+        EvidenceImageUrls = ["https://res.cloudinary.com/demo/image/upload/v1/evidence.jpg"]
     };
 
     [Theory]
@@ -39,7 +45,76 @@ public class ReportHandlerTests
         Assert.Equal(type, store.Added.TargetType);
         Assert.Equal(targetId, store.Added.TargetId);
         Assert.Equal(ReportStatus.Pending, store.Added.Status);
+        Assert.Equal(
+            ["https://res.cloudinary.com/demo/image/upload/v1/evidence.jpg"],
+            ReportEvidenceSerializer.Deserialize(store.Added.EvidenceImagesJson));
         Assert.Equal(1, store.Saves);
+    }
+
+    [Fact]
+    public async Task Create_AllowsNullOrEmptyEvidenceImages()
+    {
+        var storeForNull = new Store();
+        var withoutImages = ValidCommand();
+        withoutImages.EvidenceImageUrls = null;
+
+        var resNull = await new CreateReportHandler(storeForNull, storeForNull, new()).HandleAsync(withoutImages, "reporter");
+        Assert.Equal(100, resNull.Value);
+        Assert.Null(storeForNull.Added!.EvidenceImagesJson);
+        Assert.Empty(ReportEvidenceSerializer.Deserialize(storeForNull.Added.EvidenceImagesJson));
+        Assert.Equal(1, storeForNull.Saves);
+
+        var storeForEmpty = new Store();
+        var emptyImages = ValidCommand();
+        emptyImages.EvidenceImageUrls = [];
+
+        var resEmpty = await new CreateReportHandler(storeForEmpty, storeForEmpty, new()).HandleAsync(emptyImages, "reporter");
+        Assert.Equal(100, resEmpty.Value);
+        Assert.Null(storeForEmpty.Added!.EvidenceImagesJson);
+        Assert.Empty(ReportEvidenceSerializer.Deserialize(storeForEmpty.Added.EvidenceImagesJson));
+        Assert.Equal(1, storeForEmpty.Saves);
+    }
+
+    [Fact]
+    public async Task Create_RejectsInvalidOrTooManyEvidenceImagesWithoutSaving()
+    {
+        var store = new Store();
+        var handler = new CreateReportHandler(store, store, new());
+
+        var invalid = ValidCommand();
+        invalid.EvidenceImageUrls = ["not-a-valid-url"];
+        var exUrl = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));
+        Assert.Same(ErrorCode.ReportEvidenceInvalid, exUrl.ErrorCode);
+
+        invalid.EvidenceImageUrls = ["   "];
+        var exBlank = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));
+        Assert.Same(ErrorCode.ReportEvidenceInvalid, exBlank.ErrorCode);
+
+        invalid.EvidenceImageUrls = Enumerable.Range(1, 2).Select(i => $"https://cdn.example.com/{i}.jpg").ToList();
+        var exTooMany = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(invalid, "reporter"));
+        Assert.Same(ErrorCode.ReportEvidenceInvalid, exTooMany.ErrorCode);
+
+        Assert.Equal(0, store.Saves);
+        Assert.Null(store.Added);
+    }
+
+    [Fact]
+    public async Task UploadEvidenceImage_ValidatesFormatSizeAndUploadsValidPng()
+    {
+        var storage = new FakeFileStorage();
+        var handler = new UploadReportEvidenceImageHandler(storage);
+
+        using var badStream = new MemoryStream("not an image"u8.ToArray());
+        await Assert.ThrowsAsync<ValidationException>(() =>
+            handler.HandleAsync(badStream, "image/png", badStream.Length, "reporter"));
+
+        var pngHeader = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00 };
+        using var pngStream = new MemoryStream(pngHeader);
+        var result = await handler.HandleAsync(pngStream, "image/png", pngHeader.Length, "reporter");
+
+        Assert.True(result.IsSuccess);
+        Assert.StartsWith("https://res.cloudinary.com/demo/", result.Value);
+        Assert.Equal("image/png", storage.LastContentType);
     }
 
     [Theory]
@@ -194,6 +269,34 @@ public class ReportHandlerTests
     }
 
     [Fact]
+    public async Task Detail_IncludesApplicationDetailOnlyForManager()
+    {
+        var store = new Store
+        {
+            ApplicationDetail = new ReportApplicationDetailDto
+            {
+                ApplicationId = 1,
+                JobId = 10,
+                JobTitle = "Phục vụ quán cà phê",
+                CandidateId = "seeker-1",
+                CandidateName = "Bùi Duy Khánh",
+                HasCv = true,
+                CvStorageReference = "https://cdn.example.com/cv.pdf"
+            }
+        };
+        store.Rows[0].TargetType = ReportTargetType.Application;
+        store.Rows[0].TargetId = "1";
+
+        var managerResult = await new GetReportDetailHandler(store).HandleAsync(1, "manager", canManage: true);
+        Assert.NotNull(managerResult.Value.ApplicationDetail);
+        Assert.Equal("Bùi Duy Khánh", managerResult.Value.ApplicationDetail!.CandidateName);
+        Assert.Equal("https://cdn.example.com/cv.pdf", managerResult.Value.ApplicationDetail.CvAccessUrl);
+
+        var reporterResult = await new GetReportDetailHandler(store).HandleAsync(1, "reporter", canManage: false);
+        Assert.Null(reporterResult.Value.ApplicationDetail);
+    }
+
+    [Fact]
     public async Task Detail_RejectsOtherUserAndMissingReport()
     {
         var store = new Store();
@@ -242,6 +345,7 @@ public class ReportHandlerTests
     [InlineData(ReportTargetType.Comment, ModerationActionContentType.Comment, ModerationActionAction.Hide, "Deleted")]
     [InlineData(ReportTargetType.Review, ModerationActionContentType.Review, ModerationActionAction.Hide, "Hidden")]
     [InlineData(ReportTargetType.User, ModerationActionContentType.User, ModerationActionAction.Block, "Blocked")]
+    [InlineData(ReportTargetType.Application, ModerationActionContentType.User, ModerationActionAction.Block, "Blocked")]
     public async Task CreateModerationAction_UsesReportTargetAndReturnsGeneratedId(
         ReportTargetType targetType, ModerationActionContentType contentType, ModerationActionAction action,
         string expectedStatus)
@@ -263,7 +367,7 @@ public class ReportHandlerTests
         Assert.Equal(1L, store.AddedModeration.ReportId);
         Assert.Equal(contentType, store.AddedModeration.ContentType);
         Assert.Equal(store.Rows[0].TargetId, store.AddedModeration.TargetId);
-        Assert.Equal(targetType == ReportTargetType.User ? "Active" : "Visible", store.AddedModeration.PreviousStatus);
+        Assert.Equal(targetType is ReportTargetType.User or ReportTargetType.Application ? "Active" : "Visible", store.AddedModeration.PreviousStatus);
         Assert.Equal(expectedStatus, store.AddedModeration.NewStatus);
         Assert.Equal(ReportStatus.InReview, store.Rows[0].Status);
         Assert.True(targetType switch
@@ -272,7 +376,7 @@ public class ReportHandlerTests
             ReportTargetType.Post => store.Post.IsHidden,
             ReportTargetType.Comment => store.Comment.IsDeleted,
             ReportTargetType.Review => store.Review.IsHidden,
-            ReportTargetType.User => store.TargetUser.AccountStatus == AccountStatus.Blocked,
+            ReportTargetType.User or ReportTargetType.Application => store.TargetUser.AccountStatus == AccountStatus.Blocked,
             _ => false
         });
         Assert.InRange(store.AddedModeration.CreatedAtUtc, before, DateTime.UtcNow);
@@ -308,7 +412,6 @@ public class ReportHandlerTests
     }
 
     [Theory]
-    [InlineData(ReportTargetType.Application)]
     [InlineData((ReportTargetType)99)]
     public async Task CreateModerationAction_RejectsUnsupportedTargetTypeWithoutSaving(ReportTargetType targetType)
     {
@@ -322,12 +425,66 @@ public class ReportHandlerTests
         Assert.Equal(0, store.Saves);
     }
 
+    [Fact]
+    public async Task CreateModerationAction_ApplicationReportModeratesApplicantUserAndRecordsApplicantId()
+    {
+        var store = new Store();
+        store.Application.Id = 42;
+        store.Application.JobSeekerId = "seeker-42";
+        store.TargetUser.Id = "seeker-42";
+        store.Rows[0].TargetType = ReportTargetType.Application;
+        store.Rows[0].TargetId = "42";
+
+        var result = await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(
+            1, new() { Action = ModerationActionAction.Block, Reason = "Bùng ca nhiều lần" }, "manager");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(AccountStatus.Blocked, store.TargetUser.AccountStatus);
+        Assert.Equal(ModerationActionContentType.User, store.AddedModeration!.ContentType);
+        Assert.Equal("seeker-42", store.AddedModeration.TargetId);
+        Assert.Equal(1L, store.AddedModeration.ReportId);
+        Assert.Equal("Active", store.AddedModeration.PreviousStatus);
+        Assert.Equal("Blocked", store.AddedModeration.NewStatus);
+        Assert.Equal(1, store.Saves);
+    }
+
+    [Fact]
+    public async Task CreateModerationAction_ApplicationReportSupportsChangeAccountStatusAndRejectsBadIdsOrMissingApplicant()
+    {
+        var store = new Store();
+        store.Application.Id = 42;
+        store.Application.JobSeekerId = "seeker-42";
+        store.TargetUser.Id = "seeker-42";
+        store.Rows[0].TargetType = ReportTargetType.Application;
+        store.Rows[0].TargetId = "abc";
+
+        var invalidId = await Assert.ThrowsAsync<AppException>(() =>
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(
+                1, new() { Action = ModerationActionAction.Block }, "manager"));
+        Assert.Same(ErrorCode.ReportTargetIdInvalid, invalidId.ErrorCode);
+
+        store.Rows[0].TargetId = "42";
+        store.TargetUser.Id = "other-user";
+        var missingUser = await Assert.ThrowsAsync<AppException>(() =>
+            new CreateModerationActionHandler(store, store, new(), store).HandleAsync(
+                1, new() { Action = ModerationActionAction.Block }, "manager"));
+        Assert.Same(ErrorCode.ReportTargetNotFound, missingUser.ErrorCode);
+
+        store.TargetUser.Id = "seeker-42";
+        await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(
+            1, new() { Action = ModerationActionAction.ChangeAccountStatus, NewStatus = "SUSPENDED" }, "manager");
+        Assert.Equal(AccountStatus.Suspended, store.TargetUser.AccountStatus);
+        Assert.Equal("seeker-42", store.AddedModeration!.TargetId);
+        Assert.Equal(1, store.Saves);
+    }
+
     [Theory]
     [InlineData(ReportTargetType.Job, ModerationActionAction.Show, "Hidden", "Visible")]
     [InlineData(ReportTargetType.Post, ModerationActionAction.Show, "Hidden", "Visible")]
     [InlineData(ReportTargetType.Comment, ModerationActionAction.Show, "Deleted", "Visible")]
     [InlineData(ReportTargetType.Review, ModerationActionAction.Show, "Hidden", "Visible")]
     [InlineData(ReportTargetType.User, ModerationActionAction.Unblock, "Blocked", "Active")]
+    [InlineData(ReportTargetType.Application, ModerationActionAction.Unblock, "Blocked", "Active")]
     public async Task CreateModerationAction_CapturesExistingTargetStateBeforeRestoring(
         ReportTargetType targetType, ModerationActionAction action, string previousStatus, string newStatus)
     {
@@ -346,7 +503,7 @@ public class ReportHandlerTests
             ReportTargetType.Post => !store.Post.IsHidden,
             ReportTargetType.Comment => !store.Comment.IsDeleted,
             ReportTargetType.Review => !store.Review.IsHidden,
-            ReportTargetType.User => store.TargetUser.AccountStatus == AccountStatus.Active,
+            ReportTargetType.User or ReportTargetType.Application => store.TargetUser.AccountStatus == AccountStatus.Active,
             _ => false
         });
         Assert.Equal(1, store.Saves);
@@ -419,6 +576,7 @@ public class ReportHandlerTests
     [InlineData(ReportTargetType.Review, ModerationActionAction.Reject)]
     [InlineData(ReportTargetType.User, ModerationActionAction.Hide)]
     [InlineData(ReportTargetType.User, (ModerationActionAction)99)]
+    [InlineData(ReportTargetType.Application, ModerationActionAction.Hide)]
     public async Task CreateModerationAction_RejectsInvalidActionWithoutChangingTarget(
         ReportTargetType targetType, ModerationActionAction action)
     {
@@ -458,6 +616,7 @@ public class ReportHandlerTests
     [InlineData(ReportTargetType.Comment)]
     [InlineData(ReportTargetType.Review)]
     [InlineData(ReportTargetType.User)]
+    [InlineData(ReportTargetType.Application)]
     public async Task CreateModerationAction_RejectsMissingTargetWithoutSaving(ReportTargetType targetType)
     {
         var store = new Store { TargetExists = false };
@@ -478,6 +637,7 @@ public class ReportHandlerTests
         public PostComment Comment { get; } = new() { Id = 1 };
         public Review Review { get; } = new() { Id = 1 };
         public User TargetUser { get; } = new() { Id = "1", AccountStatus = AccountStatus.Active };
+        public CampusJob.Domain.Entities.Application Application { get; } = new() { Id = 1, JobSeekerId = "1", JobId = 1 };
         public List<ReportEntity> Rows { get; } =
         [
             new() { Id = 1, ReporterId = "reporter", TargetId = "1", Reason = "Spam" },
@@ -486,6 +646,9 @@ public class ReportHandlerTests
         ];
         public bool TargetExists { get; set; } = true;
         public bool IsTargetOwnedByUser { get; set; } = false;
+        public ReportApplicationDetailDto? ApplicationDetail { get; set; }
+        public Task<ReportApplicationDetailDto?> GetApplicationDetailAsync(long applicationId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ApplicationDetail is not null && ApplicationDetail.ApplicationId == applicationId ? ApplicationDetail : null);
         public Task<IReadOnlyList<ModerationDto>> GetPendingJobsAsync(
             long? afterId, int take, ModerationJobFilters filters, CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<ModerationDto>>(Array.Empty<ModerationDto>());
@@ -511,6 +674,8 @@ public class ReportHandlerTests
             Task.FromResult(TargetExists && Review.Id == id ? Review : null);
         public Task<User?> GetUserForModerationAsync(string id, CancellationToken cancellationToken = default) =>
             Task.FromResult(TargetExists && TargetUser.Id == id ? TargetUser : null);
+        public Task<CampusJob.Domain.Entities.Application?> GetApplicationForModerationAsync(long id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(TargetExists && Application.Id == id ? Application : null);
         public Task CreateReportAsync(ReportEntity report, CancellationToken cancellationToken = default)
         {
             report.Id = 100;
@@ -562,5 +727,16 @@ public class ReportHandlerTests
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
+    private sealed class FakeFileStorage : IFileStorage
+    {
+        public string? LastContentType { get; private set; }
+        public Task<string> UploadFileAsync(Stream fileStream, string fileName, string contentType, CancellationToken cancellationToken = default)
+        {
+            LastContentType = contentType;
+            return Task.FromResult($"https://res.cloudinary.com/demo/image/upload/v1/{fileName}");
+        }
+        public Task DeleteFileAsync(string fileUrl, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 }

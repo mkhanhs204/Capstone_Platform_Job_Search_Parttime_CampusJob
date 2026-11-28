@@ -1,7 +1,9 @@
-﻿using CampusJob.Application.Abstractions.Persistence;
+﻿using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Security;
+using CampusJob.Application.Features.Moderation;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPost;
 using CampusJob.Domain.Enums;
 
@@ -14,19 +16,22 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
         private readonly UpdatePostCommandValidator _validator;
         private readonly AnalyzeContentPostHandler _analyzeContentPostHandler;
         private readonly IModerationNotificationService? _moderationNotificationService;
+        private readonly ISystemAudit? _audit;
 
         public UpdatePostHandler(
             IPostRepository postRepository,
             IUnitOfWork unitOfWork,
             UpdatePostCommandValidator validator,
             AnalyzeContentPostHandler analyzeContentPostHandler,
-            IModerationNotificationService? moderationNotificationService = null)
+            IModerationNotificationService? moderationNotificationService = null,
+            ISystemAudit? audit = null)
         {
             _postRepository = postRepository;
             _unitOfWork = unitOfWork;
             _validator = validator;
             _analyzeContentPostHandler = analyzeContentPostHandler;
             _moderationNotificationService = moderationNotificationService;
+            _audit = audit;
         }
         public async Task<Result> HandleAsync(long postId,UpdatePostCommand command, string currentUserId,CancellationToken cancellationToken = default)
         {
@@ -64,44 +69,29 @@ namespace CampusJob.Application.Features.Community.Commands.UpdatePost
                 or PostModerationStatus.Hidden
                 || post.IsHidden;
 
-            if (_moderationNotificationService is not null)
+            if (_moderationNotificationService is not null && (wasUnderModeration || nowNeedsModeration))
             {
-                if (wasUnderModeration)
-                {
-                    await _moderationNotificationService.NotifyManagersPostUpdatedByAuthorAsync(
-                        post.Id,
-                        post.Content,
-                        decision.Status,
-                        post.ModerationStatus,
-                        post.IsHidden,
-                        cancellationToken);
+                await _moderationNotificationService.NotifyManagersPostUpdatedByAuthorAsync(
+                    post.Id,
+                    post.Content,
+                    decision.Status,
+                    post.ModerationStatus,
+                    post.IsHidden,
+                    cancellationToken);
+            }
 
-                    if (decision.Status is PostModerationStatus.PendingReview
-                        or PostModerationStatus.Flagged
-                        or PostModerationStatus.Hidden)
-                    {
-                        await _moderationNotificationService.NotifyAuthorPostPendingReviewAsync(
-                            post.UserId,
-                            post.Id,
-                            post.Content,
-                            cancellationToken);
-                    }
-                }
-                else if (nowNeedsModeration)
-                {
-                    await _moderationNotificationService.NotifyManagersPostUpdatedByAuthorAsync(
-                        post.Id,
-                        post.Content,
-                        decision.Status,
-                        post.ModerationStatus,
-                        post.IsHidden,
-                        cancellationToken);
-                    await _moderationNotificationService.NotifyAuthorPostPendingReviewAsync(
-                        post.UserId,
-                        post.Id,
-                        post.Content,
-                        cancellationToken);
-                }
+            if (decision.Failure is not null)
+            {
+                await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                    _audit,
+                    _moderationNotificationService,
+                    "POST",
+                    post.Id,
+                    post.Content,
+                    "UpdatePost",
+                    currentUserId,
+                    decision.Failure,
+                    cancellationToken);
             }
 
             return Result.Success();

@@ -131,6 +131,8 @@ public class JobsController : ControllerBase
             data.QuotaConsumed,
             Message = !data.QuotaConsumed
                 ? "Job posting saved as draft. No posting quota was consumed."
+                : data.AiModerationStatus == "PENDING" && data.ManagerModerationStatus == "PENDING"
+                    ? "Job posting created and held for AI content and image moderation. 1 posting quota was deducted."
                 : data.ManagerModerationStatus == "PENDING"
                     ? "Job posting submitted for manager review. 1 posting quota was deducted."
                     : "Job posting published successfully. 1 posting quota was deducted."

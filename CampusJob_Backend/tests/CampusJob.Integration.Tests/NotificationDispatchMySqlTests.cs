@@ -278,13 +278,19 @@ public sealed class NotificationDispatchMySqlTests(ApplicationMySqlTestDatabase 
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
         services.AddScoped<ClaimNotificationOutboxHandler>();
         services.AddScoped<CompleteNotificationOutboxHandler>();
+        services.AddScoped<RecordNotificationChannelDeliveryHandler>();
         services.AddScoped<GetNotificationDispatchCandidatesHandler>();
         services.AddSingleton<IClock>(_clock);
         services.AddSingleton<IRealtimeNotifier>(sender);
         return services.BuildServiceProvider();
     }
     private static NotificationOutboxWorker Worker(ServiceProvider provider) => new(provider.GetRequiredService<IServiceScopeFactory>(),
-        NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions()));
+        NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions
+        {
+            EnableRealtimeDelivery = true,
+            EnableEmailDelivery = false,
+            EnablePushDelivery = false
+        }));
     private sealed record Scenario(long Id, long ApplicationId, string Owner, long ShiftId);
     private sealed class Clock : IClock { public DateTime UtcNow { get; set; } = new(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc); }
     private sealed class Sender : IRealtimeNotifier

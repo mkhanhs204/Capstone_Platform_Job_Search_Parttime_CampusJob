@@ -47,6 +47,7 @@ public class OfferInboxEndpointTests : IAsyncLifetime
         });
         builder.Services.AddControllers().AddApplicationPart(typeof(OffersController).Assembly);
         builder.Services.AddJwtAuthentication(builder.Configuration);
+        builder.Services.AddTestJwtSession();
         builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -273,7 +274,7 @@ public class OfferInboxEndpointTests : IAsyncLifetime
     private void Authenticate(string owner, string role = "JOBSEEKER", bool expired = false)
     {
         var token = new JwtSecurityToken("offer-tests", "offer-tests",
-            [new Claim(ClaimTypes.NameIdentifier, owner), new Claim(ClaimTypes.Role, role)],
+            TestJwtSessionHelper.CreateClaims(owner, role),
             notBefore: DateTime.UtcNow.AddHours(-2), expires: expired ? DateTime.UtcNow.AddHours(-1) : DateTime.UtcNow.AddHours(1),
             signingCredentials: new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256));
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));

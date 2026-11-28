@@ -5,6 +5,7 @@ using CampusJob.API.Extensions;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Features.Locations.Commands.ConvertAddress;
 using CampusJob.Application.Features.Locations.Commands.GeocodeAddress;
+using CampusJob.Application.Features.Locations.Commands.ReverseGeocode;
 using CampusJob.Application.Features.Locations.DTOs;
 using CampusJob.Infrastructure.Integrations.TrackAsia;
 using Microsoft.AspNetCore.Mvc;
@@ -232,6 +233,77 @@ public class TrackAsiaIntegrationTests
         Assert.IsType<TrackAsiaLocationService>(locationService);
         Assert.NotNull(scope.ServiceProvider.GetService<GeocodeAddressHandler>());
         Assert.NotNull(scope.ServiceProvider.GetService<ConvertAddressHandler>());
+        Assert.NotNull(scope.ServiceProvider.GetService<ReverseGeocodeHandler>());
+    }
+
+    [Fact]
+    public async Task ReverseGeocodeAsync_ShouldSendLatLngAndAdminParams_AndReturnIsFallbackFalse()
+    {
+        Uri? capturedUri = null;
+        var handler = new StubHttpMessageHandler(req =>
+        {
+            capturedUri = req.RequestUri;
+            const string json = """
+            {
+              "status": "OK",
+              "results": [
+                {
+                  "formatted_address": "Xã Hoà Lạc, Thành phố Hà Nội",
+                  "old_formatted_address": "Xã Thạch Hòa, Huyện Thạch Thất, Thành phố Hà Nội"
+                }
+              ]
+            }
+            """;
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+        });
+
+        var config = BuildConfig(new Dictionary<string, string?>
+        {
+            ["TrackAsia:BaseUrl"] = "https://maps.track-asia.com",
+            ["TrackAsia:ApiKey"] = "test-trackasia-key",
+            ["TrackAsia:NewAdmin"] = "true",
+            ["TrackAsia:IncludeOldAdmin"] = "true"
+        });
+
+        var service = new TrackAsiaLocationService(new HttpClient(handler), config, NullLogger<TrackAsiaLocationService>.Instance);
+
+        var result = await service.ReverseGeocodeAsync(21.0134, 105.5253);
+
+        Assert.NotNull(result);
+        Assert.NotNull(capturedUri);
+        Assert.Equal("/api/v2/geocode/json", capturedUri!.AbsolutePath);
+
+        var query = QueryHelpers.ParseQuery(capturedUri.Query);
+        Assert.Equal("21.0134,105.5253", query["latlng"].ToString());
+        Assert.Equal("true", query["new_admin"].ToString());
+        Assert.Equal("true", query["include_old_admin"].ToString());
+        Assert.Equal("1", query["size"].ToString());
+
+        Assert.Equal("Xã Hoà Lạc, Thành phố Hà Nội", result!.FormattedAddress);
+        Assert.Equal("Xã Thạch Hòa, Huyện Thạch Thất, Thành phố Hà Nội", result.OldFormattedAddress);
+        Assert.False(result.IsFallback);
+    }
+
+    [Fact]
+    public async Task ReverseGeocodeAsync_ShouldReturnFallbackWithIsFallbackTrue_WhenApiKeyMissing()
+    {
+        var handler = new StubHttpMessageHandler(_ => throw new InvalidOperationException("Should not call network without API key"));
+        var config = BuildConfig(new Dictionary<string, string?>
+        {
+            ["TrackAsia:ApiKey"] = ""
+        });
+
+        var service = new TrackAsiaLocationService(new HttpClient(handler), config, NullLogger<TrackAsiaLocationService>.Instance);
+
+        var result = await service.ReverseGeocodeAsync(21.0134, 105.5253);
+
+        Assert.NotNull(result);
+        Assert.True(result!.IsFallback);
+        Assert.Equal(21.0134, result.Latitude);
+        Assert.Equal(105.5253, result.Longitude);
     }
 
     private static IConfiguration BuildConfig(Dictionary<string, string?> values) =>

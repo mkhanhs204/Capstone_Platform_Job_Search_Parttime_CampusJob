@@ -4,8 +4,11 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.JobDiscovery;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Moderation;
 using CampusJob.Application.Features.Moderation.Commands.AnalyzeContent;
+using CampusJob.Application.Features.Moderation.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using NetTopologySuite.Geometries;
@@ -21,7 +24,9 @@ public class CreateJobPostingHandler(
     CreateJobPostingValidator validator,
     AnalyzeJobHandler analyzeJobHandler,
     IModerationNotificationService? moderationNotificationService = null,
-    IContentModerationPolicyRepository? moderationPolicies = null)
+    IContentModerationPolicyRepository? moderationPolicies = null,
+    IAdminAreaResolver? adminAreaResolver = null,
+    ISystemAudit? audit = null)
 {
     public async Task<Result<CreateJobPostingResultDto>> HandleAsync(
         CreateJobPostingCommand command,
@@ -53,15 +58,18 @@ public class CreateJobPostingHandler(
 
         double latitude;
         double longitude;
-        if (command.Latitude.HasValue && command.Longitude.HasValue)
+        JobLocationSource locationSource;
+        DateTime? locationConfirmedAtUtc = null;
+        string? oldFormattedAddress = null;
+
+        if (command.IsRemote)
         {
-            latitude = command.Latitude.Value;
-            longitude = command.Longitude.Value;
-        }
-        else if (command.IsRemote)
-        {
-            // Voi tin Online khong bat buoc toa do GPS, su dung toa do ho so hoac toa do mac dinh
-            if (recruiter.Location != null)
+            if (command.Latitude.HasValue && command.Longitude.HasValue)
+            {
+                latitude = command.Latitude.Value;
+                longitude = command.Longitude.Value;
+            }
+            else if (recruiter.Location != null)
             {
                 latitude = recruiter.Location.Y;
                 longitude = recruiter.Location.X;
@@ -71,15 +79,65 @@ public class CreateJobPostingHandler(
                 latitude = 21.0134;
                 longitude = 105.5253;
             }
+
+            locationSource = JobLocationSource.FallbackCoordinate;
+        }
+        else if (command.Latitude.HasValue && command.Longitude.HasValue)
+        {
+            latitude = command.Latitude.Value;
+            longitude = command.Longitude.Value;
+
+            if (command.IsGeocodeFallback ||
+                command.LocationOrigin == JobLocationOrigin.FallbackCoordinate ||
+                JobDiscoveryLocationRules.IsKnownFallbackForAddress(latitude, longitude, finalAddress))
+            {
+                locationSource = JobLocationSource.FallbackCoordinate;
+            }
+            else if (command.LocationOrigin == JobLocationOrigin.RecruiterConfirmedPin)
+            {
+                locationSource = JobLocationSource.RecruiterConfirmedPin;
+                locationConfirmedAtUtc = DateTime.UtcNow;
+            }
+            else
+            {
+                locationSource = JobLocationSource.GeocodedAddress;
+            }
         }
         else
         {
-            var geocoded = await locationService.GeocodeAddressAsync(finalAddress, cancellationToken);
-            if (geocoded is null)
-                throw new AppException(ErrorCode.GeocodingFailed);
+            var detailed = await locationService.GeocodeAddressDetailedAsync(finalAddress, cancellationToken);
+            if (detailed is not null)
+            {
+                latitude = detailed.Latitude;
+                longitude = detailed.Longitude;
+                oldFormattedAddress = detailed.OldFormattedAddress;
+                locationSource = detailed.IsFallback || JobDiscoveryLocationRules.IsKnownFallbackForAddress(latitude, longitude, finalAddress)
+                    ? JobLocationSource.FallbackCoordinate
+                    : JobLocationSource.GeocodedAddress;
+            }
+            else
+            {
+                var geocoded = await locationService.GeocodeAddressAsync(finalAddress, cancellationToken);
+                if (geocoded is null)
+                    throw new AppException(ErrorCode.GeocodingFailed);
 
-            latitude = geocoded.Value.Latitude;
-            longitude = geocoded.Value.Longitude;
+                latitude = geocoded.Value.Latitude;
+                longitude = geocoded.Value.Longitude;
+                locationSource = JobDiscoveryLocationRules.IsKnownFallbackForAddress(latitude, longitude, finalAddress)
+                    ? JobLocationSource.FallbackCoordinate
+                    : JobLocationSource.GeocodedAddress;
+            }
+        }
+
+        ResolvedJobAdminArea? resolvedArea = null;
+        if (!command.IsRemote && locationSource != JobLocationSource.FallbackCoordinate && adminAreaResolver is not null)
+        {
+            resolvedArea = await adminAreaResolver.ResolveJobAreaAsync(
+                latitude,
+                longitude,
+                finalAddress,
+                oldFormattedAddress,
+                cancellationToken);
         }
 
         var job = new Job
@@ -92,6 +150,12 @@ public class CreateJobPostingHandler(
             Urgent = command.Urgent,
             Address = finalAddress,
             Location = new Point(longitude, latitude) { SRID = 4326 },
+            ProvinceCode = resolvedArea?.ProvinceCode,
+            WardCode = resolvedArea?.WardCode,
+            LegacyDistrictCode = resolvedArea?.LegacyDistrictCode,
+            AreaResolvedBy = resolvedArea?.ResolvedBy ?? JobAreaResolutionSource.Unresolved,
+            LocationSource = locationSource,
+            LocationConfirmedAtUtc = locationConfirmedAtUtc,
             Salary = command.Salary,
             SalaryType = command.SalaryType,
             Status = command.PublishNow ? JobStatus.Open : JobStatus.Draft,
@@ -133,6 +197,8 @@ public class CreateJobPostingHandler(
 
         // Pre-check quota before invoking external AI moderation to avoid wasting AI calls when out of quota.
         // Quota is still re-checked and decremented inside the transaction below to guard against races.
+        bool heldForPendingCoverImage = command.PublishNow && command.HasPendingCoverImage;
+        AiModerationFailureInfo? geminiFailure = null;
         if (command.PublishNow)
         {
             var preCheckQuota = await recruiterRepository.GetQuotaByRecruiterIdAsync(recruiterId, cancellationToken);
@@ -147,9 +213,43 @@ public class CreateJobPostingHandler(
                     throw new AppException(ErrorCode.InsufficientNormalQuota);
             }
 
-            var result = await analyzeJobHandler.HandleAsync(
-                JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
-            await JobAiModeration.ApplyResultAsync(job, result.Value, moderationPolicies, cancellationToken);
+            if (heldForPendingCoverImage)
+            {
+                // Giữ tin lại (chưa công khai) chờ bước tải ảnh bìa để AI kiểm duyệt đồng thời cả văn bản lẫn ảnh.
+                JobAiModeration.HoldPendingCoverModeration(job);
+            }
+            else
+            {
+                try
+                {
+                    var result = await analyzeJobHandler.HandleAsync(
+                        JobAiModeration.CreateCommand(job), recruiterId, cancellationToken);
+                    if (result.Value.Status == AiAnalysisStatus.Failed)
+                    {
+                        geminiFailure = AiModerationFailureDiagnostics.FromFailedResult(result.Value);
+                        JobAiModeration.HoldModerationUnavailableForManager(
+                            job,
+                            AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                            geminiFailure.ErrorCode);
+                    }
+                    else
+                    {
+                        await JobAiModeration.ApplyResultAsync(
+                            job, result.Value, moderationPolicies, cancellationToken,
+                            convertBlockedToFlagged: true);
+                    }
+                }
+                catch (AppException ex) when (ex.ErrorCode == ErrorCode.AiModerationUnavailable)
+                {
+                    // Khi Gemini gặp sự cố: không chặn NTD đăng tin; chuyển tin vào hàng chờ kiểm duyệt của Quản lý
+                    // và ghi System Log + thông báo lỗi chi tiết cho Admin sau khi lưu DB.
+                    geminiFailure = AiModerationFailureDiagnostics.Describe(ex);
+                    JobAiModeration.HoldModerationUnavailableForManager(
+                        job,
+                        AiModerationFailureDiagnostics.BuildManagerJobFallbackSummary(geminiFailure),
+                        geminiFailure.ErrorCode);
+                }
+            }
         }
 
         job.CreatedAtUtc = DateTime.UtcNow;
@@ -217,10 +317,25 @@ public class CreateJobPostingHandler(
 
             await unitOfWork.CommitTransactionAsync(cancellationToken);
 
-            if (job.ManagerModerationStatus == JobManagerModerationStatus.Pending && moderationNotificationService is not null)
+            if (!heldForPendingCoverImage
+                && job.ManagerModerationStatus == JobManagerModerationStatus.Pending
+                && moderationNotificationService is not null)
             {
                 await moderationNotificationService.NotifyManagersPendingJobAsync(job.Id, job.Title, cancellationToken);
-                await moderationNotificationService.NotifyRecruiterJobPendingReviewAsync(recruiterId, job.Id, job.Title, cancellationToken);
+            }
+
+            if (geminiFailure is not null)
+            {
+                await AiModerationFailureDiagnostics.LogAndNotifyAsync(
+                    audit,
+                    moderationNotificationService,
+                    "JOB",
+                    job.Id,
+                    job.Title,
+                    "CreateJobPosting",
+                    recruiterId,
+                    geminiFailure,
+                    cancellationToken);
             }
 
             return Result<CreateJobPostingResultDto>.Success(new(

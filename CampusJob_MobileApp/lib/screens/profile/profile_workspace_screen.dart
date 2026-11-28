@@ -11,6 +11,7 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 
 /// Không gian Hồ sơ năng lực Sinh viên (4 tab đồng bộ seeker/Me.tsx trên Web App)
@@ -121,6 +122,17 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   }
 
   Future<void> _removeSkill(JobSeekerProfileDto profile, int skillId) async {
+    final target = profile.skills.where((s) => s.skillId == skillId).firstOrNull;
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Gỡ kỹ năng khỏi hồ sơ?',
+      message:
+          'Bạn có chắc muốn gỡ kỹ năng "${target?.name ?? 'này'}" khỏi hồ sơ năng lực? Thay đổi có thể ảnh hưởng tới kết quả sàng lọc AI.',
+      confirmLabel: 'Gỡ kỹ năng',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+
     final next = profile.skills
         .where((s) => s.skillId != skillId)
         .map((s) => {
@@ -329,19 +341,31 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   // ---- CV PDF Upload ----
   Future<void> _pickAndUploadCv() async {
     final provider = context.read<ProfileProvider>();
-    final picked = await FilePicker.pickFile(
-      type: FileType.custom,
-      allowedExtensions: ['pdf'],
-    );
-    if (picked == null || picked.path == null) return;
-    final file = File(picked.path!);
-    final bytes = await file.length();
-    if (!mounted) return;
-    if (bytes > 5 * 1024 * 1024) {
-      _snack('File CV PDF không được vượt quá 5 MB.', error: true);
+    const maxBytes = 5 * 1024 * 1024;
+    final bool ok;
+    try {
+      final picked = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['pdf'],
+      );
+      if (picked == null || !mounted) return;
+      final length = await picked.length();
+      if (!mounted) return;
+      if (length != null && length > maxBytes) {
+        _snack('File CV PDF không được vượt quá 5 MB.', error: true);
+        return;
+      }
+      final bytes = await picked.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > maxBytes) {
+        _snack('File CV PDF không được vượt quá 5 MB.', error: true);
+        return;
+      }
+      ok = await provider.uploadCv(picked.name, bytes);
+    } catch (_) {
+      if (mounted) _snack('Không thể đọc tệp PDF. Vui lòng chọn lại.', error: true);
       return;
     }
-    final ok = await provider.uploadCv(file);
     if (!mounted) return;
     _snack(
       ok
@@ -379,60 +403,93 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   Future<void> _addPortfolioLinkDialog() async {
     final urlCtrl = TextEditingController();
     final captionCtrl = TextEditingController();
+    bool submitting = false;
+    String? attemptKey;
+    String? attemptSignature;
     await showDialog<void>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Thêm liên kết Portfolio'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: urlCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Đường dẫn URL *',
-                hintText: 'https://github.com/... hoặc Behance/Drive',
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Thêm liên kết Portfolio'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: urlCtrl,
+                enabled: !submitting,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'Đường dẫn URL *',
+                  hintText: 'https://github.com/... hoặc Behance/Drive',
+                ),
               ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: captionCtrl,
+                enabled: !submitting,
+                decoration: const InputDecoration(labelText: 'Mô tả ngắn'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.pop(ctx),
+              child: const Text('Hủy'),
             ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: captionCtrl,
-              decoration: const InputDecoration(labelText: 'Mô tả ngắn'),
+            ElevatedButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final url = urlCtrl.text.trim();
+                      final uri = Uri.tryParse(url);
+                      if (uri == null ||
+                          !(uri.scheme == 'http' || uri.scheme == 'https') ||
+                          uri.host.trim().isEmpty) {
+                        _snack(
+                          'URL không hợp lệ (cần bắt đầu bằng http:// hoặc https:// và có tên miền).',
+                          error: true,
+                        );
+                        return;
+                      }
+                      final signature = '$url|${captionCtrl.text.trim()}';
+                      if (attemptKey == null || attemptSignature != signature) {
+                        attemptKey = ProfileProvider.generateIdempotencyKey();
+                        attemptSignature = signature;
+                      }
+                      setDialogState(() => submitting = true);
+                      final provider = context.read<ProfileProvider>();
+                      final ok = await provider.addPortfolioLink(
+                        url: url,
+                        caption: captionCtrl.text,
+                        idempotencyKey: attemptKey,
+                      );
+                      if (!ctx.mounted) return;
+                      if (ok) {
+                        Navigator.pop(ctx);
+                      } else {
+                        setDialogState(() => submitting = false);
+                      }
+                      if (!mounted) return;
+                      _snack(
+                        ok
+                            ? 'Đã thêm liên kết Portfolio.'
+                            : (provider.errorMessage ?? 'Không thể thêm.'),
+                        error: !ok,
+                      );
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Thêm'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Hủy'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final url = urlCtrl.text.trim();
-              final uri = Uri.tryParse(url);
-              if (uri == null ||
-                  !(uri.scheme == 'http' || uri.scheme == 'https')) {
-                _snack('URL phải bắt đầu bằng http:// hoặc https://',
-                    error: true);
-                return;
-              }
-              final provider = context.read<ProfileProvider>();
-              final ok = await provider.addPortfolioLink(
-                url: url,
-                caption: captionCtrl.text,
-              );
-              if (!ctx.mounted) return;
-              if (ok) Navigator.pop(ctx);
-              if (!mounted) return;
-              _snack(
-                ok
-                    ? 'Đã thêm liên kết Portfolio.'
-                    : (provider.errorMessage ?? 'Không thể thêm.'),
-                error: !ok,
-              );
-            },
-            child: const Text('Thêm'),
-          ),
-        ],
       ),
     );
     urlCtrl.dispose();
@@ -821,6 +878,15 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                                 icon: const Icon(Icons.delete_outline,
                                     size: 19, color: AppColors.error),
                                 onPressed: () async {
+                                  final confirmed = await showConfirmDialog(
+                                    context,
+                                    title: 'Xóa kinh nghiệm làm việc?',
+                                    message:
+                                        'Bạn có chắc chắn muốn xóa kinh nghiệm "${exp.role} • ${exp.organization}" cùng các minh chứng đính kèm? Thao tác này không thể hoàn tác.',
+                                    confirmLabel: 'Xóa kinh nghiệm',
+                                    isDanger: true,
+                                  );
+                                  if (!confirmed || !mounted) return;
                                   final ok =
                                       await provider.deleteWorkExperience(
                                     id: exp.id,
@@ -995,6 +1061,15 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                         onPressed: provider.isMutating
                             ? null
                             : () async {
+                                final confirmed = await showConfirmDialog(
+                                  context,
+                                  title: 'Xóa CV hiện tại?',
+                                  message:
+                                      'Bạn có chắc chắn muốn xóa tệp "${cv.originalFileName ?? 'CV_CampusJob.pdf'}" khỏi hồ sơ? Các đơn ứng tuyển đã nộp trước đó vẫn giữ bản sao CV đã chụp.',
+                                  confirmLabel: 'Xóa CV',
+                                  isDanger: true,
+                                );
+                                if (!confirmed || !mounted) return;
                                 final ok = await provider.deleteCv();
                                 _snack(
                                   ok
@@ -1103,8 +1178,28 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                       trailing: IconButton(
                         icon: const Icon(Icons.delete_outline,
                             color: AppColors.error),
-                        onPressed: () =>
-                            provider.deletePortfolioMedia(item.id),
+                        onPressed: () async {
+                          final label = item.caption?.isNotEmpty == true
+                              ? item.caption!
+                              : item.mediaUrl;
+                          final confirmed = await showConfirmDialog(
+                            context,
+                            title: 'Xóa mục Portfolio?',
+                            message:
+                                'Bạn có chắc chắn muốn xóa "$label" khỏi Portfolio? Thao tác này không thể hoàn tác.',
+                            confirmLabel: 'Xóa mục',
+                            isDanger: true,
+                          );
+                          if (!confirmed || !mounted) return;
+                          final ok =
+                              await provider.deletePortfolioMedia(item.id);
+                          _snack(
+                            ok
+                                ? 'Đã xóa mục Portfolio.'
+                                : (provider.errorMessage ?? 'Xóa thất bại.'),
+                            error: !ok,
+                          );
+                        },
                       ),
                       onTap: () => ExternalUrlOpener.open(item.mediaUrl),
                     ),

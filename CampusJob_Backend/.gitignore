@@ -22,8 +22,10 @@
 .env
 *.local.json
 
-# Local database backup credentials and artifacts
-/.local/
+# Local database backup credentials, Firebase service accounts, and artifacts
+.local/
+*firebase-adminsdk*.json
+firebase-service-account*.json
 
 # OS files
 .DS_Store

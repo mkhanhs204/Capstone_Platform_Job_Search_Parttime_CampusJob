@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Card, Chip, SeekerShell, Toggle } from "../../components/seeker"
+import { ConfirmDialog } from "../../components/ConfirmDialog"
+import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 import { actions, useStore } from "../../store"
 import {
   getErrorMessage,
@@ -18,6 +20,8 @@ export default function Preferences() {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false)
+  const [initialSnapshot, setInitialSnapshot] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null)
   const [apiMatchCount, setApiMatchCount] = useState<number | null>(null)
 
@@ -87,7 +91,35 @@ export default function Preferences() {
         }
         setAlertEnabled(Boolean(data.highMatchAlertEnabled ?? false))
         const rawThreshold = Number(data.highMatchAlertThreshold ?? 80)
-        setAlertThreshold(Number.isFinite(rawThreshold) ? Math.min(95, Math.max(50, Math.round(rawThreshold))) : 80)
+        const clampedThreshold = Number.isFinite(rawThreshold) ? Math.min(95, Math.max(50, Math.round(rawThreshold))) : 80
+        setAlertThreshold(clampedThreshold)
+        const loadedHasSalary = data.expectedSalaryMin != null && data.expectedSalaryMin > 0
+        const loadedMinSal = loadedHasSalary ? Number(data.expectedSalaryMin) : 25000
+        const loadedMaxDist = Number(data.maxDistanceKm) || 10
+        const loadedWd = Number(data.weightDistance ?? 1.0)
+        const loadedWs = Number(data.weightSalary ?? 1.0)
+        const loadedWc = Number(data.weightCategory ?? 1.0)
+        const loadedWsch =
+          data.weightSchedule != null
+            ? Number(data.weightSchedule)
+            : savedScheduleWeight !== null && !isNaN(Number(savedScheduleWeight))
+              ? Number(savedScheduleWeight)
+              : 1.5
+        const loadedCats = data.preferredCategories.map((c) => c.categoryId).sort((a, b) => a - b)
+        setInitialSnapshot(
+          JSON.stringify({
+            selectedCategoryIds: loadedCats,
+            hasMinSalary: loadedHasSalary,
+            minSalary: loadedMinSal,
+            maxDistanceKm: loadedMaxDist,
+            weightDistance: loadedWd,
+            weightSalary: loadedWs,
+            weightCategory: loadedWc,
+            weightSchedule: loadedWsch,
+            alertEnabled: Boolean(data.highMatchAlertEnabled ?? false),
+            alertThreshold: clampedThreshold,
+          })
+        )
       })
       .catch(() => {
         if (!isMounted) return
@@ -177,8 +209,44 @@ export default function Preferences() {
     )
   }
 
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        selectedCategoryIds: [...selectedCategoryIds].sort((a, b) => a - b),
+        hasMinSalary,
+        minSalary,
+        maxDistanceKm,
+        weightDistance,
+        weightSalary,
+        weightCategory,
+        weightSchedule,
+        alertEnabled,
+        alertThreshold,
+      }),
+    [
+      selectedCategoryIds,
+      hasMinSalary,
+      minSalary,
+      maxDistanceKm,
+      weightDistance,
+      weightSalary,
+      weightCategory,
+      weightSchedule,
+      alertEnabled,
+      alertThreshold,
+    ]
+  )
+
+  const isDirty = Boolean(!loading && !saving && initialSnapshot && currentSnapshot !== initialSnapshot)
+  useUnsavedChangesGuard(isDirty)
+
   // Khôi phục mặc định khớp Backend (GetMyPreferencesHandler: 10km, ExpectedSalaryMin=null, 4 trọng số=1.0, không chọn ngành, alert=false/80%)
   const handleResetDefaults = () => {
+    setConfirmResetOpen(true)
+  }
+
+  const executeResetDefaults = () => {
+    setConfirmResetOpen(false)
     setMaxDistanceKm(10)
     setHasMinSalary(false)
     setMinSalary(25000)
@@ -225,6 +293,7 @@ export default function Preferences() {
     try {
       const res = await actions.updatePreferences(command)
       if (!res || !actions.isCurrentUser(userId)) return
+      setInitialSnapshot(currentSnapshot)
       actions.prefs({ alert: alertEnabled })
       setFeedback({ type: "success", text: "Đã lưu cài đặt tiêu chí tìm việc thành công!" })
       jobsApi
@@ -362,7 +431,7 @@ export default function Preferences() {
                   </label>
                   {hasMinSalary && (
                     <span className="font-display font-bold text-brand">
-                      {minSalary.toLocaleString("vi-VN")}đ/giờ
+                      {minSalary.toLocaleString("vi-VN")} VNĐ/giờ
                     </span>
                   )}
                 </div>
@@ -548,7 +617,7 @@ export default function Preferences() {
                   className="mt-2 w-full accent-[#12793a]"
                 />
                 <p className="mt-1 text-[11px] text-ink-soft">
-                  {hasMinSalary ? `Từ ${minSalary.toLocaleString("vi-VN")}đ/giờ` : "Mọi mức lương"}
+                  {hasMinSalary ? `Từ ${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Mọi mức lương"}
                 </p>
               </div>
 
@@ -675,7 +744,7 @@ export default function Preferences() {
             <div>
               <span className="text-white/70">Lương tối thiểu:</span>
               <p className="font-semibold">
-                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")}đ/giờ` : "Không yêu cầu"}
+                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Không yêu cầu"}
               </p>
             </div>
             <div>
@@ -736,6 +805,18 @@ export default function Preferences() {
           )}
         </aside>
       </form>
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Khôi phục tiêu chí về mặc định?"
+        description="Toàn bộ ngành nghề đã chọn, mức lương kỳ vọng, 4 trọng số và cài đặt cảnh báo việc làm khớp cao sẽ được đặt lại về giá trị mặc định."
+        details="Lưu ý: Thay đổi mới chỉ có hiệu lực trên máy chủ sau khi bạn bấm 'Lưu cài đặt tiêu chí'."
+        confirmLabel="Khôi phục mặc định"
+        cancelLabel="Hủy"
+        tone="warning"
+        onClose={() => setConfirmResetOpen(false)}
+        onConfirm={executeResetDefaults}
+      />
     </SeekerShell>
   )
 }
