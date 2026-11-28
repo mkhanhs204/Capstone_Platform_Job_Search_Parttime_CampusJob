@@ -47,7 +47,6 @@ public class UpdateUserAccountStatusHandler
 
         // 2. Chỉ Admin hoặc Manager đang hoạt động được thực hiện (UC-75 & BR-32)
         var access = await _repository.GetAccessAsync(currentUserId, cancellationToken);
-
         if (access == null || access.Status != AccountStatus.Active)
         {
             throw new AppException(ErrorCode.AdminAccessRequired);
@@ -55,7 +54,6 @@ public class UpdateUserAccountStatusHandler
 
         var isAdmin = string.Equals(access.Role, "ADMIN", StringComparison.OrdinalIgnoreCase);
         var isManager = string.Equals(access.Role, "MANAGER", StringComparison.OrdinalIgnoreCase);
-
         if (!isAdmin && !isManager)
         {
             throw new AppException(ErrorCode.AdminAccessRequired);
@@ -83,13 +81,11 @@ public class UpdateUserAccountStatusHandler
 
         if (user == null)
         {
-            if (isManager)
+            // Nếu target tồn tại nhưng thuộc vai trò cao hơn / ngang cấp (ADMIN/MANAGER), trả 403 Forbidden (BR-32)
+            var targetAccess = await _repository.GetAccessAsync(command.UserId, cancellationToken);
+            if (targetAccess != null)
             {
-                var targetAccess = await _repository.GetAccessAsync(command.UserId, cancellationToken);
-                if (targetAccess != null)
-                {
-                    throw new AppException(ErrorCode.CannotModifyAdminAccount);
-                }
+                throw new AppException(ErrorCode.CannotModifyAdminAccount);
             }
 
             throw new AppException(ErrorCode.UserAccountNotFound);
