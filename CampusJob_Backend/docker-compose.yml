@@ -6,13 +6,17 @@ services:
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "${API_PORT:-5000}:8080"
+      - "${API_PORT:-5042}:8080"
+    volumes:
+      - ./.local:/app/.local:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - ASPNETCORE_URLS=http://+:8080
       - TZ=Asia/Ho_Chi_Minh
+      - Firebase__CredentialsPath=/app/.local/firebase-service-account.json
+      - HighMatchAlert__ScanIntervalSeconds=${HIGH_MATCH_ALERT_SCAN_INTERVAL_SECONDS:-30}
       - ApplicationAutoCompletion__Enabled=${APPLICATION_AUTO_COMPLETION_ENABLED:-true}
       - ApplicationAutoCompletion__BatchSize=${APPLICATION_AUTO_COMPLETION_BATCH_SIZE:-50}
       - NotificationOutbox__Enabled=${NOTIFICATION_OUTBOX_ENABLED:-true}

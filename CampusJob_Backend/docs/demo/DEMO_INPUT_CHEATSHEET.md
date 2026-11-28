@@ -34,7 +34,7 @@ npm run dev
 
 ### 0.4. Khởi chạy Flutter Mobile App (Máy thật Android hoặc Emulator)
 ```powershell
-cd F:\ProjectCampusJob\CampusJob_FrontEnd_Mobile
+cd F:\ProjectCampusJob\CampusJob_MobileApp
 flutter run
 ```
 - Đảm bảo điện thoại/emulator đã bật **Thông báo (Notifications)** cho ứng dụng CampusJob và đã kết nối cùng mạng hoặc `adb reverse tcp:5042 tcp:5042`.
@@ -265,7 +265,7 @@ Em từng tham gia điều phối check-in QR cho 3 hội thảo công nghệ t�
 ### Bước 4.2: Recruiter Xem AI Screening 7 Nguồn, Multi-shift & Masked Contact
 Bên **Phải** (`recruiter@campusjob.vn`) mở **`/#/r/job/1`** (tab **Ứng viên**):
 - Quan sát ứng viên `Nguyễn Minh Anh` vừa xuất hiện (trạng thái `PENDING`), AI Screening tự động chấm **7 nguồn** (Hồ sơ + Cover Letter + Kỹ năng + Kinh nghiệm + Lịch rảnh + CV PDF Snapshot + Portfolio + Uy tín 5.0 sao) → hiển thị badge `MATCH / NO_MATCH / UNKNOWN` + giải thích chi tiết bằng tiếng Việt.
-- *(Nếu Gemini API phản hồi chậm > 15s, chỉ ngay sang thẻ ứng viên đã seed sẵn trên cùng `Job #1`: `Phạm Gia Huy` có nhóm **Multi-shift `2 ca`** và `Bùi Quang Minh` có trạng thái AI **`FAILED`** nhưng vẫn giữ nguyên `PENDING` theo `BR-28`!)*
+- *(Nếu Gemini API phản hồi chậm > 15s, chỉ ngay sang thẻ ứng viên đã seed sẵn trên cùng `Job #1`: `Phạm Gia Huy` có nhóm **Multi-shift `2 ca`** và `Bùi Khánh Linh` có trạng thái AI **`FAILED`** nhưng vẫn giữ nguyên `PENDING` theo `BR-28`!)*
 - Chỉ vào cột liên hệ của `Nguyễn Minh Anh`: **Email & SĐT đang bị che (Masked)** trước khi xác nhận nhận việc; bấm **Xem CV** để chứng minh **Signed CV URL (`/cv/access`)** bảo mật.
 
 ### Bước 4.3: Gửi Offer 12 giờ trên cả 2 Công việc trùng giờ
@@ -295,7 +295,7 @@ Bên **Phải** (`recruiter@campusjob.vn`) mở **`/#/r/job/1`** (tab **Ứng vi
 Minh Anh làm việc cực kỳ chỉn chu, đối soát thu ngân cuối ca chính xác tuyệt đối 100%, thái độ vui vẻ và hỗ trợ đồng đội rất nhiệt tình. Chắc chắn sẽ ưu tiên mời lại!
 ```
    - Bấm **Gửi đánh giá** → điểm uy tín sinh viên tự cập nhật ngay.
-2. Mở nhanh **`/#/r/job/6`** (*Thiết kế Bộ Ấn phẩm Truyền thông Sự kiện Sinh viên — Dự án Online*, ứng viên `Đặng Khánh Linh` đang `CONFIRMED`):
+2. Mở nhanh **`/#/r/job/6`** (*Thiết kế Bộ Ấn phẩm Truyền thông Sự kiện Sinh viên — Dự án Online*, ứng viên `Đỗ Hoàng Nam` đang `CONFIRMED`):
    - Chỉ cho hội đồng thấy nút **"Nghiệm thu & Hoàn thành dự án"** (không hiển thị nút `Vắng mặt / NO_SHOW` vì là loại `ProjectDeadline` làm theo deadline).
 
 ---
@@ -310,7 +310,7 @@ Mật khẩu: Password@123
 
 ### Bước 5.1: Kiểm duyệt Tin bị AI gắn cờ (`Job #7`) tại `/manager/jobs`
 - Chọn tin **`Cộng tác viên Tư vấn Sự kiện & Bán vé Hội chợ Sinh viên (Chờ duyệt)` (`Job #7` — `FLAGGED / PENDING`)**.
-- Bấm **Yêu cầu chỉnh sửa** (hoặc **Phê duyệt**) và dán ghi chú:
+- Bấm **Yêu cầu chỉnh sửa (`CHANGES_REQUESTED`)** (hoặc **Phê duyệt** — *nhắc hội đồng: nếu bấm **Từ chối thẳng (`REJECTED`)**, hệ thống tự động hoàn `+1` lượt quota `JOB_REJECTED_REFUND` và tăng bộ đếm cảnh cáo **5-strike** `job_rejection_warning_count`, chạm mốc `5/5` sẽ tự động khóa `BLOCKED`*) và dán ghi chú:
 ```text
 Nội dung mô tả có đề cập 'hoa hồng doanh số', đã đối chiếu xác nhận đơn vị uy tín và không thu phí sinh viên. Đề nghị làm rõ mức lương cứng tối thiểu 35.000đ/giờ trước khi công khai.
 ```
@@ -322,8 +322,8 @@ Nội dung mô tả có đề cập 'hoa hồng doanh số', đã đối chiếu
 Đã đối chiếu đầy đủ giấy phép kinh doanh, mã số thuế và hình ảnh cơ sở thực tế tại địa chỉ đăng ký. Đạt chuẩn cấp tích xanh Nhà tuyển dụng xác minh.
 ```
 
-### Bước 5.3: Xử lý Báo cáo Vi phạm tại `/manager/reports`
-- Mở 1 báo cáo `PENDING` ở đầu danh sách (ví dụ báo cáo tin/bài viết thu phí đồng phục), chọn hành động xử lý và dán ghi chú:
+### Bước 5.3: Xử lý Báo cáo Vi phạm (có Ảnh Bằng chứng bắt buộc) tại `/manager/reports`
+- Mở 1 báo cáo `PENDING` ở đầu danh sách (chỉ rõ **1 ảnh bằng chứng bắt buộc `evidence_images_json`** đã được đính kèm theo quy định mới và lý do báo cáo ứng viên tách riêng trước/sau ca làm), chọn hành động xử lý và dán ghi chú:
 ```text
 Đã xác minh nội dung vi phạm chính sách không thu phí sinh viên của CampusJob. Tiến hành ẩn nội dung và gửi cảnh báo tới chủ tài khoản.
 ```

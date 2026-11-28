@@ -11,6 +11,7 @@ import '../../models/job_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/campusjob_logo.dart';
@@ -78,8 +79,21 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
   Future<void> _loadData() async {
     final jobProvider = context.read<JobProvider>();
     final authProvider = context.read<AuthProvider>();
+    final isSeeker = authProvider.isAuthenticated &&
+        (authProvider.currentUser?.isJobSeeker ?? false);
     if (jobProvider.filterUrgentOnly && _activeTab == _JobsTab.all) {
       setState(() => _activeTab = _JobsTab.urgent);
+    }
+    if (isSeeker) {
+      final profileProvider = context.read<ProfileProvider>();
+      if (profileProvider.profile == null) {
+        await profileProvider.fetchProfile();
+      }
+      if (!mounted) return;
+      final prof = profileProvider.profile;
+      if (prof != null) {
+        jobProvider.syncProfileLocation(prof.latitude, prof.longitude);
+      }
     }
     await Future.wait([
       AdministrativeService.instance.loadProvinces(),
@@ -87,8 +101,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
       jobProvider.fetchFeaturedJobs(),
       jobProvider.fetchUrgentJobs(),
       jobProvider.searchJobs(),
-      if (authProvider.isAuthenticated &&
-          (authProvider.currentUser?.isJobSeeker ?? false)) ...[
+      if (isSeeker) ...[
         jobProvider.fetchMatchingJobs(),
         jobProvider.fetchSavedJobs(),
         context.read<NotificationProvider>().fetchNotifications(),
@@ -104,12 +117,18 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
 
     if (position != null) {
       final jobProvider = context.read<JobProvider>();
-      jobProvider.updateUserLocation(position.latitude, position.longitude);
+      jobProvider.updateUserLocation(
+        position.latitude,
+        position.longitude,
+        source: 'gps',
+      );
       await jobProvider.searchJobs();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Đã cập nhật vị trí GPS! Đang lọc việc làm gần bạn.'),
+        SnackBar(
+          content: Text(
+            'Đã cập nhật GPS (${position.latitude.toStringAsFixed(4)}, ${position.longitude.toStringAsFixed(4)})! Đang lọc việc làm gần bạn.',
+          ),
           backgroundColor: AppColors.success,
         ),
       );

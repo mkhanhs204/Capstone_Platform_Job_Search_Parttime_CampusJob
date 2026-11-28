@@ -53,6 +53,7 @@ class JobProvider extends ChangeNotifier {
   double? _filterRadiusKm;
   double? _userLatitude;
   double? _userLongitude;
+  String? _userLocationSource; // 'profile' | 'gps'
   String _sortBy = 'createdAt';
 
   // Getters
@@ -94,6 +95,7 @@ class JobProvider extends ChangeNotifier {
   double? get filterRadiusKm => _filterRadiusKm;
   double? get userLatitude => _userLatitude;
   double? get userLongitude => _userLongitude;
+  String? get userLocationSource => _userLocationSource;
   String get sortBy => _sortBy;
 
   bool isJobSaved(int jobId) => _savedJobIds.contains(jobId);
@@ -150,13 +152,38 @@ class JobProvider extends ChangeNotifier {
     _filterRadiusKm = null;
     _userLatitude = null;
     _userLongitude = null;
+    _userLocationSource = null;
     _sortBy = 'createdAt';
     notifyListeners();
   }
 
-  void updateUserLocation(double lat, double lng) {
+  void updateUserLocation(double lat, double lng, {String? source}) {
     _userLatitude = lat;
     _userLongitude = lng;
+    if (source != null) {
+      _userLocationSource = source;
+    }
+    notifyListeners();
+  }
+
+  /// Đồng bộ tọa độ đã lưu trong hồ sơ sinh viên vào bộ lọc tìm việc.
+  /// Nếu người dùng chưa lấy GPS thiết bị (hoặc đang dùng nguồn hồ sơ, hoặc ép cập nhật),
+  /// tọa độ hồ sơ sẽ được dùng làm tâm tính khoảng cách & lọc bán kính.
+  void syncProfileLocation(double? lat, double? lng, {bool force = false}) {
+    if (lat == null || lng == null || (lat == 0 && lng == 0)) return;
+    final shouldApply = force ||
+        _userLatitude == null ||
+        _userLongitude == null ||
+        _userLocationSource == 'profile';
+    if (!shouldApply) return;
+    if (_userLatitude == lat &&
+        _userLongitude == lng &&
+        _userLocationSource == 'profile') {
+      return;
+    }
+    _userLatitude = lat;
+    _userLongitude = lng;
+    _userLocationSource = 'profile';
     notifyListeners();
   }
 

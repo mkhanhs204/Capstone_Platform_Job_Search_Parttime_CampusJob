@@ -11,6 +11,7 @@ import '../../models/preference_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../providers/notification_provider.dart';
+import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/campusjob_logo.dart';
@@ -55,13 +56,25 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadData() async {
     final jobProvider = context.read<JobProvider>();
     final authProvider = context.read<AuthProvider>();
+    final isSeeker = authProvider.isAuthenticated &&
+        (authProvider.currentUser?.isJobSeeker ?? false);
+    if (isSeeker) {
+      final profileProvider = context.read<ProfileProvider>();
+      if (profileProvider.profile == null) {
+        await profileProvider.fetchProfile();
+      }
+      if (!mounted) return;
+      final prof = profileProvider.profile;
+      if (prof != null) {
+        jobProvider.syncProfileLocation(prof.latitude, prof.longitude);
+      }
+    }
     await Future.wait([
       jobProvider.fetchCategories(),
       jobProvider.fetchUrgentJobs(),
       jobProvider.fetchFeaturedJobs(),
       jobProvider.searchJobs(),
-      if (authProvider.isAuthenticated &&
-          (authProvider.currentUser?.isJobSeeker ?? false)) ...[
+      if (isSeeker) ...[
         jobProvider.fetchMatchingJobs(),
         jobProvider.fetchSavedJobs(),
         context.read<NotificationProvider>().fetchNotifications(),
@@ -77,10 +90,24 @@ class _HomeScreenState extends State<HomeScreen> {
 
     if (pos != null) {
       final jobProvider = context.read<JobProvider>();
-      jobProvider.updateUserLocation(pos.latitude, pos.longitude);
+      jobProvider.updateUserLocation(pos.latitude, pos.longitude, source: 'gps');
       await jobProvider.searchJobs();
       if (mounted) widget.onOpenSearch();
     } else {
+      final prof = context.read<ProfileProvider>().profile;
+      if (prof?.latitude != null &&
+          prof?.longitude != null &&
+          (prof!.latitude != 0 || prof.longitude != 0)) {
+        final jobProvider = context.read<JobProvider>();
+        jobProvider.updateUserLocation(
+          prof.latitude!,
+          prof.longitude!,
+          source: 'profile',
+        );
+        await jobProvider.searchJobs();
+        if (mounted) widget.onOpenSearch();
+        return;
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Không thể lấy vị trí. Vui lòng bật định vị thiết bị.'),
