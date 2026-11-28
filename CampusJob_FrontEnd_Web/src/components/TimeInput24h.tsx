@@ -54,9 +54,17 @@ export function TimeInput24h({
   const normalizedValue = normalizeHHmm(value)
   const [draft, setDraft] = useState(normalizedValue)
   const [open, setOpen] = useState(false)
+  const [alignRight, setAlignRight] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
   const hourListRef = useRef<HTMLDivElement>(null)
   const minuteListRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open || !containerRef.current) return
+    const rect = containerRef.current.getBoundingClientRect()
+    const popoverWidth = 232
+    setAlignRight(rect.left + popoverWidth > window.innerWidth - 12)
+  }, [open])
 
   useEffect(() => {
     setDraft(normalizeHHmm(value))
@@ -212,7 +220,7 @@ export function TimeInput24h({
         <div
           role="dialog"
           aria-label="Bảng chọn giờ 24 tiếng"
-          className="absolute left-0 top-full z-50 mt-1.5 w-56 rounded-2xl border border-rule/80 bg-white p-2 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.18)] ring-1 ring-black/5"
+          className={`absolute ${alignRight ? "right-0" : "left-0"} top-full z-50 mt-1.5 w-56 rounded-2xl border border-rule/80 bg-white p-2 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.18)] ring-1 ring-black/5`}
         >
           {/* Header gọn + nút chọn nhanh mốc phút chẵn */}
           <div className="mb-1.5 flex items-center justify-between border-b border-rule/60 pb-1.5 px-1">

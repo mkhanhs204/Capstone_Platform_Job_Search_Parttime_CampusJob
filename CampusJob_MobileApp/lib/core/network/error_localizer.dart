@@ -414,9 +414,9 @@ class ErrorLocalizer {
     'longitude must be between -180 and 180.':
         'Kinh độ không hợp lệ (phải từ -180 đến 180).',
     'specific shift jobs do not support monthly salary.':
-        'Công việc ca lẻ không hỗ trợ hình thức lương theo tháng.',
+        'Công việc theo ca cụ thể không hỗ trợ hình thức lương theo tháng.',
     'specific shift jobs do not support project salary.':
-        'Công việc ca lẻ không hỗ trợ hình thức lương theo dự án.',
+        'Công việc theo ca cụ thể không hỗ trợ hình thức lương theo dự án.',
     'recurring part-time jobs do not support project salary.':
         'Công việc part-time định kỳ không hỗ trợ hình thức lương theo dự án.',
     'project deadline jobs only support project salary (vnđ/project).':

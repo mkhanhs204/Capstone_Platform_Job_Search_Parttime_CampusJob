@@ -160,7 +160,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                             .Select(c => new CandidateCriterionEvaluation(
                                 c.Id,
                                 CriteriaMatchStatus.Unknown,
-                                "Ứng viên chưa đính kèm CV, thư giới thiệu hoặc minh chứng hồ sơ để đánh giá tiêu chí này."))
+                                "Ứng viên chưa đính kèm CV, lời nhắn ứng tuyển hoặc minh chứng hồ sơ để đánh giá tiêu chí này."))
                             .ToList();
                     }
                     else
@@ -429,7 +429,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                         .Select(c => new CandidateCriterionEvaluation(
                             c.Id,
                             CriteriaMatchStatus.Unknown,
-                            "Ứng viên chưa đính kèm CV, thư giới thiệu hoặc minh chứng hồ sơ để đánh giá tiêu chí này."))
+                            "Ứng viên chưa đính kèm CV, lời nhắn ứng tuyển hoặc minh chứng hồ sơ để đánh giá tiêu chí này."))
                         .ToList();
                 }
                 else

@@ -14,6 +14,7 @@ public class GetPaymentStatusHandler
     private readonly IPackagePurchaseRepository _purchaseRepository;
     private readonly ICurrentUser _currentUser;
     private readonly IPaymentGateway? _paymentGateway;
+    private readonly ProcessWebhookHandler? _processWebhookHandler;
     private readonly IUnitOfWork? _unitOfWork;
 
     public GetPaymentStatusHandler(
@@ -26,6 +27,7 @@ public class GetPaymentStatusHandler
         _purchaseRepository = purchaseRepository;
         _currentUser = currentUser;
         _paymentGateway = paymentGateway;
+        _processWebhookHandler = processWebhookHandler;
         _unitOfWork = unitOfWork;
     }
 
@@ -52,8 +54,18 @@ public class GetPaymentStatusHandler
             var providerStatus = await _paymentGateway.GetPaymentLinkStatusAsync(purchase.OrderCode, cancellationToken);
             if (providerStatus is not null)
             {
-                // A PAID provider response waits for the verified payment webhook.
-                if (string.Equals(providerStatus.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) ||
+                if (string.Equals(providerStatus.Status, "PAID", StringComparison.OrdinalIgnoreCase) && _processWebhookHandler is not null)
+                {
+                    await _processWebhookHandler.HandleAsync(new ProcessWebhookCommand(
+                        OrderCode: purchase.OrderCode,
+                        IsSuccess: true,
+                        ProviderEventId: providerStatus.ReferenceId,
+                        Payload: providerStatus.RawPayload,
+                        AmountPaid: providerStatus.AmountPaid
+                    ), cancellationToken);
+                    purchase = await _purchaseRepository.GetByOrderCodeAsync(query.OrderCode, cancellationToken) ?? purchase;
+                }
+                else if (string.Equals(providerStatus.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) ||
                          string.Equals(providerStatus.Status, "EXPIRED", StringComparison.OrdinalIgnoreCase))
                 {
                     purchase.Status = PaymentStatus.Cancelled;

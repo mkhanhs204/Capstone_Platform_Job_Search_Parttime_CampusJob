@@ -674,7 +674,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
     const attachmentBits: string[] = []
     attachmentBits.push(detail.cvSnapshotUrl ? "có đính kèm CV PDF" : "không đính kèm file CV")
-    if (detail.coverLetter) attachmentBits.push("có thư giới thiệu ứng tuyển")
+    if (detail.coverLetter) attachmentBits.push("có lời nhắn từ ứng viên")
     if (detail.portfolioMedia && detail.portfolioMedia.length > 0) {
       attachmentBits.push(`${detail.portfolioMedia.length} minh chứng Portfolio`)
     }
@@ -2155,7 +2155,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           <img
                             src={rev.companyLogoUrl}
                             alt={rev.companyName}
-                            className="size-9 rounded-full object-cover border border-rule"
+                            loading="eager"
+                            className="h-9 w-9 shrink-0 rounded-full object-cover object-center border border-rule bg-mist"
                           />
                         ) : (
                           <span className="grid size-9 place-items-center rounded-full bg-navy font-display text-xs font-bold text-sun">

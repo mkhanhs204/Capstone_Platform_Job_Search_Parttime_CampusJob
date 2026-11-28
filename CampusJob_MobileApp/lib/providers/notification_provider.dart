@@ -14,6 +14,7 @@ class NotificationProvider extends ChangeNotifier {
   Dio get _apiDio => _dioOverride ?? ApiClient().dio;
 
   List<NotificationDto> _notifications = [];
+  int? _serverUnreadCount;
   bool _isLoading = false;
   String? _activeUserId;
   HubConnection? _hubConnection;
@@ -24,11 +25,13 @@ class NotificationProvider extends ChangeNotifier {
 
   List<NotificationDto> get notifications => _notifications;
   bool get isLoading => _isLoading;
-  int get unreadCount => _notifications.where((n) => !n.isRead).length;
+  int get unreadCount =>
+      _serverUnreadCount ?? _notifications.where((n) => !n.isRead).length;
 
   void clearState() {
     unawaited(stopRealtimeSync(unregisterDevice: false));
     _notifications = [];
+    _serverUnreadCount = null;
     _knownNotificationIds.clear();
     _hasSeededKnownIds = false;
     notifyListeners();
@@ -163,6 +166,9 @@ class NotificationProvider extends ChangeNotifier {
     if (dto.id > 0 && !_notifications.any((n) => n.id == dto.id)) {
       _notifications = [dto, ..._notifications];
       _knownNotificationIds.add(dto.id);
+      if (_serverUnreadCount != null) {
+        _serverUnreadCount = _serverUnreadCount! + 1;
+      }
       notifyListeners();
     }
 
@@ -234,6 +240,16 @@ class NotificationProvider extends ChangeNotifier {
         _hasSeededKnownIds = true;
         _notifications = fetched;
       }
+      try {
+        final countResp =
+            await _apiDio.get(ApiEndpoints.unreadNotificationsCount);
+        if (countResp.statusCode == 200 && countResp.data is Map) {
+          final rawCount = (countResp.data as Map)['unreadCount'];
+          if (rawCount is num) {
+            _serverUnreadCount = rawCount.toInt();
+          }
+        }
+      } catch (_) {}
     } catch (_) {
       if (!silent) {
         _notifications = [];
@@ -249,7 +265,11 @@ class NotificationProvider extends ChangeNotifier {
   Future<void> markAsRead(int notificationId) async {
     final idx = _notifications.indexWhere((n) => n.id == notificationId);
     if (idx < 0) return;
+    final wasUnread = !_notifications[idx].isRead;
     _notifications[idx].isRead = true;
+    if (wasUnread && _serverUnreadCount != null && _serverUnreadCount! > 0) {
+      _serverUnreadCount = _serverUnreadCount! - 1;
+    }
     notifyListeners();
 
     try {
@@ -261,6 +281,7 @@ class NotificationProvider extends ChangeNotifier {
     for (final n in _notifications) {
       n.isRead = true;
     }
+    _serverUnreadCount = 0;
     notifyListeners();
 
     try {

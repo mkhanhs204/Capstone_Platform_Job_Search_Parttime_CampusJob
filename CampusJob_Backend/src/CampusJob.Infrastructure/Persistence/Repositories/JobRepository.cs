@@ -448,7 +448,11 @@ public class JobRepository : IJobRepository
             query = status.Value switch
             {
                 JobStatus.Open => query.Where(j =>
-                    j.Status == JobStatus.Open && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc)),
+                    j.Status == JobStatus.Open
+                    && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc)
+                    && (moderationFilter.HasValue
+                        || (j.AiModerationStatus != JobAiModerationStatus.Rejected
+                            && j.ManagerModerationStatus != JobManagerModerationStatus.Rejected))),
                 JobStatus.Expired => query.Where(j =>
                     j.Status == JobStatus.Expired ||
                     (j.Status == JobStatus.Open && j.ExpiredAtUtc.HasValue && j.ExpiredAtUtc <= nowUtc)),

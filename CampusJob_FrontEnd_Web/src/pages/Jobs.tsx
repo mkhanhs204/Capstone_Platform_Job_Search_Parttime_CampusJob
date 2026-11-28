@@ -27,14 +27,14 @@ const PER = 6
 const jobKinds = [
   ["", "Tất cả loại hình"],
   ["1", "Theo ca cụ thể"],
-  ["2", "Part-time định kỳ theo tuần"],
+  ["2", "Part-time định kỳ"],
   ["3", "Dự án / Freelance"],
 ] as const
 
 const pays = [
-  ["low", "Dưới 25.000đ/giờ"],
-  ["mid", "25.000 – 40.000đ/giờ"],
-  ["high", "Trên 40.000đ/giờ"],
+  ["low", "Dưới 25.000 VNĐ/giờ"],
+  ["mid", "25.000 – 40.000 VNĐ/giờ"],
+  ["high", "Trên 40.000 VNĐ/giờ"],
 ] as const
 
 const fold = (s: string) =>
@@ -1473,7 +1473,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
               <FilterGroup title="Mức lương (theo giờ)">
                 <p className="px-1 pb-1.5 text-[11px] leading-snug text-ink-soft/75">
-                  Lọc theo mức quy đổi tương đương (đ/giờ)
+                  Lọc theo mức quy đổi tương đương (VNĐ/giờ)
                 </p>
                 {pays.map(([k, l]) => (
                   <FilterCheck

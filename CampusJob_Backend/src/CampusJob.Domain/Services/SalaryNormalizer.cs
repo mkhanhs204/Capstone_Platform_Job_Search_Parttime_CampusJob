@@ -201,6 +201,6 @@ public static class SalaryNormalizer
             _ => "giờ"
         };
 
-        return $"{salary.Value.ToString("N0", ViCulture)}đ/{unit}";
+        return $"{salary.Value.ToString("N0", ViCulture)} VNĐ/{unit}";
     }
 }

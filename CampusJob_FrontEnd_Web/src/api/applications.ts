@@ -459,15 +459,15 @@ export function formatShiftSalaryVi(
   const st = String(salaryType ?? "").toUpperCase()
   const title = String(jobTitle ?? "").toUpperCase()
 
-  let unit = "đ/giờ"
+  let unit = " VNĐ/giờ"
   if (st === "PROJECT" || st === "4" || title.includes("DỰ ÁN") || title.includes("FREELANCE") || title.includes("DEADLINE")) {
-    unit = "đ/dự án"
+    unit = " VNĐ/dự án"
   } else if (st === "MONTHLY" || st === "3" || title.includes("THÁNG") || (num >= 2000000 && !st)) {
-    unit = "đ/tháng"
+    unit = " VNĐ/tháng"
   } else if (st === "DAILY" || st === "2" || title.includes("NGÀY")) {
-    unit = "đ/ngày"
+    unit = " VNĐ/ngày"
   } else if (st === "SHIFT" || st === "1" || (num >= 80000 && num <= 500000 && !st) || title.includes("CA ")) {
-    unit = "đ/ca"
+    unit = " VNĐ/ca"
   }
 
   return `${num.toLocaleString("vi-VN")}${unit}`

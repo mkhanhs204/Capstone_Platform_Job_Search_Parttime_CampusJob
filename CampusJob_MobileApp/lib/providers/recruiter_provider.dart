@@ -592,6 +592,7 @@ class RecruiterProvider extends ChangeNotifier {
       );
       if (res.statusCode == 200) {
         await fetchMyJobs(preserveLastFilter: true);
+        await fetchDashboard();
         _isSubmitting = false;
         notifyListeners();
         return true;
