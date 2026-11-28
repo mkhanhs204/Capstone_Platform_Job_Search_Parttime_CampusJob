@@ -38,14 +38,16 @@ public sealed class JobMatchingSpatialTranslationTests(ApplicationMySqlTestDatab
         Assert.Contains("ST_Contains", onsiteSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("ST_Distance", onsiteSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("LIMIT", onsiteSql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("job_time_slots", onsiteSql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("job_recurring_shifts", onsiteSql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("applications", onsiteSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("EXISTS", onsiteSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("JOIN `job_time_slots`", onsiteSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("JOIN `job_recurring_shifts`", onsiteSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("JOIN `applications`", onsiteSql, StringComparison.OrdinalIgnoreCase);
 
         var remoteSql = capture.Commands[1];
         Assert.Contains("`is_remote`", remoteSql, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("LIMIT", remoteSql, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("job_time_slots", remoteSql, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("EXISTS", remoteSql, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("JOIN `job_time_slots`", remoteSql, StringComparison.OrdinalIgnoreCase);
     }
 
     [ApplicationMySqlFact]

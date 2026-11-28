@@ -55,6 +55,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
         });
         builder.Services.AddControllers().AddApplicationPart(typeof(ApplicationsController).Assembly);
         builder.Services.AddJwtAuthentication(builder.Configuration);
+        builder.Services.AddTestJwtSession();
         builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddScoped<ICurrentUser, CurrentUser>();
@@ -235,7 +236,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
     private void Authenticate(string role = "JOBSEEKER")
     {
         var token = new JwtSecurityToken("apply-tests", "apply-tests",
-            [new Claim(ClaimTypes.NameIdentifier, "seeker"), new Claim(ClaimTypes.Role, role)],
+            TestJwtSessionHelper.CreateClaims("seeker", role),
             DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(5),
             new SigningCredentials(new SymmetricSecurityKey(Encoding.UTF8.GetBytes(Key)), SecurityAlgorithms.HmacSha256));
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));

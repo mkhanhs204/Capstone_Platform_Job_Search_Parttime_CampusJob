@@ -412,6 +412,7 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
         services.AddScoped<GetRecruiterCandidateCvAccessHandler>();
         services.AddScoped<GetCandidateHistoricalReviewsHandler>();
+        services.AddScoped<CampusJob.Application.Features.Reviews.Commands.ToggleReviewVisibility.ToggleReviewVisibilityHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<RecalculateFeaturedScoresHandler>();
         services.AddScoped<UpdateJobVisibilityHandler>();

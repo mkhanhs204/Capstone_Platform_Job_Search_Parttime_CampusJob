@@ -404,6 +404,8 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
     final urlCtrl = TextEditingController();
     final captionCtrl = TextEditingController();
     bool submitting = false;
+    String? attemptKey;
+    String? attemptSignature;
     await showDialog<void>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -449,11 +451,17 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                         );
                         return;
                       }
+                      final signature = '$url|${captionCtrl.text.trim()}';
+                      if (attemptKey == null || attemptSignature != signature) {
+                        attemptKey = ProfileProvider.generateIdempotencyKey();
+                        attemptSignature = signature;
+                      }
                       setDialogState(() => submitting = true);
                       final provider = context.read<ProfileProvider>();
                       final ok = await provider.addPortfolioLink(
                         url: url,
                         caption: captionCtrl.text,
+                        idempotencyKey: attemptKey,
                       );
                       if (!ctx.mounted) return;
                       if (ok) {

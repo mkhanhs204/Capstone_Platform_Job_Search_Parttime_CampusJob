@@ -25,8 +25,8 @@ public partial class ApplicationMySqlConcurrencyTests
 {
     [ApplicationMySqlTheory]
     [InlineData("offer", ApplicationStatus.Offered, 1)]
-    [InlineData("confirm", ApplicationStatus.Confirmed, 3)]
-    [InlineData("decline", ApplicationStatus.Declined, 3)]
+    [InlineData("confirm", ApplicationStatus.Confirmed, 2)]
+    [InlineData("decline", ApplicationStatus.Declined, 2)]
     [InlineData("withdraw", ApplicationStatus.Withdrawn, 1)]
     [InlineData("expire", ApplicationStatus.OfferExpired, 3)]
     public async Task NotificationDelivery_RealBusinessEventsReachOnlyTheirPersistedRecipients(

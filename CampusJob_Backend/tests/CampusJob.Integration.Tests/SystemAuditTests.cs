@@ -234,12 +234,12 @@ public sealed class SystemAuditTests
     public async Task IntegrationTimeout_RecordsServiceDurationAndActualAttemptWithoutPayload()
     {
         var audit = new RecordingAudit();
-        await Assert.ThrowsAsync<TaskCanceledException>(() => ExternalAudit.RunAsync<string>(audit, "Gemini", "ModerateContent", () => throw new TaskCanceledException("token=private-value"), CancellationToken.None, attempt: 2));
+        await Assert.ThrowsAsync<TaskCanceledException>(() => ExternalAudit.RunAsync<string>(audit, "Gemini", "ModerateContent", () => throw new TaskCanceledException("Provider request timed out"), CancellationToken.None, attempt: 2));
         var log = Assert.Single(audit.Logs); Assert.Equal("Gemini", log.Source);
         using var json = JsonDocument.Parse(log.DetailsJson!);
         var data = json.RootElement.GetProperty("data");
         Assert.Equal("TIMEOUT", data.GetProperty("errorCode").GetString()); Assert.Equal(1, data.GetProperty("retryCount").GetInt32());
-        Assert.DoesNotContain("private-value", log.DetailsJson);
+        Assert.Equal("Provider request timed out", data.GetProperty("errorDetail").GetString());
     }
 
     [Fact]

@@ -100,13 +100,21 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                         accept ? AppColors.success : AppColors.warning,
                   ),
                 );
-              } else if (appProvider.errorMessage != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(appProvider.errorMessage!),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
+              } else {
+                final errorCode = appProvider.lastErrorCode;
+                final errorMsg = appProvider.errorMessage;
+                if (accept && errorCode == 3030) {
+                  await appProvider.fetchOfferDetail(widget.applicationId);
+                  if (!mounted) return;
+                }
+                if (errorMsg != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(errorMsg),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
               }
             },
             child: Text(accept ? 'Đồng ý' : 'Từ chối'),
@@ -206,8 +214,11 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     final offerDetail = appProvider.selectedOfferDetail;
     final hasBlockingConflict =
         (offerDetail?.blockingConfirmedApplications.isNotEmpty ?? false);
-    final canConfirmOffer =
-        offerDetail == null ? true : (offerDetail.canConfirm && !hasBlockingConflict);
+    final canConfirmOffer = offerDetail != null &&
+        !appProvider.isLoadingOfferDetail &&
+        offerDetail.impactVersion.trim().isNotEmpty &&
+        offerDetail.canConfirm &&
+        !hasBlockingConflict;
 
     return Scaffold(
       appBar: AppBar(
