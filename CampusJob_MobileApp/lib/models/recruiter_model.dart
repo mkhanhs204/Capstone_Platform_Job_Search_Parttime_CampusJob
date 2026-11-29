@@ -56,6 +56,8 @@ class RecruiterProfileDto {
   final String? description;
   final String? logoUrl;
   final String? websiteUrl;
+  final String? contactPhone;
+  final String? contactEmail;
   final bool isVerified;
   final String? employerType;
   final String verificationStatus;
@@ -75,6 +77,8 @@ class RecruiterProfileDto {
     this.description,
     this.logoUrl,
     this.websiteUrl,
+    this.contactPhone,
+    this.contactEmail,
     this.isVerified = false,
     this.employerType,
     this.verificationStatus = 'UNVERIFIED',
@@ -88,6 +92,10 @@ class RecruiterProfileDto {
     this.privacyConsentAtUtc,
   });
 
+  bool get hasContactMethod =>
+      (contactPhone?.trim().isNotEmpty ?? false) ||
+      (contactEmail?.trim().isNotEmpty ?? false);
+
   factory RecruiterProfileDto.fromJson(Map<String, dynamic> json) {
     final isVer = json['isVerified'] as bool? ?? false;
     return RecruiterProfileDto(
@@ -97,6 +105,8 @@ class RecruiterProfileDto {
       description: json['description'] as String?,
       logoUrl: json['logoUrl'] as String?,
       websiteUrl: json['websiteUrl'] as String?,
+      contactPhone: json['contactPhone'] as String?,
+      contactEmail: json['contactEmail'] as String?,
       isVerified: isVer,
       employerType: json['employerType'] as String?,
       verificationStatus: (json['verificationStatus'] as String?)

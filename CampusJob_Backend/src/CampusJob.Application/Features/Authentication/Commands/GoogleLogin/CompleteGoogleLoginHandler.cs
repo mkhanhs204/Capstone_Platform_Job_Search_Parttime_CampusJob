@@ -6,7 +6,6 @@ using CampusJob.Application.Features.Authentication.DTOs;
 using CampusJob.Application.Features.Authentication.Services;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
-using NetTopologySuite.Geometries;
 
 namespace CampusJob.Application.Features.Authentication.Commands.GoogleLogin;
 
@@ -55,18 +54,25 @@ public sealed class CompleteGoogleLoginHandler(
 
         if (ticket.Purpose != "REGISTER_REQUIRED")
             throw new AppException(ErrorCode.GoogleTicketInvalid);
-        if (!command.AgreeTerms)
-            throw new ValidationException(nameof(command.AgreeTerms), "You must agree to the terms and conditions.");
-        var fullName = command.FullName?.Trim();
-        if (string.IsNullOrEmpty(fullName) || fullName.Length > AuthValidationRules.MaxFullNameLength)
-            throw new ValidationException(nameof(command.FullName), "Full name is required and must not exceed 100 characters.");
+
+        var accountType = command.AccountType?.Trim().ToUpperInvariant() ?? "JOBSEEKER";
+        var generateNativeUsername = ticket.IsMobileFirebase && AuthSignIn.IsMobileClient(clientType)
+            && command.AccountType is null && command.Username is null;
+        var username = generateNativeUsername ? $"g_{Guid.NewGuid():N}"[..24] : command.Username?.Trim();
+        AuthValidationRules.ValidateGoogleRegistration(command, username, accountType);
+
         if (await users.ExistsByEmailAsync(ticket.Identity.Email, cancellationToken))
             throw new AppException(ErrorCode.EmailAlreadyExists);
         if (await googleAccounts.GetBySubjectWithRoleAsync(ticket.Identity.Subject, cancellationToken) is not null)
             throw new AppException(ErrorCode.GoogleAccountAlreadyLinked);
+        if (await users.ExistsByUsernameAsync(username!, cancellationToken))
+            throw new AppException(ErrorCode.UsernameAlreadyExists);
 
-        // Public Google signup follows the student-only registration UI.
-        var role = await users.GetRoleByNameAsync("JOBSEEKER", cancellationToken)
+        var phoneNumber = AuthValidationRules.NormalizeVietnamPhone(command.PhoneNumber);
+        if (phoneNumber.Length > 0 && await users.ExistsByPhoneNumberAsync(phoneNumber, cancellationToken: cancellationToken))
+            throw new AppException(ErrorCode.PhoneAlreadyExists);
+
+        var role = await users.GetRoleByNameAsync(accountType, cancellationToken)
             ?? throw new AppException(ErrorCode.RoleNotFound);
         await ConsumeAsync(command.Ticket, browserToken, cancellationToken);
 
@@ -78,11 +84,12 @@ public sealed class CompleteGoogleLoginHandler(
         var account = new User
         {
             Id = userId,
-            Username = $"g_{Guid.NewGuid():N}"[..24],
+            Username = username!,
             Email = ticket.Identity.Email,
             GoogleSubject = ticket.Identity.Subject,
             PasswordHash = null,
-            FullName = fullName,
+            FullName = command.FullName!.Trim(),
+            PhoneNumber = phoneNumber.Length > 0 ? phoneNumber : null,
             AvatarUrl = ticket.Identity.AvatarUrl is { Length: <= 255 } avatar
                 && Uri.TryCreate(avatar, UriKind.Absolute, out var avatarUri)
                 && avatarUri.Scheme == Uri.UriSchemeHttps ? avatar : null,
@@ -94,12 +101,7 @@ public sealed class CompleteGoogleLoginHandler(
             UpdatedAtUtc = now
         };
         await users.AddUserAsync(account, cancellationToken);
-        await users.AddJobSeekerProfileAsync(new JobSeeker
-        {
-            Id = userId,
-            Location = new Point(105.8342, 21.0278) { SRID = 4326 },
-            ProfileVisibility = ProfileVisibility.Hidden
-        }, cancellationToken);
+        await RegistrationProfile.AddAsync(users, userId, accountType, command.CompanyName, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (!authoritativeEmail)

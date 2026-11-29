@@ -128,6 +128,8 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     final nameCtrl = TextEditingController(text: profile?.companyName ?? '');
     final addrCtrl = TextEditingController(text: profile?.companyAddress ?? '');
     final webCtrl = TextEditingController(text: profile?.websiteUrl ?? '');
+    final phoneCtrl = TextEditingController(text: profile?.contactPhone ?? '');
+    final emailCtrl = TextEditingController(text: profile?.contactEmail ?? '');
     final descCtrl = TextEditingController(text: profile?.description ?? '');
     final rawType = (profile?.employerType ??
             profile?.verifiedEmployerType ??
@@ -383,6 +385,46 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                                 },
                               ),
                               const SizedBox(height: 14),
+                              _fieldLabel('Phương thức liên lạc'),
+                              const Text(
+                                'Thêm số điện thoại hoặc email để đăng tin. Ứng viên thấy thông tin này sau khi chốt ca.',
+                                style: TextStyle(color: AppColors.textSecondary),
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                controller: phoneCtrl,
+                                keyboardType: TextInputType.phone,
+                                decoration: _sheetInputDecoration(
+                                  hintText: 'Số điện thoại liên lạc',
+                                ),
+                                validator: (value) {
+                                  final phone = value?.trim() ?? '';
+                                  final digits = phone.replaceAll(RegExp(r'[\s.()\-]+'), '');
+                                  if (phone.isNotEmpty &&
+                                      !RegExp(r'^(\+84|84|0)\d{8,10}$').hasMatch(digits)) {
+                                    return 'Nhập số điện thoại theo định dạng Việt Nam.';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                controller: emailCtrl,
+                                keyboardType: TextInputType.emailAddress,
+                                decoration: _sheetInputDecoration(
+                                  hintText: 'Email liên lạc',
+                                ),
+                                validator: (value) {
+                                  final email = value?.trim() ?? '';
+                                  if (email.isNotEmpty &&
+                                      (email.length > 150 ||
+                                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email))) {
+                                    return 'Nhập email liên lạc hợp lệ.';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 14),
                               _fieldLabel(descLabel),
                               TextFormField(
                                 controller: descCtrl,
@@ -452,6 +494,8 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
                                   companyName: nameCtrl.text,
                                   companyAddress: addrCtrl.text,
                                   websiteUrl: webCtrl.text,
+                                  contactPhone: phoneCtrl.text,
+                                  contactEmail: emailCtrl.text,
                                   description: descCtrl.text,
                                   employerType: selectedType,
                                 );
@@ -491,6 +535,8 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     nameCtrl.dispose();
     addrCtrl.dispose();
     webCtrl.dispose();
+    phoneCtrl.dispose();
+    emailCtrl.dispose();
     descCtrl.dispose();
   }
 

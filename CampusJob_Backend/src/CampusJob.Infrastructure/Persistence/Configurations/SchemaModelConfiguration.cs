@@ -100,6 +100,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Description).HasColumnName("description").HasColumnType("text");
             builder.Property(e => e.LogoUrl).HasColumnName("logo_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.WebsiteUrl).HasColumnName("website_url").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.ContactPhone).HasColumnName("contact_phone").HasColumnType("varchar(30)").HasMaxLength(30);
+            builder.Property(e => e.ContactEmail).HasColumnName("contact_email").HasColumnType("varchar(150)").HasMaxLength(150);
             builder.Property(e => e.IsVerified).HasColumnName("is_verified").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.EmployerType)
                 .HasColumnName("employer_type")

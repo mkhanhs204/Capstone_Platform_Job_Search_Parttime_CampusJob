@@ -1099,6 +1099,21 @@ public class UpdateJobPostingHandlerTests
     // =========================================================================
 
     [Fact]
+    public async Task PublishingDraft_RequiresRecruiterContactBeforeChangingStatus()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        _jobRepo.JobToReturn = job;
+        _recruiterRepo.ContactEmail = null;
+
+        var error = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(CreateValidCommand() with { PublishNow = true }));
+
+        Assert.Same(ErrorCode.RecruiterContactMethodRequired, error.ErrorCode);
+        Assert.Equal(JobStatus.Draft, job.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldThrowAppException_WhenPublishingNormalJobWithoutQuota()
     {
         // Arrange
@@ -1659,7 +1674,10 @@ public class UpdateJobPostingHandlerTests
         public readonly Dictionary<string, RecruiterQuota> Quotas = new();
         public readonly List<RecruiterQuotaLedger> Ledgers = new();
 
-        public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult<Recruiter?>(null);
+        public string? ContactEmail { get; set; } = "recruiting@example.test";
+
+        public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Recruiter?>(new Recruiter { Id = id, ContactEmail = ContactEmail });
         public Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
         public Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)

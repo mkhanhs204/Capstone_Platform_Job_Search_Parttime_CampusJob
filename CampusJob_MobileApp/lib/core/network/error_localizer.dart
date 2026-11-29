@@ -525,6 +525,7 @@ class ErrorLocalizer {
     4024:
         'Bạn đã đạt giới hạn tối đa 10 bản nháp. Vui lòng xuất bản hoặc xóa bớt bản nháp cũ trước khi tạo thêm.',
     4025: 'Chỉ có thể xóa tin tuyển dụng ở trạng thái Bản nháp.',
+    4026: 'Cập nhật số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin.',
     5010: 'Không tìm thấy đơn thanh toán.',
     5011: 'Đơn thanh toán này đã hoàn tất trước đó.',
     5013: 'Hạn mức đăng tin không đủ. Vui lòng mua thêm gói đăng tin.',

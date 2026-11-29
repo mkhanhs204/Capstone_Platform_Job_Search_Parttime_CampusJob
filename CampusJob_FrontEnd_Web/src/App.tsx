@@ -7,6 +7,7 @@ import Forgot from "./pages/Forgot"
 import Home from "./pages/Home"
 
 import JobDetail from "./pages/JobDetail"
+import PublicRecruiterProfile from "./pages/PublicRecruiterProfile"
 
 import Jobs from "./pages/Jobs"
 
@@ -207,6 +208,7 @@ export default function App() {
 
               avatarUrl: profile.avatarUrl,
               accountStatus: profile.accountStatus,
+              loginMethod: state.user?.id === profile.id && state.user.role === role ? state.user.loginMethod : undefined,
             },
           }))
 
@@ -312,8 +314,13 @@ export default function App() {
 
       break
 
+    case "recruiters":
+      page = <PublicRecruiterProfile key={s.path} idSegment={s.rest.length === 0 ? s.arg : undefined} />
+
+      break
+
     case "login":
-      page = <Login next={s.params.get("next")} />
+      page = <Login next={s.params.get("next")} initialKind={kind} />
 
       break
 
@@ -407,7 +414,7 @@ export default function App() {
           break
 
         case "company":
-          page = <Company />
+          page = <Company focusContact={s.params.get("section") === "contact"} />
           break
 
         case "account":

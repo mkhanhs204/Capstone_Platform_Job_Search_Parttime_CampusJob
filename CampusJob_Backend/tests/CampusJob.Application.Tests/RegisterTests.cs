@@ -65,14 +65,14 @@ public class RegisterTests
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public void ValidateRegister_ShouldPass_WhenOptionalPhoneNumberIsEmpty(string? phone)
+    public void ValidateRegister_ShouldRequirePhoneForJobSeekerWithEmailOtp(string? phone)
     {
         var command = CreateValidJobSeekerCommand();
         command.PhoneNumber = phone;
 
-        var exception = Record.Exception(() => AuthValidationRules.ValidateRegister(command));
+        var exception = Assert.Throws<ValidationException>(() => AuthValidationRules.ValidateRegister(command));
 
-        Assert.Null(exception);
+        Assert.Contains(nameof(RegisterCommand.PhoneNumber), exception.Errors.Keys);
     }
 
     [Theory]

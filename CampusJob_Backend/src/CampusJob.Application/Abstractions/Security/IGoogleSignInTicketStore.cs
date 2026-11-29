@@ -4,7 +4,8 @@ public sealed record GoogleSignInTicket(
     GoogleIdentity Identity,
     string Purpose,
     string? UserId,
-    DateTime ExpiresAtUtc);
+    DateTime ExpiresAtUtc,
+    bool IsMobileFirebase = false);
 
 public interface IGoogleSignInTicketStore
 {

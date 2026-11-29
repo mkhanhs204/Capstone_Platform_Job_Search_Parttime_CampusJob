@@ -58,7 +58,8 @@ public class GetMyApplicationsHandler
                 a.AppliedAtUtc,
                 a.OfferExpiresAtUtc,
                 recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
-                job?.Address ?? recruiter?.CompanyAddress
+                job?.Address ?? recruiter?.CompanyAddress,
+                ApplicationContactPolicy.GetRecruiterContact(a.Status, recruiter)
             ).WithWorkDetails(a);
         }).ToList();
 

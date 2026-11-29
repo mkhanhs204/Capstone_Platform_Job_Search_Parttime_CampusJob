@@ -114,6 +114,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [loading, setLoading] = useState(Boolean(id))
   const [submitting, setSubmitting] = useState(false)
   const [confirmPublishModal, setConfirmPublishModal] = useState(false)
+  const [contactRequiredByApi, setContactRequiredByApi] = useState(false)
   const [existingJob, setExistingJob] = useState<RecruiterJobDetailDto | null>(null)
   const [activeStep, setActiveStep] = useState<"INFO" | "SCHEDULE" | "CRITERIA">("INFO")
 
@@ -682,6 +683,8 @@ export default function JobForm({ id }: { id?: number }) {
     )
   )
   const normStatus = existingJob ? normalizeJobStatus(existingJob.status) : null
+  const needsContactMethod = (!id || normStatus === "Draft") &&
+    (contactRequiredByApi || (r.companyProfileLoaded && !r.company.hasContactMethod))
   const isExistingDraft = normStatus === "Draft"
   const isExistingOpenJob = normStatus === "Open"
   const isExistingExpired = Boolean(
@@ -1480,6 +1483,7 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const submit = async (publish: boolean, skipPublishConfirm = false) => {
+    if (publish && needsContactMethod) return
     if (submitting) return
     const n: Record<string, string> = {}
     const titleErr = validateTitleField(title)
@@ -1744,7 +1748,13 @@ export default function JobForm({ id }: { id?: number }) {
       }
     } catch (e) {
       const error = getErrorMessage(e)
-      const field = getProjectDeadlineEditErrorField((e as any)?.response?.data?.code ?? (e as any)?.response?.data?.Code)
+      const code = (e as any)?.response?.data?.code ?? (e as any)?.response?.data?.Code
+      if (Number(code) === 4026) {
+        setContactRequiredByApi(true)
+        formRef.current?.scrollIntoView({ block: "start" })
+        return
+      }
+      const field = getProjectDeadlineEditErrorField(code)
       const deadlineErrors = id && scheduleMode === "DEADLINE" ? getProjectDeadlineValidationErrors(getValidationErrors(e)) : {}
       if (field) deadlineErrors[field] = error
       if (Object.keys(deadlineErrors).length > 0) {
@@ -1794,6 +1804,12 @@ export default function JobForm({ id }: { id?: number }) {
         }}
         className="space-y-6"
       >
+        {needsContactMethod && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+            <p className="text-amber-900">Thêm số điện thoại hoặc email liên lạc trong hồ sơ trước khi đăng tin.</p>
+            <a href="#/r/company?section=contact" className="font-semibold text-brand underline underline-offset-4">Cập nhật liên lạc</a>
+          </div>
+        )}
         {msg && (
           <div
             ref={msgRef}
@@ -4026,7 +4042,7 @@ export default function JobForm({ id }: { id?: number }) {
                 <div className="space-y-2 pt-2">
                   <Button
                     type="submit"
-                    disabled={submitting || isFormReadOnly}
+                    disabled={submitting || isFormReadOnly || needsContactMethod}
                     className="w-full !py-2.5 text-sm font-bold shadow-md hover:shadow-lg transition"
                   >
                     {submitting
@@ -4098,7 +4114,7 @@ export default function JobForm({ id }: { id?: number }) {
               )}
               <Button
                 type="submit"
-                disabled={submitting || isFormReadOnly}
+                disabled={submitting || isFormReadOnly || needsContactMethod}
                 className="!py-2 !px-4 text-xs font-bold shadow-sm"
               >
                 {submitting

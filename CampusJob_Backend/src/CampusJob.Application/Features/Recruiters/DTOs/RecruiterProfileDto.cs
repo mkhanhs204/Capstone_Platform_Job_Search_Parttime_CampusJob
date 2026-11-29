@@ -17,7 +17,12 @@ public record RecruiterProfileDto(
     string VerificationStatus = "UNVERIFIED",
     string? VerifiedEmployerType = null,
     string? VerifiedBadgeLabel = null,
-    string? VerifiedTaxCode = null
+    string? VerifiedTaxCode = null,
+    string? ContactPhone = null,
+    string? ContactEmail = null,
+    bool HasContactMethod = false,
+    double? Latitude = null,
+    double? Longitude = null
 );
 
 public record RecruiterEkycVerificationResultDto(

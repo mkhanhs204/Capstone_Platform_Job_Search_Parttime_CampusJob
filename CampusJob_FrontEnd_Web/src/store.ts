@@ -66,9 +66,14 @@ export type Purchase = { order: string; pkg: string; price: number; status: "PEN
 export type Company = {
   name: string
   address: string
+  latitude?: number | null
+  longitude?: number | null
   sector: string
   desc: string
   website: string
+  contactPhone: string
+  contactEmail: string
+  hasContactMethod: boolean
   verified: boolean
   employerType?: string | null
   verificationStatus?: string
@@ -100,6 +105,7 @@ export type Tx = { order: string; recruiter: string; pkg: string; price: number;
 export type Hist = { id: number; at: string; action: string; detail: string }
 export type ManagerState = { history: Hist[]; jobs: ModJob[]; reports: VReport[]; community: Community[]; reviews: Review[]; pkgs: Pkg[]; tx: Tx[] }
 export type Role = "seeker" | "recruiter" | "admin" | "manager"
+export type LoginMethod = "password" | "google"
 export type AcctStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "BLOCKED" | "DEACTIVATED"
 export type SysUser = { id: string; username: string; name: string; email: string; phone: string; role: "JOBSEEKER" | "RECRUITER" | "MANAGER"; status: AcctStatus; created: string; detail: string; reason?: string }
 export type Scope = "JOB" | "POST" | "COMMENT" | "REVIEW" | "ALL"
@@ -125,8 +131,8 @@ export type AdminState = { users: SysUser[]; rules: Rule[]; logs: SysLog[]; back
 export type State = {
   manager: ManagerState
   admin: AdminState
-  recruiter: { company: Company; postings: Posting[]; cands: Candidate[]; quota: { normal: number; urgent: number }; purchases: Purchase[] }
-  user: { id?: string; role?: Role; name: string; email: string; phone: string; school: string; major: string; year: string; dateOfBirth?: string; gender?: string; avatarUrl?: string; accountStatus?: string } | null
+  recruiter: { company: Company; companyProfileLoaded: boolean; postings: Posting[]; cands: Candidate[]; quota: { normal: number; urgent: number }; purchases: Purchase[] }
+  user: { id?: string; role?: Role; name: string; email: string; phone: string; school: string; major: string; year: string; dateOfBirth?: string; gender?: string; avatarUrl?: string; accountStatus?: string; loginMethod?: LoginMethod } | null
   saved: number[]
   savedItems: SavedJobDto[]
   removedSavedIds: number[]
@@ -150,12 +156,16 @@ const today = () => new Date().toLocaleDateString("vi-VN")
 
 const crit = (id: number, name: string, value: string, required = false): Criterion => ({ id, name, value, required })
 const recruiterSeed: State["recruiter"] = {
+  companyProfileLoaded: false,
   company: {
     name: "",
     address: "",
     sector: "F&B",
     desc: "",
     website: "",
+    contactPhone: "",
+    contactEmail: "",
+    hasContactMethod: false,
     verified: false,
     citizenIdMasked: null,
     verifiedFullName: null,
@@ -315,6 +325,7 @@ function emptyProfile(): State["profile"] {
 function emptyRecruiterState(): State["recruiter"] {
   return {
     company: { ...recruiterSeed.company },
+    companyProfileLoaded: false,
     quota: { normal: 0, urgent: 0 },
     postings: [],
     cands: [],
@@ -369,7 +380,13 @@ try {
     if (Array.isArray(parsed?.admin?.rules) && parsed.admin.rules.some((r: any) => !r?.moderationAction)) {
       parsed.admin.rules = []
     }
-    state = { ...initial, ...parsed, savedStatus: "idle", savedError: null }
+    state = {
+      ...initial,
+      ...parsed,
+      recruiter: { ...initial.recruiter, ...parsed.recruiter, companyProfileLoaded: false },
+      savedStatus: "idle",
+      savedError: null,
+    }
     // Restore only active profile fields from caches written by older versions.
     const cachedProfile = state.profile
     state.profile = {
@@ -497,7 +514,7 @@ export const actions = {
   isCurrentUser(userId: string | undefined): boolean {
     return Boolean(userId && state.user?.id === userId && state.profileOwnerId === userId)
   },
-  setAuthSession(tokens: AuthTokensResultDto) {
+  setAuthSession(tokens: AuthTokensResultDto, loginMethod: LoginMethod = "password") {
     authSessionVersion++
     invalidateSavedSession()
     if (tokens.accessToken) {
@@ -519,6 +536,7 @@ export const actions = {
       removedSavedIds: [],
       savedStatus: "idle",
       savedError: null,
+      recruiter: { ...s.recruiter, companyProfileLoaded: false },
       user: {
         ...(s.user?.id === u.id && s.user?.role === role ? s.user : demo),
         id: u.id,
@@ -528,6 +546,7 @@ export const actions = {
         phone: u.phoneNumber || (s.user?.id === u.id ? s.user?.phone : "") || "",
         avatarUrl: u.avatarUrl,
         accountStatus: u.accountStatus,
+        loginMethod,
       } as State["user"],
     }))
 
@@ -996,18 +1015,26 @@ export const ractions = {
   },
   company: (c: Partial<Company>) => rec((r) => ({ ...r, company: { ...r.company, ...c } })),
   async fetchCompanyProfile() {
+    const user = state.user
+    if (user?.role !== "recruiter" || !user.id || !localStorage.getItem("cjs_access_token")) return
+    const sessionVersion = authSessionVersion
     try {
-      const token = localStorage.getItem("cjs_access_token")
-      if (!token) return
       const dto = await recruitersApi.getMyProfile()
+      if (sessionVersion !== authSessionVersion || dto.id !== user.id) return
       rec((r) => ({
         ...r,
+        companyProfileLoaded: true,
         company: {
           ...r.company,
           name: dto.companyName ?? "",
           address: dto.companyAddress ?? "",
+          latitude: dto.latitude ?? null,
+          longitude: dto.longitude ?? null,
           desc: dto.description ?? "",
           website: dto.websiteUrl ?? "",
+          contactPhone: dto.contactPhone ?? "",
+          contactEmail: dto.contactEmail ?? "",
+          hasContactMethod: dto.hasContactMethod ?? Boolean(dto.contactPhone || dto.contactEmail),
           verified: Boolean(dto.isVerified),
           employerType: dto.employerType ?? null,
           verificationStatus: dto.verificationStatus ?? (dto.isVerified ? "VERIFIED" : "UNVERIFIED"),

@@ -68,6 +68,7 @@ class ApiErrorMessages {
     4024:
         'Bạn đã đạt giới hạn tối đa 10 bản nháp. Vui lòng xuất bản hoặc xóa bớt bản nháp cũ trước khi tạo thêm.',
     4025: 'Chỉ có thể xóa tin tuyển dụng ở trạng thái Bản nháp.',
+    4026: 'Cập nhật số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin.',
   };
 
   static String localize(String raw, {int? appCode}) {

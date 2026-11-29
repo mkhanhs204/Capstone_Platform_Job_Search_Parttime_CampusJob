@@ -441,6 +441,9 @@ public sealed class ErrorCode
     public static readonly ErrorCode OnlyDraftJobCanBeDeleted =
         new(4025, "Only draft job postings can be deleted.", ErrorType.Validation);
 
+    public static readonly ErrorCode RecruiterContactMethodRequired =
+        new(4026, "Vui lòng cập nhật số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin.", ErrorType.Validation);
+
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
         new(5001, "Recruiter profile not found.", ErrorType.NotFound);
