@@ -12812,6 +12812,18 @@ INSERT INTO `restore_history` (`id`, `backup_id`, `status`, `started_at`, `compl
   (4, 6, 'COMPLETED', DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY), DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY), NULL, 'Kiểm thử toàn vẹn mã băm SHA-256 trên Verification DB đợt #4.', DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 2 DAY), 'usr-admin-01', 'campusjob_verify'),
   (5, 7, 'COMPLETED', DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 DAY), DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 DAY), NULL, '[APPLY_TO_PRIMARY] Diễn tập khôi phục DB chính bảo toàn tài khoản ADMIN & system_logs.', DATE_SUB(UTC_TIMESTAMP(6), INTERVAL 1 DAY), 'usr-admin-01', 'campusjob');
 
+-- Sync recruiter contact methods added by migration 20261129034352_AddRecruiterContactMethods
+UPDATE `recruiter` r
+JOIN `users` u ON u.id = r.id
+LEFT JOIN (
+  SELECT recruiter_id, MAX(contact_phone) AS contact_phone, MAX(contact_email) AS contact_email
+  FROM `recruiter_verification_requests`
+  GROUP BY recruiter_id
+) v ON v.recruiter_id = r.id
+SET
+  r.contact_phone = COALESCE(NULLIF(r.contact_phone, ''), NULLIF(v.contact_phone, ''), NULLIF(u.phone_number, '')),
+  r.contact_email = COALESCE(NULLIF(r.contact_email, ''), NULLIF(v.contact_email, ''), NULLIF(u.email, ''));
+
 COMMIT;
 
 SET SQL_SAFE_UPDATES = COALESCE(@OLD_SQL_SAFE_UPDATES, 1);
@@ -12822,6 +12834,7 @@ SET UNIQUE_CHECKS = COALESCE(@OLD_UNIQUE_CHECKS, 1);
 SELECT 'users' AS tbl, COUNT(*) AS cnt FROM users
 UNION ALL SELECT 'jobseeker', COUNT(*) FROM jobseeker
 UNION ALL SELECT 'recruiter', COUNT(*) FROM recruiter
+UNION ALL SELECT 'recruiters_with_contact', COUNT(*) FROM recruiter WHERE COALESCE(NULLIF(contact_phone,''), NULLIF(contact_email,'')) IS NOT NULL
 UNION ALL SELECT 'jobs', COUNT(*) FROM jobs
 UNION ALL SELECT 'job_time_slots', COUNT(*) FROM job_time_slots
 UNION ALL SELECT 'job_recurring_shifts', COUNT(*) FROM job_recurring_shifts
