@@ -27,6 +27,7 @@ export interface LocationPickerModalProps {
   initialAddress?: string
   initialLatitude?: number | null
   initialLongitude?: number | null
+  initialProvider?: "trackasia" | "google"
   title?: string
   subtitle?: string
 }
@@ -132,7 +133,7 @@ const createMarkerElement = (label: string): HTMLElement => {
       text-overflow: ellipsis;
       transition: all 0.2s ease;
     ">
-      📍 <span class="marker-tooltip-text">${label || "Vị trí làm việc đã chọn"}</span>
+      📍 <span class="marker-tooltip-text"></span>
     </div>
 
     <!-- Sóng radar tỏa tròn phát sáng tại tâm cắm ghim -->
@@ -178,6 +179,8 @@ const createMarkerElement = (label: string): HTMLElement => {
       margin-top: 2px;
     "></div>
   `
+  const tooltip = container.querySelector(".marker-tooltip-text")
+  if (tooltip) tooltip.textContent = label || "Vị trí làm việc đã chọn"
   return container
 }
 
@@ -188,6 +191,7 @@ export default function LocationPickerModal({
   initialAddress = "",
   initialLatitude = null,
   initialLongitude = null,
+  initialProvider = "trackasia",
   title = "Chọn vị trí làm việc trên bản đồ",
   subtitle = "Đặt vị trí làm việc và kiểm tra bản đồ để hệ thống gợi ý việc làm gần sinh viên hơn.",
 }: LocationPickerModalProps) {
@@ -200,7 +204,7 @@ export default function LocationPickerModal({
   useBodyScrollLock(isOpen)
   const [errorMsg, setErrorMsg] = useState("")
   const [successMsg, setSuccessMsg] = useState("")
-  const [mapProvider, setMapProvider] = useState<"trackasia" | "google">("trackasia")
+  const [mapProvider, setMapProvider] = useState<"trackasia" | "google">(initialProvider)
 
   // Trạng thái cho Dropdown gợi ý địa điểm (Autocomplete)
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([])
@@ -814,7 +818,7 @@ export default function LocationPickerModal({
       address: displayAddress || searchQuery || `Vị trí (${lat.toFixed(5)}, ${lng.toFixed(5)})`,
       latitude: lat,
       longitude: lng,
-      formattedAddress: displayAddress,
+      formattedAddress: searchQuery || displayAddress,
       isFallback: false,
       locationOrigin: "RecruiterConfirmedPin",
     })

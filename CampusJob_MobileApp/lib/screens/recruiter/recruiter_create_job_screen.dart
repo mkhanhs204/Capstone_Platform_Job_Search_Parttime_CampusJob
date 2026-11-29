@@ -1891,6 +1891,12 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
 
     final requiresQuota = (!_isEditing || !_isOpenEditing) && _publishNow;
+    if (requiresQuota && provider.profile?.hasContactMethod == false) {
+      _showNotice(
+        'Thêm số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin.',
+      );
+      return;
+    }
     if (requiresQuota && provider.quota != null) {
       final q = provider.quota!;
       if (_urgent && q.urgentPostsRemaining <= 0) {

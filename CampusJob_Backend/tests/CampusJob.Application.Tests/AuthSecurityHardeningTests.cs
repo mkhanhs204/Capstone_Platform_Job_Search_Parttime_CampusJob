@@ -52,6 +52,7 @@ public class AuthSecurityHardeningTests
             FullName = "Attacker",
             Username = "mgr_pending",
             Email = "attacker@evil.com",
+            PhoneNumber = "0912345678",
             AccountType = "JOBSEEKER",
             Password = "Attacker@123",
             ConfirmPassword = "Attacker@123",
@@ -65,8 +66,10 @@ public class AuthSecurityHardeningTests
         Assert.Equal(0, uow.SaveCount);
     }
 
-    [Fact]
-    public async Task Register_ShouldRejectTakeover_WhenPendingUserWasPreviouslyEmailVerified()
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "google-subject")]
+    public async Task Register_ShouldProtectPreviouslyVerifiedOrGooglePendingAccounts(bool verified, string? googleSubject)
     {
         var previouslyVerifiedUser = new User
         {
@@ -76,7 +79,8 @@ public class AuthSecurityHardeningTests
             PasswordHash = "HASHED_Original@1",
             FullName = "Verified Student",
             AccountStatus = AccountStatus.PendingVerification,
-            EmailVerifiedAtUtc = DateTime.UtcNow.AddDays(-10),
+            EmailVerifiedAtUtc = verified ? DateTime.UtcNow.AddDays(-10) : null,
+            GoogleSubject = googleSubject,
             RoleId = 1,
             Role = new Role { Id = 1, Name = "JOBSEEKER" }
         };
@@ -90,6 +94,7 @@ public class AuthSecurityHardeningTests
             FullName = "Attacker",
             Username = "student_verified",
             Email = "attacker@evil.com",
+            PhoneNumber = "0912345678",
             AccountType = "JOBSEEKER",
             Password = "Attacker@123",
             ConfirmPassword = "Attacker@123",
@@ -125,6 +130,7 @@ public class AuthSecurityHardeningTests
             FullName = "Attacker",
             Username = "recruiter_pending",
             Email = "attacker@evil.com",
+            PhoneNumber = "0912345678",
             AccountType = "JOBSEEKER",
             Password = "Attacker@123",
             ConfirmPassword = "Attacker@123",
@@ -276,7 +282,7 @@ public class AuthSecurityHardeningTests
     // =========================================================================
 
     [Fact]
-    public async Task CompleteGoogleLogin_ShouldGenerateUsernameWithinMaxLength30()
+    public async Task CompleteGoogleLogin_ShouldGenerateUsernameWithinMaxLength30_ForNativeClients()
     {
         var ticketStore = new StubGoogleTicketStore();
         var googleRepo = new StubGoogleAccountRepo();
@@ -293,7 +299,7 @@ public class AuthSecurityHardeningTests
             new StubEmailSender());
 
         var res = await handler.HandleAsync(
-            new CompleteGoogleLoginCommand("ticket-1", "Nguyen Google", true, null, "WEB"),
+            new CompleteGoogleLoginCommand("ticket-1", "Nguyen Google", true, ClientType: "MOBILE", PhoneNumber: "0912345678"),
             browserToken: "browser-1");
 
         Assert.Equal("AUTHENTICATED", res.Status);
@@ -535,7 +541,8 @@ public class AuthSecurityHardeningTests
             Identity: new GoogleIdentity("sub-google-01", "newgoogle@gmail.com", true, null, "Nguyen Google", null, null),
             Purpose: "REGISTER_REQUIRED",
             UserId: null,
-            ExpiresAtUtc: DateTime.UtcNow.AddMinutes(5));
+            ExpiresAtUtc: DateTime.UtcNow.AddMinutes(5),
+            IsMobileFirebase: true);
 
         public Task<string> CreateAsync(GoogleSignInTicket ticket, string browserToken, CancellationToken ct = default) => Task.FromResult("ticket-1");
         public Task<GoogleSignInTicket?> ReadAsync(string ticket, string? browserToken, CancellationToken ct = default) => Task.FromResult<GoogleSignInTicket?>(_ticket);

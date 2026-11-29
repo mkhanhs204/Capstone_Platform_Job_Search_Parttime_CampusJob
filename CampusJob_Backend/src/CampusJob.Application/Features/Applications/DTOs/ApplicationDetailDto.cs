@@ -1,4 +1,5 @@
 using CampusJob.Domain.Enums;
+using System.Text.Json.Serialization;
 
 namespace CampusJob.Application.Features.Applications.DTOs;
 
@@ -28,5 +29,6 @@ public sealed record ApplicationDetailDto(
     bool HasCvSnapshot,
     AiScreeningTaskStatus? AiScreeningStatus,
     IReadOnlyList<ApplicationStatusHistoryDto> StatusHistory,
-    IReadOnlyList<ApplicationCriterionResultDto> CriteriaResults
+    IReadOnlyList<ApplicationCriterionResultDto> CriteriaResults,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RecruiterContactDto? RecruiterContact = null
 ) : ApplicationWorkDetailsDto;

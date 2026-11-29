@@ -1,6 +1,7 @@
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Authentication.Commands.ChangePassword;
 using CampusJob.Application.Features.Authentication.Commands.ForgotPassword;
+using CampusJob.Application.Features.Authentication.Commands.GoogleLogin;
 using CampusJob.Application.Features.Authentication.Commands.Login;
 using CampusJob.Application.Features.Authentication.Commands.Register;
 using CampusJob.Application.Features.Authentication.Commands.ResendOtp;
@@ -63,47 +64,73 @@ public static class AuthValidationRules
 
     public static void ValidateRegister(RegisterCommand command)
     {
-        var errors = new Dictionary<string, string[]>();
-        if (string.IsNullOrWhiteSpace(command.FullName))
-            errors[nameof(command.FullName)] = new[] { "This field is required." };
-        else if (command.FullName.Trim().Length > MaxFullNameLength)
-            errors[nameof(command.FullName)] = new[] { $"The input exceeds the maximum length of {MaxFullNameLength} characters." };
-
-        var trimmedUsername = command.Username?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(trimmedUsername))
-            errors[nameof(command.Username)] = new[] { "This field is required." };
-        else if (trimmedUsername.Length < MinUsernameLength || trimmedUsername.Length > MaxUsernameLength)
-            errors[nameof(command.Username)] = new[] { $"Username must be between {MinUsernameLength} and {MaxUsernameLength} characters." };
-        else if (!UsernameRegex.IsMatch(trimmedUsername))
-            errors[nameof(command.Username)] = new[] { "Username may only contain letters, numbers, underscores, dots, and hyphens." };
+        var otpChannel = string.IsNullOrWhiteSpace(command.OtpChannel) ? "EMAIL" : command.OtpChannel.Trim().ToUpperInvariant();
+        var accountType = command.AccountType?.Trim().ToUpperInvariant();
+        var missingPhoneMessage = otpChannel == "SMS"
+            ? "Phone number is required when using SMS verification."
+            : accountType == "JOBSEEKER" ? "This field is required." : null;
+        var errors = GetRegistrationErrors(command.FullName, command.Username, command.PhoneNumber,
+            accountType, command.CompanyName, command.AgreeTerms, missingPhoneMessage);
 
         if (!IsValidEmail(command.Email))
             errors[nameof(command.Email)] = new[] { "Invalid email format. Please enter a valid email address." };
 
-        var otpChannel = string.IsNullOrWhiteSpace(command.OtpChannel) ? "EMAIL" : command.OtpChannel.Trim().ToUpperInvariant();
         if (otpChannel != "EMAIL" && otpChannel != "SMS")
             errors[nameof(command.OtpChannel)] = new[] { "OTP channel must be EMAIL or SMS." };
-
-        if (otpChannel == "SMS" && string.IsNullOrWhiteSpace(command.PhoneNumber))
-            errors[nameof(command.PhoneNumber)] = new[] { "Phone number is required when using SMS verification." };
-        else if (!string.IsNullOrWhiteSpace(command.PhoneNumber) && !IsValidPhone(command.PhoneNumber))
-            errors[nameof(command.PhoneNumber)] = new[] { "Invalid phone number format. Please enter 9-15 digits." };
 
         if (!IsStrongPassword(command.Password))
             errors[nameof(command.Password)] = new[] { $"Password must be between {MinPasswordLength} and {MaxPasswordLength} characters long and include a number and a special character." };
         if (command.Password != command.ConfirmPassword)
             errors[nameof(command.ConfirmPassword)] = new[] { "Passwords do not match." };
-        if (!command.AgreeTerms)
-            errors[nameof(command.AgreeTerms)] = new[] { "You must agree to the terms and conditions." };
-        var role = command.AccountType?.Trim().ToUpperInvariant();
-        if (role != "JOBSEEKER" && role != "RECRUITER")
-            errors[nameof(command.AccountType)] = new[] { "Public registration only permits JOBSEEKER or RECRUITER." };
-        if (role == "RECRUITER" && string.IsNullOrWhiteSpace(command.CompanyName))
-            errors[nameof(command.CompanyName)] = new[] { "Company name is required for Recruiter registration." };
-        else if (role == "RECRUITER" && command.CompanyName!.Trim().Length > MaxCompanyNameLength)
-            errors[nameof(command.CompanyName)] = new[] { $"Company name must not exceed {MaxCompanyNameLength} characters." };
         if (errors.Count > 0)
             throw new ValidationException(errors);
+    }
+
+    public static void ValidateGoogleRegistration(CompleteGoogleLoginCommand command, string? username, string accountType)
+    {
+        var errors = GetRegistrationErrors(command.FullName, username, command.PhoneNumber, accountType,
+            command.CompanyName, command.AgreeTerms, "This field is required.");
+        if (errors.Count > 0)
+            throw new ValidationException(errors);
+    }
+
+    private static Dictionary<string, string[]> GetRegistrationErrors(string? fullName, string? username,
+        string? phoneNumber, string? accountType, string? companyName, bool agreeTerms, string? missingPhoneMessage)
+    {
+        var errors = new Dictionary<string, string[]>();
+        if (string.IsNullOrWhiteSpace(fullName))
+            errors[nameof(RegisterCommand.FullName)] = new[] { "This field is required." };
+        else if (fullName.Trim().Length > MaxFullNameLength)
+            errors[nameof(RegisterCommand.FullName)] = new[] { $"The input exceeds the maximum length of {MaxFullNameLength} characters." };
+
+        var trimmedUsername = username?.Trim();
+        if (string.IsNullOrEmpty(trimmedUsername))
+            errors[nameof(RegisterCommand.Username)] = new[] { "This field is required." };
+        else if (trimmedUsername.Length is < MinUsernameLength or > MaxUsernameLength)
+            errors[nameof(RegisterCommand.Username)] = new[] { $"Username must be between {MinUsernameLength} and {MaxUsernameLength} characters." };
+        else if (!UsernameRegex.IsMatch(trimmedUsername))
+            errors[nameof(RegisterCommand.Username)] = new[] { "Username may only contain letters, numbers, underscores, dots, and hyphens." };
+
+        if (string.IsNullOrWhiteSpace(phoneNumber))
+        {
+            if (missingPhoneMessage is not null)
+                errors[nameof(RegisterCommand.PhoneNumber)] = new[] { missingPhoneMessage };
+        }
+        else if (!IsValidPhone(phoneNumber))
+            errors[nameof(RegisterCommand.PhoneNumber)] = new[] { "Invalid phone number format. Please enter 9-15 digits." };
+
+        if (!agreeTerms)
+            errors[nameof(RegisterCommand.AgreeTerms)] = new[] { "You must agree to the terms and conditions." };
+        if (accountType is not ("JOBSEEKER" or "RECRUITER"))
+            errors[nameof(RegisterCommand.AccountType)] = new[] { "Public registration only permits JOBSEEKER or RECRUITER." };
+        if (accountType == "RECRUITER")
+        {
+            if (string.IsNullOrWhiteSpace(companyName))
+                errors[nameof(RegisterCommand.CompanyName)] = new[] { "Company name is required for Recruiter registration." };
+            else if (companyName.Trim().Length > MaxCompanyNameLength)
+                errors[nameof(RegisterCommand.CompanyName)] = new[] { $"Company name must not exceed {MaxCompanyNameLength} characters." };
+        }
+        return errors;
     }
 
     public static void ValidateResendOtp(ResendOtpCommand command)

@@ -4,9 +4,9 @@ using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Authentication.DTOs;
+using CampusJob.Application.Features.Authentication.Services;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
-using NetTopologySuite.Geometries;
 
 namespace CampusJob.Application.Features.Authentication.Commands.Register
 {
@@ -60,9 +60,10 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
                 var existingRoleName = existingUserByUsername.Role?.Name?.Trim().ToUpperInvariant();
 
                 // Chặn ghi đè nếu tài khoản không còn ở PendingVerification, đã từng xác minh email,
-                // thuộc role đặc quyền (MANAGER/ADMIN), hoặc khác AccountType đang đăng ký.
+                // được tạo qua Google, thuộc role đặc quyền, hoặc khác AccountType đang đăng ký.
                 if (existingUserByUsername.AccountStatus != AccountStatus.PendingVerification
                     || existingUserByUsername.EmailVerifiedAtUtc is not null
+                    || !string.IsNullOrEmpty(existingUserByUsername.GoogleSubject)
                     || (existingRoleName is not null && existingRoleName != "JOBSEEKER" && existingRoleName != "RECRUITER")
                     || (existingRoleName is not null && existingRoleName != normalizedRole)
                     || existingUserByUsername.RoleId != requestedRole.Id)
@@ -128,36 +129,7 @@ namespace CampusJob.Application.Features.Authentication.Commands.Register
 
                 await _userRepository.AddUserAsync(user, cancellationToken);
 
-                // Khởi tạo hồ sơ tương ứng với tọa độ mặc định (vì cột location là NOT NULL trong MySQL)
-                var defaultLocation = new Point(105.8342, 21.0278) { SRID = 4326 };
-                if (normalizedRole == "JOBSEEKER")
-                {
-                    await _userRepository.AddJobSeekerProfileAsync(new JobSeeker
-                    {
-                        Id = userId,
-                        Location = defaultLocation,
-                        ProfileVisibility = ProfileVisibility.Hidden
-                    }, cancellationToken);
-                }
-                else
-                {
-                    await _userRepository.AddRecruiterProfileAsync(
-                        new Recruiter
-                        {
-                            Id = userId,
-                            CompanyName = command.CompanyName!.Trim(),
-                            Location = defaultLocation,
-                            IsVerified = false
-                        },
-                        new RecruiterQuota
-                        {
-                            RecruiterId = userId,
-                            NormalPostsRemaining = 5,
-                            UrgentPostsRemaining = 3
-                        },
-                        cancellationToken);
-                }
-
+                await RegistrationProfile.AddAsync(_userRepository, userId, normalizedRole, command.CompanyName, cancellationToken);
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
 

@@ -93,6 +93,14 @@ export interface CompleteGoogleSignInRequest {
 
   fullName?: string
 
+  username?: string
+
+  phoneNumber?: string
+
+  accountType?: RegisterRequest["accountType"]
+
+  companyName?: string
+
   agreeTerms?: boolean
 
   password?: string

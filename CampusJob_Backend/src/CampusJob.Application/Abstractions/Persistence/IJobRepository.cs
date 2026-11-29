@@ -28,6 +28,8 @@ public interface IJobRepository
         CancellationToken cancellationToken = default)
         => GetActiveJobsAsync(cancellationToken);
     Task<IReadOnlyList<Job>> GetByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default);
+    Task<IReadOnlyList<Job>> GetPublicRecruiterJobsAsync(string recruiterId, CancellationToken cancellationToken = default)
+        => Task.FromResult<IReadOnlyList<Job>>(Array.Empty<Job>());
     Task AddAsync(Job job, CancellationToken cancellationToken = default);
     Task UpdateAsync(Job job, CancellationToken cancellationToken = default);
     Task ValidateShiftChangesForUpdateAsync(Job job, DateTime nowUtc, CancellationToken cancellationToken = default)

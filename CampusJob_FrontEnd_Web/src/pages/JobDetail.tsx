@@ -402,6 +402,7 @@ export default function JobDetail({ id }: { id: number }) {
 
   const jobTitle = jobDetail.title || `Tin tuyển dụng #${jobDetail.id}`
   const companyName = jobDetail.recruiter.companyName || "Nhà tuyển dụng CampusJob"
+  const recruiterProfileHref = `#/recruiters/${encodeURIComponent(jobDetail.recruiter.id)}`
   const isRecruiterVerified = Boolean(jobDetail.recruiter.isVerified)
   const verificationBadgeLabel =
     jobDetail.recruiter.verificationBadgeLabel || "Đã xác minh"
@@ -683,17 +684,19 @@ export default function JobDetail({ id }: { id: number }) {
           <div className="flex flex-col sm:flex-row items-start justify-between gap-5">
             <div className="flex items-start gap-4 sm:gap-5 min-w-0 flex-1">
               {/* Company Logo / Avatar */}
-              {jobDetail.recruiter.avatarUrl ? (
-                <img
-                  src={jobDetail.recruiter.avatarUrl}
-                  alt={companyName}
-                  className="size-16 sm:size-20 shrink-0 rounded-2xl object-cover border border-gray-100 shadow-xs"
-                />
-              ) : (
-                <div className="grid size-16 sm:size-20 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-green-700 font-display text-xl sm:text-2xl font-bold text-white shadow-xs">
-                  {companyInitials}
-                </div>
-              )}
+              <a href={recruiterProfileHref} aria-label={`Xem hồ sơ ${companyName}`} className="shrink-0 rounded-2xl transition-shadow hover:ring-2 hover:ring-brand/25">
+                {jobDetail.recruiter.avatarUrl ? (
+                  <img
+                    src={jobDetail.recruiter.avatarUrl}
+                    alt=""
+                    className="size-16 rounded-2xl border border-gray-100 object-cover shadow-xs sm:size-20"
+                  />
+                ) : (
+                  <div aria-hidden="true" className="grid size-16 place-items-center rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-green-700 font-display text-xl font-bold text-white shadow-xs sm:size-20 sm:text-2xl">
+                    {companyInitials}
+                  </div>
+                )}
+              </a>
 
               {/* Title & Metadata */}
               <div className="min-w-0 flex-1">
@@ -702,7 +705,7 @@ export default function JobDetail({ id }: { id: number }) {
                 </h1>
 
                 <div className="mt-1.5 flex items-center gap-1.5 text-sm text-gray-600">
-                  <span className="font-semibold text-gray-900">{companyName}</span>
+                  <a href={recruiterProfileHref} className="font-semibold text-brand underline-offset-4 hover:underline [overflow-wrap:anywhere]">{companyName}</a>
                   {isRecruiterVerified && (
                     <span
                       className="inline-flex size-4 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white shadow-2xs"

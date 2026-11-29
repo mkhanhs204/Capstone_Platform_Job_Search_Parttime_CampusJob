@@ -19,6 +19,7 @@ interface GoogleIdentityClient {
     locale?: string
   }): void
   prompt(notification?: (notification: any) => void): void
+  cancel?(): void
 }
 
 declare global {

@@ -150,6 +150,7 @@ using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
 using CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfile;
 using CampusJob.Application.Features.Recruiters.Commands.VerifyRecruiterEkyc;
 using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
+using CampusJob.Application.Features.Recruiters.Queries.GetPublicRecruiterProfile;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
@@ -395,6 +396,7 @@ public static class DependencyInjection
 
         // Recruiter Profile & eKYC Verification
         services.AddScoped<GetMyRecruiterProfileHandler>();
+        services.AddScoped<GetPublicRecruiterProfileHandler>();
         services.AddScoped<UpdateMyRecruiterProfileHandler>();
         services.AddScoped<VerifyRecruiterEkycHandler>();
         services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Commands.SubmitRecruiterVerification.SubmitRecruiterVerificationHandler>();

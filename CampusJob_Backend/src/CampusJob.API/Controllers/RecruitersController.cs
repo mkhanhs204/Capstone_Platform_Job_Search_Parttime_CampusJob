@@ -8,6 +8,7 @@ using CampusJob.Application.Features.Payments.Queries.GetTransactionHistory;
 using CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfile;
 using CampusJob.Application.Features.Recruiters.DTOs;
 using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
+using CampusJob.Application.Features.Recruiters.Queries.GetPublicRecruiterProfile;
 using CampusJob.Application.Features.Recruiters.Verification.Commands.SubmitRecruiterVerification;
 using CampusJob.Application.Features.Recruiters.Verification.Queries.GetMyRecruiterVerification;
 using CampusJob.Application.Features.Recruiters.Verification.Queries.GetRecruiterVerificationDocumentAccess;
@@ -26,7 +27,11 @@ public record UpdateRecruiterProfileRequest(
     string? Description,
     string? WebsiteUrl,
     string? LogoUrl = null,
-    string? EmployerType = null
+    string? EmployerType = null,
+    string? ContactPhone = null,
+    string? ContactEmail = null,
+    double? Latitude = null,
+    double? Longitude = null
 );
 
 public class SubmitRecruiterVerificationFormRequest
@@ -125,7 +130,11 @@ public class RecruitersController : ControllerBase
             request.Description,
             request.WebsiteUrl,
             request.LogoUrl,
-            request.EmployerType);
+            request.EmployerType,
+            request.ContactPhone,
+            request.ContactEmail,
+            request.Latitude,
+            request.Longitude);
 
         var result = await _updateMyRecruiterProfileHandler.HandleAsync(command, cancellationToken);
         if (result.IsFailure)
@@ -136,9 +145,14 @@ public class RecruitersController : ControllerBase
 
     [AllowAnonymous]
     [HttpGet("{id}/profile")]
-    public IActionResult GetProfile(string id)
+    [HttpGet("{id}/public-profile")]
+    public async Task<ActionResult<PublicRecruiterProfileDto>> GetProfile(
+        string id,
+        [FromServices] GetPublicRecruiterProfileHandler handler,
+        [FromQuery] int page = 1,
+        CancellationToken cancellationToken = default)
     {
-        return Ok(new { Id = id, Message = "Recruiter profile placeholder" });
+        return Ok(await handler.HandleAsync(id, page, cancellationToken));
     }
 
     /// <summary>View Remaining Posting Quota – xem số lượt đăng tin còn lại của NTD (UC-62).</summary>

@@ -1245,6 +1245,8 @@ class RecruiterProvider extends ChangeNotifier {
     String? description,
     String? websiteUrl,
     String? employerType,
+    String? contactPhone,
+    String? contactEmail,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -1263,6 +1265,8 @@ class RecruiterProvider extends ChangeNotifier {
           'websiteUrl':
               websiteUrl?.trim().isEmpty == true ? null : websiteUrl?.trim(),
           'logoUrl': _profile?.logoUrl,
+          if (contactPhone != null) 'contactPhone': contactPhone.trim(),
+          if (contactEmail != null) 'contactEmail': contactEmail.trim(),
           if (employerType != null && employerType.trim().isNotEmpty)
             'employerType': employerType.trim(),
         },

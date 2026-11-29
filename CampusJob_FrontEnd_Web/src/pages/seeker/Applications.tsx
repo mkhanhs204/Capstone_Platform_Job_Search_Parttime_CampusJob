@@ -8,6 +8,7 @@ import {
   CRITERIA_MATCH_STATUS_META,
   OFFER_STATUS_FILTER_OPTIONS,
   applicationsApi,
+  canViewRecruiterContact,
   canWithdrawApplication,
   formatOfferRemainingVi,
   formatShiftSalaryVi,
@@ -28,6 +29,7 @@ import {
   type OfferInboxItemDto,
 } from "../../api"
 import { JobCard } from "../../components/JobCard"
+import RecruiterContactLinks from "../../components/RecruiterContactLinks"
 import { Card, Empty, Modal, SeekerShell, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import { actions, useStore } from "../../store"
@@ -81,7 +83,7 @@ export default function Applications({
   const [statusFilter, setStatusFilter] = useState<"" | ApplicationStatus>("")
   const [loadingList, setLoadingList] = useState(true)
   const [listError, setListError] = useState("")
-  const [bannerSuccess, setBannerSuccess] = useState("")
+  const [bannerSuccess, setBannerSuccess] = useState<{ message: string; confirmedApplicationId?: number } | null>(null)
 
   // 09.02 — Application detail modal & CV snapshot state
   const [selectedAppId, setSelectedAppId] = useState<number | null>(null)
@@ -308,7 +310,7 @@ export default function Applications({
     setHasNextPage(false)
     setStatusFilter("")
     setListError("")
-    setBannerSuccess("")
+    setBannerSuccess(null)
     setSelectedAppId(null)
     setDetail(null)
     setDetailError("")
@@ -379,7 +381,7 @@ export default function Applications({
   }, [selectedOfferId, selectedAppId, items, offerItems])
 
   const handleFilterChange = (nextStatus: "" | ApplicationStatus) => {
-    setBannerSuccess("")
+    setBannerSuccess(null)
     if (nextStatus === statusFilter) {
       void loadApplications(1, nextStatus)
       return
@@ -389,7 +391,7 @@ export default function Applications({
   }
 
   const handleOfferFilterChange = (nextStatus: OfferInboxFilterStatus) => {
-    setBannerSuccess("")
+    setBannerSuccess(null)
     if (nextStatus === offerStatusFilter) {
       void loadOffers(1, nextStatus)
       return
@@ -476,7 +478,7 @@ export default function Applications({
     setOfferActionType("confirm")
     setOfferActionError("")
     setOfferImpactReloadedNotice("")
-    setBannerSuccess("")
+    setBannerSuccess(null)
 
     try {
       const res = await offersApi.confirmOffer(targetId, impactVersion)
@@ -487,11 +489,12 @@ export default function Applications({
       setOfferDetail(null)
       setAcknowledgedImpactVersion(null)
       setConfirmingDecline(false)
-      setBannerSuccess(
-        closedCount > 0
+      setBannerSuccess({
+        confirmedApplicationId: targetId,
+        message: closedCount > 0
           ? `Đã xác nhận nhận ca thành công! Hệ thống đã tự động đóng ${closedCount} đơn/lời mời trùng khung giờ.`
           : "Đã xác nhận nhận ca làm việc thành công!",
-      )
+      })
       await Promise.all([
         loadOffers(offerPageNumber, offerStatusFilter),
         loadApplications(pageNumber, statusFilter),
@@ -534,7 +537,7 @@ export default function Applications({
     setOfferActionType("decline")
     setOfferActionError("")
     setOfferImpactReloadedNotice("")
-    setBannerSuccess("")
+    setBannerSuccess(null)
 
     try {
       await offersApi.declineOffer(targetId)
@@ -544,7 +547,7 @@ export default function Applications({
       setOfferDetail(null)
       setAcknowledgedImpactVersion(null)
       setConfirmingDecline(false)
-      setBannerSuccess("Đã từ chối lời mời nhận ca làm việc.")
+      setBannerSuccess({ message: "Đã từ chối lời mời nhận ca làm việc." })
       await Promise.all([
         loadOffers(offerPageNumber, offerStatusFilter),
         loadApplications(pageNumber, statusFilter),
@@ -609,13 +612,13 @@ export default function Applications({
     withdrawLockRef.current = true
     setWithdrawing(true)
     setWithdrawError("")
-    setBannerSuccess("")
+    setBannerSuccess(null)
 
     try {
       await applicationsApi.withdrawApplication(targetId)
       if (!isCurrentRequest(scope)) return
       setWithdrawTarget(null)
-      setBannerSuccess("Đã rút đơn ứng tuyển thành công.")
+      setBannerSuccess({ message: "Đã rút đơn ứng tuyển thành công." })
       await Promise.all([
         loadApplications(pageNumber, statusFilter),
         loadOffers(offerPageNumber, offerStatusFilter),
@@ -724,12 +727,21 @@ export default function Applications({
       {bannerSuccess && (
         <div
           role="status"
-          className="mb-5 flex items-center justify-between gap-3 rounded-2xl bg-mint px-4 py-3 text-sm font-semibold text-[#12793a]"
+          className="mb-5 flex flex-wrap items-center gap-3 rounded-2xl bg-mint px-4 py-3 text-sm font-semibold text-[#12793a]"
         >
-          <span>{bannerSuccess}</span>
+          <span className="mr-auto">{bannerSuccess.message}</span>
+          {bannerSuccess.confirmedApplicationId !== undefined && (
+            <button
+              type="button"
+              onClick={() => openDetailModal(bannerSuccess.confirmedApplicationId!)}
+              className="shrink-0 font-semibold text-brand underline underline-offset-4"
+            >
+              Xem liên hệ
+            </button>
+          )}
           <button
             type="button"
-            onClick={() => setBannerSuccess("")}
+            onClick={() => setBannerSuccess(null)}
             className="text-xs underline"
           >
             Ẩn
@@ -874,6 +886,8 @@ export default function Applications({
                             </div>
                           </div>
                         </div>
+
+                        <RecruiterContactLinks contact={item.recruiterContact} compact />
 
                         {offerCountdown && (
                           <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-butter px-4 py-2.5 text-xs font-semibold text-[#8a6a00]">
@@ -1451,7 +1465,7 @@ export default function Applications({
 
       {/* 09.02 — Application Detail Modal */}
       {selectedAppId !== null && (
-        <Modal title="Chi tiết đơn ứng tuyển" onClose={closeDetailModal}>
+        <Modal title="Chi tiết đơn ứng tuyển" className="max-w-2xl p-4! sm:p-7!" onClose={closeDetailModal}>
           {loadingDetail ? (
             <div className="py-8 text-center">
               <p className="font-display text-base font-semibold text-navy">
@@ -1474,10 +1488,9 @@ export default function Applications({
               </div>
             </div>
           ) : detail ? (
-            <div className="space-y-5">
-              {/* Company & Job Header */}
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="flex min-w-0 items-center gap-3">
+            <div className="space-y-4">
+              <div className="rounded-2xl border border-rule bg-snow/80 px-4 py-3.5 sm:px-5">
+                <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
                   {detail.companyLogoUrl ? (
                     <img
                       src={detail.companyLogoUrl}
@@ -1493,11 +1506,11 @@ export default function Applications({
                     <a
                       href={`#/job/${detail.jobId}`}
                       onClick={closeDetailModal}
-                      className="block truncate font-display text-lg font-bold text-navy hover:text-brand"
+                      className="block [overflow-wrap:anywhere] font-display text-lg leading-snug font-bold text-navy hover:text-brand"
                     >
                       {detail.jobTitle}
                     </a>
-                    <p className="truncate text-sm text-ink-soft">
+                    <p className="mt-0.5 [overflow-wrap:anywhere] text-sm text-ink-soft">
                       {detail.companyName}
                       {detail.companyWebsiteUrl && (
                         <>
@@ -1514,17 +1527,21 @@ export default function Applications({
                       )}
                     </p>
                   </div>
+                  <span className={`col-start-2 justify-self-start whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold sm:col-start-3 ${APPLICATION_STATUS_META[detail.status].badgeClass}`}>
+                    {APPLICATION_STATUS_META[detail.status].label}
+                  </span>
                 </div>
-                <span
-                  className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${APPLICATION_STATUS_META[detail.status].badgeClass}`}
-                >
-                  {APPLICATION_STATUS_META[detail.status].label}
-                </span>
+                <p className="mt-3 border-t border-rule/70 pt-2.5 text-sm leading-relaxed text-ink-soft">
+                  {APPLICATION_STATUS_META[detail.status].description}
+                </p>
               </div>
 
-              <p className="rounded-2xl bg-sky/70 px-4 py-2.5 text-xs leading-relaxed text-ink-soft">
-                {APPLICATION_STATUS_META[detail.status].description}
-              </p>
+              <RecruiterContactLinks contact={detail.recruiterContact} />
+              {canViewRecruiterContact(detail.status) && !detail.recruiterContact && (
+                <p className="rounded-xl border border-rule px-4 py-3 text-sm text-ink-soft">
+                  Nhà tuyển dụng chưa bổ sung thông tin liên lạc.
+                </p>
+              )}
 
               {detail.status === "OFFERED" && detail.offerExpiresAtUtc && (
                 <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-butter px-4 py-3 text-xs font-semibold text-[#8a6a00]">
@@ -1544,56 +1561,60 @@ export default function Applications({
                 </div>
               )}
 
-              {/* Shift & Application Facts */}
-              <dl className="grid gap-3 rounded-2xl bg-snow p-4 text-sm sm:grid-cols-2">
-                <div>
-                  <dt className="text-xs text-ink-soft">Lịch / hình thức làm việc</dt>
-                  <dd className="mt-0.5 font-semibold text-navy">
-                    {formatWorkSummary(detail)}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-soft">Mức lương ca</dt>
-                  <dd className="mt-0.5 font-semibold text-navy">
-                    {formatShiftSalaryVi(detail.salary, detail.salaryType)}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-xs text-ink-soft">Địa điểm làm việc</dt>
-                  <dd className="mt-0.5 font-medium text-ink">{detail.address || "—"}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-soft">Nộp hồ sơ lúc</dt>
-                  <dd className="mt-0.5 font-medium">{formatUtcDateTimeVi(detail.appliedAtUtc)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-ink-soft">Cập nhật lần cuối</dt>
-                  <dd className="mt-0.5 font-medium">{formatUtcDateTimeVi(detail.updatedAtUtc)}</dd>
-                </div>
-                {detail.confirmedAtUtc && (
-                  <div>
-                    <dt className="text-xs text-ink-soft">Chốt ca lúc</dt>
-                    <dd className="mt-0.5 font-medium">
-                      {formatUtcDateTimeVi(detail.confirmedAtUtc)}
-                    </dd>
+              <section className="rounded-2xl border border-rule px-4 py-3.5 sm:px-5">
+                <h3 className="text-sm font-bold text-navy">Thông tin công việc</h3>
+                <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+                  <div className="rounded-xl bg-snow px-3 py-2.5">
+                    <dt className="text-xs text-ink-soft">Lịch / hình thức làm việc</dt>
+                    <dd className="mt-1 font-semibold text-navy">{formatWorkSummary(detail)}</dd>
                   </div>
-                )}
-                {detail.completedAtUtc && (
-                  <div>
-                    <dt className="text-xs text-ink-soft">Hoàn thành lúc</dt>
-                    <dd className="mt-0.5 font-medium">
-                      {formatUtcDateTimeVi(detail.completedAtUtc)}
-                    </dd>
+                  <div className="rounded-xl bg-snow px-3 py-2.5">
+                    <dt className="text-xs text-ink-soft">Mức lương</dt>
+                    <dd className="mt-1 font-semibold text-navy">{formatShiftSalaryVi(detail.salary, detail.salaryType)}</dd>
                   </div>
-                )}
-              </dl>
+                  <div className="px-3 sm:col-span-2">
+                    <dt className="text-xs text-ink-soft">Địa điểm làm việc</dt>
+                    <dd className="mt-1 [overflow-wrap:anywhere] font-medium text-ink">{detail.address || "—"}</dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="rounded-2xl border border-rule px-4 py-3.5 sm:px-5">
+                <h3 className="mb-3 text-sm font-bold text-navy">Mốc ứng tuyển</h3>
+                <dl className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2">
+                  <div>
+                    <dt className="text-xs text-ink-soft">Nộp hồ sơ lúc</dt>
+                    <dd className="mt-0.5 font-medium">{formatUtcDateTimeVi(detail.appliedAtUtc)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-ink-soft">Cập nhật lần cuối</dt>
+                    <dd className="mt-0.5 font-medium">{formatUtcDateTimeVi(detail.updatedAtUtc)}</dd>
+                  </div>
+                  {detail.confirmedAtUtc && (
+                    <div>
+                      <dt className="text-xs text-ink-soft">Chốt ca lúc</dt>
+                      <dd className="mt-0.5 font-medium">
+                        {formatUtcDateTimeVi(detail.confirmedAtUtc)}
+                      </dd>
+                    </div>
+                  )}
+                  {detail.completedAtUtc && (
+                    <div>
+                      <dt className="text-xs text-ink-soft">Hoàn thành lúc</dt>
+                      <dd className="mt-0.5 font-medium">
+                        {formatUtcDateTimeVi(detail.completedAtUtc)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </section>
 
               {/* Cover Note */}
               <div>
-                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                <h3 className="text-sm font-bold text-navy">
                   Lời nhắn gửi nhà tuyển dụng
                 </h3>
-                <p className="mt-1.5 whitespace-pre-line rounded-2xl bg-snow p-3.5 text-sm leading-relaxed text-ink">
+                <p className="mt-1.5 rounded-xl bg-snow px-4 py-3 text-sm leading-relaxed whitespace-pre-line text-ink">
                   {detail.coverNote ? detail.coverNote : "Không có lời nhắn đính kèm."}
                 </p>
               </div>

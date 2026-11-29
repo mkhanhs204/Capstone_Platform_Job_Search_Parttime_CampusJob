@@ -1,4 +1,5 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
@@ -155,8 +156,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 CompletedAtUtc = app.CompletedAtUtc,
                 JobSeekerId = app.JobSeekerId,
                 FullName = app.JobSeeker?.User?.FullName ?? app.JobSeeker?.User?.Username ?? string.Empty,
-                Email = CandidateContactPolicy.CanView(app.Status) ? app.JobSeeker?.User?.Email : null,
-                PhoneNumber = CandidateContactPolicy.CanView(app.Status) ? app.JobSeeker?.User?.PhoneNumber : null,
+                Email = ApplicationContactPolicy.CanView(app.Status) ? app.JobSeeker?.User?.Email : null,
+                PhoneNumber = ApplicationContactPolicy.CanView(app.Status) ? app.JobSeeker?.User?.PhoneNumber : null,
                 Gender = app.JobSeeker?.User?.Gender,
                 DateOfBirth = app.JobSeeker?.User?.DateOfBirth,
                 AvatarUrl = app.JobSeeker?.User?.AvatarUrl,
