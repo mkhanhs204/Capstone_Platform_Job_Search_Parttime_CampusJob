@@ -99,11 +99,22 @@ public class CreateJobPostingHandlerTests
         public readonly List<RecruiterQuotaLedger> Ledgers = new();
         public Point? Location { get; set; }
         public string? ContactPhone { get; set; } = "0912345678";
+        public string CompanyName { get; set; } = "Campus Test Store";
+        public string? CompanyAddress { get; set; } = "144 Xuân Thủy, Cầu Giấy, Hà Nội";
+        public string? Description { get; set; } = "Cửa hàng tuyển sinh viên bán thời gian.";
 
         public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(ExistingRecruiterIds.Contains(id)
-                ? new Recruiter { Id = id, Location = Location, ContactPhone = ContactPhone }
+                ? new Recruiter
+                {
+                    Id = id,
+                    Location = Location,
+                    ContactPhone = ContactPhone,
+                    CompanyName = CompanyName,
+                    CompanyAddress = CompanyAddress,
+                    Description = Description,
+                }
                 : null);
         }
 

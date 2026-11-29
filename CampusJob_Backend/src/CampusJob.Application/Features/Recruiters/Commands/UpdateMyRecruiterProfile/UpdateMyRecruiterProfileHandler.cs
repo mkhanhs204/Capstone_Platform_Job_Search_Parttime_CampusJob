@@ -52,7 +52,9 @@ public class UpdateMyRecruiterProfileHandler
             errors[nameof(command.CompanyAddress)] = ["Vui lòng chọn vị trí hợp lệ trên bản đồ."];
 
         var description = string.IsNullOrWhiteSpace(command.Description) ? null : command.Description.Trim();
-        if (description is not null && description.Length > 5000)
+        if (description is null)
+            errors[nameof(command.Description)] = new[] { "Vui lòng nhập phần giới thiệu & nhu cầu công việc." };
+        else if (description.Length > 5000)
             errors[nameof(command.Description)] = new[] { "Phần giới thiệu không được vượt quá 5000 ký tự." };
 
         var websiteUrl = string.IsNullOrWhiteSpace(command.WebsiteUrl) ? null : command.WebsiteUrl.Trim();
@@ -71,6 +73,9 @@ public class UpdateMyRecruiterProfileHandler
         var contactEmail = string.IsNullOrWhiteSpace(command.ContactEmail) ? null : command.ContactEmail.Trim();
         if (contactEmail is not null && (contactEmail.Length > 150 || contactEmail.Any(char.IsControl) || !RecruiterVerificationRules.IsValidEmail(contactEmail)))
             errors[nameof(command.ContactEmail)] = ["Email liên lạc không hợp lệ hoặc vượt quá 150 ký tự."];
+
+        if ((command.ContactPhone is not null || command.ContactEmail is not null) && contactPhone is null && contactEmail is null)
+            errors[nameof(command.ContactPhone)] = ["Vui lòng nhập ít nhất số điện thoại hoặc email liên lạc."];
 
         var logoUrl = string.IsNullOrWhiteSpace(command.LogoUrl) ? null : command.LogoUrl.Trim();
         if (logoUrl is not null)

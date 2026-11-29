@@ -683,8 +683,17 @@ export default function JobForm({ id }: { id?: number }) {
     )
   )
   const normStatus = existingJob ? normalizeJobStatus(existingJob.status) : null
+  const missingProfileFields: string[] = []
+  if (r.companyProfileLoaded) {
+    if (!r.company.name?.trim()) missingProfileFields.push("Tên đơn vị / người đại diện")
+    if (!r.company.address?.trim()) missingProfileFields.push("Địa chỉ làm việc")
+    if (!r.company.hasContactMethod && !r.company.contactPhone?.trim() && !r.company.contactEmail?.trim()) {
+      missingProfileFields.push("Phương thức liên lạc (SĐT hoặc Email)")
+    }
+    if (!r.company.desc?.trim()) missingProfileFields.push("Giới thiệu & nhu cầu công việc")
+  }
   const needsContactMethod = (!id || normStatus === "Draft") &&
-    (contactRequiredByApi || (r.companyProfileLoaded && !r.company.hasContactMethod))
+    (contactRequiredByApi || (r.companyProfileLoaded && missingProfileFields.length > 0))
   const isExistingDraft = normStatus === "Draft"
   const isExistingOpenJob = normStatus === "Open"
   const isExistingExpired = Boolean(
@@ -1749,7 +1758,7 @@ export default function JobForm({ id }: { id?: number }) {
     } catch (e) {
       const error = getErrorMessage(e)
       const code = (e as any)?.response?.data?.code ?? (e as any)?.response?.data?.Code
-      if (Number(code) === 4026) {
+      if (Number(code) === 4026 || Number(code) === 4027) {
         setContactRequiredByApi(true)
         formRef.current?.scrollIntoView({ block: "start" })
         return
@@ -1771,6 +1780,84 @@ export default function JobForm({ id }: { id?: number }) {
     return (
       <RecruiterShell active="jobs" title="Đang tải dữ liệu...">
         <div className="py-20 text-center text-ink-soft">Đang nạp thông tin tin tuyển dụng...</div>
+      </RecruiterShell>
+    )
+  }
+
+  if (!id && r.companyProfileLoaded && missingProfileFields.length > 0) {
+    const profileChecklist = [
+      { label: "Tên đơn vị / người đại diện", ok: Boolean(r.company.name?.trim()) },
+      { label: "Địa chỉ làm việc", ok: Boolean(r.company.address?.trim()) },
+      {
+        label: "Phương thức liên lạc (SĐT hoặc Email)",
+        ok: Boolean(r.company.hasContactMethod || r.company.contactPhone?.trim() || r.company.contactEmail?.trim()),
+      },
+      { label: "Giới thiệu & nhu cầu công việc", ok: Boolean(r.company.desc?.trim()) },
+    ]
+    return (
+      <RecruiterShell
+        active="new"
+        title="Đăng tin tuyển dụng mới"
+        intro="Hoàn thiện hồ sơ nhà tuyển dụng trước khi đăng tin để ứng viên nắm rõ thông tin đơn vị và liên hệ sau khi chốt ca."
+        action={
+          <a
+            href="#/r/jobs"
+            className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-sm shrink-0"
+          >
+            ← Danh sách tin
+          </a>
+        }
+      >
+        <div
+          role="alert"
+          className="mx-auto max-w-2xl rounded-3xl border-2 border-amber-200 bg-white p-8 shadow-sm space-y-6"
+        >
+          <div className="space-y-2 text-center">
+            <span className="inline-flex items-center rounded-full bg-amber-100 px-3.5 py-1 text-xs font-extrabold text-amber-900">
+              ⚠️ Yêu cầu bắt buộc trước khi đăng tin
+            </span>
+            <h2 className="font-display text-2xl font-extrabold text-navy">
+              Bắt buộc cập nhật hồ sơ nhà tuyển dụng mới có thể đăng tin
+            </h2>
+            <p className="text-sm text-ink-soft leading-relaxed">
+              Vui lòng điền đầy đủ thông tin công khai trong <b>Hồ sơ nhà tuyển dụng</b>. Sau khi lưu hồ sơ, bạn có thể tạo và đăng tin tuyển dụng ngay lập tức.
+            </p>
+          </div>
+
+          <ul className="space-y-2.5 rounded-2xl border border-rule bg-snow/70 p-5 text-sm">
+            {profileChecklist.map((item) => (
+              <li key={item.label} className="flex items-center justify-between gap-3">
+                <span className={item.ok ? "font-medium text-ink" : "font-bold text-amber-950"}>
+                  {item.label}
+                </span>
+                <span
+                  className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                    item.ok
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {item.ok ? "✓ Đã cập nhật" : "! Chưa cập nhật"}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <a
+              href="#/r/company"
+              className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-brand-dark"
+            >
+              Cập nhật hồ sơ nhà tuyển dụng ngay →
+            </a>
+            <a
+              href="#/r/jobs"
+              className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-5 py-3 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors"
+            >
+              Quay lại
+            </a>
+          </div>
+        </div>
       </RecruiterShell>
     )
   }
@@ -1806,8 +1893,14 @@ export default function JobForm({ id }: { id?: number }) {
       >
         {needsContactMethod && (
           <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
-            <p className="text-amber-900">Thêm số điện thoại hoặc email liên lạc trong hồ sơ trước khi đăng tin.</p>
-            <a href="#/r/company?section=contact" className="font-semibold text-brand underline underline-offset-4">Cập nhật liên lạc</a>
+            <p className="text-amber-900">
+              {missingProfileFields.length > 0
+                ? `Vui lòng cập nhật đầy đủ hồ sơ nhà tuyển dụng trước khi đăng tin (${missingProfileFields.join(", ")}).`
+                : "Vui lòng cập nhật đầy đủ hồ sơ nhà tuyển dụng (địa chỉ, phương thức liên lạc và phần giới thiệu) trước khi đăng tin."}
+            </p>
+            <a href="#/r/company?section=contact" className="font-semibold text-brand underline underline-offset-4">
+              Cập nhật hồ sơ nhà tuyển dụng
+            </a>
           </div>
         )}
         {msg && (

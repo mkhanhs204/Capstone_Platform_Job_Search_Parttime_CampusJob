@@ -6,7 +6,6 @@ import {
   type RecruiterEmployerType,
 } from "../../api"
 import { RecruiterShell } from "../../components/recruiter"
-import LocationPickerModal from "../../components/LocationPickerModal"
 import {
   EMPLOYER_TYPE_OPTIONS,
   RecruiterVerificationSection,
@@ -14,7 +13,7 @@ import {
 } from "../../components/RecruiterVerificationSection"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
-import { ractions, useStore } from "../../store"
+import { actions, ractions, useStore } from "../../store"
 
 type ActiveTab = "profile" | "verification"
 
@@ -40,7 +39,7 @@ const TYPE_CONFIG: Record<
     websitePlaceholder: "https://facebook.com/... hoặc link LinkedIn cá nhân",
     addressLabel: "Địa chỉ làm việc / Nơi làm việc *",
     addressError: "Vui lòng nhập địa chỉ nơi làm việc.",
-    descLabel: "Giới thiệu gia đình & nhu cầu công việc",
+    descLabel: "Giới thiệu gia đình & nhu cầu công việc *",
     descPlaceholder: "Mô tả ngắn gọn nhu cầu công việc, khung giờ cần người, chế độ hỗ trợ cho ứng viên...",
   },
   HOUSEHOLD_STORE: {
@@ -51,7 +50,7 @@ const TYPE_CONFIG: Record<
     websitePlaceholder: "https://facebook.com/... hoặc website cửa hàng",
     addressLabel: "Địa chỉ cửa hàng / Cơ sở làm việc *",
     addressError: "Vui lòng nhập địa chỉ cửa hàng.",
-    descLabel: "Giới thiệu cửa hàng & môi trường làm việc",
+    descLabel: "Giới thiệu cửa hàng & môi trường làm việc *",
     descPlaceholder: "Mô tả quy mô quán, tính chất ca làm việc, phụ cấp hoặc thưởng chuyên cần cho ứng viên...",
   },
   ENTERPRISE: {
@@ -62,7 +61,7 @@ const TYPE_CONFIG: Record<
     websitePlaceholder: "https://example.vn",
     addressLabel: "Địa chỉ văn phòng / Nơi làm việc *",
     addressError: "Vui lòng nhập địa chỉ làm việc.",
-    descLabel: "Giới thiệu doanh nghiệp",
+    descLabel: "Giới thiệu doanh nghiệp *",
     descPlaceholder: "Mô tả môi trường làm việc, văn hóa công ty và chế độ đãi ngộ dành cho ứng viên...",
   },
 }
@@ -87,16 +86,15 @@ function isValidHttpUrl(value: string): boolean {
 }
 
 export default function Company({ focusContact = false }: { focusContact?: boolean } = {}) {
-  const { recruiter: r } = useStore()
+  const { recruiter: r, user } = useStore()
   const [activeTab, setActiveTab] = useState<ActiveTab>("profile")
   const [loadingProfile, setLoadingProfile] = useState(true)
-  const [addressPickerOpen, setAddressPickerOpen] = useState(false)
+  const [loadingAccountContact, setLoadingAccountContact] = useState(false)
+  const [contactFillNotice, setContactFillNotice] = useState("")
 
   const [f, setF] = useState({
     name: "",
     address: "",
-    latitude: null as number | null,
-    longitude: null as number | null,
     website: "",
     desc: "",
     contactPhone: "",
@@ -114,7 +112,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
 
   useEffect(() => {
     let mounted = true
-    ractions.fetchCompanyProfile().finally(() => {
+    Promise.allSettled([ractions.fetchCompanyProfile(), actions.fetchUserProfile()]).finally(() => {
       if (mounted) setLoadingProfile(false)
     })
     return () => {
@@ -130,8 +128,6 @@ export default function Company({ focusContact = false }: { focusContact?: boole
     setF({
       name: r.company.name || "",
       address: r.company.address || "",
-      latitude: r.company.latitude ?? null,
-      longitude: r.company.longitude ?? null,
       website: r.company.website || "",
       desc: r.company.desc || "",
       contactPhone: r.company.contactPhone || "",
@@ -144,7 +140,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
       localStorage.setItem("cjs_recruiter_type", normalized)
     }
   }, [
-    r.company.name, r.company.address, r.company.latitude, r.company.longitude, r.company.website, r.company.desc,
+    r.company.name, r.company.address, r.company.website, r.company.desc,
     r.company.contactPhone, r.company.contactEmail, r.company.verifiedEmployerType, r.company.employerType,
   ])
 
@@ -154,9 +150,43 @@ export default function Company({ focusContact = false }: { focusContact?: boole
   const activeCfg = TYPE_CONFIG[employerType]
   const activeTypeOption = EMPLOYER_TYPE_OPTIONS.find((x) => x.type === employerType) ?? EMPLOYER_TYPE_OPTIONS[1]
   const statusMeta = VERIFICATION_STATUS_META[verificationStatus] ?? VERIFICATION_STATUS_META.UNVERIFIED
-  const selectedMapPoint = f.latitude !== null && f.longitude !== null
-    ? `${f.latitude.toFixed(5)}, ${f.longitude.toFixed(5)}`
-    : ""
+
+  const handleFillContactFromAccount = async () => {
+    setLoadingAccountContact(true)
+    setContactFillNotice("")
+    try {
+      const profile = await actions.fetchUserProfile()
+      const regPhone = (profile?.phoneNumber || user?.phone || "").trim()
+      const regEmail = (profile?.email || user?.email || "").trim()
+      if (!regPhone && !regEmail) {
+        setContactFillNotice("Tài khoản đăng ký chưa có SĐT và Email để điền tự động.")
+        return
+      }
+      setF((current) => ({
+        ...current,
+        contactPhone: regPhone || current.contactPhone,
+        contactEmail: regEmail || current.contactEmail,
+      }))
+      setE((current) => {
+        const next = { ...current }
+        delete next.contact
+        if (regPhone) delete next.contactPhone
+        if (regEmail) delete next.contactEmail
+        return next
+      })
+      setOk(false)
+      if (regPhone && regEmail) {
+        setContactFillNotice("✓ Đã điền SĐT và Email từ tài khoản đăng ký.")
+      } else if (regPhone) {
+        setContactFillNotice("✓ Đã điền SĐT từ tài khoản đăng ký (tài khoản chưa có Email).")
+      } else {
+        setContactFillNotice("✓ Đã điền Email từ tài khoản đăng ký (tài khoản chưa có SĐT).")
+      }
+      setTimeout(() => setContactFillNotice(""), 4000)
+    } finally {
+      setLoadingAccountContact(false)
+    }
+  }
 
   const syncTypeFromBackend = useCallback((type: RecruiterEmployerType) => {
     setEmployerType(type)
@@ -195,7 +225,12 @@ export default function Company({ focusContact = false }: { focusContact?: boole
       }
     }
 
-    if (trimmedDesc.length > 5000) n.desc = "Phần giới thiệu không được vượt quá 5000 ký tự."
+    if (!trimmedDesc) n.desc = "Vui lòng nhập phần giới thiệu & nhu cầu công việc."
+    else if (trimmedDesc.length > 5000) n.desc = "Phần giới thiệu không được vượt quá 5000 ký tự."
+
+    if (!contactPhone && !contactEmail) {
+      n.contact = "Vui lòng nhập ít nhất số điện thoại hoặc email liên lạc."
+    }
     if (f.contactPhone.trim() && !/^(\+84|84|0)\d{8,10}$/.test(contactPhone)) {
       n.contactPhone = "Nhập số điện thoại theo định dạng Việt Nam."
     }
@@ -214,9 +249,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
         const updated = await recruitersApi.updateMyProfile({
           companyName: trimmedName,
           companyAddress: trimmedAddress,
-          latitude: f.latitude,
-          longitude: f.longitude,
-          description: trimmedDesc || null,
+          description: trimmedDesc,
           websiteUrl: trimmedWebsite || null,
           contactPhone,
           contactEmail,
@@ -276,15 +309,19 @@ export default function Company({ focusContact = false }: { focusContact?: boole
     const dirty =
       f.name.trim() !== (r.company.name || "").trim() ||
       f.address.trim() !== (r.company.address || "").trim() ||
-      f.latitude !== (r.company.latitude ?? null) ||
-      f.longitude !== (r.company.longitude ?? null) ||
       f.website.trim() !== (r.company.website || "").trim() ||
       f.desc.trim() !== (r.company.desc || "").trim() ||
       f.contactPhone.trim() !== (r.company.contactPhone || "").trim() ||
       f.contactEmail.trim() !== (r.company.contactEmail || "").trim() ||
       employerType !== r.company.employerType
 
-    if (!dirty && f.name.trim() && f.address.trim()) {
+    if (
+      !dirty &&
+      f.name.trim() &&
+      f.address.trim() &&
+      f.desc.trim() &&
+      (f.contactPhone.trim() || f.contactEmail.trim())
+    ) {
       return true
     }
     return persistProfile()
@@ -462,43 +499,33 @@ export default function Company({ focusContact = false }: { focusContact?: boole
                   error={e.website}
                 />
 
-                <Field
-                  id="recruiter-company-address"
-                  label={activeCfg.addressLabel}
-                  placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"
-                  value={f.address}
-                  disabled={savingCompany}
-                  onChange={(event) => setF((current) => ({ ...current, address: event.target.value }))}
-                  error={e.address}
-                />
-
-                <div className="min-w-0">
-                  <label htmlFor="recruiter-map-location" className="mb-1.5 block text-sm font-semibold">
-                    Vị trí trên Google Maps (không bắt buộc)
-                  </label>
-                  <button
-                    id="recruiter-map-location"
-                    type="button"
-                    aria-haspopup="dialog"
-                    aria-expanded={addressPickerOpen}
+                <div className="sm:col-span-2">
+                  <Field
+                    id="recruiter-company-address"
+                    label={activeCfg.addressLabel}
+                    placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"
+                    value={f.address}
                     disabled={savingCompany}
-                    onClick={() => setAddressPickerOpen(true)}
-                    className="flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border-2 border-rule bg-snow px-4 py-3 text-left text-[15px] text-ink transition-colors hover:border-brand hover:bg-white disabled:cursor-not-allowed disabled:opacity-60"
-                  >
-                    <span className={selectedMapPoint ? "truncate" : "truncate text-ink-soft/70"}>
-                      {selectedMapPoint || "Chưa chọn vị trí"}
-                    </span>
-                    <span className="shrink-0 text-xs font-semibold text-brand">
-                      {selectedMapPoint ? "Đổi vị trí" : "Chọn vị trí"}
-                    </span>
-                  </button>
+                    onChange={(event) => setF((current) => ({ ...current, address: event.target.value }))}
+                    error={e.address}
+                  />
                 </div>
 
                 <fieldset id="recruiter-contact" className="sm:col-span-2 mt-1 min-w-0 rounded-2xl border border-rule bg-snow/70 px-4 pb-4 pt-2">
-                  <legend className="px-1 text-sm font-bold text-navy">Phương thức liên lạc</legend>
-                  <p className="mb-3 text-sm text-ink-soft">
-                    Thêm số điện thoại hoặc email để đăng tin. Ứng viên thấy thông tin này sau khi chốt ca.
-                  </p>
+                  <legend className="px-1 text-sm font-bold text-navy">Phương thức liên lạc *</legend>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-ink-soft">
+                      Bắt buộc nhập ít nhất số điện thoại hoặc email để đăng tin. Ứng viên chỉ thấy thông tin này sau khi chốt ca.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={savingCompany || loadingAccountContact}
+                      onClick={() => void handleFillContactFromAccount()}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-brand/30 bg-white px-3 py-1.5 text-xs font-bold text-brand shadow-xs transition hover:border-brand hover:bg-brand/5 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {loadingAccountContact ? "Đang lấy thông tin..." : "Lấy SĐT & Email từ tài khoản đăng ký"}
+                    </button>
+                  </div>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field
                       label="Số điện thoại liên lạc"
@@ -506,8 +533,12 @@ export default function Company({ focusContact = false }: { focusContact?: boole
                       type="tel"
                       autoComplete="tel"
                       maxLength={30}
+                      placeholder="VD: 0912345678"
                       value={f.contactPhone}
-                      onChange={(event) => setF({ ...f, contactPhone: event.target.value })}
+                      onChange={(event) => {
+                        setF({ ...f, contactPhone: event.target.value })
+                        if (e.contact) setE((prev) => { const n = { ...prev }; delete n.contact; return n })
+                      }}
                       error={e.contactPhone}
                     />
                     <Field
@@ -516,11 +547,23 @@ export default function Company({ focusContact = false }: { focusContact?: boole
                       type="email"
                       autoComplete="email"
                       maxLength={150}
+                      placeholder="VD: contact@example.com"
                       value={f.contactEmail}
-                      onChange={(event) => setF({ ...f, contactEmail: event.target.value })}
+                      onChange={(event) => {
+                        setF({ ...f, contactEmail: event.target.value })
+                        if (e.contact) setE((prev) => { const n = { ...prev }; delete n.contact; return n })
+                      }}
                       error={e.contactEmail}
                     />
                   </div>
+                  {e.contact && (
+                    <span className="mt-2 block text-xs font-medium text-danger">{e.contact}</span>
+                  )}
+                  {contactFillNotice && (
+                    <span role="status" className="mt-2 block text-xs font-semibold text-[#12793a]">
+                      {contactFillNotice}
+                    </span>
+                  )}
                 </fieldset>
 
                 <label className="block sm:col-span-2">
@@ -582,22 +625,6 @@ export default function Company({ focusContact = false }: { focusContact?: boole
           />
         </div>
       </div>
-      {addressPickerOpen && (
-        <LocationPickerModal
-          isOpen
-          initialAddress={selectedMapPoint ? "" : f.address}
-          initialLatitude={f.latitude}
-          initialLongitude={f.longitude}
-          initialProvider="google"
-          title="Chọn vị trí trên Google Maps"
-          subtitle="Tìm địa chỉ hoặc đặt ghim, sau đó xác nhận vị trí trên bản đồ."
-          onClose={() => setAddressPickerOpen(false)}
-          onConfirm={({ latitude, longitude }) => {
-            setF((current) => ({ ...current, latitude, longitude }))
-            setOk(false)
-          }}
-        />
-      )}
     </RecruiterShell>
   )
 }

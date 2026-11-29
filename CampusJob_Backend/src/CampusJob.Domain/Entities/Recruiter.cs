@@ -59,6 +59,12 @@ public class Recruiter : BaseEntity<string>
     public bool HasContactMethod() =>
         !string.IsNullOrWhiteSpace(ContactPhone) || !string.IsNullOrWhiteSpace(ContactEmail);
 
+    public bool HasCompletePublishingProfile() =>
+        !string.IsNullOrWhiteSpace(CompanyName) &&
+        !string.IsNullOrWhiteSpace(CompanyAddress) &&
+        !string.IsNullOrWhiteSpace(Description) &&
+        HasContactMethod();
+
     public static Point CreateDefaultLocation() => new(DefaultLongitude, DefaultLatitude) { SRID = 4326 };
 
     public static bool IsValidCompanyLocation(double latitude, double longitude) =>

@@ -73,471 +73,61 @@ class _RecruiterAccountScreenState extends State<RecruiterAccountScreen> {
     'ENTERPRISE',
   };
 
-  InputDecoration _sheetInputDecoration({required String hintText}) {
-    return InputDecoration(
-      hintText: hintText,
-      hintStyle: const TextStyle(
-        fontSize: 13.5,
-        color: RecruiterPalette.inkMuted,
-      ),
-      filled: true,
-      fillColor: RecruiterPalette.surfaceSubtle,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: RecruiterPalette.border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: RecruiterPalette.brand,
-          width: 1.5,
-        ),
-      ),
-      errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: RecruiterPalette.danger),
-      ),
-      focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: RecruiterPalette.danger,
-          width: 1.5,
-        ),
-      ),
-    );
-  }
-
-  Widget _fieldLabel(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: RecruiterPalette.ink,
-        ),
-      ),
-    );
-  }
-
   void _showEditCompanyDialog() async {
     final rec = context.read<RecruiterProvider>();
+    final authUser = context.read<AuthProvider>().currentUser;
     final profile = rec.profile;
-    final nameCtrl = TextEditingController(text: profile?.companyName ?? '');
-    final addrCtrl = TextEditingController(text: profile?.companyAddress ?? '');
-    final webCtrl = TextEditingController(text: profile?.websiteUrl ?? '');
-    final phoneCtrl = TextEditingController(text: profile?.contactPhone ?? '');
-    final emailCtrl = TextEditingController(text: profile?.contactEmail ?? '');
-    final descCtrl = TextEditingController(text: profile?.description ?? '');
     final rawType = (profile?.employerType ??
             profile?.verifiedEmployerType ??
             'HOUSEHOLD_STORE')
         .trim()
         .toUpperCase();
-    String selectedType =
+    final initialType =
         _validEmployerTypes.contains(rawType) ? rawType : 'HOUSEHOLD_STORE';
     final activeStatus = rec.verificationSummary?.latestRequest?.status ??
         rec.verificationSummary?.verificationStatus ??
         profile?.verificationStatus;
     final isPendingReview = activeStatus == 'PENDING_REVIEW';
-    final formKey = GlobalKey<FormState>();
 
-    await showModalBottomSheet<void>(
+    final result = await showModalBottomSheet<Map<String, String>>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) {
-          final (
-            nameLabel,
-            nameHint,
-            nameError,
-            addrLabel,
-            addrHint,
-            webLabel,
-            webHint,
-            descLabel,
-            descHint,
-          ) = switch (selectedType) {
-            'INDIVIDUAL' => (
-                'Tên người đại diện / Hộ gia đình *',
-                'Ví dụ: Gia đình chị Mai, Anh Tuấn...',
-                'Vui lòng nhập tên người đại diện',
-                'Địa chỉ làm việc *',
-                'Số nhà, ngõ/đường, phường/xã, quận/huyện',
-                'Trang cá nhân / Mạng xã hội',
-                'https://facebook.com/...',
-                'Giới thiệu ngắn',
-                'Mô tả ngắn gọn nhu cầu công việc và khung giờ cần hỗ trợ...',
-              ),
-            'HOUSEHOLD_STORE' => (
-                'Tên cửa hàng / Hộ kinh doanh *',
-                'Ví dụ: Tiệm Cà Phê Mộc - Cầu Giấy...',
-                'Vui lòng nhập tên cửa hàng hoặc hộ kinh doanh',
-                'Địa chỉ cửa hàng / Cơ sở *',
-                'Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố',
-                'Website / Fanpage / Google Maps',
-                'https://facebook.com/... hoặc link Google Maps',
-                'Giới thiệu cửa hàng',
-                'Mô tả quy mô quán, môi trường làm việc, phụ cấp cho sinh viên...',
-              ),
-            _ => (
-                'Tên doanh nghiệp / Tổ chức *',
-                'Ví dụ: Trung tâm Anh ngữ Edu, Công ty ABC...',
-                'Vui lòng nhập tên doanh nghiệp hoặc tổ chức',
-                'Địa chỉ văn phòng / Nơi làm việc *',
-                'Số nhà, tòa nhà, đường, phường/xã, quận/huyện',
-                'Website / Mạng xã hội',
-                'https://example.vn',
-                'Giới thiệu đơn vị',
-                'Mô tả môi trường làm việc, văn hóa và chế độ đãi ngộ...',
-              ),
-          };
-
-          final bottomInset = MediaQuery.viewInsetsOf(ctx).bottom;
-
-          return Center(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: 560,
-                maxHeight: MediaQuery.sizeOf(ctx).height * 0.9,
-              ),
-              child: Container(
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-                ),
-                padding: EdgeInsets.only(bottom: bottomInset),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const SizedBox(height: 10),
-                    Container(
-                      width: 38,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: RecruiterPalette.border,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
-                      child: Row(
-                        children: [
-                          const Expanded(
-                            child: Text(
-                              'Cập nhật hồ sơ nhà tuyển dụng',
-                              style: TextStyle(
-                                fontSize: 16.5,
-                                fontWeight: FontWeight.w700,
-                                color: RecruiterPalette.ink,
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            onPressed: () => Navigator.pop(ctx),
-                            icon: const Icon(
-                              CupertinoIcons.xmark,
-                              size: 18,
-                              color: RecruiterPalette.inkSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const Divider(height: 1, color: RecruiterPalette.border),
-                    Flexible(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-                        child: Form(
-                          key: formKey,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              _fieldLabel(
-                                isPendingReview
-                                    ? 'Loại hình nhà tuyển dụng (tạm khóa khi chờ duyệt)'
-                                    : 'Loại hình nhà tuyển dụng',
-                              ),
-                              Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: RecruiterPalette.surfaceSubtle,
-                                  borderRadius: BorderRadius.circular(11),
-                                  border: Border.all(
-                                      color: RecruiterPalette.border),
-                                ),
-                                child: Row(
-                                  children: [
-                                    for (final item in const <(String, String)>[
-                                      ('INDIVIDUAL', 'Cá nhân'),
-                                      ('HOUSEHOLD_STORE', 'Cửa hàng / HKD'),
-                                      ('ENTERPRISE', 'Doanh nghiệp'),
-                                    ])
-                                      Expanded(
-                                        child: InkWell(
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                          onTap: isPendingReview
-                                              ? null
-                                              : () => setDialogState(
-                                                  () => selectedType = item.$1),
-                                          child: AnimatedContainer(
-                                            duration: const Duration(
-                                                milliseconds: 140),
-                                            padding: const EdgeInsets.symmetric(
-                                                vertical: 9, horizontal: 4),
-                                            decoration: BoxDecoration(
-                                              color: selectedType == item.$1
-                                                  ? RecruiterPalette.brand
-                                                  : Colors.transparent,
-                                              borderRadius:
-                                                  BorderRadius.circular(8),
-                                            ),
-                                            child: Text(
-                                              item.$2,
-                                              textAlign: TextAlign.center,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight:
-                                                    selectedType == item.$1
-                                                        ? FontWeight.w600
-                                                        : FontWeight.w500,
-                                                color: selectedType == item.$1
-                                                    ? Colors.white
-                                                    : (isPendingReview
-                                                        ? RecruiterPalette
-                                                            .inkMuted
-                                                        : RecruiterPalette
-                                                            .inkSecondary),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              _fieldLabel(nameLabel),
-                              TextFormField(
-                                controller: nameCtrl,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: RecruiterPalette.ink,
-                                ),
-                                decoration:
-                                    _sheetInputDecoration(hintText: nameHint),
-                                validator: (v) {
-                                  final t = v?.trim() ?? '';
-                                  if (t.isEmpty) return nameError;
-                                  if (t.length > 255) return 'Tối đa 255 ký tự';
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 14),
-                              _fieldLabel(addrLabel),
-                              TextFormField(
-                                controller: addrCtrl,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: RecruiterPalette.ink,
-                                ),
-                                decoration:
-                                    _sheetInputDecoration(hintText: addrHint),
-                                validator: (v) {
-                                  final t = v?.trim() ?? '';
-                                  if (t.isEmpty) return 'Vui lòng nhập địa chỉ';
-                                  if (t.length > 255) return 'Tối đa 255 ký tự';
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 14),
-                              _fieldLabel(webLabel),
-                              TextFormField(
-                                controller: webCtrl,
-                                keyboardType: TextInputType.url,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: RecruiterPalette.ink,
-                                ),
-                                decoration:
-                                    _sheetInputDecoration(hintText: webHint),
-                                validator: (v) {
-                                  final raw = v?.trim() ?? '';
-                                  if (raw.isEmpty) return null;
-                                  if (raw.length > 500) {
-                                    return 'Tối đa 500 ký tự';
-                                  }
-                                  final uri = Uri.tryParse(raw);
-                                  if (uri == null ||
-                                      (uri.scheme != 'http' &&
-                                          uri.scheme != 'https') ||
-                                      uri.host.isEmpty) {
-                                    return 'Nhập URL bắt đầu bằng http:// hoặc https://';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 14),
-                              _fieldLabel('Phương thức liên lạc'),
-                              const Text(
-                                'Thêm số điện thoại hoặc email để đăng tin. Ứng viên thấy thông tin này sau khi chốt ca.',
-                                style: TextStyle(color: AppColors.textSecondary),
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: phoneCtrl,
-                                keyboardType: TextInputType.phone,
-                                decoration: _sheetInputDecoration(
-                                  hintText: 'Số điện thoại liên lạc',
-                                ),
-                                validator: (value) {
-                                  final phone = value?.trim() ?? '';
-                                  final digits = phone.replaceAll(RegExp(r'[\s.()\-]+'), '');
-                                  if (phone.isNotEmpty &&
-                                      !RegExp(r'^(\+84|84|0)\d{8,10}$').hasMatch(digits)) {
-                                    return 'Nhập số điện thoại theo định dạng Việt Nam.';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 8),
-                              TextFormField(
-                                controller: emailCtrl,
-                                keyboardType: TextInputType.emailAddress,
-                                decoration: _sheetInputDecoration(
-                                  hintText: 'Email liên lạc',
-                                ),
-                                validator: (value) {
-                                  final email = value?.trim() ?? '';
-                                  if (email.isNotEmpty &&
-                                      (email.length > 150 ||
-                                          !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email))) {
-                                    return 'Nhập email liên lạc hợp lệ.';
-                                  }
-                                  return null;
-                                },
-                              ),
-                              const SizedBox(height: 14),
-                              _fieldLabel(descLabel),
-                              TextFormField(
-                                controller: descCtrl,
-                                minLines: 3,
-                                maxLines: 5,
-                                style: const TextStyle(
-                                  fontSize: 14,
-                                  color: RecruiterPalette.ink,
-                                  height: 1.4,
-                                ),
-                                decoration:
-                                    _sheetInputDecoration(hintText: descHint),
-                                validator: (v) {
-                                  if ((v?.trim().length ?? 0) > 5000) {
-                                    return 'Giới thiệu tối đa 5000 ký tự';
-                                  }
-                                  return null;
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const Divider(height: 1, color: RecruiterPalette.border),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: RecruiterPalette.ink,
-                                side: const BorderSide(
-                                    color: RecruiterPalette.border),
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                              ),
-                              onPressed: () => Navigator.pop(ctx),
-                              child: const Text(
-                                'Hủy',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            flex: 2,
-                            child: FilledButton(
-                              style: FilledButton.styleFrom(
-                                backgroundColor: RecruiterPalette.brand,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
-                                ),
-                              ),
-                              onPressed: () async {
-                                if (!formKey.currentState!.validate()) return;
-                                Navigator.pop(ctx);
-                                final ok = await rec.updateRecruiterProfile(
-                                  companyName: nameCtrl.text,
-                                  companyAddress: addrCtrl.text,
-                                  websiteUrl: webCtrl.text,
-                                  contactPhone: phoneCtrl.text,
-                                  contactEmail: emailCtrl.text,
-                                  description: descCtrl.text,
-                                  employerType: selectedType,
-                                );
-                                if (!mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(
-                                      ok
-                                          ? 'Đã cập nhật hồ sơ nhà tuyển dụng!'
-                                          : (rec.errorMessage ??
-                                              'Cập nhật thất bại.'),
-                                    ),
-                                    backgroundColor: ok
-                                        ? AppColors.success
-                                        : AppColors.error,
-                                  ),
-                                );
-                              },
-                              child: const Text(
-                                'Lưu thay đổi',
-                                style: TextStyle(fontWeight: FontWeight.w600),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
+      builder: (_) => _EditCompanyProfileSheet(
+        initialName: profile?.companyName ?? '',
+        initialAddress: profile?.companyAddress ?? '',
+        initialWebsite: profile?.websiteUrl ?? '',
+        initialPhone: profile?.contactPhone ?? '',
+        initialEmail: profile?.contactEmail ?? '',
+        initialDescription: profile?.description ?? '',
+        initialEmployerType: initialType,
+        isPendingReview: isPendingReview,
+        accountPhone: (authUser?.phoneNumber ?? '').trim(),
+        accountEmail: (authUser?.email ?? '').trim(),
       ),
     );
 
-    nameCtrl.dispose();
-    addrCtrl.dispose();
-    webCtrl.dispose();
-    phoneCtrl.dispose();
-    emailCtrl.dispose();
-    descCtrl.dispose();
+    if (result == null || !mounted) return;
+    final ok = await rec.updateRecruiterProfile(
+      companyName: result['companyName'] ?? '',
+      companyAddress: result['companyAddress'] ?? '',
+      websiteUrl: result['websiteUrl'] ?? '',
+      contactPhone: result['contactPhone'] ?? '',
+      contactEmail: result['contactEmail'] ?? '',
+      description: result['description'] ?? '',
+      employerType: result['employerType'] ?? initialType,
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã cập nhật hồ sơ nhà tuyển dụng!'
+              : (rec.errorMessage ?? 'Cập nhật thất bại.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
   }
 
   void _performLogout({bool allDevices = false}) async {
@@ -1128,6 +718,555 @@ class _AccountMenuTile extends StatelessWidget {
               color: RecruiterPalette.inkMuted,
             ),
       onTap: onTap,
+    );
+  }
+}
+
+class _EditCompanyProfileSheet extends StatefulWidget {
+  final String initialName;
+  final String initialAddress;
+  final String initialWebsite;
+  final String initialPhone;
+  final String initialEmail;
+  final String initialDescription;
+  final String initialEmployerType;
+  final bool isPendingReview;
+  final String accountPhone;
+  final String accountEmail;
+
+  const _EditCompanyProfileSheet({
+    required this.initialName,
+    required this.initialAddress,
+    required this.initialWebsite,
+    required this.initialPhone,
+    required this.initialEmail,
+    required this.initialDescription,
+    required this.initialEmployerType,
+    required this.isPendingReview,
+    required this.accountPhone,
+    required this.accountEmail,
+  });
+
+  @override
+  State<_EditCompanyProfileSheet> createState() =>
+      _EditCompanyProfileSheetState();
+}
+
+class _EditCompanyProfileSheetState extends State<_EditCompanyProfileSheet> {
+  final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _addrCtrl;
+  late final TextEditingController _webCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _emailCtrl;
+  late final TextEditingController _descCtrl;
+  late String _selectedType;
+  String? _contactFillNotice;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.initialName);
+    _addrCtrl = TextEditingController(text: widget.initialAddress);
+    _webCtrl = TextEditingController(text: widget.initialWebsite);
+    _phoneCtrl = TextEditingController(text: widget.initialPhone);
+    _emailCtrl = TextEditingController(text: widget.initialEmail);
+    _descCtrl = TextEditingController(text: widget.initialDescription);
+    _selectedType = widget.initialEmployerType;
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _addrCtrl.dispose();
+    _webCtrl.dispose();
+    _phoneCtrl.dispose();
+    _emailCtrl.dispose();
+    _descCtrl.dispose();
+    super.dispose();
+  }
+
+  InputDecoration _inputDecoration({required String hintText}) {
+    return InputDecoration(
+      hintText: hintText,
+      hintStyle: const TextStyle(
+        fontSize: 13.5,
+        color: RecruiterPalette.inkMuted,
+      ),
+      filled: true,
+      fillColor: RecruiterPalette.surfaceSubtle,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: RecruiterPalette.border),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: RecruiterPalette.brand,
+          width: 1.5,
+        ),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: RecruiterPalette.danger),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(
+          color: RecruiterPalette.danger,
+          width: 1.5,
+        ),
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String text) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        text,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          color: RecruiterPalette.ink,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (
+      nameLabel,
+      nameHint,
+      nameError,
+      addrLabel,
+      addrHint,
+      webLabel,
+      webHint,
+      descLabel,
+      descHint,
+    ) = switch (_selectedType) {
+      'INDIVIDUAL' => (
+          'Tên người đại diện / Hộ gia đình *',
+          'Ví dụ: Gia đình chị Mai, Anh Tuấn...',
+          'Vui lòng nhập tên người đại diện',
+          'Địa chỉ làm việc *',
+          'Số nhà, ngõ/đường, phường/xã, quận/huyện',
+          'Trang cá nhân / Mạng xã hội',
+          'https://facebook.com/...',
+          'Giới thiệu gia đình & nhu cầu công việc *',
+          'Mô tả ngắn gọn nhu cầu công việc và khung giờ cần hỗ trợ...',
+        ),
+      'HOUSEHOLD_STORE' => (
+          'Tên cửa hàng / Hộ kinh doanh *',
+          'Ví dụ: Tiệm Cà Phê Mộc - Cầu Giấy...',
+          'Vui lòng nhập tên cửa hàng hoặc hộ kinh doanh',
+          'Địa chỉ cửa hàng / Cơ sở *',
+          'Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố',
+          'Website / Fanpage (không bắt buộc)',
+          'https://facebook.com/... hoặc website cửa hàng',
+          'Giới thiệu cửa hàng & môi trường làm việc *',
+          'Mô tả quy mô quán, môi trường làm việc, phụ cấp cho sinh viên...',
+        ),
+      _ => (
+          'Tên doanh nghiệp / Tổ chức *',
+          'Ví dụ: Trung tâm Anh ngữ Edu, Công ty ABC...',
+          'Vui lòng nhập tên doanh nghiệp hoặc tổ chức',
+          'Địa chỉ văn phòng / Nơi làm việc *',
+          'Số nhà, tòa nhà, đường, phường/xã, quận/huyện',
+          'Website / Mạng xã hội',
+          'https://example.vn',
+          'Giới thiệu doanh nghiệp *',
+          'Mô tả môi trường làm việc, văn hóa và chế độ đãi ngộ...',
+        ),
+    };
+
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Center(
+      heightFactor: 1,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: 560,
+          maxHeight: MediaQuery.sizeOf(context).height * 0.9,
+        ),
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          padding: EdgeInsets.only(bottom: bottomInset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 10),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: RecruiterPalette.border,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 12, 12),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Cập nhật hồ sơ nhà tuyển dụng',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w700,
+                          color: RecruiterPalette.ink,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        FocusScope.of(context).unfocus();
+                        Navigator.pop(context);
+                      },
+                      icon: const Icon(
+                        CupertinoIcons.xmark,
+                        size: 18,
+                        color: RecruiterPalette.inkSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: RecruiterPalette.border),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _fieldLabel(
+                          widget.isPendingReview
+                              ? 'Loại hình nhà tuyển dụng (tạm khóa khi chờ duyệt)'
+                              : 'Loại hình nhà tuyển dụng',
+                        ),
+                        Container(
+                          padding: const EdgeInsets.all(3),
+                          decoration: BoxDecoration(
+                            color: RecruiterPalette.surfaceSubtle,
+                            borderRadius: BorderRadius.circular(11),
+                            border: Border.all(color: RecruiterPalette.border),
+                          ),
+                          child: Row(
+                            children: [
+                              for (final item in const <(String, String)>[
+                                ('INDIVIDUAL', 'Cá nhân'),
+                                ('HOUSEHOLD_STORE', 'Cửa hàng / HKD'),
+                                ('ENTERPRISE', 'Doanh nghiệp'),
+                              ])
+                                Expanded(
+                                  child: InkWell(
+                                    borderRadius: BorderRadius.circular(8),
+                                    onTap: widget.isPendingReview
+                                        ? null
+                                        : () => setState(
+                                            () => _selectedType = item.$1),
+                                    child: AnimatedContainer(
+                                      duration:
+                                          const Duration(milliseconds: 140),
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 9, horizontal: 4),
+                                      decoration: BoxDecoration(
+                                        color: _selectedType == item.$1
+                                            ? RecruiterPalette.brand
+                                            : Colors.transparent,
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: Text(
+                                        item.$2,
+                                        textAlign: TextAlign.center,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: _selectedType == item.$1
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: _selectedType == item.$1
+                                              ? Colors.white
+                                              : (widget.isPendingReview
+                                                  ? RecruiterPalette.inkMuted
+                                                  : RecruiterPalette
+                                                      .inkSecondary),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _fieldLabel(nameLabel),
+                        TextFormField(
+                          controller: _nameCtrl,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: RecruiterPalette.ink,
+                          ),
+                          decoration: _inputDecoration(hintText: nameHint),
+                          validator: (v) {
+                            final t = v?.trim() ?? '';
+                            if (t.isEmpty) return nameError;
+                            if (t.length > 255) return 'Tối đa 255 ký tự';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        _fieldLabel(addrLabel),
+                        TextFormField(
+                          controller: _addrCtrl,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: RecruiterPalette.ink,
+                          ),
+                          decoration: _inputDecoration(hintText: addrHint),
+                          validator: (v) {
+                            final t = v?.trim() ?? '';
+                            if (t.isEmpty) return 'Vui lòng nhập địa chỉ';
+                            if (t.length > 255) return 'Tối đa 255 ký tự';
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        _fieldLabel(webLabel),
+                        TextFormField(
+                          controller: _webCtrl,
+                          keyboardType: TextInputType.url,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: RecruiterPalette.ink,
+                          ),
+                          decoration: _inputDecoration(hintText: webHint),
+                          validator: (v) {
+                            final raw = v?.trim() ?? '';
+                            if (raw.isEmpty) return null;
+                            if (raw.length > 500) return 'Tối đa 500 ký tự';
+                            final uri = Uri.tryParse(raw);
+                            if (uri == null ||
+                                (uri.scheme != 'http' &&
+                                    uri.scheme != 'https') ||
+                                uri.host.isEmpty) {
+                              return 'Nhập URL bắt đầu bằng http:// hoặc https://';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        _fieldLabel('Phương thức liên lạc *'),
+                        const Text(
+                          'Bắt buộc nhập ít nhất số điện thoại hoặc email để đăng tin. Ứng viên chỉ thấy thông tin này sau khi chốt ca.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: OutlinedButton.icon(
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: RecruiterPalette.brand,
+                              side: BorderSide(
+                                color: RecruiterPalette.brand
+                                    .withValues(alpha: 0.35),
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                            ),
+                            onPressed: () {
+                              setState(() {
+                                if (widget.accountPhone.isNotEmpty) {
+                                  _phoneCtrl.text = widget.accountPhone;
+                                }
+                                if (widget.accountEmail.isNotEmpty) {
+                                  _emailCtrl.text = widget.accountEmail;
+                                }
+                                _contactFillNotice =
+                                    widget.accountPhone.isEmpty &&
+                                            widget.accountEmail.isEmpty
+                                        ? 'Tài khoản đăng ký chưa có SĐT và Email.'
+                                        : 'Đã điền SĐT & Email từ tài khoản đăng ký.';
+                              });
+                            },
+                            icon: const Icon(
+                              CupertinoIcons.person_crop_circle_badge_checkmark,
+                              size: 16,
+                            ),
+                            label: const Text(
+                              'Lấy SĐT & Email từ tài khoản đăng ký',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (_contactFillNotice != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _contactFillNotice!,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.success,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _phoneCtrl,
+                          keyboardType: TextInputType.phone,
+                          decoration: _inputDecoration(
+                            hintText: 'Số điện thoại liên lạc',
+                          ),
+                          validator: (value) {
+                            final phone = value?.trim() ?? '';
+                            final email = _emailCtrl.text.trim();
+                            if (phone.isEmpty && email.isEmpty) {
+                              return 'Vui lòng nhập ít nhất số điện thoại hoặc email liên lạc.';
+                            }
+                            final digits =
+                                phone.replaceAll(RegExp(r'[\s.()\-]+'), '');
+                            if (phone.isNotEmpty &&
+                                !RegExp(r'^(\+84|84|0)\d{8,10}$')
+                                    .hasMatch(digits)) {
+                              return 'Nhập số điện thoại theo định dạng Việt Nam.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 8),
+                        TextFormField(
+                          controller: _emailCtrl,
+                          keyboardType: TextInputType.emailAddress,
+                          decoration: _inputDecoration(
+                            hintText: 'Email liên lạc',
+                          ),
+                          validator: (value) {
+                            final email = value?.trim() ?? '';
+                            final phone = _phoneCtrl.text.trim();
+                            if (phone.isEmpty && email.isEmpty) {
+                              return 'Vui lòng nhập ít nhất số điện thoại hoặc email liên lạc.';
+                            }
+                            if (email.isNotEmpty &&
+                                (email.length > 150 ||
+                                    !RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                        .hasMatch(email))) {
+                              return 'Nhập email liên lạc hợp lệ.';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                        _fieldLabel(descLabel),
+                        TextFormField(
+                          controller: _descCtrl,
+                          minLines: 3,
+                          maxLines: 5,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            color: RecruiterPalette.ink,
+                            height: 1.4,
+                          ),
+                          decoration: _inputDecoration(hintText: descHint),
+                          validator: (v) {
+                            final t = v?.trim() ?? '';
+                            if (t.isEmpty) {
+                              return 'Vui lòng nhập phần giới thiệu & nhu cầu công việc';
+                            }
+                            if (t.length > 5000) {
+                              return 'Giới thiệu tối đa 5000 ký tự';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const Divider(height: 1, color: RecruiterPalette.border),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: RecruiterPalette.ink,
+                          side: const BorderSide(color: RecruiterPalette.border),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        onPressed: () {
+                          FocusScope.of(context).unfocus();
+                          Navigator.pop(context);
+                        },
+                        child: const Text(
+                          'Hủy',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: RecruiterPalette.brand,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                        ),
+                        onPressed: () {
+                          if (!_formKey.currentState!.validate()) return;
+                          FocusScope.of(context).unfocus();
+                          Navigator.pop(context, <String, String>{
+                            'companyName': _nameCtrl.text,
+                            'companyAddress': _addrCtrl.text,
+                            'websiteUrl': _webCtrl.text,
+                            'contactPhone': _phoneCtrl.text,
+                            'contactEmail': _emailCtrl.text,
+                            'description': _descCtrl.text,
+                            'employerType': _selectedType,
+                          });
+                        },
+                        child: const Text(
+                          'Lưu thay đổi',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

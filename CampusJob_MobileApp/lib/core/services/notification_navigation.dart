@@ -4,6 +4,8 @@ import '../../models/notification_model.dart';
 import '../../screens/jobs/job_detail_screen.dart';
 import '../../screens/jobs/job_discovery_screen.dart';
 import '../../screens/notifications/notifications_screen.dart';
+import '../../screens/recruiter/recruiter_candidates_screen.dart';
+import '../../screens/recruiter/recruiter_job_detail_screen.dart';
 
 /// Global navigator key để điều hướng trực tiếp khi người dùng chạm vào
 /// Local Notification hoặc FCM Push Notification ngoài màn hình điện thoại.
@@ -80,8 +82,34 @@ class NotificationNavigationHelper {
       return;
     }
 
-    // 2. Single job alert -> Mở thẳng trang Chi tiết công việc
+    // 2. Recruiter application / job notifications -> Mở màn hình chi tiết tin / ứng viên của NTD
+    final notificationType =
+        (data['notificationType'] ?? data['eventType'] ?? '')
+            .toString()
+            .trim()
+            .toUpperCase();
+    final isRecruiterTarget = targetUrl.contains('/r/job/') ||
+        targetUrl.contains('/r/candidates') ||
+        notificationType == 'NEW_APPLICATION' ||
+        notificationType == 'APPLICATION_WITHDRAWN';
     final resolvedJobId = jobId ?? _extractJobIdFromUrl(targetUrl);
+
+    if (isRecruiterTarget) {
+      if (resolvedJobId != null && resolvedJobId > 0) {
+        nav.push(
+          MaterialPageRoute(
+            builder: (_) => RecruiterJobDetailScreen(jobId: resolvedJobId),
+          ),
+        );
+        return;
+      }
+      nav.push(
+        MaterialPageRoute(builder: (_) => const RecruiterCandidatesScreen()),
+      );
+      return;
+    }
+
+    // 3. Single job alert (Job Seeker) -> Mở thẳng trang Chi tiết công việc
     if (resolvedJobId != null && resolvedJobId > 0) {
       nav.push(
         MaterialPageRoute(
@@ -124,7 +152,7 @@ class NotificationNavigationHelper {
   }
 
   static int? _extractJobIdFromUrl(String url) {
-    final match = RegExp(r'/jobs?/(\d+)').firstMatch(url);
+    final match = RegExp(r'/(?:r/)?jobs?/(\d+)').firstMatch(url);
     return match != null ? int.tryParse(match.group(1)!) : null;
   }
 
