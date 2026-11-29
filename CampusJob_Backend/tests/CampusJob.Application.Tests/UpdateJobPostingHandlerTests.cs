@@ -1675,9 +1675,19 @@ public class UpdateJobPostingHandlerTests
         public readonly List<RecruiterQuotaLedger> Ledgers = new();
 
         public string? ContactEmail { get; set; } = "recruiting@example.test";
+        public string CompanyName { get; set; } = "Campus Test Store";
+        public string? CompanyAddress { get; set; } = "144 Xuân Thủy, Cầu Giấy, Hà Nội";
+        public string? Description { get; set; } = "Cửa hàng tuyển sinh viên bán thời gian.";
 
         public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
-            Task.FromResult<Recruiter?>(new Recruiter { Id = id, ContactEmail = ContactEmail });
+            Task.FromResult<Recruiter?>(new Recruiter
+            {
+                Id = id,
+                ContactEmail = ContactEmail,
+                CompanyName = CompanyName,
+                CompanyAddress = CompanyAddress,
+                Description = Description,
+            });
         public Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
         public Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)

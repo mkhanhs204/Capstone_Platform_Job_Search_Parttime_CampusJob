@@ -317,7 +317,7 @@ export default function Register({ initial }: { initial: RegistrationKind | null
             Tài khoản <strong className="text-ink">@{values.username.trim()}</strong> đã được kích hoạt.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <a href={kind === "recruiter" ? "#/login?next=r" : "#/login?next=schedule"} className={linkBtn("primary")}>
+            <a href={kind === "recruiter" ? "#/login?next=r" : "#/login?next=home"} className={linkBtn("primary")}>
               Đăng nhập
             </a>
             <a href="#/home" className={linkBtn("ghost")}>Về trang chủ</a>
