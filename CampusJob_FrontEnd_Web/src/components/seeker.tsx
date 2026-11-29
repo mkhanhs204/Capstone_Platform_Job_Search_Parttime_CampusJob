@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { useStore } from "../store"
+import { extractNameInitials } from "../utils/nameInitials"
 import { useBodyScrollLock } from "../utils/useBodyScrollLock"
 
 export function SafeAvatar({
@@ -41,7 +42,8 @@ export const seekerNav = [
   { key: "account", label: "Tài khoản", href: "#/account", hint: "Thông tin & mật khẩu" },
 ]
 
-export const initials = (name: string) => name.split(" ").filter(Boolean).slice(-2).map((w) => w[0]).join("").toUpperCase()
+export const initials = (name: string) =>
+  extractNameInitials(name, { position: "last", fallback: "" })
 
 const AVATAR_TONES = [
   "bg-[#DBEAFE] text-[#1D4ED8]",

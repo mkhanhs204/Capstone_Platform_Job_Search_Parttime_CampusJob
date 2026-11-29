@@ -65,6 +65,7 @@ public static class RecruiterVerificationMapping
 
     public static RecruiterProfileDto ToProfileDto(Recruiter recruiter)
     {
+        var location = recruiter.GetCompanyMapLocation();
         return new RecruiterProfileDto(
             Id: recruiter.Id,
             CompanyName: recruiter.CompanyName,
@@ -82,6 +83,11 @@ public static class RecruiterVerificationMapping
             VerificationStatus: RecruiterVerificationRules.ToStatusCode(recruiter.VerificationStatus),
             VerifiedEmployerType: RecruiterVerificationRules.ToEmployerTypeCode(recruiter.VerifiedEmployerType),
             VerifiedBadgeLabel: RecruiterVerificationRules.GetBadgeLabel(recruiter.IsVerified, recruiter.VerifiedEmployerType),
-            VerifiedTaxCode: recruiter.VerifiedTaxCode);
+            VerifiedTaxCode: recruiter.VerifiedTaxCode,
+            ContactPhone: recruiter.ContactPhone,
+            ContactEmail: recruiter.ContactEmail,
+            HasContactMethod: recruiter.HasContactMethod(),
+            Latitude: location?.Latitude,
+            Longitude: location?.Longitude);
     }
 }

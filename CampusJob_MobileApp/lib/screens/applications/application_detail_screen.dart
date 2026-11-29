@@ -6,6 +6,7 @@ import '../../core/utils/external_url_opener.dart';
 import '../../models/application_model.dart';
 import '../../providers/application_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/report_dialog.dart';
 import '../../widgets/status_badge.dart';
 
@@ -100,13 +101,21 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                         accept ? AppColors.success : AppColors.warning,
                   ),
                 );
-              } else if (appProvider.errorMessage != null) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(appProvider.errorMessage!),
-                    backgroundColor: AppColors.error,
-                  ),
-                );
+              } else {
+                final errorCode = appProvider.lastErrorCode;
+                final errorMsg = appProvider.errorMessage;
+                if (accept && errorCode == 3030) {
+                  await appProvider.fetchOfferDetail(widget.applicationId);
+                  if (!mounted) return;
+                }
+                if (errorMsg != null) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(errorMsg),
+                      backgroundColor: AppColors.error,
+                    ),
+                  );
+                }
               }
             },
             child: Text(accept ? 'Đồng ý' : 'Từ chối'),
@@ -206,8 +215,11 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     final offerDetail = appProvider.selectedOfferDetail;
     final hasBlockingConflict =
         (offerDetail?.blockingConfirmedApplications.isNotEmpty ?? false);
-    final canConfirmOffer =
-        offerDetail == null ? true : (offerDetail.canConfirm && !hasBlockingConflict);
+    final canConfirmOffer = offerDetail != null &&
+        !appProvider.isLoadingOfferDetail &&
+        offerDetail.impactVersion.trim().isNotEmpty &&
+        offerDetail.canConfirm &&
+        !hasBlockingConflict;
 
     return Scaffold(
       appBar: AppBar(
@@ -268,6 +280,10 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                           color: AppColors.textSecondary,
                         ),
                       ),
+                      if (app.recruiterContact != null) ...[
+                        const SizedBox(height: 12),
+                        RecruiterContactActions(contact: app.recruiterContact!),
+                      ],
                       const Divider(height: 24),
                       if (isProject) ...[
                         Row(

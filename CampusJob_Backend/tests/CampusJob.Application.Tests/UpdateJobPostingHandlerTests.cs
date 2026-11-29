@@ -129,7 +129,7 @@ public class UpdateJobPostingHandlerTests
 
     private static Job CreateSampleJob(string recruiterId = "recruiter_test_1", JobStatus status = JobStatus.Open)
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new Job
         {
             Id = 100,
@@ -172,7 +172,7 @@ public class UpdateJobPostingHandlerTests
 
     private static UpdateJobPostingCommand CreateValidCommand(long jobId = 100)
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         return new UpdateJobPostingCommand
         {
             JobId = jobId,
@@ -472,7 +472,7 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             Shifts = new List<UpdateJobShiftInput>
@@ -495,7 +495,7 @@ public class UpdateJobPostingHandlerTests
         _jobRepo.JobToReturn = job;
 
         var handler = CreateHandler();
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             // Ca mới thay thế
@@ -520,7 +520,7 @@ public class UpdateJobPostingHandlerTests
         // Arrange: Request truyền Id ca làm là 999 không thuộc job 100
         _jobRepo.JobToReturn = CreateSampleJob();
         var handler = CreateHandler();
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             Shifts = new List<UpdateJobShiftInput>
@@ -1099,6 +1099,21 @@ public class UpdateJobPostingHandlerTests
     // =========================================================================
 
     [Fact]
+    public async Task PublishingDraft_RequiresRecruiterContactBeforeChangingStatus()
+    {
+        var job = CreateSampleJob(status: JobStatus.Draft);
+        _jobRepo.JobToReturn = job;
+        _recruiterRepo.ContactEmail = null;
+
+        var error = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(CreateValidCommand() with { PublishNow = true }));
+
+        Assert.Same(ErrorCode.RecruiterContactMethodRequired, error.ErrorCode);
+        Assert.Equal(JobStatus.Draft, job.Status);
+        Assert.Empty(_recruiterRepo.Ledgers);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldThrowAppException_WhenPublishingNormalJobWithoutQuota()
     {
         // Arrange
@@ -1659,7 +1674,20 @@ public class UpdateJobPostingHandlerTests
         public readonly Dictionary<string, RecruiterQuota> Quotas = new();
         public readonly List<RecruiterQuotaLedger> Ledgers = new();
 
-        public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult<Recruiter?>(null);
+        public string? ContactEmail { get; set; } = "recruiting@example.test";
+        public string CompanyName { get; set; } = "Campus Test Store";
+        public string? CompanyAddress { get; set; } = "144 Xuân Thủy, Cầu Giấy, Hà Nội";
+        public string? Description { get; set; } = "Cửa hàng tuyển sinh viên bán thời gian.";
+
+        public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default) =>
+            Task.FromResult<Recruiter?>(new Recruiter
+            {
+                Id = id,
+                ContactEmail = ContactEmail,
+                CompanyName = CompanyName,
+                CompanyAddress = CompanyAddress,
+                Description = Description,
+            });
         public Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default) => Task.FromResult(true);
 
         public Task<RecruiterQuota?> GetQuotaByRecruiterIdAsync(string recruiterId, CancellationToken cancellationToken = default)

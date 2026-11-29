@@ -31,6 +31,26 @@ String _parseApplicationStatus(dynamic val) {
   return val.toString().toUpperCase();
 }
 
+class RecruiterApplicationContact {
+  final String? phoneNumber;
+  final String? email;
+
+  const RecruiterApplicationContact({this.phoneNumber, this.email});
+
+  static RecruiterApplicationContact? fromApplicationJson(Map<String, dynamic> json) {
+    final status = _parseApplicationStatus(json['status']);
+    final contact = json['recruiterContact'];
+    if (contact is! Map ||
+        !const ['CONFIRMED', 'COMPLETED', 'NO_SHOW', 'NOSHOW'].contains(status)) {
+      return null;
+    }
+    final phone = (contact['phoneNumber'] as String?)?.trim();
+    final email = (contact['email'] as String?)?.trim();
+    if ((phone?.isEmpty ?? true) && (email?.isEmpty ?? true)) return null;
+    return RecruiterApplicationContact(phoneNumber: phone, email: email);
+  }
+}
+
 class ApplicationSummaryDto {
   final int id;
   final int jobId;
@@ -38,6 +58,7 @@ class ApplicationSummaryDto {
   final int? jobRecurringShiftId;
   final String jobTitle;
   final String companyName;
+  final RecruiterApplicationContact? recruiterContact;
   final String workDate;
   final String startTime;
   final String endTime;
@@ -63,6 +84,7 @@ class ApplicationSummaryDto {
     this.jobRecurringShiftId,
     required this.jobTitle,
     required this.companyName,
+    this.recruiterContact,
     required this.workDate,
     required this.startTime,
     required this.endTime,
@@ -90,6 +112,7 @@ class ApplicationSummaryDto {
       jobRecurringShiftId: (json['jobRecurringShiftId'] as num?)?.toInt(),
       jobTitle: (json['jobTitle'] ?? '').toString(),
       companyName: (json['companyName'] ?? '').toString(),
+      recruiterContact: RecruiterApplicationContact.fromApplicationJson(json),
       workDate: (json['workDate'] ?? '').toString(),
       startTime: (json['startTime'] ?? '').toString(),
       endTime: (json['endTime'] ?? '').toString(),
@@ -126,6 +149,7 @@ class ApplicationDetailDto {
   final String jobDescription;
   final String address;
   final String companyName;
+  final RecruiterApplicationContact? recruiterContact;
   final String? companyLogoUrl;
   final String workDate;
   final String startTime;
@@ -156,6 +180,7 @@ class ApplicationDetailDto {
     required this.jobDescription,
     required this.address,
     required this.companyName,
+    this.recruiterContact,
     this.companyLogoUrl,
     required this.workDate,
     required this.startTime,
@@ -188,6 +213,7 @@ class ApplicationDetailDto {
       jobDescription: (json['jobDescription'] ?? '').toString(),
       address: (json['address'] ?? '').toString(),
       companyName: (json['companyName'] ?? '').toString(),
+      recruiterContact: RecruiterApplicationContact.fromApplicationJson(json),
       companyLogoUrl: json['companyLogoUrl'] as String?,
       workDate: (json['workDate'] ?? '').toString(),
       startTime: (json['startTime'] ?? '').toString(),

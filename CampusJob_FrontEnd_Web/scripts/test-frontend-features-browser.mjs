@@ -58,62 +58,47 @@ async function runTests() {
 
   try {
     // =========================================================================
-    // SCENARIO 1: FORM REGISTER - PLACEHOLDERS CHUNG & INLINE REAL-TIME VALIDATION
+    // SCENARIO 1: FORM REGISTER - NHÃN TRƯỜNG VÀ KIỂM TRA HỢP LỆ
     // =========================================================================
     console.log('\n--- [SCENARIO 1: FORM ĐĂNG KÝ VÀ INLINE VALIDATION] ---');
     await page.goto(`${FRONTEND_URL}/#/register`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1000));
 
-    // 1.1 Kiểm tra Placeholder chung của form Ứng viên (Seeker)
-    const seekerPlaceholders = await page.evaluate(() => {
-      const inputs = Array.from(document.querySelectorAll('input'));
-      return inputs.map(i => ({
-        type: i.type,
-        placeholder: i.placeholder,
-        name: i.name || i.id,
-      })).filter(i => i.placeholder);
-    });
-
-    const namePl = seekerPlaceholders.find(p => p.placeholder.includes('họ và tên'))?.placeholder;
-    const usernamePl = seekerPlaceholders.find(p => p.placeholder.includes('tên đăng nhập'))?.placeholder;
-    const emailPl = seekerPlaceholders.find(p => p.placeholder.includes('email'))?.placeholder;
-    const phonePl = seekerPlaceholders.find(p => p.placeholder.includes('số điện thoại'))?.placeholder;
-    const pwdPl = seekerPlaceholders.find(p => p.placeholder.includes('mật khẩu (tối thiểu'))?.placeholder;
-    const confirmPl = seekerPlaceholders.find(p => p.placeholder === 'Nhập lại mật khẩu')?.placeholder;
-
-    const noExamplesInSeeker = !JSON.stringify(seekerPlaceholders).includes('Nguyễn Văn An') &&
-                               !JSON.stringify(seekerPlaceholders).includes('an_nguyen2003');
-
-    if (namePl && usernamePl && emailPl && pwdPl && confirmPl && noExamplesInSeeker) {
-      logStep('TC 1.1: Kiểm tra Placeholder form Sinh viên/Tìm việc đúng mô tả chung, không chứa ví dụ cụ thể', 'passed', {
-        namePlaceholder: namePl,
-        usernamePlaceholder: usernamePl,
-        emailPlaceholder: emailPl,
-        phonePlaceholder: phonePl,
-        passwordPlaceholder: pwdPl,
-        confirmPasswordPlaceholder: confirmPl,
-      });
-    } else {
-      logStep('TC 1.1: Kiểm tra Placeholder form Sinh viên/Tìm việc', 'failed', { seekerPlaceholders });
-    }
+    // 1.1 Kiểm tra mỗi trường có một nhãn và không lặp nhãn trong placeholder.
+    const seekerFields = await page.$$eval('form input:not([type="radio"]):not([type="checkbox"])', (inputs) =>
+      inputs.map((input) => ({ name: input.name, label: input.labels?.[0]?.textContent, placeholder: input.placeholder }))
+    );
+    const expectedFields = {
+      fullName: 'Họ và tên *',
+      username: 'Tên đăng nhập *',
+      email: 'Email *',
+      phoneNumber: 'Số điện thoại *',
+      password: 'Mật khẩu *',
+      confirmPassword: 'Xác nhận mật khẩu *',
+    };
+    const correctLabels = seekerFields.length === Object.keys(expectedFields).length &&
+      seekerFields.every(({ name, label, placeholder }) => label === expectedFields[name] && !placeholder);
+    logStep('TC 1.1: Nhãn các trường đăng ký người tìm việc', correctLabels ? 'passed' : 'failed', { seekerFields });
 
     // 1.2 Test Inline Validation thời gian thực: Báo lỗi ngay dưới input field
-    const nameInput = await page.$('input[placeholder="Nhập họ và tên"]');
-    const usernameInput = await page.$('input[placeholder*="tên đăng nhập"]');
-    const emailInput = await page.$('input[placeholder="Nhập địa chỉ email"]');
-    const phoneInput = await page.$('input[placeholder="Nhập số điện thoại"]');
-    const pwdInput = await page.$('input[placeholder*="tối thiểu 8 ký tự"]');
-    const confirmInput = await page.$('input[placeholder="Nhập lại mật khẩu"]');
+    const nameInput = await page.$('input[name="fullName"]');
+    const usernameInput = await page.$('input[name="username"]');
+    const emailInput = await page.$('input[name="email"]');
+    const phoneInput = await page.$('input[name="phoneNumber"]');
+    const pwdInput = await page.$('input[name="password"]');
+    const confirmInput = await page.$('input[name="confirmPassword"]');
+    const fieldError = (name) => page.$eval(`input[name="${name}"]`, (input) =>
+      input.getAttribute('aria-invalid') === 'true'
+        ? document.getElementById(input.getAttribute('aria-describedby'))?.textContent
+        : null
+    );
 
     // A. Test Họ và tên rỗng khi blur
     await nameInput.focus();
     await usernameInput.focus(); // blur nameInput
     await new Promise(r => setTimeout(r, 200));
 
-    const nameError = await page.evaluate(() => {
-      const err = document.querySelector('input[placeholder="Nhập họ và tên"] ~ span.text-danger, input[placeholder="Nhập họ và tên"] + span.text-danger, div:has(> input[placeholder="Nhập họ và tên"]) .text-danger');
-      return err ? err.textContent : null;
-    });
+    const nameError = await fieldError('fullName');
 
     if (nameError && nameError.includes('họ và tên')) {
       logStep('TC 1.2: Inline validation hiển thị lỗi dưới ô Họ và tên khi để trống', 'passed', { nameError });
@@ -126,10 +111,7 @@ async function runTests() {
     await emailInput.focus(); // blur username
     await new Promise(r => setTimeout(r, 200));
 
-    const usernameError = await page.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('.text-danger')).find(e => e.textContent.includes('Tên đăng nhập'));
-      return el ? el.textContent : null;
-    });
+    const usernameError = await fieldError('username');
 
     if (usernameError) {
       logStep('TC 1.3: Inline validation hiển thị lỗi dưới ô Tên đăng nhập khi nhập ký tự đặc biệt hoặc quá ngắn', 'passed', { usernameError });
@@ -138,16 +120,16 @@ async function runTests() {
     }
 
     // Sửa lại username hợp lệ -> Lỗi phải biến mất ngay lập tức
-    await usernameInput.click({ clickCount: 3 });
+    await usernameInput.focus();
+    await page.keyboard.down('Control');
+    await page.keyboard.press('A');
+    await page.keyboard.up('Control');
     await page.keyboard.press('Backspace');
     await usernameInput.type('nguyenvana_2026');
     await emailInput.focus();
     await new Promise(r => setTimeout(r, 200));
 
-    const usernameErrorCleared = await page.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('.text-danger')).find(e => e.textContent.includes('Tên đăng nhập'));
-      return el ? el.textContent : null;
-    });
+    const usernameErrorCleared = await fieldError('username');
 
     if (!usernameErrorCleared) {
       logStep('TC 1.4: Lỗi dưới ô Tên đăng nhập tự động biến mất khi nhập đúng định dạng', 'passed');
@@ -160,10 +142,7 @@ async function runTests() {
     await phoneInput.focus(); // blur email
     await new Promise(r => setTimeout(r, 200));
 
-    const emailError = await page.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('.text-danger')).find(e => e.textContent.includes('email') || e.textContent.includes('Email') || e.textContent.includes('định dạng'));
-      return el ? el.textContent : null;
-    });
+    const emailError = await fieldError('email');
 
     if (emailError && (emailError.includes('định dạng') || emailError.includes('email'))) {
       logStep('TC 1.5: Inline validation hiển thị lỗi định dạng email ngay dưới ô Email', 'passed', { emailError });
@@ -176,10 +155,7 @@ async function runTests() {
     await confirmInput.focus(); // blur password
     await new Promise(r => setTimeout(r, 200));
 
-    const pwdError = await page.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('.text-danger')).find(e => e.textContent.includes('Mật khẩu') || e.textContent.includes('ký tự'));
-      return el ? el.textContent : null;
-    });
+    const pwdError = await fieldError('password');
 
     if (pwdError) {
       logStep('TC 1.6: Inline validation hiển thị lỗi mật khẩu chưa đủ 8 ký tự hoặc thiếu số/ký tự đặc biệt', 'passed', { pwdError });
@@ -196,10 +172,7 @@ async function runTests() {
     await nameInput.focus(); // blur confirm
     await new Promise(r => setTimeout(r, 200));
 
-    const confirmError = await page.evaluate(() => {
-      const el = Array.from(document.querySelectorAll('.text-danger')).find(e => e.textContent.includes('khớp') || e.textContent.includes('chưa khớp'));
-      return el ? el.textContent : null;
-    });
+    const confirmError = await fieldError('confirmPassword');
 
     if (confirmError && (confirmError.includes('khớp') || confirmError.includes('chưa khớp'))) {
       logStep('TC 1.7: Inline validation hiển thị lỗi mật khẩu nhập lại không khớp ngay dưới ô Xác nhận', 'passed', { confirmError });
@@ -212,34 +185,19 @@ async function runTests() {
     await page.screenshot({ path: shot1, fullPage: true });
     console.log('    [SCREENSHOT SAVED]:', shot1);
 
-    // 1.3 Chuyển sang Tab "Nhà tuyển dụng"
-    const recruiterTabBtn = await page.evaluateHandle(() => {
-      return Array.from(document.querySelectorAll('button')).find(b => b.textContent.includes('Nhà tuyển dụng'));
-    });
-    await recruiterTabBtn.click();
-    await new Promise(r => setTimeout(r, 500));
+    // 1.3 Kiểm tra các trường thay đổi theo vai trò.
+    await page.click('form label:has(input[type="radio"][value="recruiter"])');
 
-    const recruiterPlaceholders = await page.evaluate(() => {
-      const inputs = Array.from(document.querySelectorAll('input'));
-      return inputs.map(i => i.placeholder).filter(Boolean);
-    });
+    const recruiterFields = await page.$$eval('form input[name="fullName"], form input[name="companyName"], form input[name="phoneNumber"]',
+      (inputs) => inputs.map((input) => ({ name: input.name, label: input.labels?.[0]?.textContent, required: input.required }))
+    );
+    const hasRecruiterFields = recruiterFields.length === 3 &&
+      recruiterFields.every((field) => field.required) &&
+      recruiterFields.find((field) => field.name === 'fullName')?.label === 'Họ tên người liên hệ *' &&
+      recruiterFields.find((field) => field.name === 'companyName')?.label === 'Tên hiển thị tuyển dụng *';
+    logStep('TC 1.8: Trường liên hệ và tên hiển thị tuyển dụng', hasRecruiterFields ? 'passed' : 'failed', { recruiterFields });
 
-    const companyPl = recruiterPlaceholders.find(p => p.includes('đơn vị tuyển dụng'));
-    const repNamePl = recruiterPlaceholders.find(p => p.includes('họ và tên'));
-    const noExamplesInRecruiter = !JSON.stringify(recruiterPlaceholders).includes('quan_cafe_moc') &&
-                                  !JSON.stringify(recruiterPlaceholders).includes('Công ty TNHH');
-
-    if (companyPl && repNamePl && noExamplesInRecruiter) {
-      logStep('TC 1.8: Kiểm tra Placeholder form Nhà tuyển dụng đúng mô tả chung, không chứa tên ví dụ', 'passed', {
-        companyPlaceholder: companyPl,
-        representativeNamePlaceholder: repNamePl,
-      });
-    } else {
-      logStep('TC 1.8: Kiểm tra Placeholder form Nhà tuyển dụng', 'failed', { recruiterPlaceholders });
-    }
-
-    // Chụp ảnh màn hình 2: Giao diện form Recruiter
-    const shot2 = path.join(ARTIFACTS_DIR, '02_register_recruiter_placeholders.png');
+    const shot2 = path.join(ARTIFACTS_DIR, '02_register_recruiter_fields.png');
     await page.screenshot({ path: shot2, fullPage: true });
     console.log('    [SCREENSHOT SAVED]:', shot2);
 

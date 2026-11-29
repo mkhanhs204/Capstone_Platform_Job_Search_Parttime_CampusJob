@@ -8,6 +8,7 @@ import {
 } from "../components/HomeStyleJobCard"
 import { JobSearchBox } from "../components/JobSearchBox"
 import { JobSearchMapDialog } from "../components/JobSearchMapDialog"
+import { linkBtn } from "../components/ui"
 import { jobsApi, type JobSummaryDto, type MatchingJobDto } from "../api/jobs"
 import { categoriesApi, type CategoryDto } from "../api/categories"
 import { useStore } from "../store"
@@ -377,8 +378,15 @@ function StepIllustration({ step }: { step: 1 | 2 | 3 }) {
  * ===================================================================== */
 
 export default function Home() {
-  const { user } = useStore()
+  const { user, recruiter } = useStore()
   const isSeekerOrGuest = !user || !user.role || user.role === "seeker"
+  const missingRecruiterFields = user?.role === "recruiter" && user.loginMethod === "google" && recruiter.companyProfileLoaded
+    ? [
+        !recruiter.company.name.trim() && "tên hiển thị tuyển dụng",
+        !recruiter.company.address.trim() && "địa chỉ làm việc",
+        !recruiter.company.hasContactMethod && "phương thức liên lạc",
+      ].filter(Boolean)
+    : []
 
   const [q, setQ] = useState("")
   const [provinceCode, setProvinceCode] = useState("")
@@ -675,6 +683,17 @@ export default function Home() {
 
   return (
     <div className="overflow-x-clip bg-white">
+      {missingRecruiterFields.length > 0 && (
+        <aside aria-label="Hồ sơ nhà tuyển dụng" className="mx-auto max-w-6xl px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand/20 bg-sky px-4 py-3 sm:px-5">
+            <div role="status">
+              <h2 className="font-semibold text-navy">Hồ sơ nhà tuyển dụng chưa đầy đủ</h2>
+              <p className="mt-0.5 text-sm text-ink-soft">Bổ sung {missingRecruiterFields.join(", ")}.</p>
+            </div>
+            <a href="#/r/company" className={linkBtn("primary")}>Cập nhật hồ sơ</a>
+          </div>
+        </aside>
+      )}
       {/* ================= HERO ================= */}
       <section className="relative">
         <div className="relative overflow-hidden rounded-b-[36px] border-b border-[#dde7fb] bg-gradient-to-br from-[#e7efff] via-[#f2f6ff] to-[#e1ecff] sm:rounded-b-[44px]">

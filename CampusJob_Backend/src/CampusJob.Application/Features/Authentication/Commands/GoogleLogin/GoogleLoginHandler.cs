@@ -74,7 +74,7 @@ public sealed class GoogleLoginHandler(
         var purpose = existing is null ? "REGISTER_REQUIRED" : "LINK_REQUIRED";
         var expiresAt = DateTime.UtcNow.AddMinutes(5);
         var ticket = await tickets.CreateAsync(new GoogleSignInTicket(
-            identity with { Email = email }, purpose, existing?.Id, expiresAt), ticketBindingToken, cancellationToken);
+            identity with { Email = email }, purpose, existing?.Id, expiresAt, isMobileFirebase), ticketBindingToken, cancellationToken);
         var name = identity.FullName?.Trim();
         if (name?.Length > AuthValidationRules.MaxFullNameLength)
             name = name[..AuthValidationRules.MaxFullNameLength];

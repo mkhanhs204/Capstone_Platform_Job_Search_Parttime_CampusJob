@@ -97,7 +97,7 @@ public partial class ApplicationMySqlConcurrencyTests
 
     private async Task AssertAutomaticCompletionWinsAsync(bool noShow)
     {
-        var data = await CreateAutoCompletionScenarioAsync();
+        var data = await CreateAutoCompletionScenarioAsync(daysAgo: 2);
         await using var workerContext = database.Context();
         await using var recruiterContext = database.Context();
         var gate = new GateUnitOfWork(new EfUnitOfWork(workerContext)) { Pause = true };
@@ -130,7 +130,7 @@ public partial class ApplicationMySqlConcurrencyTests
 
     private async Task AssertRecruiterOutcomeWinsAsync(bool noShow)
     {
-        var data = await CreateAutoCompletionScenarioAsync();
+        var data = await CreateAutoCompletionScenarioAsync(daysAgo: 2);
         await using var recruiterContext = database.Context();
         await using var workerContext = database.Context();
         Assert.Equal(ApplicationStatus.Confirmed, (await new ApplicationRepository(workerContext).GetByIdAsync(data.Id))!.Status);
@@ -303,15 +303,15 @@ public partial class ApplicationMySqlConcurrencyTests
         : new ConfirmJobCompletionHandler(new Actor(recruiterId), new JobRepository(context), new ApplicationRepository(context), uow)
             .HandleAsync(new(data.Source.JobId, data.Id), token);
 
-    private async Task<AutoCompletionScenario> CreateAutoCompletionScenarioAsync(ApplicationMySqlTestDatabase? fixture = null)
+    private async Task<AutoCompletionScenario> CreateAutoCompletionScenarioAsync(ApplicationMySqlTestDatabase? fixture = null, int daysAgo = 4)
     {
         var target = fixture ?? database;
         var scenario = await target.SeedAsync();
         await using var context = target.Context();
         var id = (await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true))).Value;
         var shift = (await context.JobTimeSlots.FindAsync(scenario.FirstShift))!;
-        // Recruiter handlers use wall-clock time; keep their shifts safely in the past.
-        shift.WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(-4);
+        // Keep default shifts at -4 days so Due (+72h) is in the past for review reminders; race tests pass daysAgo: 2 to stay inside Recruiter's 72h grace window.
+        shift.WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(-daysAgo);
         var application = (await context.Applications.FindAsync(id))!;
         application.MoveToTestStatus(ApplicationStatus.Confirmed);
         application.AppliedAtUtc = VietnamTimeHelper.GetShiftStartUtc(shift).AddDays(-1);

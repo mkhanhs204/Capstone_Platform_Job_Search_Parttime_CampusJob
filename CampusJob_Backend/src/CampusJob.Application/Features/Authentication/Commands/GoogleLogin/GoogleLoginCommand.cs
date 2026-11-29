@@ -11,4 +11,8 @@ public sealed record CompleteGoogleLoginCommand(
     bool AgreeTerms = false,
     string? Password = null,
     string? ClientType = "WEB",
-    string? BindingToken = null);
+    string? BindingToken = null,
+    string? Username = null,
+    string? PhoneNumber = null,
+    string? AccountType = null,
+    string? CompanyName = null);

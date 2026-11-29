@@ -90,6 +90,8 @@ const recruiterErrors = [
   [4010, "Custom AI screening criteria cannot be altered or removed once applications have been submitted.", "Không thể chỉnh sửa hoặc xóa tiêu chí sàng lọc AI khi tin đã có ứng viên nộp hồ sơ."],
   [4024, "You have reached the maximum limit of 10 draft job postings. Please publish or delete existing drafts before creating a new one.", "Bạn đã đạt giới hạn tối đa 10 bản nháp. Vui lòng xuất bản hoặc xóa bớt bản nháp cũ trước khi tạo thêm."],
   [4025, "Only draft job postings can be deleted.", "Chỉ có thể xóa tin tuyển dụng ở trạng thái Bản nháp."],
+  [4026, "Vui lòng cập nhật số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin.", "Vui lòng cập nhật số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin."],
+  [4027, "Vui lòng hoàn thiện đầy đủ hồ sơ nhà tuyển dụng (địa chỉ làm việc, phương thức liên lạc và phần giới thiệu & nhu cầu công việc) trước khi đăng tin.", "Vui lòng hoàn thiện đầy đủ hồ sơ nhà tuyển dụng (địa chỉ làm việc, phương thức liên lạc và phần giới thiệu & nhu cầu công việc) trước khi đăng tin."],
   [4011, "Cannot unhide a job posting that was rejected by AI or Manager moderation.", "Không thể mở hiển thị tin tuyển dụng đã bị Quản trị viên hoặc AI từ chối phê duyệt."],
   [4012, "Work shift start time must be before end time, with minimum duration of 1 hour.", "Giờ bắt đầu ca làm phải trước giờ kết thúc và kéo dài ít nhất 1 giờ."],
   [4013, "Work shift date must be in the future.", "Ngày làm việc của ca phải ở trong tương lai."],

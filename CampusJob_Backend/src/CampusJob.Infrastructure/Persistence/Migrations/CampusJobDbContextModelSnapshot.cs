@@ -2154,6 +2154,16 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(255)")
                         .HasColumnName("company_name");
 
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("contact_email");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("contact_phone");
+
                     b.Property<string>("Description")
                         .HasColumnType("text")
                         .HasColumnName("description");

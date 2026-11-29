@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using CampusJob.API.Controllers;
 using CampusJob.API.Middleware;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Features.Reviews.Commands.ToggleReviewVisibility;
 using CampusJob.Application.Features.Reviews.DTOs;
 using CampusJob.Application.Features.Reviews.Queries.GetReviews;
 using Microsoft.AspNetCore.Authentication;
@@ -30,6 +31,7 @@ public class ReviewsEndpointTests : IAsyncLifetime
         builder.Services.AddControllers().AddApplicationPart(typeof(ReviewsController).Assembly);
         builder.Services.AddSingleton<IReviewRepository>(_store);
         builder.Services.AddScoped<GetReviewsHandler>();
+        builder.Services.AddScoped(sp => new ToggleReviewVisibilityHandler(sp.GetRequiredService<IReviewRepository>(), null!, null!));
         builder.Services.AddAuthentication("Test")
             .AddScheme<AuthenticationSchemeOptions, TestAuthenticationHandler>("Test", _ => { });
         builder.Services.AddAuthorization();

@@ -185,7 +185,7 @@ public class GetJobsListHandler
 
         var totalCount = items.Count;
         var pagedItems = items
-            .Skip((page - 1) * pageSize)
+            .Skip((int)Math.Min((page - 1L) * pageSize, totalCount))
             .Take(pageSize)
             .ToList();
 

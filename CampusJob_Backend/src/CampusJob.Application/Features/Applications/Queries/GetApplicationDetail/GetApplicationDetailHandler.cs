@@ -28,7 +28,7 @@ public class GetApplicationDetailHandler
         if (application == null)
             throw new AppException(ErrorCode.ApplicationNotFound);
 
-        var job = application.Job;
+        var job = application.Job ?? application.JobTimeSlot?.Job;
         var recruiter = job?.Recruiter;
         // Project only applicant-visible fields; audit details and worker diagnostics remain internal.
         var history = application.ApplicationStatusHistories
@@ -68,7 +68,8 @@ public class GetApplicationDetailHandler
             !string.IsNullOrWhiteSpace(application.CvSnapshotUrl),
             application.AiScreeningTask?.Status,
             history,
-            criteria
+            criteria,
+            ApplicationContactPolicy.GetRecruiterContact(application.Status, recruiter)
         ).WithWorkDetails(application);
 
         return Result<ApplicationDetailDto>.Success(dto);

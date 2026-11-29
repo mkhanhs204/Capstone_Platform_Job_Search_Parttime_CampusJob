@@ -1,8 +1,30 @@
 import { apiClient } from "./client"
 import { normalizeProfileWorkExperience, type ProfileWorkExperienceDto } from "./workExperiences"
 import type { PaginatedResult } from "./savedJobs"
+import type { JobSummaryDto } from "./jobs"
 
 export type RecruiterEmployerType = "INDIVIDUAL" | "HOUSEHOLD_STORE" | "ENTERPRISE"
+
+export type PublicRecruiterJobDto = Pick<JobSummaryDto,
+  "id" | "title" | "jobType" | "salaryType" | "salaryPerHour" | "address" | "isRemote" | "urgent" |
+  "deadline" | "nextWorkDate" | "nextStartTime" | "nextEndTime"
+> & { status?: number | string }
+
+export interface PublicRecruiterProfileDto {
+  id: string
+  companyName: string
+  companyAddress?: string | null
+  latitude?: number | null
+  longitude?: number | null
+  description?: string | null
+  logoUrl?: string | null
+  websiteUrl?: string | null
+  employerType?: RecruiterEmployerType | null
+  isVerified: boolean
+  verificationBadgeLabel?: string | null
+  activeJobCount?: number
+  jobs: Omit<PaginatedResult<PublicRecruiterJobDto>, "page"> & { pageNumber: number }
+}
 
 export type RecruiterVerificationStatus =
   | "UNVERIFIED"
@@ -23,9 +45,14 @@ export interface RecruiterProfileDto {
   id: string
   companyName: string
   companyAddress?: string | null
+  latitude?: number | null
+  longitude?: number | null
   description?: string | null
   logoUrl?: string | null
   websiteUrl?: string | null
+  contactPhone?: string | null
+  contactEmail?: string | null
+  hasContactMethod?: boolean
   isVerified: boolean
   employerType?: RecruiterEmployerType | null
   verificationStatus?: RecruiterVerificationStatus | string
@@ -154,8 +181,12 @@ export interface ReviewRecruiterVerificationPayload {
 export interface UpdateRecruiterProfilePayload {
   companyName: string
   companyAddress?: string | null
+  latitude?: number | null
+  longitude?: number | null
   description?: string | null
   websiteUrl?: string | null
+  contactPhone?: string
+  contactEmail?: string
   logoUrl?: string | null
   employerType?: RecruiterEmployerType | null
 }
@@ -996,6 +1027,14 @@ const REPORT_TARGET_TYPE_MAP: Record<string, number> = {
 }
 
 export const recruitersApi = {
+  async getPublicProfile(id: string, page: number, signal?: AbortSignal): Promise<PublicRecruiterProfileDto> {
+    const { data } = await apiClient.get<PublicRecruiterProfileDto>(`/recruiters/${encodeURIComponent(id)}/public-profile`, {
+      params: { page },
+      signal,
+    })
+    return data
+  },
+
   // --- Recruiter Dashboard ---
   async getDashboard(range?: "today" | "7d" | "30d"): Promise<RecruiterDashboardDto> {
     const { data } = await apiClient.get<RecruiterDashboardDto>("/dashboards/recruiter", {

@@ -105,6 +105,16 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 throw new AppException(ErrorCode.AppliedJobCannotBeModified);
             }
 
+            bool publishingFromDraft = job.Status == JobStatus.Draft && command.PublishNow;
+            if (publishingFromDraft)
+            {
+                var recruiter = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
+                if (recruiter?.HasContactMethod() != true)
+                    throw new AppException(ErrorCode.RecruiterContactMethodRequired);
+                if (!recruiter.HasCompletePublishingProfile())
+                    throw new AppException(ErrorCode.RecruiterProfileIncomplete);
+            }
+
             var newTitle = command.Title.Trim();
             var newDescription = command.Description.Trim();
             var newRequirements = string.IsNullOrWhiteSpace(command.Requirements) ? null : command.Requirements.Trim();
@@ -450,7 +460,6 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 }
             }
 
-            bool publishingFromDraft = job.Status == JobStatus.Draft && command.PublishNow;
             job.CategoryId = command.CategoryId;
             job.Title = newTitle;
             job.Description = newDescription;

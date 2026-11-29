@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { Card, SafeAvatar, SeekerShell } from "../../components/seeker"
+import { extractNameInitials } from "../../utils/nameInitials"
 import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { Button, Field, PasswordField } from "../../components/ui"
 import LocationPickerModal from "../../components/LocationPickerModal"
@@ -249,14 +250,7 @@ export default function Account() {
     }
   }
 
-  const initials = f.name
-    ? f.name
-        .split(" ")
-        .map((w) => w[0])
-        .join("")
-        .slice(-2)
-        .toUpperCase()
-    : "SV"
+  const initials = extractNameInitials(f.name, { position: "last", fallback: "SV" })
 
   return (
     <SeekerShell

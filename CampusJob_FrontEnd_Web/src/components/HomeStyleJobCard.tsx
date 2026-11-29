@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { createPortal } from "react-dom"
 import { formatShiftSalaryVi } from "../api/applications"
+import { extractNameInitials } from "../utils/nameInitials"
 import { jobsApi, type JobDetailDto, type JobSummaryDto, type ScoreExplanationDto } from "../api/jobs"
 import { normalizeJobType } from "../api/recruiters"
 import { actions, useStore } from "../store"
@@ -46,8 +47,7 @@ const logoTints = [
 ]
 
 export function initialsOf(name?: string | null): string {
-  if (!name) return "CJ"
-  return name.split(" ").filter(Boolean).map((w) => w[0]).join("").slice(0, 2).toUpperCase()
+  return extractNameInitials(name, { position: "first", fallback: "CJ" })
 }
 
 export function formatDistanceVi(distanceKm: number): string {
