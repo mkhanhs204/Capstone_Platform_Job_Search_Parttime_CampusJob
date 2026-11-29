@@ -94,7 +94,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                .Where(u => u.Role.Name == "MANAGER"
                     && u.AccountStatus == AccountStatus.Active
                     && u.Id != jobInfo.RecruiterId)
                 .Select(u => u.Id)
@@ -164,7 +164,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                .Where(u => u.Role.Name == "MANAGER"
                     && u.AccountStatus == AccountStatus.Active
                     && u.Id != jobInfo.RecruiterId)
                 .Select(u => u.Id)
@@ -262,7 +262,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                .Where(u => u.Role.Name == "MANAGER"
                     && u.AccountStatus == AccountStatus.Active
                     && (authorId == null || u.Id != authorId))
                 .Select(u => u.Id)
@@ -412,7 +412,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                .Where(u => u.Role.Name == "MANAGER"
                     && u.AccountStatus == AccountStatus.Active
                     && (authorId == null || u.Id != authorId))
                 .Select(u => u.Id)
@@ -857,7 +857,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             var managerIds = await context.Users
                 .AsNoTracking()
-                .Where(u => (u.Role.Name == "MANAGER" || u.Role.Name == "ADMIN")
+                .Where(u => u.Role.Name == "MANAGER"
                     && u.AccountStatus == AccountStatus.Active
                     && u.Id != recruiterId)
                 .Select(u => u.Id)
