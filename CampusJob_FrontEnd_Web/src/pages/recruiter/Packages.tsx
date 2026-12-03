@@ -112,55 +112,170 @@ export default function Packages() {
     }
   }
 
-  // Handle PayOS return callback on URL parameters
+  const PAYMENT_SYNC_STORAGE_KEY = "cjs_payment_sync"
+
+  const broadcastPaymentSync = (orderCode: number, status: PaymentOrderStatus) => {
+    try {
+      localStorage.setItem(
+        PAYMENT_SYNC_STORAGE_KEY,
+        JSON.stringify({ orderCode, status, ts: Date.now() }),
+      )
+    } catch {
+      // ignore storage quota/privacy issues
+    }
+  }
+
+  // Handle PayOS return callback on URL parameters (both window.location.search & hash query)
   useEffect(() => {
     loadQuota()
     loadPackages()
     loadHistory(1)
 
-    // Check for PayOS callback query in hash URL
-    try {
-      const hash = window.location.hash
-      const queryIdx = hash.indexOf("?")
-      if (queryIdx !== -1) {
-        const queryStr = hash.slice(queryIdx + 1)
-        const params = new URLSearchParams(queryStr)
-        const orderCodeStr = params.get("orderCode")
-        const cancel = params.get("cancel")
+    const processPayOsCallback = async () => {
+      try {
+        const searchParams = new URLSearchParams(window.location.search)
+        const hash = window.location.hash
+        const queryIdx = hash.indexOf("?")
+        const hashParams =
+          queryIdx !== -1
+            ? new URLSearchParams(hash.slice(queryIdx + 1).replace(/\?/g, "&"))
+            : new URLSearchParams()
 
-        if (orderCodeStr) {
-          const orderCode = parseInt(orderCodeStr, 10)
-          if (!isNaN(orderCode)) {
-            // Verify payment status
-            packagesApi
-              .getPaymentStatus(orderCode)
-              .then((statusDto) => {
-                const normStatus = normalizePaymentStatus(statusDto.status)
-                if (normStatus === "PAID") {
-                  setStatusMessage({
-                    type: "success",
-                    text: `Thanh toán đơn hàng #${orderCode} thành công! Lượt đăng tin đã được cộng vào tài khoản của bạn.`,
-                  })
-                  loadQuota()
-                  loadHistory(1)
-                } else if (normStatus === "CANCELLED" || cancel === "true") {
-                  setStatusMessage({
-                    type: "info",
-                    text: `Đơn hàng #${orderCode} đã được hủy.`,
-                  })
-                  loadHistory(1)
-                }
-              })
-              .catch(() => {
-                // Ignore error on automatic probe
-              })
+        const orderCodeStr = searchParams.get("orderCode") || hashParams.get("orderCode")
+        const cancelParam = (searchParams.get("cancel") || hashParams.get("cancel") || "").toLowerCase()
+        const statusParam = (searchParams.get("status") || hashParams.get("status") || "").toUpperCase()
+        const isCancelledCallback = cancelParam === "true" || statusParam === "CANCELLED"
+
+        if (!orderCodeStr) return
+        const orderCode = parseInt(orderCodeStr, 10)
+        if (isNaN(orderCode)) return
+
+        // Clean callback query params from URL so refreshing won't replay
+        try {
+          window.history.replaceState(null, "", `${window.location.pathname}#/r/packages`)
+        } catch {
+          // ignore history errors
+        }
+
+        if (isCancelledCallback) {
+          try {
+            await packagesApi.cancelPayment(orderCode)
+            setStatusMessage({
+              type: "info",
+              text: `Đơn hàng #${orderCode} đã được hủy.`,
+            })
+            broadcastPaymentSync(orderCode, "CANCELLED")
+            await loadHistory(1)
+            return
+          } catch {
+            // Fall through to status check in case the order was already paid or cancelled
           }
         }
+
+        const statusDto = await packagesApi.getPaymentStatus(orderCode)
+        const normStatus = normalizePaymentStatus(statusDto.status)
+        if (normStatus === "PAID") {
+          setStatusMessage({
+            type: "success",
+            text: `Thanh toán đơn hàng #${orderCode} thành công! Lượt đăng tin đã được cộng vào tài khoản của bạn.`,
+          })
+          broadcastPaymentSync(orderCode, "PAID")
+          loadQuota()
+          loadHistory(1)
+        } else if (normStatus === "CANCELLED") {
+          setStatusMessage({
+            type: "info",
+            text: `Đơn hàng #${orderCode} đã được hủy.`,
+          })
+          broadcastPaymentSync(orderCode, "CANCELLED")
+          loadHistory(1)
+        }
+      } catch {
+        // Ignore error on automatic probe
       }
-    } catch {
-      // Ignore URL parsing errors
     }
+
+    void processPayOsCallback()
   }, [])
+
+  // Sync instantly across tabs when PayOS callback completes in the newly opened tab
+  useEffect(() => {
+    const handleStorage = (ev: StorageEvent) => {
+      if (ev.key !== PAYMENT_SYNC_STORAGE_KEY || !ev.newValue) return
+      try {
+        const data = JSON.parse(ev.newValue) as { orderCode?: number; status?: PaymentOrderStatus }
+        if (!data.orderCode || !data.status) return
+
+        setCheckoutModal((prev) =>
+          prev && prev.orderCode === data.orderCode ? { ...prev, status: data.status! } : prev,
+        )
+        if (data.status === "PAID") {
+          setStatusMessage({
+            type: "success",
+            text: `Thanh toán đơn hàng #${data.orderCode} thành công! Lượt đăng tin đã được cộng vào tài khoản của bạn.`,
+          })
+          loadQuota()
+          loadHistory(1)
+          setTimeout(() => setCheckoutModal(null), 1200)
+        } else if (data.status === "CANCELLED") {
+          setStatusMessage({
+            type: "info",
+            text: `Đơn hàng #${data.orderCode} đã được hủy.`,
+          })
+          loadHistory(1)
+          setTimeout(() => setCheckoutModal(null), 800)
+        }
+      } catch {
+        // ignore malformed storage payload
+      }
+    }
+
+    window.addEventListener("storage", handleStorage)
+    return () => window.removeEventListener("storage", handleStorage)
+  }, [])
+
+  // Auto-reconcile active pending modal when user returns to this browser tab
+  useEffect(() => {
+    if (!checkoutModal || checkoutModal.status !== "PENDING") return
+    const activeOrderCode = checkoutModal.orderCode
+
+    const handleReturnFocus = () => {
+      if (document.visibilityState === "hidden") return
+      packagesApi
+        .getPaymentStatus(activeOrderCode)
+        .then((res) => {
+          const normStatus = normalizePaymentStatus(res.status)
+          if (normStatus === "PENDING") return
+          setCheckoutModal((prev) =>
+            prev && prev.orderCode === activeOrderCode ? { ...prev, status: normStatus } : prev,
+          )
+          if (normStatus === "PAID") {
+            setStatusMessage({
+              type: "success",
+              text: `Chúc mừng! Đơn hàng #${activeOrderCode} đã thanh toán thành công. Lượt đăng mới đã được cộng vào số dư.`,
+            })
+            loadQuota()
+            loadHistory(1)
+            setTimeout(() => setCheckoutModal(null), 1200)
+          } else if (normStatus === "CANCELLED") {
+            setStatusMessage({
+              type: "info",
+              text: `Đơn hàng #${activeOrderCode} đã được hủy.`,
+            })
+            loadHistory(1)
+            setTimeout(() => setCheckoutModal(null), 800)
+          }
+        })
+        .catch(() => {})
+    }
+
+    window.addEventListener("focus", handleReturnFocus)
+    document.addEventListener("visibilitychange", handleReturnFocus)
+    return () => {
+      window.removeEventListener("focus", handleReturnFocus)
+      document.removeEventListener("visibilitychange", handleReturnFocus)
+    }
+  }, [checkoutModal?.orderCode, checkoutModal?.status])
 
   // Create checkout session with PayOS
   const handleBuyPackage = async (pkg: PublicPackageDto) => {

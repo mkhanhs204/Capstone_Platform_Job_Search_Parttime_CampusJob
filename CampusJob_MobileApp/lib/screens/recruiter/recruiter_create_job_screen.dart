@@ -15,6 +15,7 @@ import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/custom_text_field.dart';
 import '../../widgets/recruiter_ui_kit.dart';
+import 'recruiter_account_screen.dart';
 import 'recruiter_packages_screen.dart';
 
 class RecruiterCreateJobScreen extends StatefulWidget {
@@ -1891,9 +1892,10 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
     }
 
     final requiresQuota = (!_isEditing || !_isOpenEditing) && _publishNow;
-    if (requiresQuota && provider.profile?.hasContactMethod == false) {
+    if (requiresQuota && provider.profile?.hasCompletePublishingProfile == false) {
+      final missing = provider.profile!.missingPublishingProfileFields;
       _showNotice(
-        'Thêm số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin.',
+        'Vui lòng cập nhật đầy đủ hồ sơ nhà tuyển dụng trước khi đăng tin (${missing.join(', ')}).',
       );
       return;
     }
@@ -2802,6 +2804,132 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
   @override
   Widget build(BuildContext context) {
     final rec = context.watch<RecruiterProvider>();
+    final profile = rec.profile;
+    if (!_isEditing &&
+        profile != null &&
+        !profile.hasCompletePublishingProfile) {
+      final checklist = <(String, bool)>[
+        ('Tên đơn vị / người đại diện', profile.companyName.trim().isNotEmpty),
+        (
+          'Địa chỉ làm việc',
+          profile.companyAddress?.trim().isNotEmpty ?? false,
+        ),
+        ('Phương thức liên lạc (SĐT hoặc Email)', profile.hasContactMethod),
+        (
+          'Giới thiệu & nhu cầu công việc',
+          profile.description?.trim().isNotEmpty ?? false,
+        ),
+      ];
+      return PopScope(
+        canPop: true,
+        child: Scaffold(
+          backgroundColor: RecruiterPalette.canvas,
+          appBar: AppBar(
+            title: const Text('Đăng tin tuyển dụng mới'),
+            backgroundColor: RecruiterPalette.surface,
+            foregroundColor: RecruiterPalette.ink,
+            elevation: 0,
+          ),
+          body: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 460),
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: const Color(0xFFFCD34D), width: 1.5),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text(
+                    'Bắt buộc cập nhật hồ sơ nhà tuyển dụng mới có thể đăng tin',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: RecruiterPalette.ink,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Vui lòng hoàn thiện đầy đủ thông tin công khai trong Hồ sơ nhà tuyển dụng trước khi đăng tin.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 13.5,
+                      color: RecruiterPalette.inkSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  ...checklist.map(
+                    (item) => Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        children: [
+                          Icon(
+                            item.$2
+                                ? Icons.check_circle_rounded
+                                : Icons.error_rounded,
+                            size: 18,
+                            color: item.$2
+                                ? AppColors.success
+                                : const Color(0xFFD97706),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              item.$1,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight:
+                                    item.$2 ? FontWeight.w500 : FontWeight.w700,
+                                color: RecruiterPalette.ink,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: RecruiterPalette.brand,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    onPressed: () async {
+                      final recProvider = context.read<RecruiterProvider>();
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const RecruiterAccountScreen(),
+                        ),
+                      );
+                      if (mounted) {
+                        await recProvider.fetchRecruiterProfile();
+                      }
+                    },
+                    child: const Text(
+                      'Cập nhật hồ sơ nhà tuyển dụng ngay',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+      );
+    }
+
     final isChangesRequested = _isEditing &&
         widget.editingJob!.managerModerationStatus == 'CHANGES_REQUESTED';
 

@@ -41,8 +41,13 @@ public class CreateJobPostingHandler(
         var recruiter = await recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
         if (recruiter is null)
             throw new AppException(ErrorCode.RecruiterProfileNotFound);
-        if (command.PublishNow && !recruiter.HasContactMethod())
-            throw new AppException(ErrorCode.RecruiterContactMethodRequired);
+        if (command.PublishNow)
+        {
+            if (!recruiter.HasContactMethod())
+                throw new AppException(ErrorCode.RecruiterContactMethodRequired);
+            if (!recruiter.HasCompletePublishingProfile())
+                throw new AppException(ErrorCode.RecruiterProfileIncomplete);
+        }
 
         if (!await jobRepository.CategoryExistsAsync(command.CategoryId, cancellationToken))
             throw new AppException(ErrorCode.CategoryNotFound);

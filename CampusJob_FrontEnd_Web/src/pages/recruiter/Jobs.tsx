@@ -4,6 +4,7 @@ import AdminDropdown from "../../components/AdminDropdown"
 import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
 import { Card } from "../../components/seeker"
 import { Button, linkBtn } from "../../components/ui"
+import { ractions, useStore } from "../../store"
 import {
   formatJobSalary as formatSalary,
   getJobActionPermissions,
@@ -24,6 +25,7 @@ import {
 } from "../../api"
 
 export default function RJobs() {
+  const { recruiter } = useStore()
   const initialStatus = new URLSearchParams(window.location.hash.split("?")[1] || "").get("status") || "ALL"
   const [filter, setFilter] = useState<string>(initialStatus)
   const [visibilityFilter, setVisibilityFilter] = useState<"ALL" | "VISIBLE" | "HIDDEN">("ALL")
@@ -59,8 +61,41 @@ export default function RJobs() {
   const [confirmModal, setConfirmModal] = useState<{ job: RecruiterJobSummaryDto; nextHidden: boolean } | null>(null)
   const [confirmCloseModal, setConfirmCloseModal] = useState<RecruiterJobSummaryDto | null>(null)
   const [confirmDeleteDraftModal, setConfirmDeleteDraftModal] = useState<RecruiterJobSummaryDto | null>(null)
+  const [profileGateModalOpen, setProfileGateModalOpen] = useState(false)
   const [openMenuJobId, setOpenMenuJobId] = useState<number | null>(null)
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
+
+  useEffect(() => {
+    ractions.fetchCompanyProfile().catch(() => {})
+  }, [])
+
+  const missingProfileFields = useMemo(() => {
+    if (!recruiter.companyProfileLoaded) return []
+    const missing: string[] = []
+    if (!recruiter.company.name?.trim()) missing.push("Tên đơn vị / người đại diện")
+    if (!recruiter.company.address?.trim()) missing.push("Địa chỉ làm việc")
+    if (!recruiter.company.hasContactMethod && !recruiter.company.contactPhone?.trim() && !recruiter.company.contactEmail?.trim()) {
+      missing.push("Phương thức liên lạc (SĐT hoặc Email)")
+    }
+    if (!recruiter.company.desc?.trim()) missing.push("Giới thiệu & nhu cầu công việc")
+    return missing
+  }, [
+    recruiter.companyProfileLoaded,
+    recruiter.company.name,
+    recruiter.company.address,
+    recruiter.company.hasContactMethod,
+    recruiter.company.contactPhone,
+    recruiter.company.contactEmail,
+    recruiter.company.desc,
+  ])
+  const isProfileIncomplete = recruiter.companyProfileLoaded && missingProfileFields.length > 0
+
+  const handleOpenCreateJob = (ev: React.MouseEvent<HTMLAnchorElement>) => {
+    if (isProfileIncomplete) {
+      ev.preventDefault()
+      setProfileGateModalOpen(true)
+    }
+  }
 
   useAutoDismiss(successMsg, () => setSuccessMsg(""))
 
@@ -346,11 +381,34 @@ export default function RJobs() {
       title="Tin tuyển dụng"
       intro="Quản lý danh sách tin đăng, theo dõi số lượng hồ sơ ứng tuyển và điều chỉnh trạng thái hiển thị."
       action={
-        <a href="#/r/new" className={`${linkBtn("primary")} shrink-0`}>
+        <a href="#/r/new" onClick={handleOpenCreateJob} className={`${linkBtn("primary")} shrink-0`}>
           + Đăng tin mới
         </a>
       }
     >
+      {isProfileIncomplete && (
+        <div
+          role="alert"
+          className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border-2 border-amber-300 bg-amber-50/90 px-5 py-4 shadow-xs"
+        >
+          <div className="space-y-1">
+            <p className="text-sm font-extrabold text-amber-950">
+              ⚠️ Bắt buộc cập nhật hồ sơ nhà tuyển dụng trước khi đăng tin
+            </p>
+            <p className="text-xs sm:text-sm text-amber-900">
+              Bạn cần hoàn thiện đầy đủ các thông tin còn thiếu:{" "}
+              <span className="font-bold">{missingProfileFields.join(", ")}</span>.
+            </p>
+          </div>
+          <a
+            href="#/r/company"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-amber-700"
+          >
+            Cập nhật hồ sơ ngay →
+          </a>
+        </div>
+      )}
+
       {/* KHỐI BỘ LỌC & TÌM KIẾM GỌN GÀNG */}
       <div className="mb-6 rounded-2xl border border-rule bg-white p-4 shadow-xs space-y-3">
         {/* Hàng 1: Tìm kiếm rộng + Sắp xếp + Nút mở bộ lọc */}
@@ -1061,7 +1119,7 @@ export default function RJobs() {
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            <a href="#/r/new" className={linkBtn("accent")}>
+            <a href="#/r/new" onClick={handleOpenCreateJob} className={linkBtn("accent")}>
               + Tạo tin tuyển dụng ngay
             </a>
           </div>
@@ -1102,6 +1160,57 @@ export default function RJobs() {
         onClose={() => setConfirmDeleteDraftModal(null)}
         onConfirm={() => void handleConfirmDeleteDraft()}
       />
+
+      {profileGateModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="profile-gate-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-navy/50 p-4 backdrop-blur-xs"
+          onClick={() => setProfileGateModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-rule bg-white p-6 shadow-xl space-y-4"
+            onClick={(ev) => ev.stopPropagation()}
+          >
+            <div className="space-y-1.5">
+              <span className="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900">
+                Yêu cầu bắt buộc trước khi đăng tin
+              </span>
+              <h3 id="profile-gate-modal-title" className="font-display text-lg font-extrabold text-navy">
+                Hoàn thiện hồ sơ nhà tuyển dụng
+              </h3>
+              <p className="text-sm text-ink-soft leading-relaxed">
+                Bạn cần cập nhật đầy đủ các thông tin dưới đây trong <b>Hồ sơ nhà tuyển dụng</b> thì mới có thể tạo và đăng tin tuyển dụng:
+              </p>
+            </div>
+
+            <ul className="space-y-2 rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-sm text-amber-950">
+              {missingProfileFields.map((item) => (
+                <li key={item} className="flex items-center gap-2 font-semibold">
+                  <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-amber-200 text-xs font-extrabold text-amber-900">
+                    !
+                  </span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
+              <Button type="button" variant="ghost" onClick={() => setProfileGateModalOpen(false)}>
+                Để sau
+              </Button>
+              <a
+                href="#/r/company"
+                onClick={() => setProfileGateModalOpen(false)}
+                className={linkBtn("primary")}
+              >
+                Cập nhật hồ sơ ngay →
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </RecruiterShell>
   )
 }

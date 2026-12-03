@@ -113,9 +113,6 @@ export default function PublicRecruiterProfile({ idSegment }: { idSegment?: stri
   const employerType = EMPLOYER_TYPE_OPTIONS.find(({ type }) => type === profile?.employerType)?.title
   const description = profile?.description?.trim()
   const address = profile?.companyAddress?.trim()
-  const mapsQuery = profile?.latitude != null && profile.longitude != null
-    ? `${profile.latitude},${profile.longitude}`
-    : address ?? ""
   const website = profile?.websiteUrl
   const jobs = profile?.jobs
   const activeJobCount = profile?.activeJobCount ?? jobs?.totalCount ?? 0
@@ -234,9 +231,6 @@ export default function PublicRecruiterProfile({ idSegment }: { idSegment?: stri
                     <div>
                       <h3 className="text-sm font-semibold text-navy">Địa chỉ</h3>
                       <p className="mt-1.5 whitespace-pre-line text-sm leading-relaxed text-ink-soft [overflow-wrap:anywhere]">{address}</p>
-                      <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapsQuery)}`} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 text-sm font-semibold text-brand underline-offset-4 hover:underline">
-                        Mở trên Google Maps <span aria-hidden="true">↗</span>
-                      </a>
                     </div>
                   )}
                   {website && (

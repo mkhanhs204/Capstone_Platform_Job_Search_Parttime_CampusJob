@@ -111,6 +111,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobPosting
                 var recruiter = await _recruiterRepository.GetByIdAsync(recruiterId, cancellationToken);
                 if (recruiter?.HasContactMethod() != true)
                     throw new AppException(ErrorCode.RecruiterContactMethodRequired);
+                if (!recruiter.HasCompletePublishingProfile())
+                    throw new AppException(ErrorCode.RecruiterProfileIncomplete);
             }
 
             var newTitle = command.Title.Trim();

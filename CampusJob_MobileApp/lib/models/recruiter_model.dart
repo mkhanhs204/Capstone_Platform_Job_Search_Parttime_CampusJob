@@ -116,6 +116,24 @@ class RecruiterProfileDto {
       (contactPhone?.trim().isNotEmpty ?? false) ||
       (contactEmail?.trim().isNotEmpty ?? false);
 
+  List<String> get missingPublishingProfileFields {
+    final missing = <String>[];
+    if (companyName.trim().isEmpty) missing.add('Tên đơn vị / người đại diện');
+    if (companyAddress?.trim().isEmpty ?? true) {
+      missing.add('Địa chỉ làm việc');
+    }
+    if (!hasContactMethod) {
+      missing.add('Phương thức liên lạc (SĐT hoặc Email)');
+    }
+    if (description?.trim().isEmpty ?? true) {
+      missing.add('Giới thiệu & nhu cầu công việc');
+    }
+    return missing;
+  }
+
+  bool get hasCompletePublishingProfile =>
+      missingPublishingProfileFields.isEmpty;
+
   factory RecruiterProfileDto.fromJson(Map<String, dynamic> json) {
     final isVer = json['isVerified'] as bool? ?? false;
     return RecruiterProfileDto(
