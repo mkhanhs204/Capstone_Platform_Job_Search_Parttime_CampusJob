@@ -1,5 +1,32 @@
 type BrowserLocation = Pick<Location, "pathname" | "search" | "hash">
 
+const dirtyForms = new Set<symbol>()
+let showLeaveConfirmation: ((proceed: () => void) => void) | null = null
+
+export function registerUnsavedChanges() {
+  const form = Symbol()
+  dirtyForms.add(form)
+  return () => {
+    dirtyForms.delete(form)
+  }
+}
+
+export function listenForUnsavedNavigation(listener: (proceed: () => void) => void) {
+  showLeaveConfirmation = listener
+  return () => {
+    if (showLeaveConfirmation === listener) showLeaveConfirmation = null
+  }
+}
+
+export function confirmUnsavedNavigation(target: string, proceed: () => void): boolean {
+  if (!showLeaveConfirmation || dirtyForms.size === 0) return false
+  const destination = new URL(target, window.location.origin)
+  if (destination.origin !== window.location.origin ||
+      parseAppLocation(destination).path === parseAppLocation(window.location).path) return false
+  showLeaveConfirmation(proceed)
+  return true
+}
+
 function rewriteHashPrefix(hashPath: string, pattern: RegExp, replacement: string): string | null {
   if (!pattern.test(hashPath)) return null
   const question = hashPath.indexOf("?")
@@ -47,13 +74,16 @@ export function normalizeAppLocation() {
     window.history.replaceState(null, "", url)
 }
 
-export function navigate(target: string, replace = false) {
+export function navigate(target: string, replace = false, { skipUnsavedConfirmation = false } = {}) {
   const url = new URL(target.startsWith("#") ? "/" + target : target, window.location.origin)
   if (url.origin !== window.location.origin) return
   const next = canonicalAppUrl(url)
   if (next === window.location.pathname + window.location.search + window.location.hash) return
-  window.history[replace ? "replaceState" : "pushState"](null, "", next)
-  window.dispatchEvent(new PopStateEvent("popstate"))
+  const proceed = () => {
+    window.history[replace ? "replaceState" : "pushState"](null, "", next)
+    window.dispatchEvent(new PopStateEvent("popstate"))
+  }
+  if (skipUnsavedConfirmation || !confirmUnsavedNavigation(next, proceed)) proceed()
 }
 
 function roleLoginDestination(

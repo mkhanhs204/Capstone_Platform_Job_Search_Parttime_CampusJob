@@ -11,6 +11,7 @@ export interface ConfirmDialogProps {
   cancelLabel?: string
   tone?: "primary" | "danger" | "warning"
   busy?: boolean
+  focusCancel?: boolean
   onConfirm: () => void
   onClose: () => void
 }
@@ -24,6 +25,7 @@ export function ConfirmDialog({
   cancelLabel = "Hủy",
   tone = "primary",
   busy = false,
+  focusCancel = false,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
@@ -56,6 +58,7 @@ export function ConfirmDialog({
           <Button
             type="button"
             variant="ghost"
+            autoFocus={focusCancel}
             onClick={onClose}
             disabled={busy}
           >

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { areaCls, Card, initials, Modal, SafeAvatar, SeekerShell } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
+import { navigate } from "../../routing"
 import { actions, useStore } from "../../store"
+import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 import useWorkExperiences from "./useWorkExperiences"
+import SkillSelect from "./SkillSelect"
 import WorkExperienceCard from "./WorkExperienceCard"
 import WorkExperienceDetails from "../../components/WorkExperienceDetails"
 import {
@@ -30,11 +33,31 @@ const proficiencyLabels: Record<ProficiencyLevel, string> = {
   ADVANCED: "Thành thạo",
 }
 
-const proficiencyBadgeStyles: Record<ProficiencyLevel, string> = {
-  BEGINNER: "bg-mist text-ink-soft",
-  INTERMEDIATE: "bg-butter text-[#8a6a00]",
-  ADVANCED: "bg-mint text-[#12793a]",
+const proficiencyLevels = ["BEGINNER", "INTERMEDIATE", "ADVANCED"] as const
+
+const proficiencyDots: Record<ProficiencyLevel, string> = {
+  BEGINNER: "bg-brand",
+  INTERMEDIATE: "bg-amber-500",
+  ADVANCED: "bg-emerald-600",
 }
+
+const proficiencyOptions = [
+  ...proficiencyLevels.map((level) => ({
+    value: level,
+    label: proficiencyLabels[level],
+    dotClassName: proficiencyDots[level],
+  })),
+  { value: "" as const, label: "Không chỉ định", dotClassName: "bg-slate-400" },
+]
+
+const proficiencyBadgeStyles: Record<ProficiencyLevel, string> = {
+  BEGINNER: "border-blue-200 bg-blue-50 text-brand-deep",
+  INTERMEDIATE: "border-amber-200 bg-amber-50 text-amber-800",
+  ADVANCED: "border-emerald-200 bg-emerald-50 text-emerald-800",
+}
+
+const skillFieldClassName =
+  "h-11 w-full min-w-0 rounded-xl border border-rule bg-white px-3 text-sm font-medium text-navy focus:border-brand disabled:cursor-not-allowed disabled:opacity-60"
 
 const mediaTypeLabels: Record<PortfolioMediaType, string> = {
   IMAGE: "Ảnh / Bằng cấp",
@@ -121,7 +144,7 @@ function getPortfolioErrorMeta(err: unknown): { uncertain: boolean; errorCode?: 
 }
 
 export default function Me() {
-  const { user } = useStore()
+  const { user, profile } = useStore()
   const userId = user?.id
   const authSessionVersion = actions.getAuthSessionVersion()
   // Invalidate responses when this workspace is unmounted or its session changes.
@@ -403,9 +426,16 @@ export default function Me() {
 
   const experience = useWorkExperiences(userId, Boolean(userId && workspaceOwnerId === userId && !loadingWorkspace))
 
+  const workspaceReady = Boolean(userId && workspaceOwnerId === userId && !loadingWorkspace)
+  useUnsavedChangesGuard(
+    workspaceReady && (
+      intro !== profile.intro ||
+      Boolean(portfolioMode && (portfolioFile || portfolioLinkUrl.trim() || portfolioCaption.trim()))
+    ),
+  )
+
   if (!user) return null
 
-  const workspaceReady = Boolean(userId && workspaceOwnerId === userId && !loadingWorkspace)
   const canEditProfile = () => {
     if (!workspaceReady || !actions.isCurrentUser(userId)) return false
     if (!localStorage.getItem("cjs_access_token")) {
@@ -1102,25 +1132,27 @@ export default function Me() {
     } else if (label === "Tải lên CV PDF") {
       setTab("CV ứng tuyển")
     } else if (label === "Thông tin liên hệ") {
-      window.location.hash = "#/account"
+      navigate("#/account")
     }
   }
 
   const renderSkillsCard = () => (
-    <Card
-      title="Kỹ năng & Mức độ thành thạo"
-      aside={
-        skillsSaved ? (
-          <span role="status" className="rounded-full bg-mint px-3 py-1 text-xs font-semibold text-[#12793a]">
+    <Card className="!p-4 sm:!p-6">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h2 className="border-l-[3px] border-brand pl-3 font-display text-lg leading-snug font-bold tracking-tight text-navy sm:text-xl">
+          Kỹ năng &amp; Mức độ thành thạo
+        </h2>
+        {skillsSaved ? (
+          <span role="status" className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800">
             ✓ Đã lưu kỹ năng
           </span>
         ) : (
-          <span className="rounded-full bg-sky px-3 py-1 text-xs font-semibold text-brand">
+          <span className="rounded-full bg-sky/60 px-3 py-1 text-xs font-semibold text-brand-deep">
             {selectedSkills.length} kỹ năng
           </span>
-        )
-      }
-    >
+        )}
+      </div>
+
       {(skillsError || skillOptionsError) && (
         <p
           role="alert"
@@ -1141,103 +1173,99 @@ export default function Me() {
       )}
 
       {selectedSkills.length > 0 ? (
-        <ul className="flex flex-wrap gap-2.5">
-          {selectedSkills.map((s) => (
-            <li
-              key={s.skillId}
-              className="inline-flex max-w-full flex-wrap items-center gap-2 rounded-2xl border border-rule bg-snow/85 py-1.5 pl-3.5 pr-2 shadow-2xs transition hover:border-brand/40"
-            >
-              <span className="font-display text-sm font-bold text-navy">{s.name}</span>
-              <select
-                aria-label={`Mức độ kỹ năng ${s.name}`}
-                value={s.proficiencyLevel ?? ""}
-                disabled={savingSkills}
-                onChange={(e) =>
-                  handleUpdateSkillProficiency(
-                    s.skillId,
-                    e.target.value === "" ? null : (e.target.value as ProficiencyLevel),
-                  )
-                }
-                className={`cursor-pointer rounded-xl border-0 px-2.5 py-1 text-xs font-bold focus:outline-none disabled:cursor-not-allowed disabled:opacity-60 ${
-                  s.proficiencyLevel ? proficiencyBadgeStyles[s.proficiencyLevel] : "bg-mist text-ink-soft"
-                }`}
+        <ul role="list" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,14.5rem),1fr))] gap-3">
+          {selectedSkills.map((skill) => {
+            const levelIndex = skill.proficiencyLevel ? proficiencyLevels.indexOf(skill.proficiencyLevel) : -1
+            return (
+              <li
+                key={skill.skillId}
+                className="min-w-0 rounded-2xl border border-rule/80 bg-linear-to-b from-white to-snow/65 p-3.5"
               >
-                <option value="BEGINNER">Cơ bản</option>
-                <option value="INTERMEDIATE">Trung bình</option>
-                <option value="ADVANCED">Thành thạo</option>
-                <option value="">Chưa chọn</option>
-              </select>
-              <button
-                type="button"
-                disabled={savingSkills}
-                aria-label={`Xóa kỹ năng ${s.name}`}
-                title={`Xóa kỹ năng ${s.name}`}
-                onClick={() => handleRemoveSkill(s.skillId)}
-                className="grid size-6 shrink-0 place-items-center rounded-lg text-ink-soft transition hover:bg-danger/10 hover:text-danger disabled:opacity-40"
-              >
-                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="size-3.5">
-                  <path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" />
-                </svg>
-              </button>
-            </li>
-          ))}
+                <div className="flex items-start justify-between gap-2.5">
+                  <h3 className="min-w-0 py-1 text-sm leading-5 font-semibold wrap-anywhere text-navy">
+                    {skill.name}
+                  </h3>
+                  <button
+                    type="button"
+                    disabled={savingSkills}
+                    aria-label={`Xóa kỹ năng ${skill.name}`}
+                    title={`Xóa kỹ năng ${skill.name}`}
+                    onClick={() => handleRemoveSkill(skill.skillId)}
+                    className="grid size-8 shrink-0 place-items-center rounded-lg text-ink-soft transition-colors hover:bg-danger/10 hover:text-danger disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2" className="size-3.5">
+                      <path d="M5 5l10 10M15 5L5 15" strokeLinecap="round" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2.5">
+                  <span aria-hidden="true" className="flex shrink-0 items-center gap-1">
+                    {proficiencyLevels.map((level, index) => (
+                      <span
+                        key={level}
+                        className={`h-1.5 w-3.5 rounded-full ${index <= levelIndex ? "bg-brand" : "bg-rule"}`}
+                      />
+                    ))}
+                  </span>
+                  <SkillSelect
+                    ariaLabel={`Mức độ kỹ năng ${skill.name}`}
+                    searchLabel="Tìm mức độ"
+                    options={proficiencyOptions}
+                    value={skill.proficiencyLevel ?? ""}
+                    disabled={savingSkills}
+                    onChange={(level) => handleUpdateSkillProficiency(skill.skillId, level || null)}
+                    className={`min-h-8 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                      skill.proficiencyLevel ? proficiencyBadgeStyles[skill.proficiencyLevel] : "border-rule bg-white text-ink-soft"
+                    }`}
+                  />
+                </div>
+              </li>
+            )
+          })}
         </ul>
       ) : (
-        <p className="text-sm text-ink-soft">
-          Chưa có kỹ năng nào được gắn vào hồ sơ. Hãy chọn kỹ năng và mức độ thành thạo bên dưới.
+        <p className="rounded-2xl border border-dashed border-rule px-4 py-4 text-sm text-ink-soft">
+          Chưa thêm kỹ năng nào vào hồ sơ.
         </p>
       )}
 
-      <div className="mt-5 rounded-2xl border border-rule/80 bg-snow/60 p-4">
-        <div className="mb-3 flex items-center gap-2">
-          <span className="grid size-6 place-items-center rounded-lg bg-sky text-xs font-bold text-brand">⚡</span>
-          <p className="text-xs font-bold uppercase tracking-wider text-navy">
-            Thêm kỹ năng mới vào hồ sơ
-          </p>
-        </div>
-
+      <div className="@container mt-5 rounded-2xl border border-rule/80 bg-snow p-3.5 sm:p-4">
         <form
           onSubmit={handleAddSkillFromCatalog}
-          className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_160px_auto]"
+          className="grid min-w-0 gap-3 @min-[28rem]:grid-cols-[minmax(0,1fr)_auto_auto]"
         >
-          <div className="relative">
-            <select
-              aria-label="Chọn kỹ năng từ danh mục"
-              value={selectedSkillId}
-              disabled={loadingSkillOptions || Boolean(skillOptionsError) || savingSkills}
-              onChange={(e) => setSelectedSkillId(e.target.value)}
-              className="w-full rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm font-medium text-navy focus:border-brand focus:outline-none"
-            >
-              <option value="">
-                {loadingSkillOptions ? "Đang tải danh mục..." : "-- Chọn kỹ năng từ danh mục --"}
-              </option>
-              {availableSkillChoices.map((opt) => (
-                <option key={opt.skillId} value={opt.skillId}>
-                  {opt.name}
-                  {opt.description ? ` — ${opt.description}` : ""}
-                </option>
-              ))}
-            </select>
-          </div>
+          <SkillSelect
+            label="Kỹ năng"
+            ariaLabel="Chọn kỹ năng từ danh mục"
+            searchLabel="Tìm kỹ năng"
+            placeholder={loadingSkillOptions ? "Đang tải danh mục..." : "Chọn kỹ năng từ danh mục"}
+            options={availableSkillChoices.map((option) => ({
+              value: String(option.skillId),
+              label: option.name,
+              description: option.description,
+            }))}
+            value={selectedSkillId}
+            disabled={loadingSkillOptions || Boolean(skillOptionsError) || savingSkills}
+            onChange={setSelectedSkillId}
+            minPopupWidth={360}
+            className={skillFieldClassName}
+          />
 
-          <select
-            aria-label="Mức độ thành thạo"
+          <SkillSelect
+            label="Mức độ thành thạo"
+            ariaLabel="Mức độ thành thạo"
+            searchLabel="Tìm mức độ"
+            options={proficiencyOptions}
             value={selectedProficiency}
-            onChange={(e) =>
-              setSelectedProficiency(e.target.value as "" | ProficiencyLevel)
-            }
-            className="rounded-xl border border-rule bg-white px-3.5 py-2.5 text-sm font-medium text-navy focus:border-brand focus:outline-none"
-          >
-            <option value="BEGINNER">Cơ bản</option>
-            <option value="INTERMEDIATE">Trung bình</option>
-            <option value="ADVANCED">Thành thạo</option>
-            <option value="">Không chỉ định</option>
-          </select>
+            onChange={setSelectedProficiency}
+            className={skillFieldClassName}
+          />
 
           <Button
             type="submit"
             disabled={savingSkills || loadingSkillOptions || Boolean(skillOptionsError) || !selectedSkillId}
-            className="whitespace-nowrap !px-5 !py-2.5"
+            className="h-11 self-end !rounded-xl !px-4 !py-2 whitespace-nowrap"
           >
             {savingSkills ? "Đang lưu..." : "+ Thêm kỹ năng"}
           </Button>
@@ -1723,67 +1751,74 @@ export default function Me() {
         </ul>
       </Card>
 
-      <Card
-        title="CV hiện hành"
-        aside={
-          <button
-            type="button"
-            onClick={() => setTab("CV ứng tuyển")}
-            className="text-xs font-bold text-brand hover:underline"
-          >
-            Chi tiết →
-          </button>
-        }
-      >
-        {currentCv ? (
-          <div className="space-y-3">
-            <div className="flex items-center gap-3 rounded-2xl border border-rule bg-snow/80 p-3">
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-peach text-xs font-extrabold text-[#b4531a]">
-                PDF
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-bold text-navy">
-                  {currentCv.originalFileName || "CV_Hien_Hanh.pdf"}
-                </p>
-                <p className="text-[11px] font-semibold text-[#12793a]">
-                  ✓ Đang sử dụng để ứng tuyển
-                </p>
+      <Card className="overflow-hidden !p-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rule/70 bg-linear-to-br from-snow to-sky/60 p-4 sm:px-5">
+          <h2 className="border-l-[3px] border-brand pl-2.5 font-display text-lg leading-snug font-bold text-navy">
+            CV hiện hành
+          </h2>
+          {currentCv && (
+            <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-800">
+              <span aria-hidden="true" className="size-1.5 rounded-full bg-emerald-600" />
+              Đang sử dụng
+            </span>
+          )}
+        </div>
+
+        <div className="p-4 sm:p-5">
+          {currentCv ? (
+            <div className="space-y-3">
+              <div className="flex min-w-0 items-start gap-3 rounded-2xl border border-rule/80 bg-snow p-3">
+                <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-rule bg-white text-[11px] font-bold text-brand">
+                  PDF
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm leading-5 font-semibold wrap-anywhere text-navy">
+                    {currentCv.originalFileName || "CV_Hien_Hanh.pdf"}
+                  </p>
+                  {currentCv.uploadedAtUtc && (
+                    <p className="mt-1 text-xs leading-5 text-ink-soft">
+                      Tải lên {formatUtcDateTimeVi(currentCv.uploadedAtUtc)}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  disabled={openingCvAccess !== null || cvBusy}
+                  onClick={() => handleOpenCvAccess(false)}
+                  className="min-h-10 !rounded-xl !px-2.5 !py-2 !text-xs"
+                >
+                  {openingCvAccess === "view" ? "Đang mở..." : "Xem CV"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setTab("CV ứng tuyển")}
+                  className="min-h-10 !rounded-xl !px-2.5 !py-2 !text-xs"
+                >
+                  Quản lý
+                </Button>
               </div>
             </div>
-            <div className="flex gap-2">
+          ) : (
+            <div className="space-y-3">
+              <div className="rounded-2xl border border-dashed border-rule bg-snow px-3.5 py-3">
+                <p className="text-sm font-semibold text-navy">Bạn chưa tải lên CV</p>
+                <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                  Chọn tệp PDF tối đa {MAX_CV_BYTES / (1024 * 1024)} MB để dùng khi ứng tuyển.
+                </p>
+              </div>
               <Button
                 type="button"
-                variant="ghost"
-                disabled={openingCvAccess !== null || cvBusy}
-                onClick={() => handleOpenCvAccess(false)}
-                className="flex-1 !px-3 !py-1.5 !text-xs"
-              >
-                {openingCvAccess === "view" ? "Đang mở..." : "Xem CV"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={cvBusy}
                 onClick={() => setTab("CV ứng tuyển")}
-                className="flex-1 !px-3 !py-1.5 !text-xs"
+                className="min-h-10 w-full !rounded-xl !px-3 !py-2 !text-xs"
               >
-                Quản lý
+                Tải lên CV
               </Button>
             </div>
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-rule bg-snow/60 p-4 text-center">
-            <p className="text-xs font-semibold text-navy">Bạn chưa tải lên CV PDF</p>
-            <p className="mt-1 text-[11px] text-ink-soft">Bổ sung CV để ứng tuyển nhanh hơn.</p>
-            <Button
-              type="button"
-              onClick={() => setTab("CV ứng tuyển")}
-              className="mt-3 !px-4 !py-1.5 !text-xs"
-            >
-              Tải lên ngay →
-            </Button>
-          </div>
-        )}
+          )}
+        </div>
       </Card>
     </aside>
   )
