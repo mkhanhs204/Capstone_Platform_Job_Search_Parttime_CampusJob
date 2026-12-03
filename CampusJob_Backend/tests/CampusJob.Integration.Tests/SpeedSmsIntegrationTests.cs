@@ -13,7 +13,7 @@ namespace CampusJob.Integration.Tests;
 
 public class SpeedSmsIntegrationTests
 {
-    private const string TestAccessToken = "your-speedsms-access-token";
+    private const string TestAccessToken = "test-speedsms-access-token";
 
     [Fact]
     public async Task SendSmsAsync_ShouldPostToSpeedSmsEndpoint_WithBasicAuthAndPayload()

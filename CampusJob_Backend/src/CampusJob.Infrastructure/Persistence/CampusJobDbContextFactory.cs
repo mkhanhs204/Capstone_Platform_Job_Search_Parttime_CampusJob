@@ -8,7 +8,8 @@ public class CampusJobDbContextFactory : IDesignTimeDbContextFactory<CampusJobDb
     public CampusJobDbContext CreateDbContext(string[] args)
     {
         var connectionString = Environment.GetEnvironmentVariable("ConnectionStrings__MyCnn")
-            ?? "Server=localhost;Port=3306;Database=campusjob;Uid=root;Pwd=sa123;Charset=utf8mb4;";
+            ?? Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+            ?? "Server=localhost;Port=3306;Database=campusjob;Uid=root;Pwd=your-mysql-password;Charset=utf8mb4;";
 
         var optionsBuilder = new DbContextOptionsBuilder<CampusJobDbContext>();
         optionsBuilder.UseMySql(

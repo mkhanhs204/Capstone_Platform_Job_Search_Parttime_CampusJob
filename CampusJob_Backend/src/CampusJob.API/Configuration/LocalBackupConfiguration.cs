@@ -19,6 +19,13 @@ public static class LocalBackupConfiguration
         sources.Insert(insertAt, new JsonConfigurationSource
         {
             FileProvider = builder.Environment.ContentRootFileProvider,
+            Path = "appsettings.local.json",
+            Optional = true,
+            ReloadOnChange = false
+        });
+        sources.Insert(insertAt + 1, new JsonConfigurationSource
+        {
+            FileProvider = builder.Environment.ContentRootFileProvider,
             Path = "appsettings.Backup.local.json",
             Optional = true,
             ReloadOnChange = false

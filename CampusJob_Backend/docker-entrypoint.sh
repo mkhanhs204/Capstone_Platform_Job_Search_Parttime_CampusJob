@@ -10,7 +10,7 @@ if [ "$CREDS_FILE" = "/tmp/campusjob-mysql.cnf" ]; then
     DB_HOST_VAL="${DB_HOST:-host.docker.internal}"
     DB_PORT_VAL="${DB_PORT:-3306}"
     DB_USER_VAL="${DB_USER:-root}"
-    DB_PASS_VAL="${DB_PASSWORD:-sa123}"
+    DB_PASS_VAL="${DB_PASSWORD:-}"
     DB_SSL_MODE="${DB_SSL_MODE:-PREFERRED}"
 
     escape_val() {
