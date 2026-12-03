@@ -39,7 +39,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
   int? _selectedShiftId;
   int? _selectedRecurringShiftId;
   String _selectedStatus = 'ALL';
-  String _sortBy = 'NEWEST'; // NEWEST | AI_SCORE | RATING
+  String _sortBy = 'AI_SCORE';
   final Set<int> _selectedCriterionIds = <int>{};
   String _matchMode = 'AND';
   bool _onlyRequiredMatched = false;
@@ -54,6 +54,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
   String? _scopedError;
   int _scopedTotalCount = 0;
   int _scopedPage = 1;
+  int _scopedRequestVersion = 0;
 
   bool get _scopedHasMore => _scopedCandidates.length < _scopedTotalCount;
 
@@ -82,8 +83,8 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
   ];
 
   static const List<({String key, String label})> _sortOptions = [
-    (key: 'NEWEST', label: 'Mới nhất'),
     (key: 'AI_SCORE', label: 'Điểm AI cao nhất'),
+    (key: 'NEWEST', label: 'Mới nhất'),
     (key: 'RATING', label: 'Đánh giá cao nhất'),
   ];
 
@@ -108,37 +109,12 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
   Future<void> _loadData() async {
     final rec = context.read<RecruiterProvider>();
     if (_isScoped && _selectedJobId != null) {
-      setState(() {
-        _scopedLoading = true;
-        _scopedError = null;
-        _scopedPage = 1;
-      });
-      final results = await Future.wait<dynamic>([
-        rec.fetchJobManageDetailScoped(_selectedJobId!),
-        rec.fetchCandidatesScoped(
-          jobId: _selectedJobId!,
-          shiftId: _selectedShiftId,
-          recurringShiftId: _selectedRecurringShiftId,
-          status: _selectedStatus,
-          keyword: _searchController.text,
-          matchedCriterionIds: _selectedCriterionIds.toList(),
-          matchMode: _matchMode,
-          onlyRequiredCriteriaMatched: _onlyRequiredMatched,
-          pageNumber: 1,
-          fallbackJobTitle: widget.initialJobTitle ?? '',
-        ),
-      ]);
-      if (!mounted) return;
-      final jobDetail = results[0] as RecruiterJobDetailDto?;
-      final candRes = results[1]
-          as ({List<RecruiterCandidateItemDto> items, int totalCount, String? error});
-      setState(() {
-        _scopedLoading = false;
-        if (jobDetail != null) _scopedJobDetail = jobDetail;
-        _scopedCandidates = candRes.items;
-        _scopedTotalCount = candRes.totalCount;
-        _scopedError = candRes.error;
-      });
+      final jobDetailRequest = rec.fetchJobManageDetailScoped(_selectedJobId!);
+      await _reloadCandidates();
+      final jobDetail = await jobDetailRequest;
+      if (mounted && jobDetail != null) {
+        setState(() => _scopedJobDetail = jobDetail);
+      }
       return;
     }
 
@@ -155,6 +131,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
           recurringShiftId: _selectedRecurringShiftId,
           status: _selectedStatus,
           keyword: _searchController.text,
+          sortBy: _sortBy,
           matchedCriterionIds: _selectedCriterionIds.toList(),
           matchMode: _matchMode,
           onlyRequiredCriteriaMatched: _onlyRequiredMatched,
@@ -165,6 +142,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
         jobId: null,
         status: _selectedStatus,
         keyword: _searchController.text,
+        sortBy: _sortBy,
       );
     }
   }
@@ -172,8 +150,10 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
   Future<void> _reloadCandidates() async {
     final rec = context.read<RecruiterProvider>();
     if (_isScoped && _selectedJobId != null) {
+      final requestVersion = ++_scopedRequestVersion;
       setState(() {
         _scopedLoading = true;
+        _scopedLoadingMore = false;
         _scopedError = null;
         _scopedPage = 1;
       });
@@ -183,13 +163,14 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
         recurringShiftId: _selectedRecurringShiftId,
         status: _selectedStatus,
         keyword: _searchController.text,
+        sortBy: _sortBy,
         matchedCriterionIds: _selectedCriterionIds.toList(),
         matchMode: _matchMode,
         onlyRequiredCriteriaMatched: _onlyRequiredMatched,
         pageNumber: 1,
         fallbackJobTitle: widget.initialJobTitle ?? '',
       );
-      if (!mounted) return;
+      if (!mounted || requestVersion != _scopedRequestVersion) return;
       setState(() {
         _scopedLoading = false;
         _scopedCandidates = candRes.items;
@@ -205,6 +186,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
       recurringShiftId: _selectedRecurringShiftId,
       status: _selectedStatus,
       keyword: _searchController.text,
+      sortBy: _sortBy,
       matchedCriterionIds: _selectedCriterionIds.toList(),
       matchMode: _matchMode,
       onlyRequiredCriteriaMatched: _onlyRequiredMatched,
@@ -219,6 +201,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
         !_scopedHasMore) {
       return;
     }
+    final requestVersion = _scopedRequestVersion;
     setState(() => _scopedLoadingMore = true);
     final nextPage = _scopedPage + 1;
     final res = await context.read<RecruiterProvider>().fetchCandidatesScoped(
@@ -227,13 +210,14 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
           recurringShiftId: _selectedRecurringShiftId,
           status: _selectedStatus,
           keyword: _searchController.text,
+          sortBy: _sortBy,
           matchedCriterionIds: _selectedCriterionIds.toList(),
           matchMode: _matchMode,
           onlyRequiredCriteriaMatched: _onlyRequiredMatched,
           pageNumber: nextPage,
           fallbackJobTitle: widget.initialJobTitle ?? '',
         );
-    if (!mounted) return;
+    if (!mounted || requestVersion != _scopedRequestVersion) return;
     setState(() {
       _scopedLoadingMore = false;
       if (res.error == null) {
@@ -482,11 +466,6 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
         ),
       ),
     ).then((_) => _loadData());
-  }
-
-  static double _aiScoreRatio(RecruiterCandidateItemDto c) {
-    if (c.totalCriteriaCount <= 0) return -1;
-    return c.matchedCriteriaCount / c.totalCriteriaCount;
   }
 
   Future<void> _showAdvancedFiltersSheet(RecruiterProvider rec) async {
@@ -989,14 +968,12 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
     final groups = groupCandidateApplications(activeCandidates);
     if (_sortBy == 'AI_SCORE') {
       groups.sort((a, b) {
-        final ratioCmp =
-            _aiScoreRatio(b.primary).compareTo(_aiScoreRatio(a.primary));
-        if (ratioCmp != 0) return ratioCmp;
-        final matchedCmp = b.primary.matchedCriteriaCount
-            .compareTo(a.primary.matchedCriteriaCount);
-        if (matchedCmp != 0) return matchedCmp;
-        return (b.primary.averageRating ?? 0)
-            .compareTo(a.primary.averageRating ?? 0);
+        final scoreComparison = (b.aiMatchPercentage ?? -1)
+            .compareTo(a.aiMatchPercentage ?? -1);
+        if (scoreComparison != 0) return scoreComparison;
+        final timeComparison = b.maxAppliedAtUtc.compareTo(a.maxAppliedAtUtc);
+        if (timeComparison != 0) return timeComparison;
+        return b.primary.applicationId.compareTo(a.primary.applicationId);
       });
     } else if (_sortBy == 'RATING') {
       groups.sort((a, b) => (b.primary.averageRating ?? 0)
@@ -1158,9 +1135,13 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                           ),
                           const SizedBox(width: 6),
                           RecruiterSortIconButton(
+                            defaultKey: 'AI_SCORE',
                             selectedKey: _sortBy,
                             options: _sortOptions,
-                            onChanged: (next) => setState(() => _sortBy = next),
+                            onChanged: (next) {
+                              setState(() => _sortBy = next);
+                              _reloadCandidates();
+                            },
                           ),
                         ],
                       ),
@@ -1435,6 +1416,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                       (context, index) {
                         final group = groups[index];
                         final c = group.primary;
+                        final score = group.aiMatchPercentage;
                         final isExpanded =
                             _expandedGroupKeys.contains(group.groupKey);
                         final visibleApps = isExpanded
@@ -1538,11 +1520,12 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                         deadline: c.deadline,
                                       ),
                                     ),
-                                  if (c.totalCriteriaCount > 0)
+                                  if (score != null || c.totalCriteriaCount > 0)
                                     _MetaPill(
                                       icon: CupertinoIcons.sparkles,
-                                      text:
-                                          'AI đạt ${c.matchedCriteriaCount}/${c.totalCriteriaCount}',
+                                      text: score == null
+                                          ? 'AI chưa có điểm'
+                                          : 'AI phù hợp ${formatAiMatchPercentage(score)}',
                                       bg: RecruiterPalette.brandSoft,
                                       fg: RecruiterPalette.brand,
                                     ),

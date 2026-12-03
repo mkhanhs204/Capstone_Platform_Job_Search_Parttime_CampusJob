@@ -191,6 +191,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                                 ApplicationId = app.Id,
                                 CriterionId = criterion.Id,
                                 MatchStatus = eval.MatchStatus,
+                                MatchPercentage = CalculateCriterionPercentage(eval),
                                 AiReason = reason.Length > 1000 ? reason[..1000] : reason,
                                 EvaluatedAtUtc = evaluatedAtUtc
                             });
@@ -202,6 +203,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                                 ApplicationId = app.Id,
                                 CriterionId = criterion.Id,
                                 MatchStatus = CriteriaMatchStatus.Unknown,
+                                MatchPercentage = 0m,
                                 AiReason = "Chưa đủ thông tin minh chứng trong hồ sơ để kết luận tiêu chí này.",
                                 EvaluatedAtUtc = evaluatedAtUtc
                             });
@@ -457,6 +459,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                             ApplicationId = app.Id,
                             CriterionId = criterion.Id,
                             MatchStatus = eval.MatchStatus,
+                            MatchPercentage = CalculateCriterionPercentage(eval),
                             AiReason = reason.Length > 1000 ? reason[..1000] : reason,
                             EvaluatedAtUtc = evaluatedAtUtc
                         });
@@ -468,6 +471,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                             ApplicationId = app.Id,
                             CriterionId = criterion.Id,
                             MatchStatus = CriteriaMatchStatus.Unknown,
+                            MatchPercentage = 0m,
                             AiReason = "Chưa đủ thông tin minh chứng trong toàn bộ hồ sơ để kết luận tiêu chí này.",
                             EvaluatedAtUtc = evaluatedAtUtc
                         });
@@ -500,6 +504,29 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
                 return Result<bool>.Success(false);
             }
+        }
+
+        private static decimal CalculateCriterionPercentage(CandidateCriterionEvaluation evaluation)
+        {
+            var percentage = evaluation.MatchStatus switch
+            {
+                CriteriaMatchStatus.Match => Math.Clamp(evaluation.MatchPercentage ?? 100m, 60m, 100m),
+                CriteriaMatchStatus.NoMatch => Math.Clamp(evaluation.MatchPercentage ?? 0m, 0m, 59m),
+                _ => 0m
+            };
+
+            // Apply the same scale to valid IELTS bands across candidates evaluated in separate requests.
+            if (evaluation.CandidateIeltsBand is decimal band && band is >= 0 and <= 9 && band % 0.5m == 0)
+            {
+                percentage = evaluation.MatchStatus switch
+                {
+                    CriteriaMatchStatus.Match => 60m + 40m * band / 9m,
+                    CriteriaMatchStatus.NoMatch => 59m * band / 9m,
+                    _ => 0m
+                };
+            }
+
+            return Math.Round(percentage, 2, MidpointRounding.AwayFromZero);
         }
 
         private static CandidateEvaluationInput BuildTextOnlyFallbackInput(

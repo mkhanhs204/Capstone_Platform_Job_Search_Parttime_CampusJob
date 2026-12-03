@@ -1,13 +1,96 @@
+using System.Data;
+using System.Data.Common;
+using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 
 namespace CampusJob.Integration.Tests;
 
 public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase database)
     : IClassFixture<ApplicationMySqlTestDatabase>
 {
+    [Theory]
+    [InlineData(RecruiterCandidateSort.AiScore, "`match_percentage`", "DESC")]
+    [InlineData(RecruiterCandidateSort.Newest, "`applied_at`", "DESC")]
+    [InlineData(RecruiterCandidateSort.Oldest, "`applied_at`", "`id`")]
+    [InlineData(RecruiterCandidateSort.Rating, "AVG(", "DESC")]
+    [InlineData(RecruiterCandidateSort.Completed, "COUNT(", "DESC")]
+    public async Task SortsCandidatePagesInMySql(RecruiterCandidateSort sort, string orderColumn, string orderSuffix)
+    {
+        var commands = new CaptureCommands();
+        var options = new DbContextOptionsBuilder<CampusJobDbContext>()
+            .UseMySql("Server=localhost;Database=unused;User=test;", new MySqlServerVersion(new Version(8, 0, 21)),
+                mysql => mysql.UseNetTopologySuite())
+            .AddInterceptors(new OfflineConnection(), commands)
+            .Options;
+        await using var context = new CampusJobDbContext(options);
+        var repository = new ApplicationRepository(context);
+
+        await Assert.ThrowsAsync<PageSqlCapturedException>(() => repository.GetJobCandidatesPagedAsync(
+            1, null, null, null, null, false, null, 2, 1, default, null, null, sort));
+
+        Assert.Equal(2, commands.Sql.Count);
+        var pageSql = commands.Sql[1];
+        var orderStart = pageSql.IndexOf("ORDER BY", StringComparison.OrdinalIgnoreCase);
+        var limitStart = pageSql.IndexOf("LIMIT", StringComparison.OrdinalIgnoreCase);
+        Assert.True(orderStart >= 0 && orderStart < limitStart, pageSql);
+        var orderClause = pageSql[orderStart..limitStart];
+        Assert.Contains(orderColumn, orderClause, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(orderSuffix, orderClause, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("APPLY", pageSql, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [ApplicationMySqlFact]
+    public async Task RanksCandidatesByAiPercentageBeforePaging()
+    {
+        var scenario = await database.SeedAsync();
+        var otherSeeker = await database.SeedAsync();
+        await using var context = database.Context();
+        var criterion = await context.JobCandidateCriteria.SingleAsync(item => item.JobId == scenario.JobId);
+
+        CampusJob.Domain.Entities.Application AddCandidate(string owner, long shift, int hoursAfterNow,
+            AiScreeningTaskStatus screeningStatus, decimal percentage)
+        {
+            var application = new CampusJob.Domain.Entities.Application
+            {
+                JobId = scenario.JobId,
+                JobTimeSlotId = shift,
+                JobSeekerId = owner,
+                AppliedAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(hoursAfterNow),
+                AiScreeningTask = new AiScreeningTask { Status = screeningStatus },
+                ApplicationCriteriaResults =
+                [
+                    new ApplicationCriteriaResult
+                    {
+                        CriterionId = criterion.Id,
+                        MatchStatus = CriteriaMatchStatus.Match,
+                        MatchPercentage = percentage
+                    }
+                ]
+            };
+            context.Applications.Add(application);
+            return application;
+        }
+
+        var top = AddCandidate(scenario.Owner, scenario.FirstShift, 0, AiScreeningTaskStatus.Completed, 100m);
+        var second = AddCandidate(otherSeeker.Owner, scenario.FirstShift, 1, AiScreeningTaskStatus.Completed, 94.44m);
+        var pending = AddCandidate(scenario.Owner, scenario.AdjacentShift, 2, AiScreeningTaskStatus.Pending, 100m);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var repository = new ApplicationRepository(context);
+        foreach (var (page, expectedId) in new[] { (1, top.Id), (2, second.Id), (3, pending.Id) })
+        {
+            var (items, total) = await repository.GetJobCandidatesPagedAsync(scenario.JobId, null, null, null, page, 1);
+            Assert.Equal(3, total);
+            Assert.Equal(expectedId, Assert.Single(items).Id);
+        }
+    }
+
     [ApplicationMySqlFact]
     public async Task FiltersByModerationBeforeCountingAndPaging()
     {
@@ -81,4 +164,34 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
         Assert.Contains(atEnd, job => job.Id == specific.Id);
         Assert.Contains(atEnd, job => job.Id == recurring.Id);
     }
+
+    private sealed class OfflineConnection : DbConnectionInterceptor
+    {
+        public override ValueTask<InterceptionResult> ConnectionOpeningAsync(
+            DbConnection connection, ConnectionEventData eventData, InterceptionResult result,
+            CancellationToken cancellationToken = default) =>
+            ValueTask.FromResult(InterceptionResult.Suppress());
+    }
+
+    private sealed class CaptureCommands : DbCommandInterceptor
+    {
+        public List<string> Sql { get; } = [];
+
+        public override ValueTask<InterceptionResult<DbDataReader>> ReaderExecutingAsync(
+            DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
+            CancellationToken cancellationToken = default)
+        {
+            Sql.Add(command.CommandText);
+            if (Sql.Count > 1)
+                throw new PageSqlCapturedException();
+
+            var table = new DataTable();
+            table.Columns.Add("id", typeof(int));
+            table.Rows.Add(0);
+
+            return ValueTask.FromResult(InterceptionResult<DbDataReader>.SuppressWithResult(table.CreateDataReader()));
+        }
+    }
+
+    private sealed class PageSqlCapturedException : Exception;
 }
