@@ -62,6 +62,39 @@ public class ProcessAiScreeningTasksHandlerTests
         Assert.Equal(0, harness.EvaluationClient.Calls);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Screening_UsesTheIeltsBandToRankCandidatesWhoBothMatch(bool manualReevaluation)
+    {
+        async Task<decimal?> ScreenCandidateAsync(decimal band)
+        {
+            var harness = new ScreeningTestHarness();
+            var app = harness.SeedPendingApplicationWithCriteria(coverLetter: $"IELTS Speaking {band:0.0}.");
+            app.Job!.JobCandidateCriteria =
+            [
+                new JobCandidateCriterion
+                {
+                    Id = 101, JobId = app.JobId, CriterionName = "Tiếng Anh", CriterionValue = "Giao tiếp", IsRequired = true
+                }
+            ];
+            harness.EvaluationClient.NextResult =
+            [
+                new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đáp ứng tiếng Anh giao tiếp.", 100m, band)
+            ];
+
+            if (manualReevaluation)
+                Assert.True((await harness.Handler.ReEvaluateApplicationAsync(app.Id)).Value);
+            else
+                Assert.Equal(1, (await harness.Handler.HandleAsync("worker-1")).Value);
+
+            return Assert.Single(harness.Repository.GetSavedResults(app.Id)).MatchPercentage;
+        }
+
+        Assert.Equal(100m, await ScreenCandidateAsync(9.0m));
+        Assert.Equal(97.78m, await ScreenCandidateAsync(8.5m));
+    }
+
     [Fact]
     public async Task HandleAsync_HappyPath_ShouldEvaluateAndPersistCriteriaResults_AndMarkTaskCompleted_WithoutChangingApplicationStatus()
     {
@@ -117,7 +150,7 @@ public class ProcessAiScreeningTasksHandlerTests
 
         harness.EvaluationClient.NextResult =
         [
-            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đã cập nhật: TOEIC 800."),
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đã cập nhật: TOEIC 800.", 87.5m),
             new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, "Đã có 1 năm kinh nghiệm Barista.")
         ];
 
@@ -129,6 +162,7 @@ public class ProcessAiScreeningTasksHandlerTests
 
         var updated101 = Assert.Single(savedResults, r => r.CriterionId == 101);
         Assert.Equal(CriteriaMatchStatus.Match, updated101.MatchStatus);
+        Assert.Equal(87.5m, updated101.MatchPercentage);
         Assert.Equal("Đã cập nhật: TOEIC 800.", updated101.AiReason);
     }
 
@@ -615,6 +649,7 @@ public class ProcessAiScreeningTasksHandlerTests
                 if (existing is not null)
                 {
                     existing.MatchStatus = item.MatchStatus;
+                    existing.MatchPercentage = item.MatchPercentage;
                     existing.AiReason = item.AiReason;
                     existing.EvaluatedAtUtc = item.EvaluatedAtUtc;
                 }
@@ -625,6 +660,7 @@ public class ProcessAiScreeningTasksHandlerTests
                         ApplicationId = applicationId,
                         CriterionId = item.CriterionId,
                         MatchStatus = item.MatchStatus,
+                        MatchPercentage = item.MatchPercentage,
                         AiReason = item.AiReason,
                         EvaluatedAtUtc = item.EvaluatedAtUtc
                     });

@@ -27,7 +27,9 @@ public sealed record CandidateEvaluationInput(
 public sealed record CandidateCriterionEvaluation(
     long CriterionId,
     CriteriaMatchStatus MatchStatus,
-    string AiReason);
+    string AiReason,
+    decimal? MatchPercentage = null,
+    decimal? CandidateIeltsBand = null);
 
 public interface ICandidateEvaluationClient
 {

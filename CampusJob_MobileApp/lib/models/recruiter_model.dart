@@ -1,6 +1,26 @@
 import '../core/utils/date_formatter.dart';
 import 'job_model.dart';
 
+String formatAiMatchPercentage(double percentage) {
+  final number =
+      percentage.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  return '${number.replaceAll('.', ',')}%';
+}
+
+double? _parseAiMatchPercentage(
+  Map<String, dynamic> json,
+  int matched,
+  int total,
+) {
+  if (json.containsKey('aiMatchPercentage')) {
+    return (json['aiMatchPercentage'] as num?)?.toDouble();
+  }
+  final status = json['aiScreeningStatus']?.toString().toUpperCase();
+  return (status == 'COMPLETED' || status == '2') && total > 0
+      ? 100 * matched / total
+      : null;
+}
+
 String _normalizeStatusUpper(dynamic val, {List<String>? enumOrder, String fallback = 'PENDING'}) {
   if (val == null) return fallback;
   if (val is int && enumOrder != null && val >= 0 && val < enumOrder.length) {
@@ -915,6 +935,7 @@ class RecruiterCandidateItemDto {
   final int completedShiftsCount;
   final int noShowCount;
   final String aiScreeningStatus;
+  final double? aiMatchPercentage;
   final int matchedCriteriaCount;
   final int totalCriteriaCount;
   final bool hasCvSnapshot;
@@ -953,6 +974,7 @@ class RecruiterCandidateItemDto {
     this.completedShiftsCount = 0,
     this.noShowCount = 0,
     this.aiScreeningStatus = 'PENDING',
+    this.aiMatchPercentage,
     this.matchedCriteriaCount = 0,
     this.totalCriteriaCount = 0,
     this.hasCvSnapshot = false,
@@ -970,6 +992,9 @@ class RecruiterCandidateItemDto {
       }
       return s.toString();
     }).where((s) => s.isNotEmpty).toList();
+    final matchedCriteriaCount =
+        (json['matchedCriteriaCount'] as num?)?.toInt() ?? 0;
+    final totalCriteriaCount = (json['totalCriteriaCount'] as num?)?.toInt() ?? 0;
 
     return RecruiterCandidateItemDto(
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
@@ -999,9 +1024,10 @@ class RecruiterCandidateItemDto {
           (json['completedShiftsCount'] as num?)?.toInt() ?? 0,
       noShowCount: (json['noShowCount'] as num?)?.toInt() ?? 0,
       aiScreeningStatus: (json['aiScreeningStatus'] ?? 'PENDING').toString(),
-      matchedCriteriaCount:
-          (json['matchedCriteriaCount'] as num?)?.toInt() ?? 0,
-      totalCriteriaCount: (json['totalCriteriaCount'] as num?)?.toInt() ?? 0,
+      aiMatchPercentage:
+          _parseAiMatchPercentage(json, matchedCriteriaCount, totalCriteriaCount),
+      matchedCriteriaCount: matchedCriteriaCount,
+      totalCriteriaCount: totalCriteriaCount,
       hasCvSnapshot: json['hasCvSnapshot'] as bool? ?? false,
       hasReview: json['hasReview'] as bool? ?? false,
       skills: skillNames,
@@ -1384,6 +1410,7 @@ class RecruiterCandidateDetailDto {
   final int shiftActiveOfferedCount;
   final String appliedAtUtc;
   final String aiScreeningStatus;
+  final double? aiMatchPercentage;
   final List<String> skills;
   final List<CandidateSkillItemDto> skillItems;
   final List<CandidatePortfolioItemDto> portfolioMedia;
@@ -1437,6 +1464,7 @@ class RecruiterCandidateDetailDto {
     this.shiftActiveOfferedCount = 0,
     required this.appliedAtUtc,
     this.aiScreeningStatus = 'PENDING',
+    this.aiMatchPercentage,
     this.skills = const [],
     this.skillItems = const [],
     this.portfolioMedia = const [],
@@ -1458,6 +1486,11 @@ class RecruiterCandidateDetailDto {
     final parsedReview = rawReview is Map<String, dynamic>
         ? CandidateSubmittedReviewDto.fromJson(rawReview)
         : null;
+    final criteriaEvaluations = (json['criteriaEvaluations'] as List<dynamic>?)
+            ?.map((e) =>
+                CandidateCriterionEvalDto.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const <CandidateCriterionEvalDto>[];
 
     return RecruiterCandidateDetailDto(
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
@@ -1501,6 +1534,11 @@ class RecruiterCandidateDetailDto {
           (json['shiftActiveOfferedCount'] as num?)?.toInt() ?? 0,
       appliedAtUtc: (json['appliedAtUtc'] ?? '').toString(),
       aiScreeningStatus: (json['aiScreeningStatus'] ?? 'PENDING').toString(),
+      aiMatchPercentage: _parseAiMatchPercentage(
+        json,
+        criteriaEvaluations.where((e) => e.matchStatus == 'MATCH').length,
+        criteriaEvaluations.length,
+      ),
       skills: skillNames,
       skillItems: parsedSkillItems,
       portfolioMedia: (json['portfolioMedia'] as List<dynamic>?)
@@ -1508,11 +1546,7 @@ class RecruiterCandidateDetailDto {
                   CandidatePortfolioItemDto.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
-      criteriaEvaluations: (json['criteriaEvaluations'] as List<dynamic>?)
-              ?.map((e) =>
-                  CandidateCriterionEvalDto.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          [],
+      criteriaEvaluations: criteriaEvaluations,
       workExperiences: (json['workExperiences'] as List<dynamic>?)
               ?.map((e) =>
                   CandidateWorkExperienceDto.fromJson(e as Map<String, dynamic>))
@@ -1635,6 +1669,17 @@ class CandidateApplicationGroup {
   final String maxAppliedAtUtc;
 
   bool get isMultiShift => applications.length > 1;
+
+  double? get aiMatchPercentage {
+    double? highest;
+    for (final application in applications) {
+      final score = application.aiMatchPercentage;
+      if (score != null && (highest == null || score > highest)) {
+        highest = score;
+      }
+    }
+    return highest;
+  }
 
   const CandidateApplicationGroup({
     required this.groupKey,

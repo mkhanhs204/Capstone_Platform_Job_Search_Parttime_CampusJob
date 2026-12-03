@@ -597,20 +597,28 @@ async function run() {
       if (skillsTab) skillsTab.click();
     });
 
-    await page.waitForSelector('select[aria-label="Chọn kỹ năng từ danh mục"]', { timeout: 8000 });
-    await new Promise((r) => setTimeout(r, 1000));
+    const skillTrigger = 'button[aria-label="Chọn kỹ năng từ danh mục"]';
+    const skillPopup = '[role="dialog"][aria-label="Chọn kỹ năng từ danh mục"]:popover-open';
+    await page.waitForFunction((selector) => document.querySelector(selector)?.matches(':enabled'), { timeout: 8000 }, skillTrigger);
+    await page.click(skillTrigger);
+    await page.waitForSelector(`${skillPopup} input[role="combobox"]`, { visible: true, timeout: 8000 });
 
-    // Lấy kỹ năng đầu tiên khả dụng từ dropdown
-    const skillToSelect = await page.evaluate(() => {
-      const select = document.querySelector('select[aria-label="Chọn kỹ năng từ danh mục"]');
-      const validOptions = Array.from(select.options).filter((o) => o.value && o.value !== '');
-      return validOptions.length > 0 ? { value: validOptions[0].value, text: validOptions[0].text } : null;
+    const skillToSelect = await page.$eval(skillPopup, (popup) => {
+      const option = popup.querySelector('[role="option"]');
+      const text = option?.querySelector('span.font-semibold')?.textContent?.trim();
+      return text ? { text } : null;
     });
 
     let addedSkillName = '';
     if (skillToSelect) {
-      await page.select('select[aria-label="Chọn kỹ năng từ danh mục"]', skillToSelect.value);
-      await page.select('select[aria-label="Mức độ thành thạo"]', 'ADVANCED');
+      await page.type(`${skillPopup} input[role="combobox"]`, skillToSelect.text);
+      await page.keyboard.press('Enter');
+
+      const levelPopup = '[role="dialog"][aria-label="Mức độ thành thạo"]:popover-open';
+      await page.click('button[aria-label="Mức độ thành thạo"]');
+      await page.waitForSelector(`${levelPopup} input[role="combobox"]`, { visible: true, timeout: 8000 });
+      await page.type(`${levelPopup} input[role="combobox"]`, 'thanh thao');
+      await page.keyboard.press('Enter');
 
       await page.evaluate(() => {
         const addBtn = Array.from(document.querySelectorAll('button[type="submit"]')).find((b) =>
@@ -620,7 +628,7 @@ async function run() {
       });
 
       await new Promise((r) => setTimeout(r, 1000));
-      addedSkillName = skillToSelect.text.split('—')[0].trim();
+      addedSkillName = skillToSelect.text;
     }
 
     const skillsListAfterAdd = await page.evaluate(() => {

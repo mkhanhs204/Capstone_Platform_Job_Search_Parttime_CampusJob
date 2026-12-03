@@ -778,16 +778,24 @@ export const applicationsApi = {
   /** Load the complete owned history for one posting, including withdrawn targets. */
   async getApplicationsForJob(jobId: number, signal?: AbortSignal): Promise<SeekerApplicationSummaryDto[]> {
     if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new Error("Tin tuyển dụng không hợp lệ.")
+    return applicationsApi.getAllSeekerApplications({ jobId }, signal)
+  },
+
+  async getAllSeekerApplications(
+    filters: Pick<GetMyApplicationsParams, "jobId" | "status">,
+    signal?: AbortSignal,
+  ): Promise<SeekerApplicationSummaryDto[]> {
     const items = new Map<number, SeekerApplicationSummaryDto>()
+    const { jobId } = filters
     let pageNumber = 1
     while (true) {
       signal?.throwIfAborted()
-      const page = await applicationsApi.getSeekerApplications({ jobId, pageNumber, pageSize: 50 }, signal)
+      const page = await applicationsApi.getSeekerApplications({ ...filters, pageNumber, pageSize: 50 }, signal)
       signal?.throwIfAborted()
       if (page.pageNumber !== pageNumber || !Number.isSafeInteger(page.totalCount) || page.totalCount < 0 ||
           !Number.isSafeInteger(page.totalPages) || page.totalPages < 0 ||
-          page.items.some(item => item.jobId !== jobId || !Number.isSafeInteger(item.id) || item.id <= 0)) {
-        throw new Error("Dữ liệu ứng tuyển chưa đầy đủ. Vui lòng tải lại trước khi ứng tuyển.")
+          page.items.some(item => (jobId !== undefined && item.jobId !== jobId) || !Number.isSafeInteger(item.id) || item.id <= 0)) {
+        throw new Error("Dữ liệu ứng tuyển chưa đầy đủ. Vui lòng tải lại.")
       }
       const previousSize = items.size
       for (const item of page.items) items.set(item.id, item)
