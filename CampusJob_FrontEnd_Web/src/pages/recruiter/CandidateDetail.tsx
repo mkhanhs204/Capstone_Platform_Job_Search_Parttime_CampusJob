@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
 import { CandidateCompleteConfirmModal, CandidateNoShowModal } from "../../components/CandidateActionModals"
-import { useAutoDismiss } from "../../utils/recruiterHelpers"
+import { formatAiMatchPercentage, useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, Modal, SafeAvatar, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import ReportIncidentModal from "../../components/ReportIncidentModal"
@@ -323,7 +323,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
       // Tải danh sách các ca khác mà ứng viên này đã đăng ký trong cùng tin tuyển dụng
       recruitersApi
-        .getJobCandidates(jobId, { pageNumber: 1, pageSize: 100 })
+        .getJobCandidates(jobId, { pageNumber: 1, pageSize: 100, sortBy: "NEWEST" })
         .then((res) => {
           const sameSeeker = (res.items || [])
             .filter((item) => item.jobSeekerId === data.jobSeekerId)
@@ -601,6 +601,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "MATCH"
   ).length
   const totalCriteria = detail.criteriaEvaluations?.length || 0
+  const matchPercentage = detail.aiMatchPercentage
+  const matchPercentageLabel = matchPercentage == null ? null : formatAiMatchPercentage(matchPercentage)
 
   const birthYearAndAge = (() => {
     if (!detail.dateOfBirth) return null
@@ -769,7 +771,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 {
                   key: "AI" as const,
                   label: "Đánh giá AI",
-                  badge: totalCriteria > 0 ? `${matchedCount}/${totalCriteria}` : null,
+                  badge: matchPercentageLabel,
                   icon: (
                     <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
@@ -1006,7 +1008,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   Điểm nổi bật hồ sơ
                 </span>
               </div>
-              {totalCriteria > 0 ? (
+              {matchPercentageLabel ? (
+                <span className="rounded-full bg-sky px-2.5 py-0.5 text-[11px] font-bold text-brand">
+                  {matchPercentageLabel} phù hợp
+                </span>
+              ) : totalCriteria > 0 ? (
                 <span className="rounded-full bg-sky px-2.5 py-0.5 text-[11px] font-bold text-brand">
                   Đạt {matchedCount}/{totalCriteria} tiêu chí
                 </span>
@@ -1071,7 +1077,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "NO_MATCH"
                 ).length
                 const unknownCount = Math.max(0, totalCriteria - matchedCount - noMatchCount)
-                const matchPct = totalCriteria > 0 ? Math.round((matchedCount / totalCriteria) * 100) : 0
                 return (
                   <div className="mb-4 rounded-2xl border border-brand/20 bg-gradient-to-br from-sky/35 via-white to-indigo-50/40 p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1090,20 +1095,17 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           </span>
                         )}
                       </div>
-                      <span className="font-bold text-navy">{matchPct}% phù hợp</span>
+                      {matchPercentageLabel ? (
+                        <span className="text-sm font-bold tabular-nums text-brand">{matchPercentageLabel} phù hợp</span>
+                      ) : (
+                        <span className="font-medium text-ink-soft">Chưa có điểm phù hợp AI</span>
+                      )}
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-snow border border-rule/60">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          matchedCount === totalCriteria
-                            ? "bg-[#12793a]"
-                            : matchedCount > 0
-                            ? "bg-brand"
-                            : "bg-rose-400"
-                        }`}
-                        style={{ width: `${Math.max(matchPct, matchedCount > 0 ? 10 : 4)}%` }}
-                      />
-                    </div>
+                    {matchPercentage != null && (
+                      <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full border border-rule/60 bg-snow">
+                        <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${matchPercentage}%` }} />
+                      </div>
+                    )}
                   </div>
                 )
               })()

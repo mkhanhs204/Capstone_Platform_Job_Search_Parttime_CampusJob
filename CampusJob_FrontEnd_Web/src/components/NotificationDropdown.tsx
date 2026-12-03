@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { actions, useStore, type Notif } from "../store"
+import { navigate } from "../routing"
 
 function getNotifVisual(title: string) {
   const lower = (title || "").toLowerCase()
@@ -75,7 +76,9 @@ export function NotificationDropdown({
     }
     if (n.href) {
       setOpen(false)
-      if (n.href.startsWith("#") || n.href.startsWith("/")) {
+      if (n.href.startsWith("#/") || n.href.startsWith("/#/")) {
+        navigate(n.href)
+      } else if (n.href.startsWith("#") || n.href.startsWith("/")) {
         window.location.href = n.href
       } else {
         window.location.hash = n.href

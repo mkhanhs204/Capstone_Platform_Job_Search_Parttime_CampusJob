@@ -68,11 +68,7 @@ export function RealtimeNotificationToast() {
     const target = resolveToastTarget(currentToast)
     setVisible(false)
     setCurrentToast(null)
-    if (target.startsWith("#/")) {
-      window.location.hash = target
-    } else {
-      navigate(target)
-    }
+    navigate(target)
   }
 
   const handleClose = () => {

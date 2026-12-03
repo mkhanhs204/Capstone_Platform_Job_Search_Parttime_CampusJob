@@ -304,6 +304,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("evaluated_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+                    b.Property<decimal?>("MatchPercentage")
+                        .HasColumnType("decimal(5,2)")
+                        .HasColumnName("match_percentage");
+
                     b.Property<string>("MatchStatus")
                         .IsRequired()
                         .HasColumnType("enum('MATCH', 'NO_MATCH', 'UNKNOWN')")

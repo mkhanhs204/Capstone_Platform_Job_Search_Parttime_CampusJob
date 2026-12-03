@@ -715,7 +715,49 @@ export default function JobForm({ id }: { id?: number }) {
   const isFormReadOnly = isExistingClosedOrExpired || isLockedByApplications || isModerationRejected
   const isCoreTermsLocked = isFormReadOnly || isRestrictedChangesRequested
 
-  useUnsavedChangesGuard(!loading && !submitting && !isFormReadOnly && Boolean(title.trim() || desc.trim()))
+  const originalDraft = useRef<{ jobId: number | undefined; snapshot: string } | null>(null)
+  const draftSnapshot = JSON.stringify({
+    title,
+    categoryId: id || categoryId !== (categoriesList[0]?.id ?? 1) ? categoryId : null,
+    address,
+    latitude,
+    longitude,
+    locationOrigin,
+    isGeocodeFallback,
+    salary,
+    salaryType,
+    urgent,
+    desc,
+    req,
+    coverChanged: Boolean(coverFile) || coverRemoved,
+    deadlineDate,
+    deadlineTime,
+    scheduleMode,
+    shifts,
+    recurringShifts,
+    projectVacancies,
+    projectDeadlineDate,
+    projectDeadlineTime,
+    isRemote,
+    criteria,
+    newShift: [newShiftDate, newShiftStart, newShiftEnd, newShiftVacancies],
+    newRecurringShift: [newRecurName, newRecurDays, newRecurStart, newRecurEnd, newRecurStartDate, newRecurEndDate, newRecurVacancies],
+    newCriterion: [newCritName, newCritValue, newCritRequired],
+  })
+
+  useEffect(() => {
+    if (loading) {
+      originalDraft.current = null
+    } else if (originalDraft.current === null || originalDraft.current.jobId !== id) {
+      originalDraft.current = { jobId: id, snapshot: draftSnapshot }
+    }
+  }, [draftSnapshot, id, loading])
+
+  useUnsavedChangesGuard(
+    !loading && !submitting && !isFormReadOnly &&
+    originalDraft.current !== null && originalDraft.current.jobId === id &&
+    originalDraft.current.snapshot !== draftSnapshot,
+  )
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)

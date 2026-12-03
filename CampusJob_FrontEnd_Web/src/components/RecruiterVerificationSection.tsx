@@ -267,10 +267,26 @@ export function RecruiterVerificationSection({
   const hasBasicProfile = Boolean(companyName.trim() && companyAddress.trim())
   const existingCitizenIdMasked = summary?.citizenIdMasked || r.company.citizenIdMasked || null
 
+  const originalDraft = useRef<string | null>(null)
+  const draftSnapshot = JSON.stringify([
+    contactPersonName, contactPersonRole, contactPhone, contactEmail, relationToJob,
+    recruitmentPurpose, socialProfileUrl, backupContactPhone, declaredCitizenId,
+    contactIsOwner, ownerOrManagerName, householdTaxCode, storefrontPublicUrl,
+    sameLegalAsProfile, legalCompanyName, brandName, enterpriseTaxCode,
+    registeredHeadquartersAddress, contactIsLegalRep, legalRepresentativeName, agreePrivacy,
+  ])
+
+  useEffect(() => {
+    if (loading || !showForm) {
+      originalDraft.current = null
+    } else if (originalDraft.current === null) {
+      originalDraft.current = draftSnapshot
+    }
+  }, [draftSnapshot, loading, showForm])
+
   useUnsavedChangesGuard(
-    showForm &&
-      !submitting &&
-      Boolean(files.length > 0 || declaredCitizenId.trim() || householdTaxCode.trim() || enterpriseTaxCode.trim())
+    showForm && !loading && !submitting &&
+    (files.length > 0 || (originalDraft.current !== null && originalDraft.current !== draftSnapshot)),
   )
 
   const submitForm = async (ev: React.FormEvent) => {
