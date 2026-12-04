@@ -6,10 +6,12 @@ import { CandidateCompleteConfirmModal } from "../../components/CandidateActionM
 import { Card, SafeAvatar, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import {
+  AI_SCREENING_STATUS_META,
   formatDaysOfWeekVi,
   getApplicationStatusBadge,
   getErrorMessage,
   JobType,
+  normalizeAiScreeningStatus,
   normalizeApplicationStatus,
   normalizeCriterionMatchStatus,
   normalizeJobStatus,
@@ -17,12 +19,22 @@ import {
   recruitersApi,
   type JobCandidateCriterionDetailDto,
   type JobCandidateItemDto,
+  type JobCandidateSort,
   type JobRecurringShiftDto,
   type RecruiterJobShiftDetailDto,
   type RecruiterJobSummaryDto,
 } from "../../api"
 import { formatShiftTimeRange, getShiftIntervalMs, toShortTime } from "../../utils/shiftTimeHelper"
-import { useAutoDismiss } from "../../utils/recruiterHelpers"
+import { formatAiMatchPercentage, useAutoDismiss } from "../../utils/recruiterHelpers"
+
+const DEFAULT_SORT: JobCandidateSort = "AI_SCORE"
+const CANDIDATE_SORT_LABELS: Record<JobCandidateSort, string> = {
+  AI_SCORE: "Độ phù hợp AI cao → thấp",
+  NEWEST: "Nộp mới nhất",
+  OLDEST: "Nộp sớm nhất",
+  RATING: "Đánh giá sao cao → thấp",
+  COMPLETED: "Số ca hoàn thành nhiều → ít",
+}
 
 function getApplicationStatusPriority(status: string | number): number {
   const norm = normalizeApplicationStatus(status)
@@ -133,7 +145,7 @@ export default function Candidates() {
   // Filters
   const [statusFilter, setStatusFilter] = useState<string>(initialStatus)
   const [jobTypeFilter, setJobTypeFilter] = useState<"ALL" | JobType>("ALL")
-  const [sortBy, setSortBy] = useState<"NEWEST" | "OLDEST" | "AI_SCORE_DESC" | "RATING_DESC" | "COMPLETED_DESC">("NEWEST")
+  const [sortBy, setSortBy] = useState<JobCandidateSort>(DEFAULT_SORT)
   const [keyword, setKeyword] = useState<string>("")
   const [debouncedKeyword, setDebouncedKeyword] = useState<string>("")
   const [selectedCriterionIds, setSelectedCriterionIds] = useState<number[]>([])
@@ -145,6 +157,7 @@ export default function Candidates() {
 
   const [loadingJobs, setLoadingJobs] = useState<boolean>(true)
   const [loadingCandidates, setLoadingCandidates] = useState<boolean>(false)
+  const [candidateRefreshVersion, setCandidateRefreshVersion] = useState(0)
   const [allMatchedCandidates, setAllMatchedCandidates] = useState<JobCandidateItemDto[]>([])
   const [showAdvancedFilters, setShowAdvancedFilters] = useState<boolean>(false)
   const [errorMsg, setErrorMsg] = useState<string>("")
@@ -279,7 +292,7 @@ export default function Candidates() {
   }, [keyword, debouncedKeyword])
 
   // 3. Fetch candidates for current filters
-  const fetchCandidates = async () => {
+  const fetchCandidates = async (signal: AbortSignal) => {
     if (loadingJobs) return
 
     setLoadingCandidates(true)
@@ -299,19 +312,20 @@ export default function Candidates() {
           matchedCriterionIds: selectedCriterionIds.length > 0 ? selectedCriterionIds : undefined,
           matchMode: selectedCriterionIds.length > 0 ? matchMode : undefined,
           onlyRequiredCriteriaMatched: onlyRequiredMatched ? true : undefined,
+          sortBy,
         }
         const firstPage = await recruitersApi.getJobCandidates(selectedJobId, {
           ...queryBase,
           pageNumber: 1,
           pageSize: 50,
-        })
+        }, signal)
         const merged = [...(firstPage.items || [])]
         if ((firstPage.totalPages || 1) > 1) {
           const maxPages = Math.min(firstPage.totalPages || 1, 10)
           const extraPages = await Promise.all(
             Array.from({ length: maxPages - 1 }, (_, idx) =>
               recruitersApi
-                .getJobCandidates(selectedJobId, { ...queryBase, pageNumber: idx + 2, pageSize: 50 })
+                .getJobCandidates(selectedJobId, { ...queryBase, pageNumber: idx + 2, pageSize: 50 }, signal)
                 .then((r) => r.items || [])
                 .catch(() => [] as JobCandidateItemDto[]),
             ),
@@ -345,9 +359,10 @@ export default function Candidates() {
                 status: statusFilter !== "ALL" ? statusFilter : undefined,
                 keyword: debouncedKeyword || undefined,
                 onlyRequiredCriteriaMatched: onlyRequiredMatched ? true : undefined,
+                sortBy,
                 pageNumber: 1,
                 pageSize: 100,
-              })
+              }, signal)
               .then((res) => ({
                 items: (res.items || []).map((it) => ({ ...it, jobId: it.jobId || j.id })),
               }))
@@ -355,25 +370,24 @@ export default function Candidates() {
           )
         )
 
-        fullList = results
-          .flatMap((r) => r.items || [])
-          .sort(
-            (a, b) =>
-              new Date(b.appliedAtUtc || 0).getTime() - new Date(a.appliedAtUtc || 0).getTime()
-          )
+        fullList = results.flatMap((r) => r.items)
       }
 
-      setAllMatchedCandidates(fullList)
+      if (!signal.aborted) setAllMatchedCandidates(fullList)
     } catch (e) {
-      setErrorMsg(getErrorMessage(e))
-      setAllMatchedCandidates([])
+      if (!signal.aborted) {
+        setErrorMsg(getErrorMessage(e))
+        setAllMatchedCandidates([])
+      }
     } finally {
-      setLoadingCandidates(false)
+      if (!signal.aborted) setLoadingCandidates(false)
     }
   }
 
   useEffect(() => {
-    void fetchCandidates()
+    const controller = new AbortController()
+    void fetchCandidates(controller.signal)
+    return () => controller.abort()
   }, [
     loadingJobs,
     jobs,
@@ -386,6 +400,8 @@ export default function Candidates() {
     selectedCriterionIds,
     matchMode,
     onlyRequiredMatched,
+    sortBy,
+    candidateRefreshVersion,
   ])
 
   const handleSearch = (e: React.FormEvent) => {
@@ -400,7 +416,7 @@ export default function Candidates() {
     setSelectedRecurringShiftId(0)
     setStatusFilter("ALL")
     setJobTypeFilter("ALL")
-    setSortBy("NEWEST")
+    setSortBy(DEFAULT_SORT)
     setKeyword("")
     setDebouncedKeyword("")
     setSelectedCriterionIds([])
@@ -410,6 +426,7 @@ export default function Candidates() {
 
   const filteredCandidates = useMemo(() => {
     const groupedMap = new Map<string, JobCandidateItemDto>()
+    const groupBestAiApplication = new Map<string, JobCandidateItemDto>()
     const groupMaxAppliedAt = new Map<string, number>()
     const groupMinAppliedAt = new Map<string, number>()
     const getGroupKey = (item: JobCandidateItemDto) => {
@@ -428,6 +445,13 @@ export default function Candidates() {
 
     for (const item of allMatchedCandidates) {
       const key = getGroupKey(item)
+      const bestAiPercentage = groupBestAiApplication.get(key)?.aiMatchPercentage
+      if (
+        item.aiMatchPercentage != null &&
+        (bestAiPercentage == null || item.aiMatchPercentage > bestAiPercentage)
+      ) {
+        groupBestAiApplication.set(key, item)
+      }
       const appliedMs = Date.parse(item.appliedAtUtc || "") || 0
       const prevMax = groupMaxAppliedAt.get(key)
       if (prevMax === undefined || appliedMs > prevMax) {
@@ -443,7 +467,8 @@ export default function Candidates() {
       } else {
         const curPrio = getApplicationStatusPriority(item.status)
         const prevPrio = getApplicationStatusPriority(existing.status)
-        if (curPrio < prevPrio) {
+        const existingAppliedMs = Date.parse(existing.appliedAtUtc || "") || 0
+        if (curPrio < prevPrio || (curPrio === prevPrio && appliedMs > existingAppliedMs)) {
           groupedMap.set(key, item)
         }
       }
@@ -457,32 +482,33 @@ export default function Candidates() {
       })
     }
 
-    const getAiRatio = (c: JobCandidateItemDto) =>
-      c.totalCriteriaCount > 0 ? c.matchedCriteriaCount / c.totalCriteriaCount : -1
-
     list = [...list].sort((a, b) => {
-      if (sortBy === "AI_SCORE_DESC") {
-        const diff = getAiRatio(b) - getAiRatio(a)
-        if (diff !== 0) return diff
-        return (b.matchedCriteriaCount ?? 0) - (a.matchedCriteriaCount ?? 0)
-      }
-      if (sortBy === "RATING_DESC") {
-        return (b.averageRating ?? -1) - (a.averageRating ?? -1)
-      }
-      if (sortBy === "COMPLETED_DESC") {
-        return (b.completedShiftsCount ?? 0) - (a.completedShiftsCount ?? 0)
-      }
-      if (sortBy === "OLDEST") {
-        const keyA = getGroupKey(a)
-        const keyB = getGroupKey(b)
-        return (groupMinAppliedAt.get(keyA) ?? 0) - (groupMinAppliedAt.get(keyB) ?? 0)
-      }
       const keyA = getGroupKey(a)
       const keyB = getGroupKey(b)
+      if (sortBy === "AI_SCORE") {
+        const diff =
+          (groupBestAiApplication.get(keyB)?.aiMatchPercentage ?? -1) -
+          (groupBestAiApplication.get(keyA)?.aiMatchPercentage ?? -1)
+        if (diff !== 0) return diff
+      }
+      if (sortBy === "RATING") {
+        const diff = (b.averageRating ?? -1) - (a.averageRating ?? -1)
+        if (diff !== 0) return diff
+      }
+      if (sortBy === "COMPLETED") {
+        const diff = (b.completedShiftsCount ?? 0) - (a.completedShiftsCount ?? 0)
+        if (diff !== 0) return diff
+      }
+      if (sortBy === "OLDEST") {
+        return (groupMinAppliedAt.get(keyA) ?? 0) - (groupMinAppliedAt.get(keyB) ?? 0)
+      }
       return (groupMaxAppliedAt.get(keyB) ?? 0) - (groupMaxAppliedAt.get(keyA) ?? 0)
     })
 
-    return list
+    return list.map((candidate) => ({
+      candidate,
+      bestAiApplication: groupBestAiApplication.get(getGroupKey(candidate)),
+    }))
   }, [allMatchedCandidates, jobs, selectedJobId, jobTypeFilter, sortBy])
 
   const computedTotalCount = filteredCandidates.length
@@ -540,17 +566,11 @@ export default function Candidates() {
         onRemove: () => { setJobTypeFilter("ALL"); setPage(1) },
       })
     }
-    if (sortBy !== "NEWEST") {
-      const sortLabels: Record<string, string> = {
-        OLDEST: "Sắp xếp: Nộp sớm nhất",
-        AI_SCORE_DESC: "Sắp xếp: Điểm AI cao → thấp",
-        RATING_DESC: "Sắp xếp: Đánh giá sao cao → thấp",
-        COMPLETED_DESC: "Sắp xếp: Số ca hoàn thành nhiều → ít",
-      }
+    if (sortBy !== DEFAULT_SORT) {
       chips.push({
         key: "sort",
-        label: sortLabels[sortBy] ?? sortBy,
-        onRemove: () => setSortBy("NEWEST"),
+        label: `Sắp xếp theo ${CANDIDATE_SORT_LABELS[sortBy].toLocaleLowerCase("vi-VN")}`,
+        onRemove: () => { setSortBy(DEFAULT_SORT); setPage(1) },
       })
     }
     if (debouncedKeyword) {
@@ -576,7 +596,7 @@ export default function Candidates() {
       setActionModal((prev) => (prev ? { ...prev, type: "review" } : null))
       setRating(5)
       setReviewComment("")
-      void fetchCandidates()
+      setCandidateRefreshVersion((version) => version + 1)
     } catch (e) {
       setModalError(getErrorMessage(e))
     } finally {
@@ -603,7 +623,7 @@ export default function Candidates() {
       )
       setActionModal(null)
       setBatchSuccessMsg(`✓ Đã gửi đánh giá cho ứng viên ${actionModal.cand.fullName}.`)
-      void fetchCandidates()
+      setCandidateRefreshVersion((version) => version + 1)
     } catch (e) {
       setModalError(getErrorMessage(e))
     } finally {
@@ -849,7 +869,7 @@ export default function Candidates() {
                 : selectedCriterionIds.length
               const advCount =
                 (selectedJobId === 0 && jobTypeFilter !== "ALL" ? 1 : 0) +
-                (sortBy !== "NEWEST" ? 1 : 0) +
+                (sortBy !== DEFAULT_SORT ? 1 : 0) +
                 nonRequiredSelectedCount +
                 (onlyRequiredMatched ? 1 : 0)
               return (
@@ -896,17 +916,15 @@ export default function Candidates() {
               <select
                 value={sortBy}
                 onChange={(e) => {
-                  setSortBy(e.target.value as "NEWEST" | "OLDEST" | "AI_SCORE_DESC" | "RATING_DESC" | "COMPLETED_DESC")
+                  setSortBy(e.target.value as JobCandidateSort)
                   setPage(1)
                 }}
                 aria-label="Sắp xếp ứng viên"
                 className="h-9 rounded-xl border border-rule bg-snow px-3 text-xs font-semibold text-navy outline-none focus:border-brand focus:bg-white transition-colors cursor-pointer"
               >
-                <option value="NEWEST">Sắp xếp: Nộp mới nhất</option>
-                <option value="OLDEST">Nộp sớm nhất (duyệt trước)</option>
-                <option value="AI_SCORE_DESC">Điểm AI cao → thấp</option>
-                <option value="RATING_DESC">Đánh giá sao cao → thấp</option>
-                <option value="COMPLETED_DESC">Số ca hoàn thành nhiều → ít</option>
+                {Object.entries(CANDIDATE_SORT_LABELS).map(([value, label]) => (
+                  <option value={value} key={value}>{label}</option>
+                ))}
               </select>
             </div>
 
@@ -1096,7 +1114,7 @@ export default function Candidates() {
       ) : displayedCandidates.length > 0 ? (
         <div className="space-y-3">
           <ul className="space-y-2.5">
-            {displayedCandidates.map((c, idx) => {
+            {displayedCandidates.map(({ candidate: c, bestAiApplication }, idx) => {
               const effectiveJobId = c.jobId || selectedJobId
               const groupKey = `${effectiveJobId}_${c.jobSeekerId}`
               const siblingApps = allMatchedCandidates
@@ -1134,6 +1152,18 @@ export default function Candidates() {
               const primaryApp = siblingApps[0] || c
               const hasMultiShifts =
                 candJobType !== JobType.ProjectDeadline && siblingApps.length > 1
+              const matchPercentage = bestAiApplication?.aiMatchPercentage
+              const aiStatus = normalizeAiScreeningStatus(primaryApp.aiScreeningStatus)
+              const noAiScoreLabel = primaryApp.totalCriteriaCount === 0
+                ? "Không yêu cầu tiêu chí AI"
+                : aiStatus && aiStatus !== "COMPLETED"
+                ? AI_SCREENING_STATUS_META[aiStatus].label
+                : "Chưa có điểm phù hợp AI"
+              const aiCriteriaTooltip = bestAiApplication?.criteriaResults?.map((criterion) => {
+                const status = normalizeCriterionMatchStatus(criterion.matchStatus)
+                const label = status === "MATCH" ? "Đạt" : status === "NO_MATCH" ? "Chưa đạt" : "Chưa rõ"
+                return `${criterion.criterionName}: ${label}`
+              }).join(" | ")
               const pill = getApplicationStatusBadge(primaryApp.status, candJobType)
               const normStatus = normalizeApplicationStatus(primaryApp.status)
               const isContactUnlocked = siblingApps.some((item) => {
@@ -1379,48 +1409,26 @@ export default function Candidates() {
                           </div>
                         )}
 
-                        {primaryApp.criteriaResults && primaryApp.criteriaResults.length > 0 ? (
-                          (() => {
-                            const total = primaryApp.criteriaResults.length
-                            const matched = primaryApp.criteriaResults.filter(
-                              (cr) => normalizeCriterionMatchStatus(cr.matchStatus) === "MATCH"
-                            ).length
-                            const pct = Math.round((matched / total) * 100)
-                            const tooltipText = primaryApp.criteriaResults
-                              .map((cr) => {
-                                const st = normalizeCriterionMatchStatus(cr.matchStatus)
-                                const label = st === "MATCH" ? "Đạt" : st === "NO_MATCH" ? "Chưa đạt" : "Chưa rõ"
-                                return `${cr.criterionName}: ${label}`
-                              })
-                              .join(" | ")
-                            return (
-                              <div className="space-y-1" title={tooltipText}>
-                                <div className="flex items-center justify-between text-xs">
-                                  <span className="font-medium text-ink-soft">Độ khớp AI</span>
-                                  <b className={matched === total ? "text-[#12793a]" : "text-navy"}>
-                                    {matched}/{total} tiêu chí
-                                  </b>
-                                </div>
-                                <div className="h-1.5 w-full overflow-hidden rounded-full bg-snow border border-rule/60">
-                                  <div
-                                    className={`h-full rounded-full transition-all duration-500 ${
-                                      matched === total
-                                        ? "bg-[#12793a]"
-                                        : matched > 0
-                                        ? "bg-brand"
-                                        : "bg-ink-soft/30"
-                                    }`}
-                                    style={{ width: `${Math.max(pct, matched > 0 ? 12 : 4)}%` }}
-                                  />
-                                </div>
-                              </div>
-                            )
-                          })()
-                        ) : !hasMultiShifts ? (
-                          <span className="block text-xs text-ink-soft">
-                            Không yêu cầu tiêu chí AI
-                          </span>
-                        ) : null}
+                        {matchPercentage != null ? (
+                          <div className="space-y-1" title={aiCriteriaTooltip}>
+                            <div className="flex items-center justify-between gap-2 text-xs">
+                              <span className="font-medium text-ink-soft">
+                                {hasMultiShifts ? "Độ phù hợp AI cao nhất" : "Độ phù hợp AI"}
+                              </span>
+                              <b className="shrink-0 text-sm tabular-nums text-brand">
+                                {formatAiMatchPercentage(matchPercentage)}
+                              </b>
+                            </div>
+                            <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full border border-rule/60 bg-snow">
+                              <div
+                                className="h-full rounded-full bg-brand transition-all duration-500"
+                                style={{ width: `${matchPercentage}%` }}
+                              />
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="block text-xs text-ink-soft">{noAiScoreLabel}</span>
+                        )}
                       </div>
 
                       {/* CỘT 3: Trạng thái đơn & Hành động */}

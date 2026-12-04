@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   getErrorMessage,
   getValidationErrors,
@@ -14,6 +14,7 @@ import {
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
 import { actions, ractions, useStore } from "../../store"
+import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 
 type ActiveTab = "profile" | "verification"
 
@@ -106,6 +107,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
     localStorage.setItem("cjs_recruiter_type", normalized)
     return normalized
   })
+  const savedEmployerType = useRef(employerType)
   const [e, setE] = useState<Record<string, string>>({})
   const [ok, setOk] = useState(false)
   const [savingCompany, setSavingCompany] = useState(false)
@@ -136,6 +138,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
     const backendType = r.company.verifiedEmployerType || r.company.employerType
     if (backendType) {
       const normalized = normalizeStoredEmployerType(backendType)
+      savedEmployerType.current = normalized
       setEmployerType(normalized)
       localStorage.setItem("cjs_recruiter_type", normalized)
     }
@@ -285,6 +288,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
           employerType,
         })
       }
+      savedEmployerType.current = employerType
       setOk(true)
       setTimeout(() => setOk(false), 3500)
       return true
@@ -305,18 +309,19 @@ export default function Company({ focusContact = false }: { focusContact?: boole
     }
   }
 
-  const ensureProfileSavedIfNeeded = useCallback(async (): Promise<boolean> => {
-    const dirty =
-      f.name.trim() !== (r.company.name || "").trim() ||
-      f.address.trim() !== (r.company.address || "").trim() ||
-      f.website.trim() !== (r.company.website || "").trim() ||
-      f.desc.trim() !== (r.company.desc || "").trim() ||
-      f.contactPhone.trim() !== (r.company.contactPhone || "").trim() ||
-      f.contactEmail.trim() !== (r.company.contactEmail || "").trim() ||
-      employerType !== r.company.employerType
+  const profileFieldsChanged =
+    f.name.trim() !== (r.company.name || "").trim() ||
+    f.address.trim() !== (r.company.address || "").trim() ||
+    f.website.trim() !== (r.company.website || "").trim() ||
+    f.desc.trim() !== (r.company.desc || "").trim() ||
+    f.contactPhone.trim() !== (r.company.contactPhone || "").trim() ||
+    f.contactEmail.trim() !== (r.company.contactEmail || "").trim()
 
+  useUnsavedChangesGuard(!loadingProfile && (profileFieldsChanged || employerType !== savedEmployerType.current))
+
+  const ensureProfileSavedIfNeeded = useCallback(async (): Promise<boolean> => {
     if (
-      !dirty &&
+      !profileFieldsChanged && employerType === r.company.employerType &&
       f.name.trim() &&
       f.address.trim() &&
       f.desc.trim() &&
@@ -325,7 +330,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
       return true
     }
     return persistProfile()
-  }, [employerType, f, r.company])
+  }, [employerType, f, profileFieldsChanged, r.company])
 
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()

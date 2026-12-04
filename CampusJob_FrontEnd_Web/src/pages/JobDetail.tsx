@@ -937,40 +937,50 @@ export default function JobDetail({ id }: { id: number }) {
                 )}
               </section>
 
-              {/* Section 3: Tiêu chí từ NTD (Dữ liệu thật) */}
               {jobDetail.candidateCriteria.length > 0 && (
-                <section id="section-criteria" className="mt-8 pt-6 border-t border-gray-100 scroll-mt-24">
-                  <h2 className="font-display text-lg font-bold text-gray-900 mb-4">
-                    Tiêu chí tuyển dụng từ nhà tuyển dụng
-                  </h2>
+                <section
+                  id="section-criteria"
+                  aria-labelledby="criteria-heading"
+                  className="mt-8 scroll-mt-24 border-t border-gray-100 pt-6"
+                >
+                  <div className="rounded-3xl border border-rule bg-linear-to-br from-snow via-snow to-sky/50 p-3.5 sm:p-5">
+                    <h2
+                      id="criteria-heading"
+                      className="mb-4 border-l-[3px] border-brand pl-3 font-display text-lg leading-snug font-bold tracking-tight text-navy sm:mb-5 sm:text-xl"
+                    >
+                      Tiêu chí tuyển dụng từ nhà tuyển dụng
+                    </h2>
 
-                  {/* Candidate Criteria */}
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {jobDetail.candidateCriteria.map((c) => (
-                      <div
-                        key={c.id}
-                        className="flex flex-col justify-between rounded-2xl border border-[#e5edf8] bg-[#f8fafd] p-4 transition hover:bg-white hover:shadow-xs"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <span className="font-semibold text-gray-900 text-sm flex items-center gap-1.5">
-                            <span className="text-brand">✓</span> {c.criterionName}
-                          </span>
-                          {c.isRequired ? (
-                            <span className="rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-[11px] font-bold text-rose-600">
-                              Bắt buộc
+                    <ul
+                      role="list"
+                      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16.5rem),1fr))] gap-3"
+                    >
+                      {jobDetail.candidateCriteria.map((criterion) => (
+                        <li
+                          key={criterion.id}
+                          className="min-w-0 rounded-2xl border border-rule/80 bg-white p-4 shadow-xs"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+                            <h3 className="min-w-0 flex-1 basis-36 text-sm leading-snug font-semibold wrap-anywhere text-navy">
+                              {criterion.criterionName}
+                            </h3>
+                            <span
+                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs leading-5 font-semibold whitespace-nowrap ring-1 ring-inset ${
+                                criterion.isRequired
+                                  ? "bg-rose-50 text-rose-700 ring-rose-200"
+                                  : "bg-blue-50 text-brand-deep ring-blue-200"
+                              }`}
+                            >
+                              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+                              {criterion.isRequired ? "Bắt buộc" : "Ưu tiên"}
                             </span>
-                          ) : (
-                            <span className="rounded-full bg-blue-50 border border-blue-200 px-2.5 py-0.5 text-[11px] font-medium text-brand">
-                              Ưu tiên
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-2 text-xs text-gray-600">
-                          Yêu cầu cụ thể:{" "}
-                          <strong className="text-gray-900 font-medium">{c.criterionValue}</strong>
-                        </p>
-                      </div>
-                    ))}
+                          </div>
+                          <p className="mt-2.5 text-sm leading-relaxed whitespace-pre-line wrap-anywhere text-ink-soft">
+                            {criterion.criterionValue}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 </section>
               )}

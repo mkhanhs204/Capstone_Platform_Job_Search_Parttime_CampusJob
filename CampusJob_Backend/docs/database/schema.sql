@@ -631,6 +631,8 @@ CREATE TABLE application_criteria_results (
 
    match_status ENUM('MATCH', 'NO_MATCH', 'UNKNOWN') NOT NULL COMMENT 'Kết quả AI đánh giá',
 
+   match_percentage DECIMAL(5,2) NULL COMMENT 'Điểm phù hợp theo tiêu chí (0–100)',
+
    ai_reason VARCHAR(1000) NULL,
 
    evaluated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,

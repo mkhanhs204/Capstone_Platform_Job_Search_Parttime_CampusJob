@@ -1,6 +1,7 @@
 import { filterSavedJobs, formatSavedSalary, SAVED_SALARY_UNITS, SAVED_SALARY_LABELS, type SavedSalaryUnit, type SavedSortOrder } from "../../utils/savedJobs"
 import { formatWorkSummary, formatWithdrawalWarning, type ApplicationWork } from "../../api/applicationWork"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react"
+import { foldVi } from "../../utils/viText"
 import {
   AI_SCREENING_STATUS_META,
   APPLICATION_STATUS_FILTER_OPTIONS,
@@ -30,6 +31,7 @@ import {
 } from "../../api"
 import { JobCard } from "../../components/JobCard"
 import RecruiterContactLinks from "../../components/RecruiterContactLinks"
+import SearchClearButton from "../../components/SearchClearButton"
 import { Card, Empty, Modal, SeekerShell, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import { actions, useStore } from "../../store"
@@ -37,15 +39,6 @@ import { actions, useStore } from "../../store"
 const PAGE_SIZE = 10
 const SAVED_PAGE_SIZE = 6
 type WithdrawTarget = Pick<ApplicationSummaryDto, "id" | "jobTitle" | "companyName"> & ApplicationWork
-
-const QUICK_STATUS_FILTERS: ReadonlyArray<{ value: "" | ApplicationStatus; label: string }> = [
-  { value: "", label: "Tất cả" },
-  { value: "PENDING", label: "Chờ duyệt" },
-  { value: "OFFERED", label: "Nhận lời mời" },
-  { value: "CONFIRMED", label: "Đã chốt ca" },
-  { value: "COMPLETED", label: "Hoàn thành" },
-  { value: "WITHDRAWN", label: "Đã rút" },
-]
 
 export default function Applications({
   initialTab,
@@ -55,6 +48,8 @@ export default function Applications({
   const { user, saved, savedItems, savedStatus, savedError } = useStore()
   const userId = user?.id
   const [tab, setTab] = useState<"applied" | "offers" | "saved">(initialTab)
+  const applicationSearchId = useId()
+  const applicationSearchInput = useRef<HTMLInputElement>(null)
 
   const jobsById = useMemo(() => {
     const map = new Map<number, { companyAvatarUrl?: string | null; address?: string }>()
@@ -67,6 +62,7 @@ export default function Applications({
   // Request & session guards (prevent cross-account cache bleed — F02 pattern)
   const requestScope = useRef(0)
   const listRequestRef = useRef(0)
+  const listAbortRef = useRef<AbortController | null>(null)
   const detailRequestRef = useRef(0)
   const withdrawLockRef = useRef(false)
   const offerListRequestRef = useRef(0)
@@ -77,13 +73,19 @@ export default function Applications({
   const [items, setItems] = useState<ApplicationSummaryDto[]>([])
   const [pageNumber, setPageNumber] = useState(1)
   const [totalCount, setTotalCount] = useState(0)
+  const [applicationTotal, setApplicationTotal] = useState(0)
   const [totalPages, setTotalPages] = useState(0)
   const [hasPreviousPage, setHasPreviousPage] = useState(false)
   const [hasNextPage, setHasNextPage] = useState(false)
   const [statusFilter, setStatusFilter] = useState<"" | ApplicationStatus>("")
+  const [applicationQuery, setApplicationQuery] = useState("")
   const [loadingList, setLoadingList] = useState(true)
   const [listError, setListError] = useState("")
   const [bannerSuccess, setBannerSuccess] = useState<{ message: string; confirmedApplicationId?: number } | null>(null)
+
+  const applicationKeyword = foldVi(applicationQuery)
+  const isSearchingApplications = applicationKeyword !== ""
+  const requestedApplicationPage = isSearchingApplications ? 1 : pageNumber
 
   // 09.02 — Application detail modal & CV snapshot state
   const [selectedAppId, setSelectedAppId] = useState<number | null>(null)
@@ -140,23 +142,36 @@ export default function Applications({
   )
 
   const loadApplications = useCallback(
-    async (targetPage: number = pageNumber, targetStatus: "" | ApplicationStatus = statusFilter) => {
+    async (targetPage: number = requestedApplicationPage, targetStatus: "" | ApplicationStatus = statusFilter) => {
       if (!userId || !actions.isCurrentUser(userId)) {
         setLoadingList(false)
         return
       }
       const scope = requestScope.current
       const reqId = ++listRequestRef.current
+      listAbortRef.current?.abort()
+      const controller = new AbortController()
+      listAbortRef.current = controller
+      const isActiveListRequest = () =>
+        isCurrentRequest(scope) && listRequestRef.current === reqId && !controller.signal.aborted
       setLoadingList(true)
       setListError("")
 
       try {
+        if (isSearchingApplications) {
+          const history = await applicationsApi.getAllSeekerApplications({ status: targetStatus || null }, controller.signal)
+          if (!isActiveListRequest()) return
+          setItems(history)
+          if (!targetStatus) setApplicationTotal(history.length)
+          return
+        }
+
         const page = await applicationsApi.getSeekerApplications({
           pageNumber: targetPage,
           pageSize: PAGE_SIZE,
           status: targetStatus || null,
-        })
-        if (!isCurrentRequest(scope) || listRequestRef.current !== reqId) return
+        }, controller.signal)
+        if (!isActiveListRequest()) return
 
         // If the user withdrew the last item on a later page, step back one page automatically
         if (page.items.length === 0 && targetPage > 1 && page.totalCount > 0) {
@@ -168,20 +183,22 @@ export default function Applications({
         setItems(page.items)
         setPageNumber(page.pageNumber)
         setTotalCount(page.totalCount)
+        if (!targetStatus) setApplicationTotal(page.totalCount)
         setTotalPages(page.totalPages)
         setHasPreviousPage(page.hasPreviousPage)
         setHasNextPage(page.hasNextPage)
       } catch (err) {
-        if (!isCurrentRequest(scope) || listRequestRef.current !== reqId) return
+        if (!isActiveListRequest()) return
         setItems([])
         setListError(getApplicationErrorMessage(err))
       } finally {
-        if (isCurrentRequest(scope) && listRequestRef.current === reqId) {
+        if (isActiveListRequest()) {
+          listAbortRef.current = null
           setLoadingList(false)
         }
       }
     },
-    [isCurrentRequest, pageNumber, statusFilter, userId],
+    [isCurrentRequest, isSearchingApplications, requestedApplicationPage, statusFilter, userId],
   )
 
   const loadOffers = useCallback(
@@ -296,6 +313,8 @@ export default function Applications({
   useEffect(() => {
     requestScope.current += 1
     listRequestRef.current += 1
+    listAbortRef.current?.abort()
+    listAbortRef.current = null
     detailRequestRef.current += 1
     withdrawLockRef.current = false
     offerListRequestRef.current += 1
@@ -305,10 +324,12 @@ export default function Applications({
     setItems([])
     setPageNumber(1)
     setTotalCount(0)
+    setApplicationTotal(0)
     setTotalPages(0)
     setHasPreviousPage(false)
     setHasNextPage(false)
     setStatusFilter("")
+    setApplicationQuery("")
     setListError("")
     setBannerSuccess(null)
     setSelectedAppId(null)
@@ -348,13 +369,14 @@ export default function Applications({
     actions.fetchSavedJobs()
     return () => {
       requestScope.current += 1
+      listAbortRef.current?.abort()
     }
   }, [userId])
 
   useEffect(() => {
     if (!userId) return
-    void loadApplications(pageNumber, statusFilter)
-  }, [userId, pageNumber, statusFilter, loadApplications])
+    void loadApplications()
+  }, [userId, loadApplications])
 
   useEffect(() => {
     if (!userId) return
@@ -380,13 +402,15 @@ export default function Applications({
     }
   }, [selectedOfferId, selectedAppId, items, offerItems])
 
-  const handleFilterChange = (nextStatus: "" | ApplicationStatus) => {
+  const updateApplicationFilters = (nextQuery: string, nextStatus: "" | ApplicationStatus) => {
     setBannerSuccess(null)
-    if (nextStatus === statusFilter) {
-      void loadApplications(1, nextStatus)
-      return
+    if (nextStatus !== statusFilter || Boolean(foldVi(nextQuery)) !== isSearchingApplications) {
+      listAbortRef.current?.abort()
+      setLoadingList(true)
+      setListError("")
     }
     setPageNumber(1)
+    setApplicationQuery(nextQuery)
     setStatusFilter(nextStatus)
   }
 
@@ -681,6 +705,21 @@ export default function Applications({
     setCurrentPage(1)
   }
 
+  const matchingApplications = useMemo(() => {
+    if (!applicationKeyword) return items
+    const words = applicationKeyword.split(" ")
+    return items.filter((item) => {
+      const searchable = foldVi(`${item.jobTitle} ${item.companyName}`)
+      return words.every((word) => searchable.includes(word))
+    })
+  }, [applicationKeyword, items])
+  const appliedResultCount = isSearchingApplications ? matchingApplications.length : totalCount
+  const appliedPageCount = isSearchingApplications ? Math.ceil(appliedResultCount / PAGE_SIZE) : totalPages
+  const appliedPage = isSearchingApplications ? Math.min(pageNumber, Math.max(1, appliedPageCount)) : pageNumber
+  const visibleApplications = isSearchingApplications
+    ? matchingApplications.slice((appliedPage - 1) * PAGE_SIZE, appliedPage * PAGE_SIZE)
+    : items
+
   const liveOfferWindow = evaluateLiveOfferWindow(
     offerDetail,
     offerLoadedAtClientMs,
@@ -702,7 +741,7 @@ export default function Applications({
       <div role="tablist" className="mb-6 flex flex-wrap gap-2">
         {(
           [
-            ["applied", `Đã ứng tuyển (${totalCount})`],
+            ["applied", `Đã ứng tuyển (${applicationTotal})`],
             ["offers", `Lời mời nhận ca (${offerTotalCount})`],
             ["saved", `Đã lưu (${savedJobs.length})`],
           ] as const
@@ -751,37 +790,76 @@ export default function Applications({
 
       {tab === "applied" && (
         <div>
-          {/* Filter controls (09.01) */}
-          <div className="mb-5 flex flex-wrap items-center gap-2">
-            {QUICK_STATUS_FILTERS.map((f) => (
-              <button
-                key={f.value || "ALL"}
-                type="button"
-                aria-pressed={statusFilter === f.value}
-                onClick={() => handleFilterChange(f.value)}
-                className={`rounded-full px-4 py-1.5 text-sm font-semibold transition-colors ${
-                  statusFilter === f.value
-                    ? "bg-brand text-white"
-                    : "bg-white text-ink-soft hover:bg-mist hover:text-navy"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
-
-            <select
-              aria-label="Lọc theo trạng thái đơn"
-              value={statusFilter}
-              onChange={(e) => handleFilterChange(e.target.value as "" | ApplicationStatus)}
-              className={`${areaCls} !w-auto !py-1.5 text-sm sm:ml-auto`}
-            >
-              {APPLICATION_STATUS_FILTER_OPTIONS.map((opt) => (
-                <option key={opt.value || "ALL"} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <section aria-label="Tìm và lọc đơn ứng tuyển" className="mb-5 rounded-2xl border border-rule/80 bg-white p-3.5 shadow-xs sm:p-4">
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(12rem,14rem)]">
+              <div className="min-w-0">
+                <label htmlFor={applicationSearchId} className="mb-1.5 block text-xs font-semibold text-navy">
+                  Tìm đơn ứng tuyển
+                </label>
+                <div className="relative">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.7"
+                    className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-ink-soft"
+                  >
+                    <circle cx="8.5" cy="8.5" r="4.75" />
+                    <path d="m12 12 3.5 3.5" strokeLinecap="round" />
+                  </svg>
+                  <input
+                    ref={applicationSearchInput}
+                    id={applicationSearchId}
+                    type="search"
+                    autoComplete="off"
+                    value={applicationQuery}
+                    onChange={(event) => updateApplicationFilters(event.target.value, statusFilter)}
+                    placeholder="Tên việc làm hoặc công ty"
+                    className="h-11 w-full rounded-xl border border-rule bg-snow pr-10 pl-10 text-sm text-navy placeholder:text-ink-soft focus:border-brand focus:bg-white [&::-webkit-search-cancel-button]:hidden"
+                  />
+                  {applicationQuery && (
+                    <SearchClearButton
+                      label="Xóa từ khóa tìm đơn ứng tuyển"
+                      onClear={() => {
+                        updateApplicationFilters("", statusFilter)
+                        applicationSearchInput.current?.focus()
+                      }}
+                    />
+                  )}
+                </div>
+              </div>
+              <label className="min-w-0">
+                <span className="mb-1.5 block text-xs font-semibold text-navy">Trạng thái</span>
+                <select
+                  aria-label="Lọc theo trạng thái đơn"
+                  value={statusFilter}
+                  onChange={(event) => updateApplicationFilters(applicationQuery, event.target.value as "" | ApplicationStatus)}
+                  className={`application-status-select h-11 w-full min-w-0 cursor-pointer rounded-xl border px-3.5 text-sm leading-5 font-medium transition-colors hover:border-brand/40 focus:border-brand focus:bg-white ${
+                    statusFilter ? "border-brand/25 bg-sky/50 text-brand-deep" : "border-rule bg-snow text-navy"
+                  }`}
+                >
+                  {APPLICATION_STATUS_FILTER_OPTIONS.map((option) => (
+                    <option key={option.value || "ALL"} value={option.value}>{option.label}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            {(statusFilter || isSearchingApplications) && !loadingList && !listError && (
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-rule/70 pt-3">
+                <p role="status" className="text-xs font-medium text-ink-soft">{appliedResultCount} đơn ứng tuyển phù hợp</p>
+                {statusFilter && (
+                  <button
+                    type="button"
+                    onClick={() => updateApplicationFilters("", "")}
+                    className="cursor-pointer text-xs font-semibold text-brand hover:underline"
+                  >
+                    Xóa bộ lọc
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
 
           {listError && (
             <div
@@ -799,19 +877,19 @@ export default function Applications({
             </div>
           )}
 
-          {loadingList ? (
+          {listError ? null : loadingList ? (
             <Card className="!p-8 text-center">
-              <p className="font-display text-base font-semibold text-navy">
+              <p role="status" className="font-display text-base font-semibold text-navy">
                 Đang tải lịch sử ứng tuyển...
               </p>
               <p className="mt-1 text-sm text-ink-soft">
                 Vui lòng chờ trong giây lát để đồng bộ dữ liệu ca làm việc.
               </p>
             </Card>
-          ) : items.length > 0 ? (
+          ) : visibleApplications.length > 0 ? (
             <>
               <ul className="space-y-4">
-                {items.map((item) => {
+                {visibleApplications.map((item) => {
                   const meta = APPLICATION_STATUS_META[item.status]
                   const canWithdraw = canWithdrawApplication(item.status)
                   const offerCountdown =
@@ -943,18 +1021,18 @@ export default function Applications({
               </ul>
 
               {/* Pagination bar */}
-              {totalPages > 1 && (
+              {appliedPageCount > 1 && (
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-5 py-3.5 text-sm shadow-sm">
                   <span className="text-ink-soft">
-                    Trang <strong className="text-navy">{pageNumber}</strong> / {totalPages} · Tổng{" "}
-                    <strong className="text-navy">{totalCount}</strong> đơn ứng tuyển
+                    Trang <strong className="text-navy">{appliedPage}</strong> / {appliedPageCount} · Tổng{" "}
+                    <strong className="text-navy">{appliedResultCount}</strong> đơn ứng tuyển
                   </span>
                   <div className="flex items-center gap-2">
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={!hasPreviousPage || loadingList}
-                      onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
+                      disabled={isSearchingApplications ? appliedPage <= 1 : !hasPreviousPage}
+                      onClick={() => setPageNumber(Math.max(1, appliedPage - 1))}
                       className="!px-4 !py-1.5 text-xs"
                     >
                       ← Trang trước
@@ -962,8 +1040,8 @@ export default function Applications({
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={!hasNextPage || loadingList}
-                      onClick={() => setPageNumber((p) => p + 1)}
+                      disabled={isSearchingApplications ? appliedPage >= appliedPageCount : !hasNextPage}
+                      onClick={() => setPageNumber(appliedPage + 1)}
                       className="!px-4 !py-1.5 text-xs"
                     >
                       Trang sau →
@@ -972,21 +1050,21 @@ export default function Applications({
                 </div>
               )}
             </>
-          ) : statusFilter ? (
+          ) : statusFilter || isSearchingApplications ? (
             <Card className="!p-8 text-center">
               <p className="font-display text-lg font-bold text-navy">
-                Không có đơn ứng tuyển ở trạng thái “{APPLICATION_STATUS_META[statusFilter].label}”
+                Không tìm thấy đơn ứng tuyển phù hợp
               </p>
               <p className="mx-auto mt-1 max-w-md text-sm text-ink-soft">
-                Hãy thử chuyển về bộ lọc “Tất cả” để xem toàn bộ lịch sử ứng tuyển của bạn.
+                {isSearchingApplications ? "Thử đổi từ khóa hoặc trạng thái." : "Chọn trạng thái khác để xem thêm đơn ứng tuyển."}
               </p>
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => handleFilterChange("")}
+                onClick={() => updateApplicationFilters("", "")}
                 className="mt-4 !px-5 !py-2 text-xs"
               >
-                Xem tất cả trạng thái
+                Xem tất cả đơn ứng tuyển
               </Button>
             </Card>
           ) : (

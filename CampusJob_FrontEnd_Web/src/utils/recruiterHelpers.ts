@@ -12,6 +12,10 @@ export function useAutoDismiss(message: string, clear: () => void, delayMs = 450
   }, [message, delayMs])
 }
 
+export function formatAiMatchPercentage(percentage: number): string {
+  return `${percentage.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}%`
+}
+
 export function formatJobSalary(
   salary?: number | null,
   salaryType?: string | unknown,

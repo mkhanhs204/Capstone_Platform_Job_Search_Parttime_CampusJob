@@ -42,7 +42,13 @@ namespace CampusJob.Infrastructure.Integrations.Gemini
            - Chỉ trả về UNKNOWN khi đã kiểm tra toàn bộ cả Hồ sơ trực tuyến lẫn CV/Portfolio mà vẫn hoàn toàn không có dữ liệu liên quan để kết luận.
         4. Cách viết nhận xét kết luận (aiReason):
            - Viết đầy đủ, chi tiết, rõ ràng bằng tiếng Việt (tối đa 600 ký tự).
-           - Phải kết luận tổng hợp dựa trên toàn bộ hồ sơ của sinh viên: nêu rõ các thông tin hồ sơ đã đối chiếu (bao gồm giới tính, năm sinh/độ tuổi, địa chỉ, kỹ năng, kinh nghiệm làm việc trên hồ sơ, lịch rảnh/ca đăng ký, chỉ số uy tín cùng nội dung CV) để nhà tuyển dụng nắm bắt trọn vẹn hồ sơ ứng viên.
+           - Nêu dữ liệu liên quan trực tiếp đến tiêu chí, nguồn dữ liệu và điểm hoặc cấp độ nếu hồ sơ có ghi rõ.
+        5. Trả về matchPercentage cho từng tiêu chí, dựa trên mức độ đáp ứng có bằng chứng trong hồ sơ:
+           - UNKNOWN: 0. NO_MATCH: từ 0 đến 59, tùy phần yêu cầu đã đáp ứng. MATCH: từ 60 đến 100.
+           - Với tiêu chí có cấp độ hoặc điểm số, phân biệt mức vừa đạt và mức thành thạo. Khi các bằng chứng tương đương, điểm năng lực cao hơn trên cùng thang đo phải có matchPercentage cao hơn, kể cả khi cả hai cùng đạt yêu cầu.
+           - Với tiêu chí nhị phân, dùng 100 nếu đáp ứng đầy đủ và 0 nếu không đáp ứng.
+        6. Với tiêu chí chủ yếu đánh giá tiếng Anh, nếu hồ sơ ghi rõ điểm IELTS liên quan, trả về candidateIeltsBand là số điểm đã ghi (0 đến 9, bước 0.5). Dùng điểm kỹ năng nếu tiêu chí chỉ định kỹ năng đó và hồ sơ có điểm tương ứng. Với tiếng Anh giao tiếp, ưu tiên IELTS Speaking, sau đó dùng IELTS Overall nếu có. Với yêu cầu IELTS chung, dùng IELTS Overall.
+           - Ví dụ IELTS Speaking 9.0 và IELTS Speaking 8.5 cùng đạt tiếng Anh giao tiếp thì trích lần lượt 9.0 và 8.5. Khi không có điểm IELTS liên quan, bỏ trường candidateIeltsBand. Không suy ra điểm IELTS từ yêu cầu tuyển dụng, TOEIC hoặc thang điểm khác.
         """;
 
         private static readonly JsonElement EvaluationSchema = JsonSerializer.Deserialize<JsonElement>("""
@@ -65,9 +71,19 @@ namespace CampusJob.Infrastructure.Integrations.Gemini
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1000
+                  },
+                  "matchPercentage": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 100
+                  },
+                  "candidateIeltsBand": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 9
                   }
                 },
-                "required": ["criterionId", "matchStatus", "aiReason"]
+                "required": ["criterionId", "matchStatus", "aiReason", "matchPercentage"]
               }
             }
           },
@@ -225,10 +241,22 @@ namespace CampusJob.Infrastructure.Integrations.Gemini
                 if (string.IsNullOrWhiteSpace(reason))
                     throw new InvalidDataException("aiReason is required in Gemini response.");
 
-                results.Add(new CandidateCriterionEvaluation(criterionId, matchStatus, reason));
+                if (!item.TryGetProperty("matchPercentage", out var percentageProp) ||
+                    percentageProp.ValueKind != JsonValueKind.Number ||
+                    !percentageProp.TryGetDecimal(out var matchPercentage) || matchPercentage is < 0 or > 100)
+                {
+                    throw new InvalidDataException("matchPercentage must be a number from 0 to 100 in Gemini response.");
+                }
+
+                decimal? candidateIeltsBand = item.TryGetProperty("candidateIeltsBand", out var bandProp) &&
+                    bandProp.ValueKind == JsonValueKind.Number && bandProp.TryGetDecimal(out var band)
+                    ? band
+                    : null;
+
+                results.Add(new CandidateCriterionEvaluation(criterionId, matchStatus, reason, matchPercentage, candidateIeltsBand));
             }
 
             return results;
         }
     }
-}   
+}
