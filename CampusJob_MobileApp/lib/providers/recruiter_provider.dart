@@ -1668,7 +1668,7 @@ class RecruiterProvider extends ChangeNotifier {
     if (kIsWeb && Uri.base.hasScheme && Uri.base.host.isNotEmpty) {
       return Uri.base.origin;
     }
-    return 'https://campusjob.vn';
+    return ApiEndpoints.productionWebOrigin;
   }
 
   /// Tạo phiên thanh toán PayOS (POST /api/payments/create-checkout)
@@ -1683,8 +1683,8 @@ class RecruiterProvider extends ChangeNotifier {
         ApiEndpoints.paymentCheckout,
         data: {
           'packageId': packageId,
-          'returnUrl': '$origin/#/recruiter/packages?status=success',
-          'cancelUrl': '$origin/#/recruiter/packages?status=cancel',
+          'returnUrl': '$origin/#/r/packages?status=success',
+          'cancelUrl': '$origin/#/r/packages?status=cancel',
         },
       );
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {

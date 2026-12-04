@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants/api_endpoints.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../providers/auth_provider.dart';
@@ -41,13 +42,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  String _resolveWebOrigin() {
-    final apiUri = Uri.tryParse(ApiClient().dio.options.baseUrl);
-    final host = (apiUri != null && apiUri.host.isNotEmpty)
-        ? apiUri.host
-        : 'localhost';
-    return 'http://$host:8443';
-  }
+  String _resolveWebOrigin() =>
+      ApiEndpoints.resolveWebOrigin(ApiClient().dio.options.baseUrl);
 
   Future<void> _submitGoogleLogin() async {
     final authProvider = context.read<AuthProvider>();

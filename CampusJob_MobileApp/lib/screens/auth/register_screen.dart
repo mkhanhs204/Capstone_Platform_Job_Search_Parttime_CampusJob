@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants/api_endpoints.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../providers/auth_provider.dart';
@@ -41,10 +42,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _openPolicyUrl(String slug) {
-    final apiUri = Uri.tryParse(ApiClient().dio.options.baseUrl);
-    final host =
-        (apiUri != null && apiUri.host.isNotEmpty) ? apiUri.host : 'localhost';
-    final url = 'http://$host:8443/#/info/$slug';
+    final webOrigin =
+        ApiEndpoints.resolveWebOrigin(ApiClient().dio.options.baseUrl);
+    final url = '$webOrigin/#/info/$slug';
     context.read<AuthProvider>().launchExternalUrl(url);
   }
 

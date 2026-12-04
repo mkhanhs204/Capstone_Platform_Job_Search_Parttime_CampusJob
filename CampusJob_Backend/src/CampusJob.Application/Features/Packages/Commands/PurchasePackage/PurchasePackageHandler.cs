@@ -75,10 +75,10 @@ public class PurchasePackageHandler
 
         var returnUrl = !string.IsNullOrWhiteSpace(command.ReturnUrl)
             ? command.ReturnUrl
-            : "https://campusjob.vn/payment/success";
+            : "https://campusjob.io.vn/#/r/packages?status=success";
         var cancelUrl = !string.IsNullOrWhiteSpace(command.CancelUrl)
             ? command.CancelUrl
-            : "https://campusjob.vn/payment/cancel";
+            : "https://campusjob.io.vn/#/r/packages?status=cancel";
 
         var paymentLink = await _paymentGateway.CreatePaymentLinkAsync(
             orderCode,
