@@ -48,7 +48,7 @@ export function buildConsolePortalItems(
     {
       key: "portal-home",
       label: "Trang chủ",
-      href: overrides?.home ?? "#/home",
+      href: overrides?.home ?? "/home",
       description: "Cổng thông tin chính của CampusJob",
       keywords: ["home", "cong thong tin", "gioi thieu", "landing"],
       group: "portal",
@@ -62,7 +62,7 @@ export function buildConsolePortalItems(
     {
       key: "portal-jobs",
       label: "Tìm việc",
-      href: overrides?.jobs ?? "#/jobs",
+      href: overrides?.jobs ?? "/jobs",
       description: "Danh sách việc làm bán thời gian công khai",
       keywords: ["viec lam", "tuyen dung", "jobs", "tim viec"],
       group: "portal",

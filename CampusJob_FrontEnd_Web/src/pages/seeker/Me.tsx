@@ -1132,7 +1132,7 @@ export default function Me() {
     } else if (label === "Tải lên CV PDF") {
       setTab("CV ứng tuyển")
     } else if (label === "Thông tin liên hệ") {
-      navigate("#/account")
+      navigate("/account")
     }
   }
 
@@ -1855,7 +1855,7 @@ export default function Me() {
                   Hồ sơ nghề nghiệp
                 </span>
                 <a
-                  href="#/account"
+                  href="/account"
                   className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/30"
                 >
                   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-3.5">
@@ -1868,7 +1868,7 @@ export default function Me() {
             <div className="flex flex-wrap items-end justify-between gap-5 px-6 pb-6">
               <div className="flex min-w-0 flex-1 flex-wrap items-end gap-4">
                 <a
-                  href="#/account"
+                  href="/account"
                   title="Nhấn để đổi ảnh đại diện"
                   className="group relative -mt-10 shrink-0 rounded-3xl"
                 >

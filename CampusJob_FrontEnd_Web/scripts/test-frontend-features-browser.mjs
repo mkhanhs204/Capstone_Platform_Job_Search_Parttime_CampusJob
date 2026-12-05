@@ -61,7 +61,7 @@ async function runTests() {
     // SCENARIO 1: FORM REGISTER - NHÃN TRƯỜNG VÀ KIỂM TRA HỢP LỆ
     // =========================================================================
     console.log('\n--- [SCENARIO 1: FORM ĐĂNG KÝ VÀ INLINE VALIDATION] ---');
-    await page.goto(`${FRONTEND_URL}/#/register`, { waitUntil: 'networkidle0', timeout: 15000 });
+    await page.goto(`${FRONTEND_URL}/register`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1000));
 
     // 1.1 Kiểm tra mỗi trường có một nhãn và không lặp nhãn trong placeholder.
@@ -207,7 +207,7 @@ async function runTests() {
     console.log('\n--- [SCENARIO 2: ĐĂNG NHẬP VÀ KIỂM TRA TÙY CHỌN DUY TRÌ ĐĂNG NHẬP KHI ĐỔI MẬT KHẨU] ---');
     
     // Đăng nhập tài khoản test qua UI
-    await page.goto(`${FRONTEND_URL}/#/login`, { waitUntil: 'networkidle0', timeout: 15000 });
+    await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle0', timeout: 15000 });
     await page.waitForSelector('input[placeholder*="tên đăng nhập"]', { timeout: 10000 });
     await page.type('input[placeholder*="tên đăng nhập"]', 'test_seeker@campusjob.vn', { delay: 15 });
     await page.type('input[placeholder*="mật khẩu"]', 'Password@123', { delay: 15 });
@@ -215,10 +215,10 @@ async function runTests() {
 
     // Chờ 2s để API đăng nhập phản hồi và lưu token
     await new Promise(r => setTimeout(r, 2000));
-    console.log('    Trạng thái sau đăng nhập, hash hiện tại:', await page.evaluate(() => window.location.hash));
+    console.log('    Trạng thái sau đăng nhập, đường dẫn hiện tại:', await page.evaluate(() => window.location.pathname));
 
-    // Điều hướng vào trang Tài khoản Seeker (#/account)
-    await page.goto(`${FRONTEND_URL}/#/account`, { waitUntil: 'networkidle0', timeout: 15000 });
+    // Điều hướng vào trang Tài khoản Seeker (/account)
+    await page.goto(`${FRONTEND_URL}/account`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1500));
 
     // Tìm checkbox duy trì đăng nhập trong Card "Đổi mật khẩu"
@@ -262,7 +262,7 @@ async function runTests() {
     // SCENARIO 3: TRANG VIỆC LÀM - HIỂN THỊ ĐƠN VỊ LƯƠNG MATCHING CHUẨN XÁC
     // =========================================================================
     console.log('\n--- [SCENARIO 3: HIỂN THỊ ĐƠN VỊ LƯƠNG MATCHING TRÊN GIAO DIỆN] ---');
-    await page.goto(`${FRONTEND_URL}/#/jobs`, { waitUntil: 'networkidle0', timeout: 15000 });
+    await page.goto(`${FRONTEND_URL}/jobs`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 2000));
 
     const salaryBadges = await page.evaluate(() => {

@@ -52,8 +52,8 @@ async function run() {
 
   try {
     // 1. Đăng nhập thực tế qua UI Form Login
-    console.log('\n[STEP 1] Điều hướng đến trang Đăng nhập UI (/#/login)...');
-    await page.goto(`${FRONTEND_URL}/#/login`, { waitUntil: 'networkidle0' });
+    console.log('\n[STEP 1] Điều hướng đến trang Đăng nhập UI (/login)...');
+    await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle0' });
 
     console.log('          Nhập email: test_seeker@campusjob.vn và mật khẩu...');
     await page.waitForSelector('input[placeholder="Nhập tên đăng nhập hoặc email"]', { timeout: 8000 });
@@ -64,14 +64,14 @@ async function run() {
     await page.click('button[type="submit"]');
 
     await page.waitForFunction(
-      () => window.location.hash !== '#/login',
+      () => window.location.pathname !== '/login',
       { timeout: 10000 }
     );
     console.log('          Đăng nhập thành công! URL hiện tại:', page.url());
 
     // 2. Điều hướng đến trang Tiêu chí tìm việc (Preferences)
-    console.log('\n[STEP 2] Điều hướng đến trang Tiêu chí tìm việc (/#/preferences)...');
-    await page.goto(`${FRONTEND_URL}/#/preferences`, { waitUntil: 'networkidle0' });
+    console.log('\n[STEP 2] Điều hướng đến trang Tiêu chí tìm việc (/preferences)...');
+    await page.goto(`${FRONTEND_URL}/preferences`, { waitUntil: 'networkidle0' });
 
     // Chờ tiêu đề xuất hiện và chờ các Chip danh mục được render từ API
     await page.waitForSelector('h1', { timeout: 10000 });
@@ -452,7 +452,7 @@ async function run() {
     // TC8: Nút CTA Chuyển hướng "Xem danh sách việc này →"
     // =========================================================================
     console.log('\n--- Kiểm tra TC8: CTA Chuyển hướng Xem danh sách việc này ---');
-    const currentHashBefore = await page.evaluate(() => window.location.hash);
+    const currentPathBefore = await page.evaluate(() => window.location.pathname);
     await page.evaluate(() => {
       const cta = Array.from(document.querySelectorAll('form aside a')).find((a) =>
         a.innerText.includes('Xem danh sách việc này')
@@ -461,21 +461,21 @@ async function run() {
     });
 
     await new Promise((r) => setTimeout(r, 600));
-    const currentHashAfter = await page.evaluate(() => window.location.hash);
+    const currentPathAfter = await page.evaluate(() => window.location.pathname);
 
     const shot8 = path.join(SCREENSHOT_DIR, '08_navigate_jobs_cta.png');
     await page.screenshot({ path: shot8, fullPage: true });
 
-    if (currentHashAfter.includes('#/jobs')) {
+    if (currentPathAfter.includes('/jobs')) {
       logStep('TC8: Điều hướng CTA Xem danh sách việc này sang trang Danh sách việc làm', 'passed', {
-        urlBefore: currentHashBefore,
-        urlAfter: currentHashAfter,
+        urlBefore: currentPathBefore,
+        urlAfter: currentPathAfter,
         screenshot: '08_navigate_jobs_cta.png'
       });
     } else {
       logStep('TC8: Điều hướng CTA Xem danh sách việc này', 'failed', {
-        currentHashBefore,
-        currentHashAfter
+        currentPathBefore,
+        currentPathAfter
       });
     }
 

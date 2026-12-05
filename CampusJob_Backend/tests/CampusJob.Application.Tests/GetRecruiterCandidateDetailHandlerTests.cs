@@ -395,10 +395,15 @@ public class GetRecruiterCandidateDetailHandlerTests
 
         // Đánh giá AI: COMPLETED và kết quả outer-join 2 tiêu chí
         Assert.Equal("COMPLETED", dto.AiScreeningStatus);
+        Assert.Equal(66.67m, dto.AiMatchPercentage);
+        Assert.Equal("REVIEW", dto.AiScreeningRecommendation);
         Assert.Equal(2, dto.CriteriaEvaluations.Count);
         Assert.Equal(CriteriaMatchStatus.Match, dto.CriteriaEvaluations[0].MatchStatus);
+        Assert.Equal(100m, dto.CriteriaEvaluations[0].MatchPercentage);
+        Assert.Equal(66.67m, dto.CriteriaEvaluations[0].WeightPercentage);
         Assert.Equal("TOEIC 750", dto.CriteriaEvaluations[0].AiReason);
         Assert.Equal(CriteriaMatchStatus.NoMatch, dto.CriteriaEvaluations[1].MatchStatus);
+        Assert.Equal(33.33m, dto.CriteriaEvaluations[1].WeightPercentage);
 
         // Review
         Assert.NotNull(dto.Review);

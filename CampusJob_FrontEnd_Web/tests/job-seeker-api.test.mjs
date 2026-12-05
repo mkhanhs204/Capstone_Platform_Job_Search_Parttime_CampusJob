@@ -280,7 +280,7 @@ test("logout clears user synchronously while logout API request is still pending
     return response(config, {}, 401)
   })
 
-  const pendingLogout = actions.logout("/#/home")
+  const pendingLogout = actions.logout("/home")
   // Immediately (before /Auth/logout HTTP response returns) header state & storage must be cleared
   assert.equal(snapshot().user, null)
   assert.equal(values.get("cjs_access_token"), undefined)

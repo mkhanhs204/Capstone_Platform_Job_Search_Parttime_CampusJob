@@ -472,7 +472,7 @@ export default function Preferences() {
                         {currentAddress || "Chưa thiết lập địa chỉ nơi ở"}
                       </strong>{" "}
                       ·{" "}
-                      <a href="#/account" className="font-semibold text-brand hover:underline">
+                      <a href="/account" className="font-semibold text-brand hover:underline">
                         Đổi vị trí ↗
                       </a>
                     </p>
@@ -584,7 +584,7 @@ export default function Preferences() {
                 />
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-ink-soft">
                   <span>{availableHoursCount} giờ nhận việc/tuần</span>
-                  <a href="#/schedule" className="font-semibold text-amber-800 hover:underline">
+                  <a href="/schedule" className="font-semibold text-amber-800 hover:underline">
                     Chỉnh lịch →
                   </a>
                 </div>
@@ -732,7 +732,7 @@ export default function Preferences() {
           <div className="mt-4 rounded-2xl border border-rule/80 bg-snow p-3">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="text-xs text-ink-soft">Khung giờ nhận việc</span>
-              <a href="#/schedule" className="text-xs font-semibold text-brand hover:underline">
+              <a href="/schedule" className="text-xs font-semibold text-brand hover:underline">
                 Chỉnh lịch →
               </a>
             </div>
@@ -787,7 +787,7 @@ export default function Preferences() {
               {saving ? "Đang lưu cài đặt..." : "Lưu cài đặt tiêu chí"}
             </Button>
             <a
-              href="#/jobs?tab=matching"
+              href="/jobs?tab=matching"
               className="inline-flex w-full items-center justify-center rounded-xl border border-rule bg-white px-3.5 py-2.5 text-xs font-semibold text-brand-deep transition-colors hover:border-brand/40 hover:bg-snow"
             >
               Xem việc phù hợp →

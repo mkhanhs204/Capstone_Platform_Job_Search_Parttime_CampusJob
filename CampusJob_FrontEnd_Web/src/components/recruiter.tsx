@@ -11,13 +11,13 @@ import {
 } from "../store"
 
 export const recruiterNav = [
-  { key: "dash", label: "Tổng quan", href: "#/r" },
-  { key: "jobs", label: "Tin tuyển dụng", href: "#/r/jobs" },
-  { key: "candidates", label: "Ứng viên", href: "#/r/candidates" },
-  { key: "packages", label: "Gói đăng tin", href: "#/r/packages" },
-  { key: "company", label: "Hồ sơ nhà tuyển dụng", href: "#/r/company" },
-  { key: "notifications", label: "Thông báo", href: "#/notifications" },
-  { key: "account", label: "Tài khoản", href: "#/r/account" },
+  { key: "dash", label: "Tổng quan", href: "/r" },
+  { key: "jobs", label: "Tin tuyển dụng", href: "/r/jobs" },
+  { key: "candidates", label: "Ứng viên", href: "/r/candidates" },
+  { key: "packages", label: "Gói đăng tin", href: "/r/packages" },
+  { key: "company", label: "Hồ sơ nhà tuyển dụng", href: "/r/company" },
+  { key: "notifications", label: "Thông báo", href: "/notifications" },
+  { key: "account", label: "Tài khoản", href: "/r/account" },
 ]
 
 export const candLabel: Record<CandStatus, [string, string]> = {
@@ -132,13 +132,13 @@ export function RecruiterShell({
     breadcrumbs && breadcrumbs.length > 0
       ? breadcrumbs
       : active === "new" && title.startsWith("Chỉnh sửa")
-      ? [{ label: "Tin tuyển dụng", href: "#/r/jobs" }, { label: title }]
+      ? [{ label: "Tin tuyển dụng", href: "/r/jobs" }, { label: title }]
       : current && title && title !== current.label && active !== "dash"
       ? [{ label: current.label, href: current.href }, { label: title }]
       : [{ label: fallbackLabel }]
 
   const logout = () => {
-    actions.requestLogout("/#/home")
+    actions.requestLogout("/home")
   }
 
   const companyName = recruiter.company.name || user.name
@@ -147,7 +147,7 @@ export function RecruiterShell({
     <div className="recruiter-shell flex min-h-screen bg-snow">
       {/* Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
-        <a href="/#/home" className="flex items-center gap-3 px-6 py-5">
+        <a href="/home" className="flex items-center gap-3 px-6 py-5">
           <img
             src="/images/campusjob-logo.png"
             alt=""
@@ -201,7 +201,7 @@ export function RecruiterShell({
         <div className="mx-3 mb-2 rounded-2xl border border-rule bg-snow p-3.5 text-xs text-navy">
           <div className="flex items-center justify-between font-semibold">
             <span>Số dư tin đăng</span>
-            <a href="#/r/packages" className="font-semibold text-brand hover:underline">
+            <a href="/r/packages" className="font-semibold text-brand hover:underline">
               + Mua thêm
             </a>
           </div>
@@ -245,7 +245,7 @@ export function RecruiterShell({
           </div>
           <div className="mt-3 space-y-0.5 border-t border-rule pt-3 text-sm">
             <a
-              href="#/r/account"
+              href="/r/account"
               aria-current={active === "account" ? "page" : undefined}
               className={`flex items-center gap-2.5 rounded-xl px-2 py-1.5 font-medium hover:bg-white ${
                 active === "account" ? "text-brand" : "text-ink-soft hover:text-navy"
@@ -274,7 +274,7 @@ export function RecruiterShell({
           <div className="flex h-16 items-center justify-between gap-2 sm:gap-4 px-4 sm:px-5 lg:px-8">
             <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center overflow-hidden text-sm text-ink-soft">
               <a
-                href="#/r"
+                href="/r"
                 className={`shrink-0 whitespace-nowrap hover:text-brand ${resolvedBreadcrumbs.length > 0 ? "hidden sm:inline" : ""}`}
               >
                 Tổng quan
@@ -303,17 +303,17 @@ export function RecruiterShell({
               {/* Cụm chuyển nhanh sang Cổng thông tin chung — chỉ hiện từ xl để tránh chèn ép Breadcrumb trên màn hình nhỏ */}
               <div className="hidden xl:flex">
                 <PortalQuickNav
-                  homeHref="#/home"
-                  jobsHref="#/jobs"
-                  communityHref="#/community"
+                  homeHref="/home"
+                  jobsHref="/jobs"
+                  communityHref="/community"
                 />
               </div>
 
               {/* Chỉ hiện Số dư trên màn hình nhỏ (< lg) khi Sidebar trái đang ẩn */}
-              <NotificationDropdown notificationsUrl="#/notifications" />
+              <NotificationDropdown notificationsUrl="/notifications" />
 
               <a
-                href="#/r/packages"
+                href="/r/packages"
                 className="flex shrink-0 items-center gap-1 sm:gap-1.5 whitespace-nowrap rounded-full bg-snow px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold text-navy hover:bg-mist lg:hidden"
                 title={`Số dư tin đăng: ${recruiter.quota.normal} tin thường, ${recruiter.quota.urgent} tin gấp`}
               >

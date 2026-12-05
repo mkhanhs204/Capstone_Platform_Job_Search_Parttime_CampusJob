@@ -552,7 +552,7 @@ export default function Schedule() {
       intro="Đăng ký khung giờ sẵn sàng đi làm trong tuần và theo dõi các ca làm sắp tới đã chốt."
       action={
         <a
-          href="#/preferences"
+          href="/preferences"
           className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-bold text-navy shadow-2xs hover:border-brand/40 hover:text-brand transition-colors"
         >
           <span>🎯 Tiêu chí & Trọng số →</span>
@@ -852,7 +852,7 @@ export default function Schedule() {
                         return (
                           <a
                             key={`${cs.jobId}:${cs.startTime}:${cs.endTime}`}
-                            href="#/applications"
+                            href="/applications"
                             title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName})`}
                             className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg border border-amber-200/80 bg-amber-50/75 px-2.5 py-1.5 text-xs leading-relaxed text-amber-950 transition-colors hover:border-amber-300 hover:bg-amber-50"
                           >
@@ -947,7 +947,7 @@ export default function Schedule() {
         title="Ca làm và hạn bàn giao đã nhận"
         aside={
           <a
-            href="#/applications"
+            href="/applications"
             className="text-xs font-semibold text-brand hover:underline"
           >
             Quản lý việc của tôi →
@@ -972,7 +972,7 @@ export default function Schedule() {
                 >
                   {/* Company Logo / Image */}
                   <a
-                    href={`#/job/${item.jobId}`}
+                    href={`/job/${item.jobId}`}
                     className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-white"
                   >
                     {logoUrl ? (
@@ -1011,7 +1011,7 @@ export default function Schedule() {
                     </div>
 
                     <a
-                      href={`#/job/${item.jobId}`}
+                      href={`/job/${item.jobId}`}
                       className="mt-1.5 block truncate font-display text-base font-bold text-navy hover:text-brand"
                     >
                       {item.jobTitle}
@@ -1034,7 +1034,7 @@ export default function Schedule() {
               🔒 Bạn chưa có ca làm sắp tới nào ở trạng thái <strong>Đã chốt ca</strong>. Khi bạn xác nhận nhận một ca làm việc, lịch ca sẽ hiển thị tại đây.
             </span>
             <a
-              href="#/applications?tab=offers"
+              href="/applications?tab=offers"
               className="shrink-0 font-semibold text-brand hover:underline"
             >
               Xem lời mời nhận việc →
@@ -1682,7 +1682,7 @@ export default function Schedule() {
             Tự động lọc theo khung giờ nhận việc và loại trừ những khoảng thời gian bạn đã chốt ca khác.
           </p>
         </div>
-        <a href="#/jobs?tab=matching" className="text-sm font-semibold text-brand hover:underline">
+        <a href="/jobs?tab=matching" className="text-sm font-semibold text-brand hover:underline">
           Xem tất cả việc khớp lịch →
         </a>
       </div>
@@ -1728,7 +1728,7 @@ export default function Schedule() {
             Hãy bật thêm khung giờ nhận việc trong tuần hoặc cập nhật mức lương và bán kính trong mục Tiêu chí tìm việc.
           </p>
           <a
-            href="#/preferences"
+            href="/preferences"
             className="mt-4 inline-block rounded-full bg-sky px-4 py-2 text-xs font-semibold text-brand hover:bg-sky/80"
           >
             Cấu hình tiêu chí tìm việc →

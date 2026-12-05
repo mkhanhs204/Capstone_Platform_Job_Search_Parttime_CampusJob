@@ -773,7 +773,7 @@ export default function Reviews() {
                     <div>
                       {r.jobId > 0 && (
                         <a
-                          href={`/#/job/${r.jobId}`}
+                          href={`/job/${r.jobId}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition"

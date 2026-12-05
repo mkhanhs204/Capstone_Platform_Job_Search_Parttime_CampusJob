@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react"
+import { navigate } from "../../routing"
 import { RecruiterShell } from "../../components/recruiter"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, areaCls } from "../../components/seeker"
@@ -1752,7 +1753,7 @@ export default function JobForm({ id }: { id?: number }) {
         if (publish && isExistingDraft) {
           void ractions.fetchQuota()
         }
-        window.location.hash = `#/r/job/${id}`
+        navigate(`/r/job/${id}`, false, { skipUnsavedConfirmation: true })
       } else {
         const hasPendingCoverImage = publish && Boolean(coverFile)
         const created: any = await recruitersApi.createJob({
@@ -1774,7 +1775,7 @@ export default function JobForm({ id }: { id?: number }) {
             moderationSummary = uploaded?.moderationSummary
           } catch (uploadErr) {
             setMsg(`Tin tuyển dụng đã được tạo và đang tạm giữ kiểm duyệt, nhưng tải ảnh bìa thất bại: ${getErrorMessage(uploadErr)}`)
-            window.location.hash = `#/r/edit/${created.jobId}`
+            navigate(`/r/edit/${created.jobId}`, false, { skipUnsavedConfirmation: true })
             return
           }
         }
@@ -1795,7 +1796,7 @@ export default function JobForm({ id }: { id?: number }) {
         } catch {
           // ignore storage access issues
         }
-        window.location.hash = "#/r/jobs"
+        navigate("/r/jobs", false, { skipUnsavedConfirmation: true })
       }
     } catch (e) {
       const error = getErrorMessage(e)
@@ -1843,7 +1844,7 @@ export default function JobForm({ id }: { id?: number }) {
         intro="Hoàn thiện hồ sơ nhà tuyển dụng trước khi đăng tin để ứng viên nắm rõ thông tin đơn vị và liên hệ sau khi chốt ca."
         action={
           <a
-            href="#/r/jobs"
+            href="/r/jobs"
             className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-sm shrink-0"
           >
             ← Danh sách tin
@@ -1887,13 +1888,13 @@ export default function JobForm({ id }: { id?: number }) {
 
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <a
-              href="#/r/company"
+              href="/r/company"
               className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-brand-dark"
             >
               Cập nhật hồ sơ nhà tuyển dụng ngay →
             </a>
             <a
-              href="#/r/jobs"
+              href="/r/jobs"
               className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-5 py-3 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors"
             >
               Quay lại
@@ -1917,7 +1918,7 @@ export default function JobForm({ id }: { id?: number }) {
             className="hidden md:block h-32 lg:h-36 w-auto object-contain select-none"
           />
           <a
-            href={id ? `#/r/job/${id}` : "#/r/jobs"}
+            href={id ? `/r/job/${id}` : "/r/jobs"}
             className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-sm shrink-0"
           >
             {id ? "← Quay lại chi tiết tin" : "← Danh sách tin"}
@@ -1940,7 +1941,7 @@ export default function JobForm({ id }: { id?: number }) {
                 ? `Vui lòng cập nhật đầy đủ hồ sơ nhà tuyển dụng trước khi đăng tin (${missingProfileFields.join(", ")}).`
                 : "Vui lòng cập nhật đầy đủ hồ sơ nhà tuyển dụng (địa chỉ, phương thức liên lạc và phần giới thiệu) trước khi đăng tin."}
             </p>
-            <a href="#/r/company?section=contact" className="font-semibold text-brand underline underline-offset-4">
+            <a href="/r/company?section=contact" className="font-semibold text-brand underline underline-offset-4">
               Cập nhật hồ sơ nhà tuyển dụng
             </a>
           </div>
@@ -2009,7 +2010,7 @@ export default function JobForm({ id }: { id?: number }) {
             </p>
             <div className="pt-1">
               <a
-                href={`#/r/job/${id}`}
+                href={`/r/job/${id}`}
                 className="inline-flex items-center gap-1 font-bold text-brand hover:underline"
               >
                 ← Quay lại trang chi tiết tin tuyển dụng
@@ -3979,7 +3980,7 @@ export default function JobForm({ id }: { id?: number }) {
                         Hạn ngạch khả dụng
                       </span>
                       <a
-                        href="#/r/packages"
+                        href="/r/packages"
                         className="text-xs font-semibold text-brand hover:underline"
                       >
                         + Mua thêm
@@ -4211,7 +4212,7 @@ export default function JobForm({ id }: { id?: number }) {
 
                   <div className="text-center pt-1">
                     <a
-                      href={id ? `#/r/job/${id}` : "#/r/jobs"}
+                      href={id ? `/r/job/${id}` : "/r/jobs"}
                       className="text-xs text-ink-soft hover:text-navy hover:underline transition"
                     >
                       Hủy bỏ

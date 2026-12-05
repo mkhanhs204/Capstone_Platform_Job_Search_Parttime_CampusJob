@@ -224,17 +224,17 @@ function extractTargetHref(payload: unknown): string | undefined {
   }
   if (!parsed || typeof parsed !== "object") return undefined
   if (typeof parsed.targetUrl === "string" && parsed.targetUrl.trim()) {
-    return parsed.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+    return parsed.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
   }
   if (typeof parsed.url === "string" && parsed.url.trim()) {
-    return parsed.url.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+    return parsed.url.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
   }
   if (parsed.alertMode === "digest" && parsed.minScore != null) {
     const jobIds = Array.isArray(parsed.jobIds) ? parsed.jobIds.join(",") : ""
-    return `#/jobs?tab=matching&minScore=${encodeURIComponent(String(parsed.minScore))}${jobIds ? `&alertJobs=${encodeURIComponent(jobIds)}` : ""}`
+    return `/jobs?tab=matching&minScore=${encodeURIComponent(String(parsed.minScore))}${jobIds ? `&alertJobs=${encodeURIComponent(jobIds)}` : ""}`
   }
   if (parsed.jobId != null) {
-    return `#/job/${parsed.jobId}`
+    return `/job/${parsed.jobId}`
   }
   return undefined
 }
@@ -580,12 +580,12 @@ export const actions = {
         : { role, name: "", phone: "", school: "", major: "", year: "" }
     update((s) => ({ ...s, user: { ...(s.user?.role === role ? s.user : demo), role, email } as State["user"] }))
   },
-  requestLogout(redirectTo = "/#/home") {
+  requestLogout(redirectTo = "/home") {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("cjs-request-logout", { detail: { redirectTo } }))
     }
   },
-  async logout(redirectTo = "/#/login") {
+  async logout(redirectTo = "/login") {
     const token = localStorage.getItem("cjs_access_token") ?? undefined
     localStorage.removeItem("cjs_access_token")
     localStorage.removeItem("cjs_user")
@@ -597,10 +597,10 @@ export const actions = {
       removedSavedIds: [],
     }))
     if (typeof window !== "undefined") {
-      if (window.location?.origin && typeof window.history?.pushState === "function") {
+      if (window.location?.origin && typeof window.history?.replaceState === "function") {
         navigate(redirectTo, true)
       } else {
-        window.location.hash = redirectTo.replace(/^\/#/, "#")
+        window.location?.assign?.(redirectTo)
       }
     }
     if (token) {
@@ -886,7 +886,7 @@ export const actions = {
       recruiter: jobId === 9021 && s.user && !s.recruiter.cands.some((c) => c.seekerJobId === jobId)
         ? { ...s.recruiter, cands: [{ id: Math.max(0, ...s.recruiter.cands.map((c) => c.id)) + 1, jobId: 1, seekerJobId: jobId, name: s.user.name, school: s.user.school, major: s.user.major, year: s.user.year, phone: s.user.phone, email: s.user.email, skills: s.profile.skills ?? [], intro: note || "Ứng viên ứng tuyển qua CampusJob.", applied: today(), status: "PENDING" as const, cv }, ...s.recruiter.cands] }
         : s.recruiter,
-      notifs: [{ id: Date.now(), title: "Đã gửi hồ sơ ứng tuyển", body: `Hồ sơ của bạn cho vị trí ${title} đã được gửi tới nhà tuyển dụng.`, at: formatUtcDateTimeVi(new Date().toISOString()), read: false, href: "#/applications" }, ...s.notifs],
+      notifs: [{ id: Date.now(), title: "Đã gửi hồ sơ ứng tuyển", body: `Hồ sơ của bạn cho vị trí ${title} đã được gửi tới nhà tuyển dụng.`, at: formatUtcDateTimeVi(new Date().toISOString()), read: false, href: "/applications" }, ...s.notifs],
     }))
   },
   withdraw: (jobId: number) => update((s) => ({ ...s, apps: s.apps.map((a) => (a.jobId === jobId ? { ...a, status: "Đã rút" } : a)) })),
@@ -1009,7 +1009,7 @@ export const ractions = {
       ...s,
       recruiter: { ...s.recruiter, cands: s.recruiter.cands.map((x) => (x.id === id ? { ...x, ...patch } : x)) },
       apps: c?.seekerJobId && patch.status ? s.apps.map((a) => (a.jobId === c.seekerJobId ? { ...a, status: appOf[patch.status!] } : a)) : s.apps,
-      notifs: c?.seekerJobId && patch.status && patch.status !== "PENDING" ? [{ id: Date.now(), title: "Cập nhật hồ sơ ứng tuyển", body: `Trạng thái hồ sơ của bạn: ${appOf[patch.status]}.`, at: "Vừa xong", read: false, href: "#/applications" }, ...s.notifs] : s.notifs,
+      notifs: c?.seekerJobId && patch.status && patch.status !== "PENDING" ? [{ id: Date.now(), title: "Cập nhật hồ sơ ứng tuyển", body: `Trạng thái hồ sơ của bạn: ${appOf[patch.status]}.`, at: "Vừa xong", read: false, href: "/applications" }, ...s.notifs] : s.notifs,
       manager: patch.review && c ? { ...s.manager, reviews: [{ id: Math.max(0, ...s.manager.reviews.map((r) => r.id)) + 1, reviewer: s.recruiter.company.name, target: c.name, rating: patch.review.rating, comment: patch.review.comment, at: today(), reports: 0, hidden: false }, ...s.manager.reviews] } : s.manager,
     }))
   },

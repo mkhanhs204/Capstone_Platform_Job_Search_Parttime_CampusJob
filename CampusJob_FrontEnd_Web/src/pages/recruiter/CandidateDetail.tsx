@@ -525,7 +525,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             {errorMsg || "Hồ sơ ứng tuyển không tồn tại hoặc bạn không có quyền truy cập."}
           </p>
           <a
-            href={jobId ? `#/r/candidates?jobId=${jobId}` : "#/r/candidates"}
+            href={jobId ? `/r/candidates?jobId=${jobId}` : "/r/candidates"}
             className="text-sm font-bold text-brand hover:underline"
           >
             ← Quay lại danh sách ứng viên
@@ -603,6 +603,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const totalCriteria = detail.criteriaEvaluations?.length || 0
   const matchPercentage = detail.aiMatchPercentage
   const matchPercentageLabel = matchPercentage == null ? null : formatAiMatchPercentage(matchPercentage)
+  const screeningRecommendation = detail.aiScreeningRecommendation
+  const screeningRecommendationLabel = screeningRecommendation ? {
+    PRIORITY_REVIEW: "Ưu tiên xem",
+    REVIEW: "Xem xét thêm",
+    NEEDS_VERIFICATION: "Cần xác minh tiêu chí bắt buộc",
+    REQUIRED_CRITERIA_NOT_MET: "Chưa đạt tiêu chí bắt buộc",
+  }[screeningRecommendation] : null
 
   const birthYearAndAge = (() => {
     if (!detail.dateOfBirth) return null
@@ -691,7 +698,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   })()
 
 
-  const backToCandidatesHref = `#/r/candidates?jobId=${detail.jobId}${
+  const backToCandidatesHref = `/r/candidates?jobId=${detail.jobId}${
     detail.jobRecurringShiftId
       ? `&recurringShiftId=${detail.jobRecurringShiftId}`
       : detail.jobTimeSlotId
@@ -715,7 +722,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             ← Danh sách ứng viên
           </a>
           <a
-            href={`#/r/job/${detail.jobId}`}
+            href={`/r/job/${detail.jobId}`}
             className="rounded-full bg-sky px-4 py-2 text-sm font-bold text-brand hover:bg-brand hover:text-white transition-colors"
           >
             Chi tiết tin tuyển dụng
@@ -752,10 +759,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       {/* BỐ CỤC 2 CỘT RÕ RÀNG, THOÁNG ĐÃNG */}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_370px] items-start">
         {/* CỘT TRÁI (2/3): Hồ sơ, Phân tích AI, Kỹ năng & CV */}
-        <div className="space-y-6">
-          {/* Thanh 4 Tab nổi bật, cân đối 2 đầu */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-white px-3 pt-2 pb-0 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5" role="tablist">
+        <div className="min-w-0 space-y-6">
+          <div className="@container rounded-2xl border border-rule bg-white p-2 shadow-2xs">
+            <div
+              className="grid grid-cols-2 gap-1 rounded-xl bg-mist/50 p-1 @min-[33rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1.4fr)_minmax(0,1fr)]"
+              role="tablist"
+              aria-label="Các mục hồ sơ ứng viên"
+            >
               {[
                 {
                   key: "OVERVIEW" as const,
@@ -802,48 +812,81 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </svg>
                   ),
                 },
-              ].map((tab) => {
+              ].map((tab, index, tabs) => {
                 const isActive = leftTab === tab.key
                 return (
                   <button
                     key={tab.key}
+                    id={`candidate-profile-tab-${tab.key}`}
                     type="button"
                     role="tab"
                     aria-selected={isActive}
+                    aria-controls="candidate-profile-panel"
+                    tabIndex={isActive ? 0 : -1}
                     onClick={() => setLeftTab(tab.key)}
-                    className={`relative inline-flex items-center gap-2 rounded-t-xl px-3.5 py-2.5 text-[13px] font-bold transition-all cursor-pointer border-b-2 ${
+                    onKeyDown={(event) => {
+                      let nextIndex
+                      switch (event.key) {
+                        case "ArrowLeft":
+                          nextIndex = (index + tabs.length - 1) % tabs.length
+                          break
+                        case "ArrowRight":
+                          nextIndex = (index + 1) % tabs.length
+                          break
+                        case "Home":
+                          nextIndex = 0
+                          break
+                        case "End":
+                          nextIndex = tabs.length - 1
+                          break
+                        default:
+                          return
+                      }
+                      event.preventDefault()
+                      const nextTab = tabs[nextIndex]
+                      setLeftTab(nextTab.key)
+                      document.getElementById(`candidate-profile-tab-${nextTab.key}`)?.focus()
+                    }}
+                    className={`relative flex min-h-12 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-left text-xs font-semibold leading-tight transition-colors focus-visible:z-10 @min-[33rem]:justify-center ${
                       isActive
-                        ? "border-brand bg-sky/60 text-brand"
-                        : "border-transparent text-ink-soft hover:bg-snow hover:text-navy"
+                        ? "border-brand/20 bg-white text-brand shadow-2xs"
+                        : "border-transparent text-ink-soft hover:bg-white/80 hover:text-navy"
                     }`}
                   >
                     {tab.icon}
-                    <span>{tab.label}</span>
-                    {tab.badge && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                          isActive
-                            ? "bg-brand text-white"
-                            : "bg-sky/70 text-brand border border-brand/20"
-                        }`}
-                      >
-                        {tab.badge}
+                    <span className="min-w-0">
+                      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        <span>{tab.label}</span>
+                        {tab.badge && (
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                              isActive ? "bg-brand text-white" : "bg-sky text-brand-deep"
+                            }`}
+                          >
+                            {tab.badge}
+                          </span>
+                        )}
                       </span>
-                    )}
+                      {tab.key === "EXPERIENCE" && detail.cvSnapshotUrl && (
+                        <span className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                          <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
+                          Có CV
+                        </span>
+                      )}
+                    </span>
                   </button>
                 )
               })}
             </div>
-
-            {detail.cvSnapshotUrl && (
-              <div className="hidden sm:flex items-center gap-2 pb-2">
-                <span className="rounded-full bg-sky/50 border border-brand/20 px-2.5 py-1 text-xs font-semibold text-brand">
-                  Có CV
-                </span>
-              </div>
-            )}
           </div>
 
+          <div
+            id="candidate-profile-panel"
+            role="tabpanel"
+            aria-labelledby={`candidate-profile-tab-${leftTab}`}
+            tabIndex={0}
+            className="space-y-6 rounded-2xl"
+          >
           {/* 1. Thông tin ứng viên & Uy tín */}
           {(leftTab === "OVERVIEW" || leftTab === "ALL") && (
           <div className="space-y-6 animate-in fade-in duration-200">
@@ -1106,6 +1149,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${matchPercentage}%` }} />
                       </div>
                     )}
+                    {screeningRecommendationLabel && (
+                      <p className="text-xs font-semibold text-navy">{screeningRecommendationLabel}</p>
+                    )}
                   </div>
                 )
               })()
@@ -1220,6 +1266,17 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           {matchBadge[0]}
                         </span>
                       </div>
+
+                      {(cr.weightPercentage != null || (matchPercentage != null && cr.matchPercentage != null)) && (
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-soft">
+                          {matchPercentage != null && cr.matchPercentage != null && (
+                            <span>Điểm tiêu chí {formatAiMatchPercentage(cr.matchPercentage)}</span>
+                          )}
+                          {cr.weightPercentage != null && (
+                            <span>Trọng số {formatAiMatchPercentage(cr.weightPercentage)}</span>
+                          )}
+                        </div>
+                      )}
 
                       {cr.criterionValue && (
                         <p className="text-xs text-ink-soft leading-relaxed">
@@ -1467,6 +1524,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           )}
           </div>
           )}
+          </div>
         </div>
 
         {/* CỘT PHẢI (1/3): Quyết định tuyển dụng, Ca làm việc & Lịch sử */}
@@ -1645,7 +1703,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       return (
                         <a
                           key={sib.applicationId}
-                          href={`#/r/candidate/${jobId}/${sib.applicationId}`}
+                          href={`/r/candidate/${jobId}/${sib.applicationId}`}
                           className={`rounded-md border px-2 py-0.5 text-[11px] transition ${badgeCls}`}
                           title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatusLabel}`}
                         >

@@ -257,7 +257,7 @@ export default function Register({ initial }: { initial: RegistrationKind | null
           </Button>
           <p className="text-center text-sm text-ink-soft">
             Đã có tài khoản?{" "}
-            <a href={`#/login?as=${kind}`} className="font-semibold text-brand underline underline-offset-4">
+            <a href={`/login?as=${kind}`} className="font-semibold text-brand underline underline-offset-4">
               Đăng nhập
             </a>
           </p>
@@ -317,10 +317,10 @@ export default function Register({ initial }: { initial: RegistrationKind | null
             Tài khoản <strong className="text-ink">@{values.username.trim()}</strong> đã được kích hoạt.
           </p>
           <div className="flex flex-wrap gap-3 pt-2">
-            <a href={kind === "recruiter" ? "#/login?next=r" : "#/login?next=home"} className={linkBtn("primary")}>
+            <a href={kind === "recruiter" ? "/login?next=r" : "/login?next=home"} className={linkBtn("primary")}>
               Đăng nhập
             </a>
-            <a href="#/home" className={linkBtn("ghost")}>Về trang chủ</a>
+            <a href="/home" className={linkBtn("ghost")}>Về trang chủ</a>
           </div>
         </div>
       )}

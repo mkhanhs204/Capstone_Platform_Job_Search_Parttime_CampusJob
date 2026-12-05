@@ -26,7 +26,9 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         bool IsRequired,
         CriteriaMatchStatus? MatchStatus,
         string? AiReason,
-        DateTime? EvaluatedAtUtc
+        DateTime? EvaluatedAtUtc,
+        decimal? MatchPercentage = null,
+        decimal? WeightPercentage = null
         );
     public record ApplicationStatusHistoryItemDto(
         long Id,
@@ -100,6 +102,7 @@ namespace CampusJob.Application.Features.Jobs.DTOs
             = Array.Empty<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>();
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
         public decimal? AiMatchPercentage { get; init; }
+        public string? AiScreeningRecommendation { get; init; }
         public IReadOnlyList<CandidateCriterionEvaluationDto> CriteriaEvaluations { get; init; } = Array.Empty<CandidateCriterionEvaluationDto>();
         public IReadOnlyList<ApplicationStatusHistoryItemDto> StatusHistory { get; init; } = Array.Empty<ApplicationStatusHistoryItemDto>();
         public CandidateApplicationReviewDto? Review { get; init; }

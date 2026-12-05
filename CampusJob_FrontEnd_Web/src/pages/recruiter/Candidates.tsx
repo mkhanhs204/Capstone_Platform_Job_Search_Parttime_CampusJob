@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { parseAppLocation } from "../../routing"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import AdminDropdown from "../../components/AdminDropdown"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
@@ -127,7 +128,7 @@ const SECONDARY_STATUS_OPTIONS = [
 ] as const
 
 export default function Candidates() {
-  const queryParams = new URLSearchParams(window.location.hash.split("?")[1] || "")
+  const queryParams = parseAppLocation(window.location).params
   const initialJobId = Number(queryParams.get("jobId")) || 0
   const initialShiftId = Number(queryParams.get("shiftId")) || 0
   const initialRecurringShiftId = Number(queryParams.get("recurringShiftId")) || 0
@@ -1176,7 +1177,7 @@ export default function Candidates() {
               const startTimeStr = c.startTime || ""
               const endTimeStr = c.endTime || ""
               const completedCount = c.completedShiftsCount ?? 0
-              const detailHref = `#/r/candidate/${effectiveJobId}/${primaryApp.applicationId}`
+              const detailHref = `/r/candidate/${effectiveJobId}/${primaryApp.applicationId}`
               const candidateJobTitle =
                 selectedJobId === 0 ? jobs.find((j) => j.id === effectiveJobId)?.title : undefined
 
@@ -1329,7 +1330,7 @@ export default function Candidates() {
                                 return (
                                   <a
                                     key={appItem.applicationId}
-                                    href={`#/r/candidate/${effectiveJobId}/${appItem.applicationId}`}
+                                    href={`/r/candidate/${effectiveJobId}/${appItem.applicationId}`}
                                     className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${badgeCls}`}
                                     title={`Mở hồ sơ ca ${shiftPrimary}${shiftSub ? ` (${shiftSub})` : ""} (${itemPill[0]})`}
                                   >
@@ -1574,7 +1575,7 @@ export default function Candidates() {
               </button>
             )}
             <a
-              href="#/r/jobs"
+              href="/r/jobs"
               className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-hover transition"
             >
               Quay lại danh sách tin tuyển dụng
