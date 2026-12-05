@@ -806,7 +806,7 @@ export function JobSearchBox({
                     {autocomplete.quickJobs.map((job) => (
                       <li key={job.id}>
                         <a
-                          href={`#/job/${job.id}`}
+                          href={`/job/${job.id}`}
                           onMouseDown={(e) => e.preventDefault()}
                           onClick={() => {
                             saveSearchKeyword(trimmedValue || job.title, userKey)

@@ -46,32 +46,38 @@ test('calcToastDuration tính toán thời lượng hiển thị chính xác the
   assert.deepEqual(calcToastDuration(longText), { totalMs: 6000, fadeStartMs: 5500 })
 })
 
-test('Điều hướng từ trang cộng đồng /community sang các trang khác thông qua canonicalAppUrl và parseAppLocation', async () => {
+test('Đường dẫn trực tiếp và link cũ mở cùng một trang CampusJob', async () => {
+  const { canonicalAppUrl, isAppUrl, parseAppLocation } = await import('../src/routing.ts')
+  const origin = 'http://localhost:8443'
+
+  for (const route of ['home', 'schedule', 'applications', 'login', 'register', 'community']) {
+    for (const location of [`/${route}`, `/#/${route}`, `/community#/${route}`]) {
+      const url = new URL(location, origin)
+      assert.equal(canonicalAppUrl(url), `/${route}`)
+      assert.equal(parseAppLocation(url).route, route)
+      assert.equal(isAppUrl(url), true)
+    }
+  }
+
+  assert.equal(canonicalAppUrl(new URL('/', origin)), '/home')
+  assert.equal(isAppUrl(new URL('/sample_cv.pdf', origin)), false)
+  assert.equal(canonicalAppUrl(new URL('/community?post=42#post-42', origin)), '/community?post=42#post-42')
+  assert.equal(parseAppLocation(new URL('/community?post=42#post-42', origin)).params.get('post'), '42')
+  for (const slug of ['help', 'terms', 'privacy', 'complaint']) {
+    const url = new URL(`/#/info/${slug}`, origin)
+    assert.equal(canonicalAppUrl(url), `/info/${slug}`)
+    assert.equal(parseAppLocation(url).arg, slug)
+  }
+})
+
+test('Đường dẫn thanh toán và đăng nhập Google giữ tham số sau khi chuyển từ link cũ', async () => {
   const { canonicalAppUrl, parseAppLocation } = await import('../src/routing.ts')
+  const payment = new URL('http://localhost:8443/?orderCode=100#/recruiter/packages?cancel=true')
+  assert.equal(canonicalAppUrl(payment), '/r/packages?orderCode=100&cancel=true')
+  assert.equal(parseAppLocation(payment).params.get('orderCode'), '100')
+  assert.equal(parseAppLocation(payment).params.get('cancel'), 'true')
 
-  // Khi ở trang /community không có hash: giữ nguyên /community
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community')), '/community')
-  assert.equal(parseAppLocation(new URL('http://localhost:8443/community')).route, 'community')
-
-  // Khi click link Khám phá (#/home) từ /community: chuyển sang /#/home
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/home')), '/#/home')
-  assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/home')).route, 'home')
-
-  // Khi click link Lịch cá nhân (#/schedule) từ /community: chuyển sang /#/schedule
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/schedule')), '/#/schedule')
-  assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/schedule')).route, 'schedule')
-
-  // Khi click link Việc của tôi (#/applications) từ /community: chuyển sang /#/applications
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/applications')), '/#/applications')
-  assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/applications')).route, 'applications')
-
-  // Khi click Đăng nhập (#/login) hoặc Đăng ký (#/register) từ /community
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/login')), '/#/login')
-  assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/login')).route, 'login')
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/register')), '/#/register')
-  assert.equal(parseAppLocation(new URL('http://localhost:8443/community#/register')).route, 'register')
-
-  // Khi click lại vào Cộng đồng (#/community) từ bất kỳ đâu: chuẩn hóa về /community
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/#/community')), '/community')
-  assert.equal(canonicalAppUrl(new URL('http://localhost:8443/community#/community')), '/community')
+  const callback = 'http://127.0.0.1:1234/google-callback'
+  const google = new URL(`http://localhost:8443/#/google-mobile-auth?callback=${encodeURIComponent(callback)}`)
+  assert.equal(parseAppLocation(google).params.get('callback'), callback)
 })

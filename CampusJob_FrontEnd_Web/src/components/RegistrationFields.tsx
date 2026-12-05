@@ -116,8 +116,8 @@ export default function RegistrationFields({
             className="mt-0.5 size-4 shrink-0 accent-[var(--color-brand)]"
           />
           <span>
-            Tôi đồng ý với <a href="#/info/terms" className="font-medium text-brand underline underline-offset-4">Điều khoản sử dụng</a>{" "}
-            và <a href="#/info/privacy" className="font-medium text-brand underline underline-offset-4">Chính sách bảo mật</a>.
+            Tôi đồng ý với <a href="/info/terms" target="_blank" rel="noopener" className="font-medium text-brand underline underline-offset-4">Điều khoản sử dụng</a>{" "}
+            và <a href="/info/privacy" target="_blank" rel="noopener" className="font-medium text-brand underline underline-offset-4">Chính sách bảo mật</a>.
           </span>
         </label>
         {errors.agreeTerms && <p id={`${id}-terms-error`} className="mt-1 text-xs text-danger">{errors.agreeTerms}</p>}

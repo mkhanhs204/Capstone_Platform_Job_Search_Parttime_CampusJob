@@ -910,7 +910,7 @@ export default function Applications({
                         <div className="flex flex-wrap items-start gap-4">
                           {/* Company Logo / Avatar */}
                           <a
-                            href={`#/job/${item.jobId}`}
+                            href={`/job/${item.jobId}`}
                             className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
                             {logoUrl ? (
@@ -931,7 +931,7 @@ export default function Applications({
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <a
-                                  href={`#/job/${item.jobId}`}
+                                  href={`/job/${item.jobId}`}
                                   className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
                                 >
                                   {item.jobTitle || `Tin tuyển dụng #${item.jobId}`}
@@ -1071,7 +1071,7 @@ export default function Applications({
             <Empty
               title="Bạn chưa ứng tuyển vị trí nào"
               text="Tìm một ca làm khớp lịch và gửi hồ sơ chỉ với vài thao tác."
-              href="#/jobs"
+              href="/jobs"
               cta="Khám phá việc làm →"
             />
           )}
@@ -1154,7 +1154,7 @@ export default function Applications({
                         <div className="flex flex-wrap items-start gap-4">
                           {/* Company Logo / Avatar */}
                           <a
-                            href={`#/job/${offer.jobId}`}
+                            href={`/job/${offer.jobId}`}
                             className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
                             {logoUrl ? (
@@ -1175,7 +1175,7 @@ export default function Applications({
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <a
-                                  href={`#/job/${offer.jobId}`}
+                                  href={`/job/${offer.jobId}`}
                                   className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
                                 >
                                   {offer.jobTitle || `Tin tuyển dụng #${offer.jobId}`}
@@ -1325,7 +1325,7 @@ export default function Applications({
             <Empty
               title="Chưa có lời mời nhận ca nào"
               text="Khi nhà tuyển dụng gửi lời mời nhận ca cho đơn ứng tuyển của bạn, lời mời sẽ xuất hiện tại đây."
-              href="#/jobs"
+              href="/jobs"
               cta="Khám phá việc làm →"
             />
           )}
@@ -1348,7 +1348,7 @@ export default function Applications({
             <Empty
               title="Chưa có tin nào được lưu"
               text="Nhấn biểu tượng bookmark “Lưu tin” trên trang việc làm hoặc chi tiết để xem lại sau."
-              href="#/jobs"
+              href="/jobs"
               cta="Khám phá việc làm ngay →"
             />
           ) : (
@@ -1478,7 +1478,7 @@ export default function Applications({
                           ✕ Bỏ lưu việc này
                         </button>
                         <a
-                          href={`#/job/${j.jobId}`}
+                          href={`/job/${j.jobId}`}
                           className="text-xs font-semibold text-brand hover:underline"
                         >
                           Ứng tuyển ngay →
@@ -1582,7 +1582,7 @@ export default function Applications({
                   )}
                   <div className="min-w-0">
                     <a
-                      href={`#/job/${detail.jobId}`}
+                      href={`/job/${detail.jobId}`}
                       onClick={closeDetailModal}
                       className="block [overflow-wrap:anywhere] font-display text-lg leading-snug font-bold text-navy hover:text-brand"
                     >
@@ -1813,7 +1813,7 @@ export default function Applications({
               {/* Modal Footer Actions */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
                 <a
-                  href={`#/job/${detail.jobId}`}
+                  href={`/job/${detail.jobId}`}
                   onClick={closeDetailModal}
                   className="text-sm font-semibold text-brand hover:underline"
                 >
@@ -1885,7 +1885,7 @@ export default function Applications({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <a
-                    href={`#/job/${offerDetail.jobId}`}
+                    href={`/job/${offerDetail.jobId}`}
                     onClick={closeOfferModal}
                     className="block font-display text-lg font-bold text-navy hover:text-brand"
                   >

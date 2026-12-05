@@ -502,7 +502,7 @@ export default function Account() {
             <Button
               variant="ghost"
               onClick={() => {
-                actions.requestLogout("/#/home")
+                actions.requestLogout("/home")
               }}
             >
               Đăng xuất

@@ -9,7 +9,7 @@ export function LogoutConfirmModal() {
   useEffect(() => {
     const handler = (event: Event) => {
       const detail = (event as CustomEvent<{ redirectTo?: string }>).detail
-      setPendingRedirect(detail?.redirectTo || "/#/home")
+      setPendingRedirect(detail?.redirectTo || "/home")
     }
     window.addEventListener("cjs-request-logout", handler)
     return () => window.removeEventListener("cjs-request-logout", handler)

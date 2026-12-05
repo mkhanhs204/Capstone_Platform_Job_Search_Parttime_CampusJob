@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { navigate } from "../../routing"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
 import { ConfirmDialog } from "../../components/ConfirmDialog"
@@ -177,7 +178,7 @@ export default function RJobDetail({ id }: { id: number }) {
         // ignore storage error
       }
       setConfirmDeleteDraftModal(false)
-      window.location.hash = "#/r/jobs"
+      navigate("/r/jobs")
     } catch (e) {
       setActionError(getErrorMessage(e))
       setConfirmDeleteDraftModal(false)
@@ -318,7 +319,7 @@ export default function RJobDetail({ id }: { id: number }) {
           <p className="text-danger mb-4 font-semibold">
             {errorMsg || "Tin tuyển dụng không tồn tại hoặc đã bị xóa."}
           </p>
-          <a href="#/r/jobs" className="font-semibold text-brand hover:underline">
+          <a href="/r/jobs" className="font-semibold text-brand hover:underline">
             ← Quay lại danh sách tin
           </a>
         </div>
@@ -473,7 +474,7 @@ export default function RJobDetail({ id }: { id: number }) {
       action={
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href="#/r/jobs"
+            href="/r/jobs"
             className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-rule bg-white px-4 text-xs font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-2xs"
           >
             ← Danh sách tin
@@ -481,7 +482,7 @@ export default function RJobDetail({ id }: { id: number }) {
 
           {isEditable && !isExpired ? (
             <a
-              href={`#/r/edit/${job.id}`}
+              href={`/r/edit/${job.id}`}
               className={`inline-flex h-9 items-center justify-center rounded-full px-4 text-xs font-semibold transition-colors ${
                 mgrBadge[0] === "Cần chỉnh sửa"
                   ? "bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-sm"
@@ -535,7 +536,7 @@ export default function RJobDetail({ id }: { id: number }) {
             </button>
           ) : (
             <a
-              href={`#/r/candidates?jobId=${job.id}`}
+              href={`/r/candidates?jobId=${job.id}`}
               className="inline-flex h-9 items-center justify-center rounded-full bg-sun hover:bg-sun-hover text-navy px-4 text-xs font-bold shadow-sm transition-colors"
             >
               Duyệt ứng viên ({totalApplications})
@@ -657,7 +658,7 @@ export default function RJobDetail({ id }: { id: number }) {
             </p>
             {isEditable && !isExpired && (
               <a
-                href={`#/r/edit/${job.id}`}
+                href={`/r/edit/${job.id}`}
                 className="inline-flex items-center rounded-full bg-amber-500 px-3.5 py-1 text-xs font-bold text-white shadow-2xs hover:bg-amber-600 transition-colors"
               >
                 Sửa tin ngay →
@@ -800,7 +801,7 @@ export default function RJobDetail({ id }: { id: number }) {
         {/* Thẻ 4: Đơn ứng tuyển (bấm nhảy thẳng sang duyệt ứng viên) */}
         {normStatus !== "Draft" ? (
           <a
-            href={`#/r/candidates?jobId=${job.id}`}
+            href={`/r/candidates?jobId=${job.id}`}
             className="group flex h-full flex-col justify-between rounded-2xl border border-blue-200/70 bg-gradient-to-br from-white to-blue-50/40 p-4 shadow-xs hover:border-brand/60 hover:shadow-sm transition-all duration-150"
           >
             <div className="flex items-center justify-between gap-2">
@@ -898,7 +899,7 @@ export default function RJobDetail({ id }: { id: number }) {
                             </td>
                             <td className="py-3.5 px-2.5 text-right whitespace-nowrap" style={{ whiteSpace: "nowrap" }}>
                               <a
-                                href={`#/r/candidates?jobId=${job.id}&recurringShiftId=${rs.id}`}
+                                href={`/r/candidates?jobId=${job.id}&recurringShiftId=${rs.id}`}
                                 style={{ whiteSpace: "nowrap" }}
                                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
                               >
@@ -921,7 +922,7 @@ export default function RJobDetail({ id }: { id: number }) {
               title="Tiến độ thực hiện & Bàn giao sản phẩm"
               aside={
                 <a
-                  href={`#/r/candidates?jobId=${job.id}`}
+                  href={`/r/candidates?jobId=${job.id}`}
                   className="inline-block rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
                 >
                   {totalApplications} đơn ứng tuyển →
@@ -1033,7 +1034,7 @@ export default function RJobDetail({ id }: { id: number }) {
                             </td>
                             <td className="py-3.5 px-2.5 text-right whitespace-nowrap">
                               <a
-                                href={`#/r/candidates?jobId=${job.id}&shiftId=${s.id}`}
+                                href={`/r/candidates?jobId=${job.id}&shiftId=${s.id}`}
                                 className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-sky px-3 py-1 text-xs font-bold text-brand hover:bg-brand hover:text-white transition-colors"
                               >
                                 <span>{s.totalApplications} đơn</span>
@@ -1292,7 +1293,7 @@ export default function RJobDetail({ id }: { id: number }) {
                   )}
                   {isEditable && (
                     <a
-                      href={`#/r/edit/${job.id}`}
+                      href={`/r/edit/${job.id}`}
                       className="inline-block font-bold text-amber-800 underline hover:text-amber-900"
                     >
                       Chỉnh sửa tin ngay →
@@ -1323,7 +1324,7 @@ export default function RJobDetail({ id }: { id: number }) {
                   )}
                   {isEditable && (
                     <a
-                      href={`#/r/edit/${job.id}`}
+                      href={`/r/edit/${job.id}`}
                       className="inline-block font-bold text-sky-700 underline hover:text-sky-900"
                     >
                       Chỉnh sửa tin trong khi chờ →
@@ -1354,7 +1355,7 @@ export default function RJobDetail({ id }: { id: number }) {
                   )}
                   {isEditable && (
                     <a
-                      href={`#/r/edit/${job.id}`}
+                      href={`/r/edit/${job.id}`}
                       className="inline-block font-bold text-[#8a6a00] underline hover:text-[#705600]"
                     >
                       Chỉnh sửa tin trong khi chờ →

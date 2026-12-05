@@ -588,6 +588,8 @@ export interface CandidateCriterionEvaluationDto {
   matchStatus?: "MATCH" | "NO_MATCH" | "UNKNOWN" | number | string | null
   aiReason?: string | null
   evaluatedAtUtc?: string | null
+  matchPercentage?: number | null
+  weightPercentage?: number | null
   // Legacy fallback fields
   status?: string
   reason?: string | null
@@ -746,6 +748,7 @@ export interface RecruiterCandidateDetailDto {
   portfolioMedia: CandidatePortfolioItemDto[]
   aiScreeningStatus: string | number
   aiMatchPercentage?: number | null
+  aiScreeningRecommendation?: "PRIORITY_REVIEW" | "REVIEW" | "NEEDS_VERIFICATION" | "REQUIRED_CRITERIA_NOT_MET" | null
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null

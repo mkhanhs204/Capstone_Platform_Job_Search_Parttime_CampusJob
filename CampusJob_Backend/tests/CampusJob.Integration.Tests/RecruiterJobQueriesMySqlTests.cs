@@ -42,18 +42,32 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
         Assert.Contains(orderColumn, orderClause, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(orderSuffix, orderClause, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("APPLY", pageSql, StringComparison.OrdinalIgnoreCase);
+        if (sort == RecruiterCandidateSort.AiScore)
+        {
+            Assert.Contains("SUM(", orderClause, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("`is_required`", orderClause, StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [ApplicationMySqlFact]
-    public async Task RanksCandidatesByAiPercentageBeforePaging()
+    public async Task RanksCandidatesByWeightedAiPercentageBeforePaging()
     {
         var scenario = await database.SeedAsync();
         var otherSeeker = await database.SeedAsync();
         await using var context = database.Context();
         var criterion = await context.JobCandidateCriteria.SingleAsync(item => item.JobId == scenario.JobId);
+        criterion.IsRequired = true;
+        var preferred = new JobCandidateCriterion
+        {
+            JobId = scenario.JobId,
+            CriterionName = "Preferred skill",
+            CriterionValue = "Experience"
+        };
+        context.JobCandidateCriteria.Add(preferred);
+        await context.SaveChangesAsync();
 
         CampusJob.Domain.Entities.Application AddCandidate(string owner, long shift, int hoursAfterNow,
-            AiScreeningTaskStatus screeningStatus, decimal percentage)
+            AiScreeningTaskStatus screeningStatus, decimal requiredPercentage, decimal preferredPercentage)
         {
             var application = new CampusJob.Domain.Entities.Application
             {
@@ -68,7 +82,13 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
                     {
                         CriterionId = criterion.Id,
                         MatchStatus = CriteriaMatchStatus.Match,
-                        MatchPercentage = percentage
+                        MatchPercentage = requiredPercentage
+                    },
+                    new ApplicationCriteriaResult
+                    {
+                        CriterionId = preferred.Id,
+                        MatchStatus = CriteriaMatchStatus.Match,
+                        MatchPercentage = preferredPercentage
                     }
                 ]
             };
@@ -76,9 +96,9 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
             return application;
         }
 
-        var top = AddCandidate(scenario.Owner, scenario.FirstShift, 0, AiScreeningTaskStatus.Completed, 100m);
-        var second = AddCandidate(otherSeeker.Owner, scenario.FirstShift, 1, AiScreeningTaskStatus.Completed, 94.44m);
-        var pending = AddCandidate(scenario.Owner, scenario.AdjacentShift, 2, AiScreeningTaskStatus.Pending, 100m);
+        var top = AddCandidate(scenario.Owner, scenario.FirstShift, 0, AiScreeningTaskStatus.Completed, 94m, 60m);
+        var second = AddCandidate(otherSeeker.Owner, scenario.FirstShift, 1, AiScreeningTaskStatus.Completed, 70m, 98m);
+        var pending = AddCandidate(scenario.Owner, scenario.AdjacentShift, 2, AiScreeningTaskStatus.Pending, 100m, 100m);
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
 

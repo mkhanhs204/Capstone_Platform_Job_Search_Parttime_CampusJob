@@ -14,6 +14,10 @@ import type { AuthTokensResultDto } from "../api"
 import { adminLoginDestination, managerLoginDestination, navigate } from "../routing"
 import type { RegistrationKind } from "../utils/registration"
 
+const loginDestinations = new Set([
+  "home", "jobs", "community", "schedule", "applications", "preferences", "notifications", "account", "me",
+])
+
 function isAccountNotVerifiedError(err: unknown): boolean {
   if (!axios.isAxiosError(err)) return false
   const data = err.response?.data as { code?: number | string; Code?: number | string } | undefined
@@ -36,7 +40,9 @@ export default function Login({ next, initialKind }: { next: string | null; init
   const [pending, setPending] = useState(false)
   const [done, setDone] = useState(false)
   const [googleContinuation, setGoogleContinuation] = useState(false)
-  const isRecruiterDeepLink = Boolean(next && (next === "r" || next.startsWith("r-") || next.startsWith("r/")))
+  const nextTarget = next?.replace(/^\//, "") ?? ""
+  const [nextPath] = nextTarget.split("?", 1)
+  const isRecruiterDeepLink = nextPath === "r" || nextPath.startsWith("r/") || Boolean(next && next.startsWith("r-"))
   const registrationKind = initialKind ?? (isRecruiterDeepLink ? "recruiter" : "seeker")
 
   // Inline email OTP activation flow when logging into a PENDING_VERIFICATION account
@@ -63,31 +69,23 @@ export default function Login({ next, initialKind }: { next: string | null; init
 
     const userRole = mapBackendRoleToFrontend(authResult.user?.role)
     if (userRole === "recruiter" && loginMethod === "google") {
-      navigate("#/home")
+      navigate("/home")
       return
     }
 
-    const destinations: Record<string, string> = {
-      home: "#/home",
-      schedule: "#/schedule",
-      applications: "#/applications",
-      saved: "#/applications?tab=saved",
-      preferences: "#/preferences",
-      notifications: "#/notifications",
-      account: "#/account",
-      me: "#/me",
-    }
-
+    const destination = nextPath === "saved"
+      ? "/applications?tab=saved"
+      : loginDestinations.has(nextPath) || /^jobs?\/\d+$/.test(nextPath)
+        ? `/${nextTarget}`
+        : null
     const target =
       userRole === "recruiter"
-        ? (isRecruiterDeepLink ? `#/${next}` : (next && destinations[next]) || "#/")
+        ? (isRecruiterDeepLink ? `/${nextTarget}` : destination ?? "/home")
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"
-            ? (next && destinations[next]) || managerLoginDestination(next)
-            : next?.startsWith("job/")
-              ? `#/${next}`
-              : (next && destinations[next]) || "#/home"
+            ? destination ?? managerLoginDestination(next)
+            : destination ?? "/home"
 
     navigate(target)
   }
@@ -395,7 +393,7 @@ export default function Login({ next, initialKind }: { next: string | null; init
                 Ghi nhớ đăng nhập
               </label>
               <a
-                href="#/forgot"
+                href="/forgot"
                 className="font-medium underline-offset-4 hover:text-brand hover:underline"
               >
                 Quên mật khẩu?
@@ -415,7 +413,7 @@ export default function Login({ next, initialKind }: { next: string | null; init
           {!googleContinuation && (
             <p className="mt-6 text-center text-sm text-ink-soft">
               Chưa có tài khoản?{" "}
-              <a href={`#/register?as=${registrationKind}`} className="font-semibold text-brand underline underline-offset-4">
+              <a href={`/register?as=${registrationKind}`} className="font-semibold text-brand underline underline-offset-4">
                 Đăng ký ngay
               </a>
             </p>

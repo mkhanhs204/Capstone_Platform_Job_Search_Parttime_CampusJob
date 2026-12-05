@@ -37,7 +37,7 @@ export function NotificationDropdown({
 
   const { user, notifs, unreadNotifs, unreadNotificationCount } = useStore()
   const unread = unreadNotificationCount
-  const targetUrl = notificationsUrl || (user?.role === "admin" ? "/admin/notifications" : user?.role === "manager" ? "/manager/notifications" : "#/notifications")
+  const targetUrl = notificationsUrl || (user?.role === "admin" ? "/admin/notifications" : user?.role === "manager" ? "/manager/notifications" : "/notifications")
 
   // Click outside to close
   useEffect(() => {
@@ -76,13 +76,7 @@ export function NotificationDropdown({
     }
     if (n.href) {
       setOpen(false)
-      if (n.href.startsWith("#/") || n.href.startsWith("/#/")) {
-        navigate(n.href)
-      } else if (n.href.startsWith("#") || n.href.startsWith("/")) {
-        window.location.href = n.href
-      } else {
-        window.location.hash = n.href
-      }
+      navigate(n.href)
     }
   }
 

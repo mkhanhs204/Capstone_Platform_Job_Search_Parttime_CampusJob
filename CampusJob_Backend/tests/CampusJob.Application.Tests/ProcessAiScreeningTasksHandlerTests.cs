@@ -96,6 +96,103 @@ public class ProcessAiScreeningTasksHandlerTests
     }
 
     [Fact]
+    public async Task Screening_UsesExplicitMathGradeAndIgnoresIeltsForUnrelatedCriteria()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        var criterion = app.Job!.JobCandidateCriteria.First();
+        criterion.CriterionName = "Nền tảng kiến thức môn Toán";
+        criterion.CriterionValue = "Điểm thi THPT môn Toán từ 8,0 hoặc có thành tích học tập tốt.";
+        harness.EvaluationClient.NextResult =
+        [
+            new(101, CriteriaMatchStatus.Match, "Toán THPT 8,8 và IELTS 7,5.", 100m, 7.5m, 8.8m),
+            new(102, CriteriaMatchStatus.Match, "Có kinh nghiệm.", 75m, 7.5m)
+        ];
+
+        await harness.Handler.HandleAsync();
+
+        var results = harness.Repository.GetSavedResults(app.Id);
+        Assert.Equal(88m, results.Single(item => item.CriterionId == 101).MatchPercentage);
+        Assert.Equal(75m, results.Single(item => item.CriterionId == 102).MatchPercentage);
+        Assert.Equal(83.67m, CandidateMatchPercentage.Calculate(app.AiScreeningTask!.Status,
+            app.Job.JobCandidateCriteria, results.ToDictionary(item => item.CriterionId)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Screening_ScoresTutorRubricFromEvidenceInBothFlows(bool manualReevaluation)
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        var job = app.Job!;
+        job.Title = "Gia sư Toán THCS 1–1";
+        job.JobCandidateCriteria =
+        [
+            new() { Id = 101, CriterionName = "Nền tảng Toán", CriterionValue = "Điểm Toán THPT từ 8,0", IsRequired = true },
+            new() { Id = 102, CriterionName = "Kinh nghiệm THCS", CriterionValue = "Đã từng kèm Toán THCS", IsRequired = true },
+            new() { Id = 103, CriterionName = "Phương pháp giảng dạy", CriterionValue = "Phương pháp kèm Toán" },
+            new() { Id = 104, CriterionName = "Lịch dạy", CriterionValue = "T2, T4, T6 từ 19h đến 21h" },
+            new() { Id = 105, CriterionName = "Thời gian cam kết", CriterionValue = "Ít nhất 3 tháng" }
+        ];
+        harness.EvaluationClient.NextResult =
+        [
+            new(101, CriteriaMatchStatus.Match, "Toán THPT 8,8.", 100m, 7.5m, 8.8m),
+            new(102, CriteriaMatchStatus.Match, "Đăng ký nhận lớp 6.", 100m),
+            new(103, CriteriaMatchStatus.Match, "Hướng dẫn làm bài tập cơ bản.", 100m,
+                TutoringEvidence: new(null, null, false, null, null, null)),
+            new(104, CriteriaMatchStatus.Match, "Rảnh ba buổi.", 100m,
+                TutoringEvidence: new(null, null, null, [1, 3, 5], null, null)),
+            new(105, CriteriaMatchStatus.Match, "Cam kết ít nhất 4 tháng.", 100m,
+                TutoringEvidence: new(null, null, null, null, 4m, null))
+        ];
+
+        if (manualReevaluation)
+            Assert.True((await harness.Handler.ReEvaluateApplicationAsync(app.Id)).Value);
+        else
+            Assert.Equal(1, (await harness.Handler.HandleAsync()).Value);
+
+        var results = harness.Repository.GetSavedResults(app.Id).ToDictionary(item => item.CriterionId);
+        Assert.Equal(new decimal?[] { 88m, 0m, 70m, 100m, 100m },
+            results.Values.OrderBy(item => item.CriterionId).Select(item => item.MatchPercentage));
+        Assert.Equal(CriteriaMatchStatus.Unknown, results[102].MatchStatus);
+        Assert.Equal(new[] { 1, 3, 5 }, harness.EvaluationClient.LastInput!.RequiredTeachingSchedule!.IsoDays);
+
+        var percentage = CandidateMatchPercentage.Calculate(app.AiScreeningTask!.Status, job.JobCandidateCriteria, results);
+        Assert.Equal(63.71m, percentage);
+        Assert.Equal("NEEDS_VERIFICATION", CandidateMatchPercentage.GetRecommendation(
+            percentage, job.JobCandidateCriteria, results));
+    }
+
+    [Fact]
+    public async Task Screening_SendsConfiguredWeekdaysInsteadOfMisleadingShiftName()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        app.Job!.JobType = JobType.RecurringParttime;
+        app.JobSeeker!.SelfIntroduction = "Tôi có thể trao đổi về lịch.";
+        app.JobTimeSlotId = null;
+        app.JobRecurringShift = new JobRecurringShift
+        {
+            Id = 4,
+            ShiftName = "Ca tối T2 - T4 - T6",
+            DaysOfWeek = "[2,4,6]",
+            StartTime = TimeSpan.FromHours(19),
+            EndTime = TimeSpan.FromHours(21),
+            StartDate = new DateOnly(2026, 12, 14),
+            EndDate = new DateOnly(2027, 3, 14)
+        };
+        app.JobRecurringShiftId = app.JobRecurringShift.Id;
+
+        await harness.Handler.HandleAsync();
+
+        var schedule = Assert.Single(harness.EvaluationClient.LastInput!.TextSources,
+            source => source.SourceId == "profile:schedule-and-shift");
+        Assert.Contains("Thứ Ba, Thứ Năm, Thứ Bảy", schedule.Text);
+        Assert.DoesNotContain("T2 - T4 - T6", schedule.Text);
+    }
+
+    [Fact]
     public async Task HandleAsync_HappyPath_ShouldEvaluateAndPersistCriteriaResults_AndMarkTaskCompleted_WithoutChangingApplicationStatus()
     {
         var harness = new ScreeningTestHarness();

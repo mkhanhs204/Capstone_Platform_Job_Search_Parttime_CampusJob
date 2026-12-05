@@ -44,7 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final apiUri = Uri.tryParse(ApiClient().dio.options.baseUrl);
     final host =
         (apiUri != null && apiUri.host.isNotEmpty) ? apiUri.host : 'localhost';
-    final url = 'http://$host:8443/#/info/$slug';
+    final url = 'http://$host:8443/info/$slug';
     context.read<AuthProvider>().launchExternalUrl(url);
   }
 

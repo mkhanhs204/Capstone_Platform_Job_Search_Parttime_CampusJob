@@ -34,12 +34,12 @@ export function SafeAvatar({
 }
 
 export const seekerNav = [
-  { key: "me", label: "Hồ sơ của tôi", href: "#/me", hint: "Giới thiệu, kỹ năng, CV" },
-  { key: "schedule", label: "Lịch cá nhân", href: "#/schedule", hint: "Khung giờ làm việc" },
-  { key: "applications", label: "Việc của tôi", href: "#/applications", hint: "Theo dõi trạng thái" },
-  { key: "preferences", label: "Tiêu chí tìm việc", href: "#/preferences", hint: "Ngành, khu vực, lương" },
-  { key: "notifications", label: "Thông báo", href: "#/notifications", hint: "Cập nhật mới" },
-  { key: "account", label: "Tài khoản", href: "#/account", hint: "Thông tin & mật khẩu" },
+  { key: "me", label: "Hồ sơ của tôi", href: "/me", hint: "Giới thiệu, kỹ năng, CV" },
+  { key: "schedule", label: "Lịch cá nhân", href: "/schedule", hint: "Khung giờ làm việc" },
+  { key: "applications", label: "Việc của tôi", href: "/applications", hint: "Theo dõi trạng thái" },
+  { key: "preferences", label: "Tiêu chí tìm việc", href: "/preferences", hint: "Ngành, khu vực, lương" },
+  { key: "notifications", label: "Thông báo", href: "/notifications", hint: "Cập nhật mới" },
+  { key: "account", label: "Tài khoản", href: "/account", hint: "Thông tin & mật khẩu" },
 ]
 
 export const initials = (name: string) =>

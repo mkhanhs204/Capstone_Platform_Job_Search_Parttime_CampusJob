@@ -2763,7 +2763,7 @@ export function JobMapExplorer({
                       {job.distanceKm != null && <span className="ml-1 font-bold text-slate-600">· {job.distanceKm} km</span>}
                     </p>
                     <a
-                      href={`#/job/${job.id}`}
+                      href={`/job/${job.id}`}
                       className="mt-0.5 block truncate text-sm font-extrabold text-slate-900 hover:text-[#1847c6]"
                     >
                       {job.title}
@@ -2812,7 +2812,7 @@ export function JobMapExplorer({
                     ⏱ Kịp giờ ca?
                   </button>
                   <a
-                    href={`#/job/${job.id}`}
+                    href={`/job/${job.id}`}
                     className="flex-[1.2] rounded-xl bg-[#1847c6] py-1.5 text-center text-xs font-bold text-white hover:bg-blue-800 transition"
                   >
                     Xem chi tiết →
@@ -2899,7 +2899,7 @@ export function JobMapExplorer({
                                 {badge.text}
                               </span>
                               <a
-                                href={`#/job/${job.id}`}
+                                href={`/job/${job.id}`}
                                 className="truncate text-sm font-bold text-slate-900 hover:text-[#1847c6]"
                               >
                                 {job.title}
@@ -2936,7 +2936,7 @@ export function JobMapExplorer({
                                 </button>
                               )}
                               <a
-                                href={`#/job/${job.id}`}
+                                href={`/job/${job.id}`}
                                 className="rounded-lg bg-[#1847c6] px-3 py-1 text-[11px] font-bold text-white hover:bg-blue-800 transition"
                               >
                                 Xem tin →

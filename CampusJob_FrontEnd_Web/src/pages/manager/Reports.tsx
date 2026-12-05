@@ -47,7 +47,7 @@ function getTargetLink(targetType: string, targetId: string): { url: string; lab
   const normType = normalizeReportTargetType(targetType)
   if (normType === "JOB") {
     return {
-      url: `/#/job/${targetId}`,
+      url: `/job/${targetId}`,
       label: "Mở tin tuyển dụng",
     }
   }
@@ -1650,7 +1650,7 @@ export default function Reports() {
                     <div className="p-4 bg-slate-50/40 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <a
-                          href={`/#/job/${applicationDetail.jobId}`}
+                          href={`/job/${applicationDetail.jobId}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 hover:text-blue-600 transition"

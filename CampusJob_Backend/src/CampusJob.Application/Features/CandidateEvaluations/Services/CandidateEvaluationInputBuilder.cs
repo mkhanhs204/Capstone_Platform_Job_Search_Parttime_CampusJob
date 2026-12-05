@@ -1,6 +1,7 @@
 ﻿using System.Text;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Services;
@@ -250,7 +251,7 @@ public sealed class CandidateEvaluationInputBuilder(
 
         // 4. Lịch rảnh/bận & Ca làm việc đăng ký ứng tuyển
         var scheduleSb = new StringBuilder();
-        scheduleSb.AppendLine("=== CA LÀM VIỆC ĐĂNG KÝ ỨNG TUYỂN & LỊCH RẢNH/BẬN TRÊN HỒ SƠ ===");
+        scheduleSb.AppendLine("=== CA LÀM VIỆC ĐĂNG KÝ ỨNG TUYỂN ===");
         if (application?.Job is { } job)
         {
             scheduleSb.AppendLine(
@@ -268,8 +269,12 @@ public sealed class CandidateEvaluationInputBuilder(
         }
         if (application?.JobRecurringShift is { } recShift)
         {
+            var days = ApplicationWorkSchedule.GetRecurringDays(application);
+            var formattedDays = days.Count == 0
+                ? "Chưa xác định"
+                : string.Join(", ", days.Select(day => FormatScheduleDayVi((ScheduleDay)(day - 1))));
             scheduleSb.AppendLine(
-                $"- Ứng viên đã chủ động đăng ký Nhóm ca cố định: {recShift.ShiftName} | Các thứ: {recShift.DaysOfWeek} | Khung giờ: {recShift.StartTime:hh\\:mm} - {recShift.EndTime:hh\\:mm} | Giai đoạn: {recShift.StartDate:dd/MM/yyyy} - {recShift.EndDate:dd/MM/yyyy}");
+                $"- Ca cố định ứng viên đã đăng ký | Ngày làm việc theo cấu hình: {formattedDays} | Khung giờ: {recShift.StartTime:hh\\:mm} - {recShift.EndTime:hh\\:mm} | Giai đoạn: {recShift.StartDate:dd/MM/yyyy} - {recShift.EndDate:dd/MM/yyyy}");
         }
         else if (application?.JobTimeSlot is { } timeSlot && timeSlot.WorkDate != DateOnly.MinValue)
         {

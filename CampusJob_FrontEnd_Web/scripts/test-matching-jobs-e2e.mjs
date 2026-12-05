@@ -114,8 +114,8 @@ async function run() {
 
   try {
     // 3. Đăng nhập thực tế qua UI Form Login
-    console.log('\n[STEP 1] Điều hướng đến trang Đăng nhập UI (/#/login)...');
-    await page.goto(`${FRONTEND_URL}/#/login`, { waitUntil: 'networkidle0' });
+    console.log('\n[STEP 1] Điều hướng đến trang Đăng nhập UI (/login)...');
+    await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle0' });
 
     console.log('          Nhập email: test_seeker@campusjob.vn và mật khẩu...');
     await page.waitForSelector('input[placeholder="Nhập tên đăng nhập hoặc email"]', { timeout: 8000 });
@@ -126,16 +126,16 @@ async function run() {
     await page.click('button[type="submit"]');
 
     await page.waitForFunction(
-      () => window.location.hash !== '#/login',
+      () => window.location.pathname !== '/login',
       { timeout: 10000 }
     );
     console.log('          Đăng nhập thành công! URL hiện tại:', page.url());
 
     // =========================================================================
-    // TC2: Tải Section Ca làm khớp lịch AI Matching trên trang Schedule (/#/schedule)
+    // TC2: Tải Section Ca làm khớp lịch AI Matching trên trang Schedule (/schedule)
     // =========================================================================
     console.log('\n--- Kiểm tra TC2: Section Ca làm khớp lịch AI Matching trên trang Schedule ---');
-    await page.goto(`${FRONTEND_URL}/#/schedule`, { waitUntil: 'networkidle0' });
+    await page.goto(`${FRONTEND_URL}/schedule`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('table', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
 
@@ -156,7 +156,7 @@ async function run() {
       const matchingHeading = h2s.find((h) => h.innerText.includes('Ca làm khớp lịch của bạn'));
       const subtitle = matchingHeading?.parentElement?.querySelector('p')?.innerText;
       const viewAllLink = Array.from(document.querySelectorAll('a')).find((a) => a.innerText.includes('Xem tất cả việc làm'));
-      const cards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const cards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
 
       return {
         hasHeading: !!matchingHeading,
@@ -183,7 +183,7 @@ async function run() {
     // =========================================================================
     console.log('\n--- Kiểm tra TC3: Chi tiết thẻ việc làm Matching & Huy hiệu điểm phù hợp ---');
     const cardsDetail = await page.evaluate(() => {
-      const cards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const cards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       return cards.map((c) => {
         const href = c.getAttribute('href');
         const badgeText = c.querySelector('span[class*="rounded-full"]')?.innerText?.trim();
@@ -227,17 +227,17 @@ async function run() {
     }
 
     // =========================================================================
-    // TC4: Điều hướng từ Thẻ Matching sang Trang Chi tiết Việc làm (/#/job/:id)
+    // TC4: Điều hướng từ Thẻ Matching sang Trang Chi tiết Việc làm (/job/:id)
     // =========================================================================
     console.log('\n--- Kiểm tra TC4: Điều hướng từ Thẻ Matching sang Chi tiết việc làm ---');
     // Nhấp vào thẻ việc làm phù hợp đầu tiên (Job 102)
     await page.evaluate(() => {
-      const card = document.querySelector('a[href="#/job/102"]') || document.querySelector('a[href^="#/job/"]');
+      const card = document.querySelector('a[href="/job/102"]') || document.querySelector('a[href^="/job/"]');
       if (card) card.click();
     });
 
     await page.waitForFunction(
-      () => window.location.hash.includes('#/job/'),
+      () => window.location.pathname.includes('/job/'),
       { timeout: 8000 }
     );
     await new Promise((r) => setTimeout(r, 1200));
@@ -251,7 +251,7 @@ async function run() {
       const hasSaveBtn = Array.from(document.querySelectorAll('button')).some((b) => b.innerText.includes('Lưu tin') || b.innerText.includes('Đã lưu'));
 
       return {
-        url: window.location.hash,
+        url: window.location.pathname,
         title,
         hasCompany,
         hasSalary,
@@ -263,7 +263,7 @@ async function run() {
     const shot3 = path.join(SCREENSHOT_DIR, '03_matched_job_detail_page.png');
     await page.screenshot({ path: shot3, fullPage: true });
 
-    if (jobDetailInfo.url.includes('#/job/') && jobDetailInfo.hasCompany && jobDetailInfo.hasApplyBtn) {
+    if (jobDetailInfo.url.includes('/job/') && jobDetailInfo.hasCompany && jobDetailInfo.hasApplyBtn) {
       logStep('TC4: Điều hướng từ Thẻ Matching sang Trang Chi tiết Việc làm (Job Detail)', 'passed', {
         targetUrl: jobDetailInfo.url,
         jobTitle: jobDetailInfo.title,
@@ -277,10 +277,10 @@ async function run() {
     }
 
     // =========================================================================
-    // TC5: Kiểm tra Widget Ước tính số việc làm phù hợp trên trang Preferences (/#/preferences)
+    // TC5: Kiểm tra Widget Ước tính số việc làm phù hợp trên trang Preferences (/preferences)
     // =========================================================================
     console.log('\n--- Kiểm tra TC5: Widget Ước tính việc phù hợp trên trang Tiêu chí tìm việc ---');
-    await page.goto(`${FRONTEND_URL}/#/preferences`, { waitUntil: 'networkidle0' });
+    await page.goto(`${FRONTEND_URL}/preferences`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('form', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1000));
 
@@ -357,7 +357,7 @@ async function run() {
     // TC7: Tác động của Lịch rảnh / Lịch bận đến AI Matching Engine
     // =========================================================================
     console.log('\n--- Kiểm tra TC7: Quay lại Schedule & Kiểm tra Tái tính toán Điểm AI Matching ---');
-    await page.goto(`${FRONTEND_URL}/#/schedule`, { waitUntil: 'networkidle0' });
+    await page.goto(`${FRONTEND_URL}/schedule`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('table', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
 
@@ -370,7 +370,7 @@ async function run() {
     await new Promise((r) => setTimeout(r, 800));
 
     const updatedMatchingInfo = await page.evaluate(() => {
-      const cards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const cards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       return {
         cardsRendered: cards.length,
         firstJobScore: cards[0]?.querySelector('span[class*="rounded-full"]')?.innerText?.trim(),
@@ -395,25 +395,25 @@ async function run() {
     // =========================================================================
     // TC8: Điều hướng nút CTA "Xem tất cả việc làm →" sang Danh sách việc làm
     // =========================================================================
-    console.log('\n--- Kiểm tra TC8: Điều hướng nút CTA Xem tất cả việc làm sang /#/jobs ---');
+    console.log('\n--- Kiểm tra TC8: Điều hướng nút CTA Xem tất cả việc làm sang /jobs ---');
     await page.evaluate(() => {
       const link = Array.from(document.querySelectorAll('a')).find((a) => a.innerText.includes('Xem tất cả việc làm'));
       if (link) link.click();
     });
 
     await page.waitForFunction(
-      () => window.location.hash.includes('#/jobs'),
+      () => window.location.pathname.includes('/jobs'),
       { timeout: 8000 }
     );
     await new Promise((r) => setTimeout(r, 1000));
 
     const jobsCatalogInfo = await page.evaluate(() => {
       const h1 = document.querySelector('h1')?.innerText?.trim();
-      const jobListings = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobListings = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const hasSearchInput = !!document.querySelector('input[placeholder*="Tìm công việc"]');
 
       return {
-        url: window.location.hash,
+        url: window.location.pathname,
         pageTitle: h1,
         jobsFoundInCatalog: jobListings.length,
         hasSearchInput
@@ -423,8 +423,8 @@ async function run() {
     const shot7 = path.join(SCREENSHOT_DIR, '07_navigate_to_all_jobs.png');
     await page.screenshot({ path: shot7, fullPage: true });
 
-    if (jobsCatalogInfo.url.includes('#/jobs') && jobsCatalogInfo.hasSearchInput) {
-      logStep('TC8: Điều hướng nút CTA "Xem tất cả việc làm →" thành công sang Danh mục Việc làm (/#/jobs)', 'passed', {
+    if (jobsCatalogInfo.url.includes('/jobs') && jobsCatalogInfo.hasSearchInput) {
+      logStep('TC8: Điều hướng nút CTA "Xem tất cả việc làm →" thành công sang Danh mục Việc làm (/jobs)', 'passed', {
         destinationUrl: jobsCatalogInfo.url,
         pageTitle: jobsCatalogInfo.pageTitle,
         searchInputPresent: jobsCatalogInfo.hasSearchInput,

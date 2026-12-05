@@ -1,12 +1,14 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Text;
+using System.Text.Json;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure;
 using CampusJob.Infrastructure.Integrations.Cloudinary;
+using CampusJob.Infrastructure.Integrations.Gemini;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -14,7 +16,7 @@ using Microsoft.Extensions.Options;
 
 namespace CampusJob.Integration.Tests;
 
-// All downloads use an in-memory handler; no Cloudinary account or network is needed.
+// All HTTP requests use in-memory handlers.
 public class CandidateEvaluationPreparationTests
 {
     private const string SignedCvUrl =
@@ -104,6 +106,49 @@ public class CandidateEvaluationPreparationTests
     }
 
     [Fact]
+    public async Task GeminiClient_SendsScoringRulesAndReadsTypedEvidence()
+    {
+        const string providerOutput = """
+            { "evaluations": [
+              {
+                "criterionId": 101, "matchStatus": "MATCH", "aiReason": "CV ghi Toán THPT 8,8.",
+                "matchPercentage": 100, "candidateMathExamScore": 8.8
+              },
+              {
+                "criterionId": 102, "matchStatus": "MATCH", "aiReason": "Có lịch rảnh.",
+                "matchPercentage": 100, "tutoringEvidence": { "availableTeachingIsoDays": [2, 4, 6] }
+              }
+            ] }
+            """;
+        var providerResponse = JsonSerializer.Serialize(new
+        {
+            candidates = new[] { new { content = new { parts = new[] { new { text = providerOutput } } } } }
+        });
+        var handler = new StubHttpHandler(() => new StringContent(providerResponse, Encoding.UTF8, "application/json"));
+        using var httpClient = new HttpClient(handler) { BaseAddress = new Uri("https://gemini.example/") };
+        var client = new GeminiCandidateEvaluationClient(httpClient,
+            Options.Create(new GeminiOptions { Model = "test-model", ApiKey = "test-key" }));
+        var input = new CandidateEvaluationInput("Gia sư Toán THCS", "Dạy kèm",
+            [
+                new(101, "Nền tảng Toán", "Toán THPT từ 8,0", true, CandidateCriterionScoringRule.RequiredTutorMath),
+                new(102, "Lịch dạy", "19h–21h", false, CandidateCriterionScoringRule.TeachingSchedule)
+            ],
+            [new("cover-letter", "Toán 8,8. Rảnh thứ 3, 5, 7.")],
+            [],
+            new CandidateTeachingSchedule([2, 4, 6], TimeSpan.FromHours(19), TimeSpan.FromHours(21)));
+
+        var results = await client.EvaluateAsync(input);
+
+        using var request = JsonDocument.Parse(handler.RequestBody!);
+        using var payload = JsonDocument.Parse(request.RootElement.GetProperty("contents")[0]
+            .GetProperty("parts")[0].GetProperty("text").GetString()!);
+        Assert.Equal("RequiredTutorMath", payload.RootElement.GetProperty("criteria")[0].GetProperty("scoringRule").GetString());
+        Assert.Equal(2, payload.RootElement.GetProperty("requiredTeachingSchedule").GetProperty("isoDays")[0].GetInt32());
+        Assert.Equal(8.8m, results[0].CandidateMathExamScore);
+        Assert.Equal(new[] { 2, 4, 6 }, results[1].TutoringEvidence!.AvailableTeachingIsoDays);
+    }
+
+    [Fact]
     public async Task Builder_ShouldUseTheCvSnapshotAndDownloadOnlyTheFirstThreeOrderedImages()
     {
         var reader = new RecordingDocumentReader();
@@ -149,16 +194,18 @@ public class CandidateEvaluationPreparationTests
     private sealed class StubHttpHandler(Func<HttpContent> createContent) : HttpMessageHandler
     {
         public int RequestCount { get; private set; }
+        public string? RequestBody { get; private set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(
+        protected override async Task<HttpResponseMessage> SendAsync(
             HttpRequestMessage request, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
             RequestCount++;
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            RequestBody = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = createContent()
-            });
+            };
         }
     }
 

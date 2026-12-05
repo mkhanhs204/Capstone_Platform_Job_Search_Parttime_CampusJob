@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { navigate } from "../routing"
 import type { CategoryDto } from "../api/categories"
 import { buildDiscoveryFilterFromUi, type SearchJobDiscoveryResponse } from "../api/jobDiscovery"
 import type { JobSummaryDto } from "../api/jobs"
@@ -83,7 +84,7 @@ function MapBottomSheetJobRow({
     e.preventDefault()
     e.stopPropagation()
     if (!user) {
-      window.location.hash = `#/login?next=job/${job.id}`
+      navigate(`/login?next=job/${job.id}`)
       return
     }
     actions.toggleSave(job.id)
@@ -97,7 +98,7 @@ function MapBottomSheetJobRow({
       className="rounded-2xl border border-slate-200/85 bg-white shadow-[0_2px_10px_-6px_rgba(15,23,42,0.16)] transition hover:border-[#1847c6]/45 hover:shadow-[0_10px_24px_-16px_rgba(24,71,198,0.3)]"
     >
       <a
-        href={`#/job/${job.id}`}
+        href={`/job/${job.id}`}
         className="flex items-stretch justify-between gap-4 p-4 text-left"
       >
         {/* Cột thông tin chính bên trái (dạng thanh ngang chuẩn Viecoday) */}

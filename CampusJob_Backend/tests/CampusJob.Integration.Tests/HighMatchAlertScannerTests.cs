@@ -33,7 +33,7 @@ public class HighMatchAlertScannerTests
         using var doc = JsonDocument.Parse(payloadJson);
         Assert.Equal(HighMatchAlertConstants.AlertModeSingle, doc.RootElement.GetProperty("alertMode").GetString());
         Assert.Equal(42, doc.RootElement.GetProperty("jobId").GetInt64());
-        Assert.Equal("#/job/42", doc.RootElement.GetProperty("targetUrl").GetString());
+        Assert.Equal("/job/42", doc.RootElement.GetProperty("targetUrl").GetString());
     }
 
     [Fact]
@@ -56,7 +56,7 @@ public class HighMatchAlertScannerTests
         using var doc = JsonDocument.Parse(payloadJson);
         Assert.Equal(HighMatchAlertConstants.AlertModeDigest, doc.RootElement.GetProperty("alertMode").GetString());
         Assert.Equal(80, doc.RootElement.GetProperty("minScore").GetInt32());
-        Assert.Equal("#/jobs?tab=matching&minScore=80&alertJobs=101,105,112", doc.RootElement.GetProperty("targetUrl").GetString());
+        Assert.Equal("/jobs?tab=matching&minScore=80&alertJobs=101,105,112", doc.RootElement.GetProperty("targetUrl").GetString());
     }
 
     [Fact]

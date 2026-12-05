@@ -2,6 +2,7 @@ using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Features.Offers;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Offers.Models;
 using CampusJob.Application.Features.Offers.DTOs;
@@ -380,10 +381,15 @@ public partial class ApplicationRepository : IApplicationRepository
         {
             RecruiterCandidateSort.AiScore => query.OrderByDescending(a =>
                 a.AiScreeningTask != null && a.AiScreeningTask.Status == AiScreeningTaskStatus.Completed &&
+                a.Job.JobCandidateCriteria.Any() &&
                 a.Job.JobCandidateCriteria.Count == a.ApplicationCriteriaResults.Count(r => r.Criterion.JobId == jobId)
                     ? a.ApplicationCriteriaResults
                         .Where(r => r.Criterion.JobId == jobId)
-                        .Average(r => (decimal?)(r.MatchPercentage ?? (r.MatchStatus == CriteriaMatchStatus.Match ? 100m : 0m)))
+                        .Sum(r => (decimal?)(r.MatchPercentage ?? (r.MatchStatus == CriteriaMatchStatus.Match ? 100m : 0m))
+                            * (r.Criterion.IsRequired ? CandidateMatchPercentage.RequiredWeight : CandidateMatchPercentage.PreferredWeight))
+                        / a.Job.JobCandidateCriteria.Sum(c => c.IsRequired
+                            ? CandidateMatchPercentage.RequiredWeight
+                            : CandidateMatchPercentage.PreferredWeight)
                     : null),
             RecruiterCandidateSort.Rating => query.OrderByDescending(a => _dbContext.Reviews
                 .Where(r => r.JobSeekerId == a.JobSeekerId && !r.IsHidden)

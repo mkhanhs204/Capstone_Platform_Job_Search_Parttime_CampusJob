@@ -498,9 +498,9 @@ public class GetJobCandidatesHandlerTests
         Assert.True(candidate.HasCvSnapshot);
         Assert.True(candidate.HasReview);
 
-        // Đánh giá AI: Job có 2 tiêu chí, đạt 1 tiêu chí
+        // The matched required criterion contributes twice the weight of the preferred criterion.
         Assert.Equal("COMPLETED", candidate.AiScreeningStatus);
-        Assert.Equal(50m, candidate.AiMatchPercentage);
+        Assert.Equal(66.67m, candidate.AiMatchPercentage);
         Assert.Equal(1, candidate.MatchedCriteriaCount);
         Assert.Equal(2, candidate.TotalCriteriaCount);
     }
