@@ -349,6 +349,7 @@ export function JobMapExplorer({
   const locationTrackerRef = useRef(createSequencedRequestTracker())
   const journeyTrackerRef = useRef(createSequencedRequestTracker())
   const suppressNextMovePromptRef = useRef(false)
+  const manualPendingViewportRef = useRef(false)
 
   const [geoMode, setGeoMode] = useState<JobDiscoveryGeoMode>("AdminArea")
   const [appliedViewport, setAppliedViewport] = useState<ViewportBoundsDto | null>(null)
@@ -1150,6 +1151,7 @@ export function JobMapExplorer({
 
   const handleSearchInCurrentArea = useCallback(() => {
     if (!pendingViewport) return
+    manualPendingViewportRef.current = false
     setSelectedLocationKey(null)
     setSelectedPinDetail(null)
     setAppliedViewport(pendingViewport)
@@ -1159,6 +1161,43 @@ export function JobMapExplorer({
       onPageChange(1)
     }
   }, [pendingViewport, page, onPageChange])
+
+  // Tự động tải lại việc làm & ghim trên bản đồ sau khi người dùng dừng kéo/zoom chuột (debounce 380ms)
+  useEffect(() => {
+    if (!pendingViewport || manualPendingViewportRef.current) return
+    if (pickingHomeOnMap || pickingJourneyOriginOnMap || pickingJourneyDestinationOnMap) return
+
+    const toRad = (deg: number) => (deg * Math.PI) / 180
+    const dLat = toRad(pendingViewport.maxLat - pendingViewport.minLat)
+    const dLng = toRad(pendingViewport.maxLng - pendingViewport.minLng)
+    const lat1 = toRad(pendingViewport.minLat)
+    const lat2 = toRad(pendingViewport.maxLat)
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
+    const diagonalKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+    if (diagonalKm > 340) return
+
+    const timerId = window.setTimeout(() => {
+      setSelectedLocationKey(null)
+      setSelectedPinDetail(null)
+      setAppliedViewport(pendingViewport)
+      setGeoMode("Viewport")
+      setPendingViewport(null)
+      if (page !== 1) {
+        onPageChange(1)
+      }
+    }, 380)
+
+    return () => window.clearTimeout(timerId)
+  }, [
+    pendingViewport,
+    pickingHomeOnMap,
+    pickingJourneyOriginOnMap,
+    pickingJourneyDestinationOnMap,
+    page,
+    onPageChange,
+  ])
 
   const handleResetToAdminArea = useCallback(() => {
     setGeoMode("AdminArea")
@@ -1301,6 +1340,7 @@ export function JobMapExplorer({
     if (typeof window === "undefined") return
     window.__CJS_MAP_TEST_API = {
       triggerViewportMove: (bounds: ViewportBoundsDto) => {
+        manualPendingViewportRef.current = true
         setPendingViewport(bounds)
       },
       selectLocationPin: (locationKey: string) => {
@@ -1569,6 +1609,7 @@ export function JobMapExplorer({
         if (!ev.originalEvent) return
 
         const b = map.getBounds()
+        manualPendingViewportRef.current = false
         setPendingViewport({
           minLat: Number(b.getSouth().toFixed(5)),
           minLng: Number(b.getWest().toFixed(5)),
@@ -2555,13 +2596,13 @@ export function JobMapExplorer({
             </div>
           )}
 
-          {pendingViewport && !showJourneyLink && !pickingHomeOnMap && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap && (
-            <div className={`pointer-events-none absolute inset-x-0 ${isFullscreen ? topOverlayInsetClassName : "top-3"} z-20 flex justify-center px-3`}>
+          {pendingViewport && manualPendingViewportRef.current && !showJourneyLink && !pickingHomeOnMap && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap && (
+            <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-end px-3 sm:justify-center">
               <button
                 type="button"
                 data-testid="map-search-this-area"
                 onClick={handleSearchInCurrentArea}
-                className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#ff6300]/50 bg-white px-4 py-2 text-xs font-bold text-[#ea580c] shadow-lg transition hover:bg-[#ff6300] hover:text-white cursor-pointer"
+                className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#ff6300]/50 bg-white px-5 py-2.5 text-sm font-bold text-[#ea580c] shadow-lg transition hover:bg-[#ff6300] hover:text-white cursor-pointer"
               >
                 <span>↻ Tìm lại ở bản đồ này</span>
               </button>
