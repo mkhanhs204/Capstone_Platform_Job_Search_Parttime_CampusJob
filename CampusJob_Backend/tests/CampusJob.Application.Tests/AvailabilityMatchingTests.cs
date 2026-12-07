@@ -697,14 +697,14 @@ public class AvailabilityMatchingTests
         var result = await coordinator.GetRecommendationsAsync(
             new GetMatchingJobsQuery(JobSeekerId: seekerId, Latitude: 21.0285, Longitude: 105.8542));
 
-        // Assert: W_schedule=0 & W_category=0 => only {distance=1.0, salary=0.5} participate => (1.0 + 0.5)/2 = 75.0%
-        // (Previously inflated to (1.0 + 0.5 + 2.0*1.0)/4 = 87.5% with fake "Khớp 100% lịch rảnh")
+        // Assert: W_schedule=0 & W_category=0 => only {distance=1.0, salary=(0.5)^4=0.0625} participate => (1.0 + 0.0625)/2 = 53.1%
+        // (Previously inflated with fake "Khớp 100% lịch rảnh" when schedule was unconfigured)
         var item = Assert.Single(result);
         Assert.NotNull(item.Explanation);
         Assert.False(item.Explanation!.IsScheduleApplicable);
         Assert.True(item.Explanation.IsSeekerScheduleMissing);
         Assert.DoesNotContain(item.Explanation.Highlights, h => h.Contains("Khớp 100%"));
-        Assert.Equal(75.0, item.MatchScore);
+        Assert.Equal(53.1, item.MatchScore, precision: 1);
     }
 
     // =========================================================================

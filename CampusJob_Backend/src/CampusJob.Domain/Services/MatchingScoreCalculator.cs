@@ -24,6 +24,7 @@ public class MatchingScoreCalculator
     private const double DefaultWeightDistance = 0.40;
     private const double DefaultWeightSalary = 0.35;
     private const double DefaultWeightCategory = 0.25;
+    public const int SalaryPenaltyExponent = 4;
 
     /// <summary>
     /// Phương thức tương thích ngược với unit tests và phiên bản cũ
@@ -244,8 +245,13 @@ public class MatchingScoreCalculator
     private static double NormalizeSalary(decimal actual, decimal? expectedMin)
     {
         if (!expectedMin.HasValue || expectedMin.Value <= 0) return 1.0;
+        if (actual <= 0) return 0.0;
+        if (actual >= expectedMin.Value) return 1.0;
+
+        // Hàm lũy thừa bậc 4: phạt rõ vùng lương quá thấp so với mức mục tiêu
+        // (ví dụ 15k/25k = 0.60 -> 0.13, kéo tổng điểm tối đa xuống 78.2% < 80%)
+        // nhưng vẫn đơn điệu chặt trên (0, 1) để phân biệt thứ hạng giữa các mức lương thấp.
         var ratio = (double)(actual / expectedMin.Value);
-        // Nếu thực tế >= mong muốn thì đạt tối đa 1.0
-        return Math.Clamp(ratio, 0.0, 1.0);
+        return Math.Clamp(Math.Pow(ratio, SalaryPenaltyExponent), 0.0, 1.0);
     }
 }
