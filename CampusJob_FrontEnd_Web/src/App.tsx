@@ -49,6 +49,7 @@ import ADashboard from "./pages/admin/Dashboard"
 import AAccount from "./pages/admin/AAccount"
 
 import Backups from "./pages/admin/Backups"
+import CandidateScoring from "./pages/admin/CandidateScoring"
 
 import Logs from "./pages/admin/Logs"
 
@@ -468,6 +469,10 @@ export default function App() {
 
         case "moderation":
           page = <Moderation />
+          break
+
+        case "candidate-scoring":
+          page = <CandidateScoring />
           break
 
         case "reports":

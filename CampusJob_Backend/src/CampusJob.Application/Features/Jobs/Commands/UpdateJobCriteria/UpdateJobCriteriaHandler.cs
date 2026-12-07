@@ -29,6 +29,7 @@ public class UpdateJobCriteriaHandler
     private readonly IContentModerationPolicyRepository? _moderationPolicies;
     private readonly IModerationNotificationService? _moderationNotifications;
     private readonly ISystemAudit? _audit;
+    private readonly ICandidateScoringSettingsRepository? _scoringSettingsRepository;
 
     public UpdateJobCriteriaHandler(
         ICurrentUser currentUser,
@@ -38,7 +39,8 @@ public class UpdateJobCriteriaHandler
         AnalyzeJobHandler analyzeJobHandler,
         IContentModerationPolicyRepository? moderationPolicies = null,
         IModerationNotificationService? moderationNotifications = null,
-        ISystemAudit? audit = null)
+        ISystemAudit? audit = null,
+        ICandidateScoringSettingsRepository? scoringSettingsRepository = null)
     {
         _currentUser = currentUser;
         _jobRepository = jobRepository;
@@ -48,6 +50,7 @@ public class UpdateJobCriteriaHandler
         _moderationPolicies = moderationPolicies;
         _moderationNotifications = moderationNotifications;
         _audit = audit;
+        _scoringSettingsRepository = scoringSettingsRepository;
     }
 
     public async Task<Result<JobCriteriaManagementDto>> HandleAsync(
@@ -93,7 +96,11 @@ public class UpdateJobCriteriaHandler
             if (criteriaChanged)
                 throw new AppException(ErrorCode.AppliedJobCriteriaCannotBeModified);
 
-            return Result<JobCriteriaManagementDto>.Success(GetJobCriteriaHandler.MapToDto(job));
+            var settings = _scoringSettingsRepository is not null && job.JobCandidateCriteria.Count > 0
+                ? await _scoringSettingsRepository.GetAsync(cancellationToken)
+                : CandidateScoringSettings.Default;
+            return Result<JobCriteriaManagementDto>.Success(
+                GetJobCriteriaHandler.MapToDto(job, settings.GeneralCriterionPassThreshold));
         }
 
         if (!criteriaChanged)

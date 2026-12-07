@@ -62,6 +62,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
         var database = "apply-test-" + Guid.NewGuid().ToString("N");
         builder.Services.AddDbContext<CampusJobDbContext>(options => options.UseInMemoryDatabase(database));
         builder.Services.AddScoped<IApplicationRepository, TestApplicationRepository>();
+        builder.Services.AddScoped<ICandidateScoringSettingsRepository, CandidateScoringSettingsRepository>();
         builder.Services.AddScoped<IShiftRepository, ShiftRepository>();
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<TestUnitOfWork>();

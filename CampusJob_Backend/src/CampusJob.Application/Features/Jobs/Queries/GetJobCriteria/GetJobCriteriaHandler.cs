@@ -2,6 +2,7 @@ using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -17,12 +18,16 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
     {
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
+        private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
+
         public GetJobCriteriaHandler(
             ICurrentUser currentUser,
-            IJobRepository jobRepository)
+            IJobRepository jobRepository,
+            ICandidateScoringSettingsRepository scoringSettingsRepository)
         {
             _currentUser = currentUser;
             _jobRepository = jobRepository;
+            _scoringSettingsRepository = scoringSettingsRepository;
         }
 
         public async Task<Result<JobCriteriaManagementDto>> HandleAsync(
@@ -38,9 +43,13 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
                 throw new AppException(ErrorCode.JobNotFound);
             if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
-            return Result<JobCriteriaManagementDto>.Success(MapToDto(job));
+            var settings = job.JobCandidateCriteria.Count == 0
+                ? CandidateScoringSettings.Default
+                : await _scoringSettingsRepository.GetAsync(cancellationToken);
+            return Result<JobCriteriaManagementDto>.Success(MapToDto(job, settings.GeneralCriterionPassThreshold));
         }
-        public static JobCriteriaManagementDto MapToDto(Job job)
+        public static JobCriteriaManagementDto MapToDto(
+            Job job, int generalCriterionPassThreshold = CandidateScoringSettings.DefaultGeneralCriterionPassThreshold)
         {
             var totalApps = job.Applications.Count;
             var isStatusClosedOrExpired = job.Status is JobStatus.Closed or JobStatus.Expired
@@ -66,23 +75,24 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
                 .SelectMany(a => a.ApplicationCriteriaResults)
                 .GroupBy(r => r.CriterionId)
                 .ToDictionary(g => g.Key, g => g.ToList());
+            var generalCriterionIds = CandidateScoringRules.GetGeneralCriterionIds(job);
             var criteriaDtos = job.JobCandidateCriteria
                 .OrderBy(c => c.Id)
                 .Select(c =>
                 {
                     allResultsByCriterionId.TryGetValue(c.Id, out var results);
-                    var matched = results?.Count(r => r.MatchStatus == CriteriaMatchStatus.Match) ?? 0;
-                    var noMatch = results?.Count(r => r.MatchStatus == CriteriaMatchStatus.NoMatch) ?? 0;
-                    var unknown = results?.Count(r => r.MatchStatus == CriteriaMatchStatus.Unknown) ?? 0;
+                    var isGeneral = generalCriterionIds.Contains(c.Id);
+                    var statuses = results?.ToLookup(result =>
+                        CandidateScoringRules.GetCriterionMatchStatus(result, isGeneral, generalCriterionPassThreshold));
                     return new JobCriterionStatsItemDto
                     {
                         Id = c.Id,
                         CriterionName = c.CriterionName,
                         CriterionValue = c.CriterionValue,
                         IsRequired = c.IsRequired,
-                        MatchedCount = matched,
-                        NoMatchCount = noMatch,
-                        UnknownCount = unknown
+                        MatchedCount = statuses?[CriteriaMatchStatus.Match].Count() ?? 0,
+                        NoMatchCount = statuses?[CriteriaMatchStatus.NoMatch].Count() ?? 0,
+                        UnknownCount = statuses?[CriteriaMatchStatus.Unknown].Count() ?? 0
                     };
                 })
                 .ToList();

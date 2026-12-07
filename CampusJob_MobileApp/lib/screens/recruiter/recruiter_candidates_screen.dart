@@ -1416,7 +1416,16 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                       (context, index) {
                         final group = groups[index];
                         final c = group.primary;
-                        final score = group.aiMatchPercentage;
+                        final scored = group.bestAiApplication;
+                        final notSuitable = group.applications.every((app) =>
+                            app.aiScreeningRecommendation == aiRequiredCriteriaNotMet);
+                        final score = scored?.aiScreeningRecommendation == aiRequiredCriteriaNotMet
+                            ? null
+                            : scored?.aiMatchPercentage;
+                        final needsVerification =
+                            scored?.aiScreeningRecommendation == aiNeedsVerification ||
+                            (score == null && group.applications.any((app) =>
+                                app.aiScreeningRecommendation == aiNeedsVerification));
                         final isExpanded =
                             _expandedGroupKeys.contains(group.groupKey);
                         final visibleApps = isExpanded
@@ -1520,14 +1529,26 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                         deadline: c.deadline,
                                       ),
                                     ),
-                                  if (score != null || c.totalCriteriaCount > 0)
+                                  if (notSuitable || needsVerification || score != null || c.totalCriteriaCount > 0)
                                     _MetaPill(
                                       icon: CupertinoIcons.sparkles,
-                                      text: score == null
+                                      text: notSuitable
+                                          ? 'Không phù hợp'
+                                          : needsVerification
+                                          ? 'Cần xác minh'
+                                          : score == null
                                           ? 'AI chưa có điểm'
                                           : 'AI phù hợp ${formatAiMatchPercentage(score)}',
-                                      bg: RecruiterPalette.brandSoft,
-                                      fg: RecruiterPalette.brand,
+                                      bg: notSuitable
+                                          ? RecruiterPalette.dangerSoft
+                                          : needsVerification
+                                          ? RecruiterPalette.warningSoft
+                                          : RecruiterPalette.brandSoft,
+                                      fg: notSuitable
+                                          ? RecruiterPalette.danger
+                                          : needsVerification
+                                          ? RecruiterPalette.warning
+                                          : RecruiterPalette.brand,
                                     ),
                                   if (c.averageRating != null)
                                     _MetaPill(

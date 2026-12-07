@@ -56,6 +56,7 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         // Ai Screening
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
         public decimal? AiMatchPercentage { get; init; }
+        public string? AiScreeningRecommendation { get; init; }
         public int MatchedCriteriaCount { get; init; }
         public int TotalCriteriaCount { get; init; }
         public IReadOnlyList<CandidateCriterionBadgeDto> CriteriaResults { get; init; } = Array.Empty<CandidateCriterionBadgeDto>();

@@ -1551,6 +1551,9 @@ class _RecruiterCandidateDetailScreenState
         c.status == 'NO_SHOW';
     final isPending = c.status == 'PENDING';
     final isOffered = c.status == 'OFFERED';
+    final requiredCriteriaLabel =
+        requiredCriteriaResultLabel(c.aiScreeningRecommendation);
+    final notSuitable = c.aiScreeningRecommendation == aiRequiredCriteriaNotMet;
     final genderVi = formatGenderVi(c.gender);
     final dobVi = (c.dateOfBirth != null && c.dateOfBirth!.isNotEmpty)
         ? DateFormatter.formatDate(c.dateOfBirth)
@@ -1569,6 +1572,21 @@ class _RecruiterCandidateDetailScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (requiredCriteriaLabel != null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _miniBadge(
+                    requiredCriteriaLabel,
+                    notSuitable
+                        ? RecruiterPalette.dangerSoft
+                        : RecruiterPalette.warningSoft,
+                    notSuitable
+                        ? RecruiterPalette.danger
+                        : RecruiterPalette.warning,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               // Bộ chuyển ca có bảng màu trạng thái chuẩn Web
               if (!c.isProjectDeadline && _siblings.length > 1) ...[
                 Container(
@@ -2409,7 +2427,10 @@ class _RecruiterCandidateDetailScreenState
     final noMatch =
         c.criteriaEvaluations.where((e) => e.matchStatus == 'NO_MATCH').length;
     final unknown = (total - matched - noMatch).clamp(0, total);
-    final percentage = c.aiMatchPercentage;
+    final requiredCriteriaLabel =
+        requiredCriteriaResultLabel(c.aiScreeningRecommendation);
+    final notSuitable = c.aiScreeningRecommendation == aiRequiredCriteriaNotMet;
+    final percentage = requiredCriteriaLabel == null ? c.aiMatchPercentage : null;
     final hasAiEvaluation = total > 0 || percentage != null;
 
     return ListView(
@@ -2534,7 +2555,21 @@ class _RecruiterCandidateDetailScreenState
                                 ),
                             ],
                           ),
-                          if (percentage != null) ...[
+                          if (requiredCriteriaLabel != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              notSuitable
+                                  ? 'Không phù hợp do chưa đạt tiêu chí bắt buộc'
+                                  : 'Cần xác minh tiêu chí bắt buộc',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: notSuitable
+                                    ? RecruiterPalette.danger
+                                    : RecruiterPalette.warning,
+                              ),
+                            ),
+                          ] else if (percentage != null) ...[
                             const SizedBox(height: 10),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(999),
@@ -3311,7 +3346,10 @@ class _RecruiterCandidateDetailScreenState
             deadline: c.deadline,
           );
 
-    final aiMatchPercentage = c?.aiMatchPercentage;
+    final aiMatchPercentage =
+        requiredCriteriaResultLabel(c?.aiScreeningRecommendation) == null
+            ? c?.aiMatchPercentage
+            : null;
 
     return Scaffold(
       backgroundColor: RecruiterPalette.canvas,

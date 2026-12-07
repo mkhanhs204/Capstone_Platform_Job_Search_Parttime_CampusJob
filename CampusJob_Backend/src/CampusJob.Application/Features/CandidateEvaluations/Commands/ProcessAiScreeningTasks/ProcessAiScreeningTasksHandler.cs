@@ -4,6 +4,7 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Application.Features.CandidateEvaluations.Services.Scoring;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 
@@ -27,17 +28,23 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
         private readonly CandidateEvaluationInputBuilder _inputBuilder;
         private readonly ICandidateEvaluationClient _evaluationClient;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly ICandidateCriterionScorer _criterionScorer;
+        private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
 
         public ProcessAiScreeningTasksHandler(
             IApplicationRepository applicationRepository,
             CandidateEvaluationInputBuilder inputBuilder,
             ICandidateEvaluationClient evaluationClient,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            ICandidateCriterionScorer criterionScorer,
+            ICandidateScoringSettingsRepository scoringSettingsRepository)
         {
             _applicationRepository = applicationRepository;
             _inputBuilder = inputBuilder;
             _evaluationClient = evaluationClient;
             _unitOfWork = unitOfWork;
+            _criterionScorer = criterionScorer;
+            _scoringSettingsRepository = scoringSettingsRepository;
         }
 
         public async Task<Result<int>> HandleAsync(
@@ -331,6 +338,9 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 input = input with { RequiredTeachingSchedule = teachingSchedule };
 
             var hasEvidence = input.Documents.Count > 0 || input.TextSources.Count > 0;
+            var generalCriterionPassThreshold = hasEvidence
+                ? (await _scoringSettingsRepository.GetAsync(cancellationToken)).GeneralCriterionPassThreshold
+                : CandidateScoringSettings.DefaultGeneralCriterionPassThreshold;
             var evaluations = hasEvidence
                 ? await _evaluationClient.EvaluateAsync(input, cancellationToken)
                 : Array.Empty<CandidateCriterionEvaluation>();
@@ -353,7 +363,8 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 }
                 else
                 {
-                    evaluation = CandidateScoringRules.Score(criterion, evaluation, teachingSchedule);
+                    evaluation = _criterionScorer.Score(
+                        criterion, evaluation, teachingSchedule, generalCriterionPassThreshold);
                 }
 
                 var reason = string.IsNullOrWhiteSpace(evaluation.AiReason)

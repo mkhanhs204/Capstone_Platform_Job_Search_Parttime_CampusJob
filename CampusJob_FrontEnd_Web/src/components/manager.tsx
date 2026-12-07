@@ -177,7 +177,7 @@ export function ManagerShell({
 }: {
   active: string
 
-  title: string
+  title?: string
 
   intro?: string
 
@@ -385,36 +385,38 @@ export function ManagerShell({
           } ${bgClass}`}
         >
           <div className="mx-auto max-w-[1280px]">
-            <div
-              className={`flex flex-wrap items-end justify-between gap-3 ${
-                compactHeader ? "mb-4" : "mb-7 gap-4"
-              }`}
-            >
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
-                  {eyebrow[active] ?? "Vận hành hệ thống"}
-                </span>
-                <h1
-                  className={`font-display font-bold tracking-tight text-slate-900 ${
-                    compactHeader
-                      ? "mt-1.5 text-2xl sm:text-[26px]"
-                      : "mt-2 text-2xl sm:text-3xl"
-                  }`}
-                >
-                  {title}
-                </h1>
-                {intro && (
-                  <p
-                    className={`max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm ${
-                      compactHeader ? "mt-1" : "mt-1.5"
+            {title && (
+              <div
+                className={`flex flex-wrap items-end justify-between gap-3 ${
+                  compactHeader ? "mb-4" : "mb-7 gap-4"
+                }`}
+              >
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                    {eyebrow[active] ?? "Vận hành hệ thống"}
+                  </span>
+                  <h1
+                    className={`font-display font-bold tracking-tight text-slate-900 ${
+                      compactHeader
+                        ? "mt-1.5 text-2xl sm:text-[26px]"
+                        : "mt-2 text-2xl sm:text-3xl"
                     }`}
                   >
-                    {intro}
-                  </p>
-                )}
+                    {title}
+                  </h1>
+                  {intro && (
+                    <p
+                      className={`max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm ${
+                        compactHeader ? "mt-1" : "mt-1.5"
+                      }`}
+                    >
+                      {intro}
+                    </p>
+                  )}
+                </div>
+                {action}
               </div>
-              {action}
-            </div>
+            )}
             {children}
           </div>
         </main>

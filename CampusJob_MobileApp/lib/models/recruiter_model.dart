@@ -1,6 +1,16 @@
 import '../core/utils/date_formatter.dart';
 import 'job_model.dart';
 
+const aiRequiredCriteriaNotMet = 'REQUIRED_CRITERIA_NOT_MET';
+const aiNeedsVerification = 'NEEDS_VERIFICATION';
+
+String? requiredCriteriaResultLabel(String? recommendation) =>
+    switch (recommendation) {
+      aiRequiredCriteriaNotMet => 'Không phù hợp',
+      aiNeedsVerification => 'Cần xác minh',
+      _ => null,
+    };
+
 String formatAiMatchPercentage(double percentage) {
   final number =
       percentage.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
@@ -936,6 +946,7 @@ class RecruiterCandidateItemDto {
   final int noShowCount;
   final String aiScreeningStatus;
   final double? aiMatchPercentage;
+  final String? aiScreeningRecommendation;
   final int matchedCriteriaCount;
   final int totalCriteriaCount;
   final bool hasCvSnapshot;
@@ -975,6 +986,7 @@ class RecruiterCandidateItemDto {
     this.noShowCount = 0,
     this.aiScreeningStatus = 'PENDING',
     this.aiMatchPercentage,
+    this.aiScreeningRecommendation,
     this.matchedCriteriaCount = 0,
     this.totalCriteriaCount = 0,
     this.hasCvSnapshot = false,
@@ -1026,6 +1038,7 @@ class RecruiterCandidateItemDto {
       aiScreeningStatus: (json['aiScreeningStatus'] ?? 'PENDING').toString(),
       aiMatchPercentage:
           _parseAiMatchPercentage(json, matchedCriteriaCount, totalCriteriaCount),
+      aiScreeningRecommendation: json['aiScreeningRecommendation'] as String?,
       matchedCriteriaCount: matchedCriteriaCount,
       totalCriteriaCount: totalCriteriaCount,
       hasCvSnapshot: json['hasCvSnapshot'] as bool? ?? false,
@@ -1411,6 +1424,7 @@ class RecruiterCandidateDetailDto {
   final String appliedAtUtc;
   final String aiScreeningStatus;
   final double? aiMatchPercentage;
+  final String? aiScreeningRecommendation;
   final List<String> skills;
   final List<CandidateSkillItemDto> skillItems;
   final List<CandidatePortfolioItemDto> portfolioMedia;
@@ -1465,6 +1479,7 @@ class RecruiterCandidateDetailDto {
     required this.appliedAtUtc,
     this.aiScreeningStatus = 'PENDING',
     this.aiMatchPercentage,
+    this.aiScreeningRecommendation,
     this.skills = const [],
     this.skillItems = const [],
     this.portfolioMedia = const [],
@@ -1539,6 +1554,7 @@ class RecruiterCandidateDetailDto {
         criteriaEvaluations.where((e) => e.matchStatus == 'MATCH').length,
         criteriaEvaluations.length,
       ),
+      aiScreeningRecommendation: json['aiScreeningRecommendation'] as String?,
       skills: skillNames,
       skillItems: parsedSkillItems,
       portfolioMedia: (json['portfolioMedia'] as List<dynamic>?)
@@ -1670,15 +1686,23 @@ class CandidateApplicationGroup {
 
   bool get isMultiShift => applications.length > 1;
 
-  double? get aiMatchPercentage {
-    double? highest;
+  double? get aiMatchPercentage => bestAiApplication?.aiMatchPercentage;
+
+  RecruiterCandidateItemDto? get bestAiApplication {
+    RecruiterCandidateItemDto? best;
+    var highest = double.negativeInfinity;
     for (final application in applications) {
       final score = application.aiMatchPercentage;
-      if (score != null && (highest == null || score > highest)) {
+      if (score == null) continue;
+      if (score > highest ||
+          (score == highest &&
+              best?.aiScreeningRecommendation == aiRequiredCriteriaNotMet &&
+              application.aiScreeningRecommendation != aiRequiredCriteriaNotMet)) {
         highest = score;
+        best = application;
       }
     }
-    return highest;
+    return best;
   }
 
   const CandidateApplicationGroup({

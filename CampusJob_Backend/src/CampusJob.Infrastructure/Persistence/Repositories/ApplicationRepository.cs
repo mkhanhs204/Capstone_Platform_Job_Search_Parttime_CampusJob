@@ -2,7 +2,6 @@ using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Features.Offers;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Models;
-using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Offers.Models;
 using CampusJob.Application.Features.Offers.DTOs;
@@ -150,10 +149,15 @@ public partial class ApplicationRepository : IApplicationRepository
         return _dbContext.Applications.AsNoTracking()
             .Include(application => application.Job)
                 .ThenInclude(job => job.Recruiter)
+            .Include(application => application.Job)
+                .ThenInclude(job => job.JobCandidateCriteria)
             .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
                 .ThenInclude(shift => shift!.Job)
                     .ThenInclude(job => job.Recruiter)
+            .Include(application => application.JobTimeSlot)
+                .ThenInclude(shift => shift!.Job)
+                    .ThenInclude(job => job.JobCandidateCriteria)
             .Include(application => application.ApplicationStatusHistories)
             .Include(application => application.ApplicationCriteriaResults)
                 .ThenInclude(result => result.Criterion)
@@ -288,6 +292,25 @@ public partial class ApplicationRepository : IApplicationRepository
             aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds,
             RecruiterCandidateSort.AiScore);
 
+    public Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId,
+        long? jobTimeSlotId,
+        ApplicationStatus? status,
+        string? keyword,
+        IReadOnlyCollection<long>? matchedCriterionIds,
+        bool matchAllCriteria,
+        AiScreeningTaskStatus? aiScreeningStatus,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken,
+        long? jobRecurringShiftId,
+        IReadOnlyCollection<long>? requiredCriterionIds,
+        RecruiterCandidateSort sort,
+        CandidateScoringSettings? scoringSettings = null) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
+            aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds,
+            sort, scoringSettings, []);
+
     public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
         long jobId,
         long? jobTimeSlotId,
@@ -301,7 +324,9 @@ public partial class ApplicationRepository : IApplicationRepository
         CancellationToken cancellationToken,
         long? jobRecurringShiftId,
         IReadOnlyCollection<long>? requiredCriterionIds,
-        RecruiterCandidateSort sort)
+        RecruiterCandidateSort sort,
+        CandidateScoringSettings? scoringSettings,
+        IReadOnlyCollection<long> generalCriterionIds)
     {
         var query = _dbContext.Applications.Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
@@ -344,15 +369,31 @@ public partial class ApplicationRepository : IApplicationRepository
             }
         }
 
+        var settings = scoringSettings ?? CandidateScoringSettings.Default;
+        var passThreshold = settings.GeneralCriterionPassThreshold;
+        var results = _dbContext.ApplicationCriteriaResults;
+        var classifiedResults = generalCriterionIds.Count == 0
+            ? results.Select(result => new { result.ApplicationId, result.CriterionId, result.Criterion, result.MatchStatus })
+            : results.Select(result => new
+            {
+                result.ApplicationId,
+                result.CriterionId,
+                result.Criterion,
+                MatchStatus = generalCriterionIds.Contains(result.CriterionId) &&
+                              result.MatchStatus != CriteriaMatchStatus.Unknown && result.MatchPercentage.HasValue
+                    ? result.MatchPercentage.Value >= passThreshold ? CriteriaMatchStatus.Match : CriteriaMatchStatus.NoMatch
+                    : result.MatchStatus
+            });
+        var matchedResults = classifiedResults.Where(result => result.MatchStatus == CriteriaMatchStatus.Match);
+
         // Luon ap dung AND cho danh sach tieu chi bat buoc (*) khi OnlyRequiredCriteriaMatched = true
         if (requiredCriterionIds is { Count: > 0 })
         {
             var distinctRequiredIds = requiredCriterionIds.Distinct().ToList();
             var expectedRequiredCount = distinctRequiredIds.Count;
             query = query.Where(a =>
-                a.ApplicationCriteriaResults.Count(cr =>
-                    distinctRequiredIds.Contains(cr.CriterionId) &&
-                    cr.MatchStatus == CriteriaMatchStatus.Match) == expectedRequiredCount);
+                matchedResults.Count(cr => cr.ApplicationId == a.Id &&
+                    distinctRequiredIds.Contains(cr.CriterionId)) == expectedRequiredCount);
         }
 
         // Loc theo danh sach tieu chi dat MATCH (AND hoac OR) tren bang application_criteria_results
@@ -363,16 +404,14 @@ public partial class ApplicationRepository : IApplicationRepository
             {
                 var expectedMatchCount = distinctCriterionIds.Count;
                 query = query.Where(a =>
-                    a.ApplicationCriteriaResults.Count(cr =>
-                        distinctCriterionIds.Contains(cr.CriterionId) &&
-                        cr.MatchStatus == CriteriaMatchStatus.Match) == expectedMatchCount);
+                    matchedResults.Count(cr => cr.ApplicationId == a.Id &&
+                        distinctCriterionIds.Contains(cr.CriterionId)) == expectedMatchCount);
             }
             else
             {
                 query = query.Where(a =>
-                    a.ApplicationCriteriaResults.Any(cr =>
-                        distinctCriterionIds.Contains(cr.CriterionId) &&
-                        cr.MatchStatus == CriteriaMatchStatus.Match));
+                    matchedResults.Any(cr => cr.ApplicationId == a.Id &&
+                        distinctCriterionIds.Contains(cr.CriterionId)));
             }
         }
 
@@ -380,16 +419,20 @@ public partial class ApplicationRepository : IApplicationRepository
         var sortedByPreference = sort switch
         {
             RecruiterCandidateSort.AiScore => query.OrderByDescending(a =>
-                a.AiScreeningTask != null && a.AiScreeningTask.Status == AiScreeningTaskStatus.Completed &&
-                a.Job.JobCandidateCriteria.Any() &&
-                a.Job.JobCandidateCriteria.Count == a.ApplicationCriteriaResults.Count(r => r.Criterion.JobId == jobId)
+                a.AiScreeningTask == null || a.AiScreeningTask.Status != AiScreeningTaskStatus.Completed
+                    ? null
+                : settings.EnforceRequiredCriteria && classifiedResults.Any(r => r.ApplicationId == a.Id &&
+                    r.Criterion.JobId == jobId && r.Criterion.IsRequired && r.MatchStatus == CriteriaMatchStatus.NoMatch)
+                    ? 0m
+                : a.Job.JobCandidateCriteria.Any() &&
+                    a.Job.JobCandidateCriteria.Count == a.ApplicationCriteriaResults.Count(r => r.Criterion.JobId == jobId)
                     ? a.ApplicationCriteriaResults
                         .Where(r => r.Criterion.JobId == jobId)
                         .Sum(r => (decimal?)(r.MatchPercentage ?? (r.MatchStatus == CriteriaMatchStatus.Match ? 100m : 0m))
-                            * (r.Criterion.IsRequired ? CandidateMatchPercentage.RequiredWeight : CandidateMatchPercentage.PreferredWeight))
+                            * (r.Criterion.IsRequired ? settings.RequiredWeight : settings.PreferredWeight))
                         / a.Job.JobCandidateCriteria.Sum(c => c.IsRequired
-                            ? CandidateMatchPercentage.RequiredWeight
-                            : CandidateMatchPercentage.PreferredWeight)
+                            ? settings.RequiredWeight
+                            : settings.PreferredWeight)
                     : null),
             RecruiterCandidateSort.Rating => query.OrderByDescending(a => _dbContext.Reviews
                 .Where(r => r.JobSeekerId == a.JobSeekerId && !r.IsHidden)

@@ -79,6 +79,7 @@ using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoreDetail;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoresHistory;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Application.Features.CandidateEvaluations.Services.Scoring;
 using CampusJob.Application.Features.Categories.Queries.GetCategories;
 using CampusJob.Application.Features.Community.Commands.CreateComment;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
@@ -406,6 +407,16 @@ public static class DependencyInjection
         services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Commands.ReviewRecruiterVerification.ReviewRecruiterVerificationHandler>();
 
         // Jobs
+        services.AddSingleton<ICandidateCriterionScoringStrategy, GeneralCriterionScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, EnglishProficiencyScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, MathExamScoreScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, RequiredTutorMathScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, LowerSecondaryTutoringScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, TeachingMethodScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, TeachingScheduleScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, TeachingCommitmentScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, FixedTeachingScheduleScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScorer, CandidateCriterionScorer>();
         services.AddScoped<CandidateEvaluationInputBuilder>();
         services.AddScoped<ProcessAiScreeningTasksHandler>();
         services.AddScoped<GetJobCriteriaHandler>();
@@ -428,6 +439,7 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterJobsHandler>();
         services.AddScoped<GetRecruiterJobDetailHandler>();
         services.AddScoped<GetJobCandidatesHandler>();
+        services.AddScoped<Features.CandidateEvaluations.Services.CandidateScoringSettingsHandler>();
         services.AddScoped<SendJobOfferHandler>();
         services.AddScoped<RejectCandidateHandler>();
         services.AddScoped<ConfirmJobCompletionHandler>();

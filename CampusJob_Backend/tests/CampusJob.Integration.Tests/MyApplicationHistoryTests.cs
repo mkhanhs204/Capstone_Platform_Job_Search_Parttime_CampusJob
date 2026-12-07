@@ -66,6 +66,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
         var databaseName = $"application-history-{Guid.NewGuid():N}";
         builder.Services.AddDbContext<CampusJobDbContext>(options => options.UseInMemoryDatabase(databaseName));
         builder.Services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        builder.Services.AddScoped<ICandidateScoringSettingsRepository, CandidateScoringSettingsRepository>();
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         builder.Services.AddSingleton<IClock>(new FixedClock());

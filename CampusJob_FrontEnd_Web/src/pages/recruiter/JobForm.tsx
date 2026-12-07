@@ -3,7 +3,7 @@ import { navigate } from "../../routing"
 import { RecruiterShell } from "../../components/recruiter"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, areaCls } from "../../components/seeker"
-import { Button, Field } from "../../components/ui"
+import { Button, Field, Select } from "../../components/ui"
 import { TimeInput24h } from "../../components/TimeInput24h"
 import LocationPickerModal from "../../components/LocationPickerModal"
 import CoverImageCropModal from "../../components/CoverImageCropModal"
@@ -2350,43 +2350,30 @@ export default function JobForm({ id }: { id?: number }) {
                     )}
                   </div>
 
-                  <div className="grid gap-4 pt-4 sm:grid-cols-2">
+                  <div className="grid gap-4 pt-4 sm:grid-cols-2 [&_:is(input,select)]:block [&_:is(input,select)]:h-13">
                     <div className="min-w-0">
-                    <Field
-                      label="Tiêu đề công việc *"
-                      placeholder="Nhập tiêu đề công việc..."
-                      maxLength={150}
-                      value={title}
-                      onChange={(e) => {
-                        const val = e.target.value
-                        setTitle(val)
-                        if (err.title) setFieldError("title", validateTitleField(val))
-                      }}
-                      onBlur={() => setFieldError("title", validateTitleField(title))}
-                      error={err.title}
-                    />
+                      <Field
+                        label="Tiêu đề công việc *"
+                        placeholder="Nhập tiêu đề công việc..."
+                        maxLength={150}
+                        value={title}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          setTitle(val)
+                          if (err.title) setFieldError("title", validateTitleField(val))
+                        }}
+                        onBlur={() => setFieldError("title", validateTitleField(title))}
+                        error={err.title}
+                      />
                     </div>
 
-                    <div className="min-w-0">
-                      <label className="block">
-                        <span className="mb-1.5 flex items-center justify-between gap-2 text-sm font-semibold text-navy">
-                          <span className="truncate">Ngành nghề tuyển dụng *</span>
-                          <span className="pointer-events-none shrink-0 -my-3">
-                            <CategorySticker
-                              categoryName={
-                                categoriesList.find((c) => c.id === categoryId)?.name ||
-                                defaultCategories[categoryId - 1] ||
-                                ""
-                              }
-                            />
-                          </span>
-                        </span>
-                        <select
-                          value={categoryId}
-                          disabled={isRestrictedChangesRequested}
-                          onChange={(e) => setCategoryId(Number(e.target.value))}
-                          className={`${areaCls} h-[46px] w-full max-w-full min-w-0 truncate whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed`}
-                        >
+                    <div className="relative min-w-0 [&_select]:truncate sm:[&_label]:truncate sm:[&_label]:pr-12">
+                      <Select
+                        label="Ngành nghề tuyển dụng *"
+                        value={categoryId}
+                        disabled={isRestrictedChangesRequested}
+                        onChange={(e) => setCategoryId(Number(e.target.value))}
+                      >
                         {categoriesList.length > 0
                           ? categoriesList.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -2398,8 +2385,16 @@ export default function JobForm({ id }: { id?: number }) {
                                 {c}
                               </option>
                             ))}
-                      </select>
-                    </label>
+                      </Select>
+                      <div className="pointer-events-none absolute -top-2 right-1" aria-hidden="true">
+                        <CategorySticker
+                          categoryName={
+                            categoriesList.find((c) => c.id === categoryId)?.name ||
+                            defaultCategories[categoryId - 1] ||
+                            ""
+                          }
+                        />
+                      </div>
                     </div>
                   </div>
 

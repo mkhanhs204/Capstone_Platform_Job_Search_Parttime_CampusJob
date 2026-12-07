@@ -4,8 +4,10 @@ using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Application.Features.CandidateEvaluations.Services.Scoring;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using Microsoft.Extensions.DependencyInjection;
 using ApplicationEntity = CampusJob.Domain.Entities.Application;
 
 namespace CampusJob.Application.Tests;
@@ -19,8 +21,8 @@ public class ProcessAiScreeningTasksHandlerTests
         var application = harness.SeedPendingApplicationWithCriteria();
         harness.EvaluationClient.NextResult =
         [
-            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "   "),
-            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, new string('x', 1001))
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "   ", 90m),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, new string('x', 1001), 90m)
         ];
 
         var result = await harness.Handler.HandleAsync("worker-1");
@@ -60,6 +62,38 @@ public class ProcessAiScreeningTasksHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(0, result.Value);
         Assert.Equal(0, harness.EvaluationClient.Calls);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Screening_UsesConfiguredGeneralPassThresholdInBothFlows(bool manualReevaluation)
+    {
+        var harness = new ScreeningTestHarness();
+        harness.ScoringSettings.Settings = new CandidateScoringSettings(
+            PriorityReviewThreshold: 95, GeneralCriterionPassThreshold: 10);
+        var application = harness.SeedPendingApplicationWithCriteria();
+        var criterion = application.Job!.JobCandidateCriteria.First(item => item.Id == 101);
+        criterion.CriterionName = "Ca làm";
+        criterion.CriterionValue = "Làm được ca tối thứ Sáu";
+        harness.EvaluationClient.NextResult =
+        [
+            new(101, CriteriaMatchStatus.NoMatch, "Có thể làm một phần ca tối thứ Sáu.", 50m),
+            new(102, CriteriaMatchStatus.Match, "Mức độ phù hợp về kinh nghiệm pha chế thấp.", 9m)
+        ];
+
+        if (manualReevaluation)
+            Assert.True((await harness.Handler.ReEvaluateApplicationAsync(application.Id)).Value);
+        else
+            Assert.Equal(1, (await harness.Handler.HandleAsync("worker-1")).Value);
+
+        var results = harness.Repository.GetSavedResults(application.Id);
+        var matched = Assert.Single(results, item => item.CriterionId == 101);
+        var unmatched = Assert.Single(results, item => item.CriterionId == 102);
+        Assert.Equal(CriteriaMatchStatus.Match, matched.MatchStatus);
+        Assert.Equal(50m, matched.MatchPercentage);
+        Assert.Equal(CriteriaMatchStatus.NoMatch, unmatched.MatchStatus);
+        Assert.Equal(9m, unmatched.MatchPercentage);
     }
 
     [Theory]
@@ -161,7 +195,57 @@ public class ProcessAiScreeningTasksHandlerTests
         var percentage = CandidateMatchPercentage.Calculate(app.AiScreeningTask!.Status, job.JobCandidateCriteria, results);
         Assert.Equal(63.71m, percentage);
         Assert.Equal("NEEDS_VERIFICATION", CandidateMatchPercentage.GetRecommendation(
-            percentage, job.JobCandidateCriteria, results));
+            app.AiScreeningTask.Status, percentage, job.JobCandidateCriteria, results));
+    }
+
+    [Theory]
+    [InlineData(false, new[] { 1, 3, 5 }, 2, 3, CriteriaMatchStatus.NoMatch)]
+    [InlineData(true, new int[] { }, 2, 3, CriteriaMatchStatus.NoMatch)]
+    [InlineData(false, new[] { 2, 4 }, 4, null, CriteriaMatchStatus.NoMatch)]
+    [InlineData(false, new[] { 2, 4, 6 }, 2, 2, CriteriaMatchStatus.NoMatch)]
+    [InlineData(false, new[] { 2, 4, 6 }, 2, 3, CriteriaMatchStatus.Unknown)]
+    [InlineData(false, null, 3, null, CriteriaMatchStatus.Unknown)]
+    [InlineData(false, new[] { 2, 4, 6 }, 3, null, CriteriaMatchStatus.Match)]
+    public async Task Screening_RequiresEvidenceForTheFixedTeachingSchedule(
+        bool manuallyReevaluate, int[]? availableDays, int minimumMonths, int? maximumMonths,
+        CriteriaMatchStatus expectedStatus)
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        var job = app.Job!;
+        job.Title = "Gia sư Toán";
+        job.JobType = JobType.RecurringParttime;
+        job.JobCandidateCriteria =
+        [
+            new()
+            {
+                Id = 101, CriterionName = "Cam kết lịch dạy cố định", IsRequired = true,
+                CriterionValue = "Sắp xếp được lịch dạy cố định theo đúng khung giờ đã đăng ký tối thiểu 3 tháng."
+            }
+        ];
+        app.JobTimeSlotId = null;
+        app.JobRecurringShift = new JobRecurringShift
+        {
+            Id = 4, ShiftName = "Ca tối T2 - T4 - T6", DaysOfWeek = "[2,4,6]",
+            StartTime = TimeSpan.FromHours(19), EndTime = TimeSpan.FromHours(21),
+            StartDate = new DateOnly(2026, 12, 14), EndDate = new DateOnly(2027, 3, 14)
+        };
+        app.JobRecurringShiftId = app.JobRecurringShift.Id;
+        harness.EvaluationClient.NextResult =
+        [
+            new(101, CriteriaMatchStatus.Match, "Có thể dạy theo lịch cố định.", 60m,
+                TutoringEvidence: new(null, null, null, availableDays, minimumMonths, maximumMonths))
+        ];
+
+        if (manuallyReevaluate)
+            Assert.True((await harness.Handler.ReEvaluateApplicationAsync(app.Id)).Value);
+        else
+            Assert.Equal(1, (await harness.Handler.HandleAsync()).Value);
+
+        var evaluation = Assert.Single(harness.Repository.GetSavedResults(app.Id));
+        Assert.Equal(expectedStatus, evaluation.MatchStatus);
+        Assert.Equal(expectedStatus == CriteriaMatchStatus.Match ? 60m : 0m, evaluation.MatchPercentage);
+        Assert.Equal(new[] { 2, 4, 6 }, harness.EvaluationClient.LastInput!.RequiredTeachingSchedule!.IsoDays);
     }
 
     [Fact]
@@ -200,8 +284,8 @@ public class ProcessAiScreeningTasksHandlerTests
 
         harness.EvaluationClient.NextResult =
         [
-            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Ứng viên có chứng chỉ TOEIC 750 trong CV."),
-            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.NoMatch, "Chưa có kinh nghiệm pha chế thực tế.")
+            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Ứng viên có chứng chỉ TOEIC 750 trong CV.", 90m),
+            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.NoMatch, "Chưa có kinh nghiệm pha chế thực tế.", 45m)
         ];
 
         var result = await harness.Handler.HandleAsync("worker-1");
@@ -570,16 +654,21 @@ public class ProcessAiScreeningTasksHandlerTests
 
     private sealed class ScreeningTestHarness
     {
+        private static readonly ServiceProvider ScoringServices =
+            new ServiceCollection().AddApplication().BuildServiceProvider();
+
         public FakeScreeningApplicationRepository Repository { get; } = new();
         public StubDocumentReader DocumentReader { get; } = new();
         public StubEvaluationClient EvaluationClient { get; } = new();
         public FakeUnitOfWork UnitOfWork { get; } = new();
+        public CandidateScoringSettingsRepositoryStub ScoringSettings { get; } = new();
         public ProcessAiScreeningTasksHandler Handler { get; }
 
         public ScreeningTestHarness()
         {
             var builder = new CandidateEvaluationInputBuilder(DocumentReader);
-            Handler = new ProcessAiScreeningTasksHandler(Repository, builder, EvaluationClient, UnitOfWork);
+            Handler = new ProcessAiScreeningTasksHandler(Repository, builder, EvaluationClient, UnitOfWork,
+                ScoringServices.GetRequiredService<ICandidateCriterionScorer>(), ScoringSettings);
         }
 
         public ApplicationEntity SeedPendingApplicationWithCriteria(

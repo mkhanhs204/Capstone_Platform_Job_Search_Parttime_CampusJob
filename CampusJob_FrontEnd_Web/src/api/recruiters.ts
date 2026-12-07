@@ -479,6 +479,7 @@ export interface JobCriterionInputDto {
 // --- Candidate Recruitment Workspace Types (Module 10 Part 1 & Part 2) ---
 
 export type JobCandidateSort = "AI_SCORE" | "NEWEST" | "OLDEST" | "RATING" | "COMPLETED"
+export type CandidateScreeningRecommendation = "PRIORITY_REVIEW" | "REVIEW" | "NEEDS_VERIFICATION" | "REQUIRED_CRITERIA_NOT_MET"
 
 export interface GetJobCandidatesQueryParams {
   jobTimeSlotId?: number
@@ -559,6 +560,7 @@ export interface JobCandidateItemDto {
   // AI Screening
   aiScreeningStatus: "PENDING" | "COMPLETED" | "FAILED" | "NOT_REQUIRED" | number | string
   aiMatchPercentage?: number | null
+  aiScreeningRecommendation?: CandidateScreeningRecommendation | null
   matchedCriteriaCount: number
   totalCriteriaCount: number
   criteriaResults: CandidateCriterionBadgeDto[]
@@ -748,7 +750,7 @@ export interface RecruiterCandidateDetailDto {
   portfolioMedia: CandidatePortfolioItemDto[]
   aiScreeningStatus: string | number
   aiMatchPercentage?: number | null
-  aiScreeningRecommendation?: "PRIORITY_REVIEW" | "REVIEW" | "NEEDS_VERIFICATION" | "REQUIRED_CRITERIA_NOT_MET" | null
+  aiScreeningRecommendation?: CandidateScreeningRecommendation | null
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
