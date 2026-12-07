@@ -173,6 +173,7 @@ public class JobRepository : IJobRepository
         return await _dbContext.Jobs
             .Include(j => j.Recruiter)
             .Include(j => j.JobTimeSlots)
+            .Include(j => j.RecurringShifts)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
 
@@ -474,7 +475,19 @@ public class JobRepository : IJobRepository
 
         if (isHidden.HasValue)
         {
-            query = query.Where(j => j.IsHidden == isHidden.Value);
+            if (isHidden.Value && (!status.HasValue || status.Value == JobStatus.Open) && !moderationFilter.HasValue && !aiModerationStatus.HasValue)
+            {
+                var nowUtc = DateTime.UtcNow;
+                query = query.Where(j =>
+                    j.IsHidden
+                    && j.Status == JobStatus.Open
+                    && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc))
+                    .Where(JobPublicationRules.ModerationApproved);
+            }
+            else
+            {
+                query = query.Where(j => j.IsHidden == isHidden.Value);
+            }
         }
 
         if (aiModerationStatus.HasValue)

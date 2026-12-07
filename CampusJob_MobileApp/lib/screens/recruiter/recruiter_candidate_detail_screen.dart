@@ -3604,58 +3604,89 @@ class _RecruiterCandidateDetailScreenState
                             final isHeldByPendingOffers = isShiftFull &&
                                 c.shiftConfirmedCount < c.shiftVacancies &&
                                 c.shiftActiveOfferedCount > 0;
-                            final offerBtnLabel = isHeldByPendingOffers
+                            final cannotSendOffer = !c.canSendOffer;
+                            final offerBtnLabel = cannotSendOffer
+                                ? 'Tin đã đóng / không thể mời'
+                                : isHeldByPendingOffers
                                 ? 'Đang giữ đủ chỗ (Chờ phản hồi)'
                                 : isShiftFull
                                     ? (c.isProjectDeadline
                                         ? 'Đã đủ chỉ tiêu tuyển'
                                         : 'Ca làm đã đủ người')
                                     : 'Gửi lời mời nhận việc';
-                            return Row(
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                OutlinedButton.icon(
-                                  onPressed: rec.isSubmitting
-                                      ? null
-                                      : _showRejectDialog,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.error,
-                                    side: const BorderSide(
-                                        color: AppColors.error),
+                                if (cannotSendOffer) ...[
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 12),
+                                        horizontal: 10, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFFBEB),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                          color: const Color(0xFFFDE68A)),
+                                    ),
+                                    child: const Text(
+                                      'Tin tuyển dụng đã đóng, hết hạn hoặc không còn mở tuyển nên không thể gửi lời mời mới.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
                                   ),
-                                  icon: const Icon(Icons.close, size: 17),
-                                  label: const Text(
-                                    'Từ chối',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    onPressed: rec.isSubmitting || isShiftFull
-                                        ? null
-                                        : () => _confirmAndSendOffer(c),
+                                ],
+                                Row(
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: rec.isSubmitting
+                                          ? null
+                                          : _showRejectDialog,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.error,
+                                        side: const BorderSide(
+                                            color: AppColors.error),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 12),
+                                      ),
+                                      icon: const Icon(Icons.close, size: 17),
+                                      label: const Text(
+                                        'Từ chối',
+                                        maxLines: 1,
+                                        softWrap: false,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        onPressed: rec.isSubmitting ||
+                                                isShiftFull ||
+                                                cannotSendOffer
+                                            ? null
+                                            : () => _confirmAndSendOffer(c),
                                     style: ElevatedButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 12),
                                     ),
-                                    icon: Icon(
-                                      isShiftFull
-                                          ? Icons.block_rounded
-                                          : Icons.send_rounded,
-                                      size: 17,
-                                    ),
-                                    label: Text(
-                                      offerBtnLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      icon: Icon(
+                                        isShiftFull || cannotSendOffer
+                                            ? Icons.block_rounded
+                                            : Icons.send_rounded,
+                                        size: 17,
+                                      ),
+                                      label: Text(
+                                        offerBtnLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            );
+                                ],
+                              ),
+                            ],
+                          );
                           },
                         ),
                       if (c.status == 'CONFIRMED' && guard != null) ...[

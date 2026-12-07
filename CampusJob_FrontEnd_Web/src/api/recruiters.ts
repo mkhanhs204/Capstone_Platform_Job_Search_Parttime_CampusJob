@@ -706,6 +706,8 @@ export interface RecruiterCandidateDetailDto {
   applicationId: number
   jobId: number
   jobTitle: string
+  jobStatus?: string | number
+  canSendOffer?: boolean
   jobTimeSlotId?: number | null
   jobRecurringShiftId?: number | null
   recurringShiftName?: string | null

@@ -5,6 +5,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Offers.DTOs;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
 
@@ -27,10 +28,11 @@ public class GetMyJobOfferDetailHandler(IApplicationRepository applications, ICu
             ? await applications.GetSeekerApplicationsAsync(owner, cancellationToken)
             : [];
         var impact = OfferImpactCalculator.Calculate(selected, candidates, now);
+        var jobAcceptsConfirm = selected.Job is null || JobPublicationRules.CanConfirmOffer(selected.Job, now);
         return Result<OfferDetailDto>.Success(new OfferDetailDto(selected.Id, selected.JobId, selected.JobTimeSlotId, selected.Job?.Title ?? string.Empty,
             selected.Job?.Recruiter?.CompanyName ?? string.Empty, selected.Job?.Address ?? string.Empty,
             shift?.WorkDate ?? selected.JobRecurringShift?.StartDate ?? default, shift?.StartTime ?? selected.JobRecurringShift?.StartTime ?? default, shift?.EndTime ?? selected.JobRecurringShift?.EndTime ?? default, selected.Status, window.EffectiveDeadlineUtc, now,
-            window.HasValidOfferTerms, window.IsExpired, window.CanRespond && impact.BlockingConfirmedApplications.Count == 0,
+            window.HasValidOfferTerms, window.IsExpired, window.CanRespond && impact.BlockingConfirmedApplications.Count == 0 && jobAcceptsConfirm,
             window.CanRespond, impact).WithWorkDetails(selected));
     }
 }

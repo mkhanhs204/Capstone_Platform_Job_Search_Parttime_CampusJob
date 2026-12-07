@@ -573,6 +573,49 @@ public class ReportHandlerTests
         Assert.Equal(1, store.Saves);
     }
 
+    [Fact]
+    public async Task CreateModerationAction_HideJobFromReport_AlsoMarksManagerModerationRejectedAndUpdatesVersion()
+    {
+        var store = new Store();
+        store.Rows[0].TargetType = ReportTargetType.Job;
+        store.Job.Status = JobStatus.Open;
+        store.Job.IsHidden = false;
+        store.Job.AiModerationStatus = JobAiModerationStatus.Approved;
+        store.Job.ManagerModerationStatus = JobManagerModerationStatus.NotRequired;
+        var initialVersion = store.Job.Version;
+
+        await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(
+            1, new() { Action = ModerationActionAction.Hide, Reason = "Tin lừa đảo đặt cọc" }, "manager");
+
+        Assert.True(store.Job.IsHidden);
+        Assert.Equal(JobManagerModerationStatus.Rejected, store.Job.ManagerModerationStatus);
+        Assert.NotEqual(initialVersion, store.Job.Version);
+        Assert.Equal("Visible", store.AddedModeration!.PreviousStatus);
+        Assert.Equal("Hidden", store.AddedModeration.NewStatus);
+        Assert.Equal(1, store.Saves);
+    }
+
+    [Fact]
+    public async Task CreateModerationAction_ShowJobFromReport_RestoresRejectedModerationToApproved()
+    {
+        var store = new Store();
+        store.Rows[0].TargetType = ReportTargetType.Job;
+        store.Job.Status = JobStatus.Open;
+        store.Job.IsHidden = true;
+        store.Job.ManagerModerationStatus = JobManagerModerationStatus.Rejected;
+        var initialVersion = store.Job.Version;
+
+        await new CreateModerationActionHandler(store, store, new(), store).HandleAsync(
+            1, new() { Action = ModerationActionAction.Show, Reason = "Khôi phục tin sau xác minh" }, "manager");
+
+        Assert.False(store.Job.IsHidden);
+        Assert.Equal(JobManagerModerationStatus.Approved, store.Job.ManagerModerationStatus);
+        Assert.NotEqual(initialVersion, store.Job.Version);
+        Assert.Equal("Hidden", store.AddedModeration!.PreviousStatus);
+        Assert.Equal("Visible", store.AddedModeration.NewStatus);
+        Assert.Equal(1, store.Saves);
+    }
+
     [Theory]
     [InlineData("pending_verification", AccountStatus.PendingVerification)]
     [InlineData(" SUSPENDED ", AccountStatus.Suspended)]

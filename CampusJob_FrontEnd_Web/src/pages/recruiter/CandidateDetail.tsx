@@ -1681,16 +1681,23 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               {/* Hành động khi Pending */}
               {isPending && (
                 <div className="space-y-3">
+                  {detail.canSendOffer === false && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-xs leading-relaxed text-amber-900">
+                      Tin tuyển dụng đã đóng, hết hạn hoặc không còn mở tuyển nên không thể gửi thêm lời mời nhận việc.
+                    </div>
+                  )}
                   {actionPrompt === "" && (
                     <div className="grid gap-2.5">
                       <Button
                         onClick={() => {
                           setActionPrompt("offer")
                         }}
-                        disabled={isShiftFull}
+                        disabled={isShiftFull || detail.canSendOffer === false}
                         className="w-full justify-center"
                       >
-                        {isShiftFull
+                        {detail.canSendOffer === false
+                          ? "Tin đã đóng / không thể gửi lời mời"
+                          : isShiftFull
                           ? shiftConfirmed < shiftVacancies
                             ? "Đang giữ đủ chỗ (Chờ phản hồi)"
                             : isProject

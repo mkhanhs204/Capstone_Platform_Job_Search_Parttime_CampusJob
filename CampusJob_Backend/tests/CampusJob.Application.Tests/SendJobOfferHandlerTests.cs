@@ -353,6 +353,23 @@ public class SendJobOfferHandlerTests
         Assert.Equal(0, result.Value.ShiftAvailableVacancies); // 2 - (1 + 1) = 0
     }
 
+    [Fact]
+    public async Task HandleAsync_ThrowsJobNoLongerAcceptingOffers_WhenJobIsClosed()
+    {
+        var job = CreateSampleJob("recruiter_test_1", 100);
+        job.Status = JobStatus.Closed;
+        _jobRepo.JobToReturn = job;
+        var shift = CreateFutureShift(10, 100, vacancies: 2, hoursFromNow: 48);
+        var app = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Pending, shift);
+        app.Job = job;
+        _appRepo.ApplicationWithShiftToReturn = app;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new SendJobOfferCommand(100, 1)));
+
+        Assert.Equal(ErrorCode.JobNoLongerAcceptingOffers.Code, ex.ErrorCode.Code);
+    }
+
     // =========================================================================
     // 4. OFFER EXPIRATION DEADLINE CALCULATION TESTS (12h vs ShiftStart)
     // =========================================================================

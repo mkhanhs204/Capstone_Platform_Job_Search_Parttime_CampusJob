@@ -52,6 +52,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public long ApplicationId { get; init; }
         public long JobId { get; init; }
         public string JobTitle { get; init; } = string.Empty;
+        public JobStatus JobStatus { get; init; } = JobStatus.Open;
+        public bool CanSendOffer { get; init; } = true;
         public long? JobTimeSlotId { get; init; }
         public long? JobRecurringShiftId { get; init; }
         public string? RecurringShiftName { get; init; }

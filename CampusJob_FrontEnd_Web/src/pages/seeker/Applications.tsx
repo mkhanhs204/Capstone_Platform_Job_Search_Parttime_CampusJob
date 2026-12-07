@@ -1468,26 +1468,46 @@ export default function Applications({
                 </div>
               ) : (
                 <ul aria-label="Danh sách việc làm đã lưu" className="grid gap-4 md:grid-cols-2">
-                  {paginatedJobs.map((j) => (
-                    <li key={j.jobId} className="relative flex flex-col justify-between">
-                      <JobCard j={{ ...j, salaryDisplay: formatSavedSalary(j) }} />
-                      <div className="mt-2 flex items-center justify-between px-3">
-                        <button
-                          type="button"
-                          onClick={() => actions.toggleSave(Number(j.jobId), true)}
-                          className="text-xs font-semibold text-danger hover:underline"
-                        >
-                          ✕ Bỏ lưu việc này
-                        </button>
-                        <a
-                          href={`/job/${j.jobId}`}
-                          className="text-xs font-semibold text-brand hover:underline"
-                        >
-                          Ứng tuyển ngay →
-                        </a>
-                      </div>
-                    </li>
-                  ))}
+                  {paginatedJobs.map((j) => {
+                    const savedStatus = (j.jobStatus || "").toUpperCase()
+                    const isSavedUnavailable =
+                      j.isExpired ||
+                      savedStatus !== "OPEN" ||
+                      Boolean(j.isHidden) ||
+                      j.isAvailable === false
+                    const unavailableText =
+                      j.isExpired || savedStatus === "EXPIRED"
+                        ? "Tin đã hết hạn"
+                        : savedStatus !== "OPEN"
+                          ? "Tin đã đóng tuyển"
+                          : "Tin đang tạm ẩn / ngừng hiển thị"
+                    return (
+                      <li key={j.jobId} className="relative flex flex-col justify-between">
+                        <JobCard j={{ ...j, salaryDisplay: formatSavedSalary(j) }} />
+                        <div className="mt-2 flex items-center justify-between px-3">
+                          <button
+                            type="button"
+                            onClick={() => actions.toggleSave(Number(j.jobId), true)}
+                            className="text-xs font-semibold text-danger hover:underline"
+                          >
+                            ✕ Bỏ lưu việc này
+                          </button>
+                          {isSavedUnavailable ? (
+                            <span className="text-xs font-medium text-ink-soft">
+                              {unavailableText}
+                            </span>
+                          ) : (
+                            <a
+                              href={`/job/${j.jobId}`}
+                              className="text-xs font-semibold text-brand hover:underline"
+                            >
+                              Ứng tuyển ngay →
+                            </a>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
 

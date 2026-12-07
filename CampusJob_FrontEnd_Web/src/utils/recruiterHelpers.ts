@@ -69,7 +69,9 @@ export function getJobActionPermissions(params: {
     !isExpired &&
     !isChangesRequested &&
     !isMgrPending &&
-    !isMgrRejected
+    !isMgrRejected &&
+    !isAiScanning &&
+    !isAiRejected
   return {
     canToggleVisibility,
     canCloseJob,

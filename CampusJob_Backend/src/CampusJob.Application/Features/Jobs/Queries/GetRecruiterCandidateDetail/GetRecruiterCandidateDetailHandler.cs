@@ -9,6 +9,7 @@ using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -132,11 +133,14 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc, app.Review.IsHidden)
                 : null;
 
+            var targetJob = app.Job ?? job;
             var detailDto = new RecruiterCandidateDetailDto
             {
                 ApplicationId = app.Id,
                 JobId = app.JobId,
                 JobTitle = app.Job?.Title ?? job.Title,
+                JobStatus = targetJob.Status,
+                CanSendOffer = JobPublicationRules.CanSendOffer(targetJob, nowUtc),
                 JobTimeSlotId = app.JobTimeSlotId,
                 JobRecurringShiftId = app.JobRecurringShiftId,
                 RecurringShiftName = app.JobRecurringShift?.ShiftName,

@@ -1395,6 +1395,8 @@ class RecruiterCandidateDetailDto {
   final int applicationId;
   final int jobId;
   final String jobTitle;
+  final String? jobStatus;
+  final bool canSendOffer;
   final int jobType; // 1: SpecificShift, 2: RecurringParttime, 3: ProjectDeadline
   final String status;
   final String? statusReason;
@@ -1456,6 +1458,8 @@ class RecruiterCandidateDetailDto {
     required this.applicationId,
     required this.jobId,
     required this.jobTitle,
+    this.jobStatus,
+    this.canSendOffer = true,
     this.jobType = 1,
     required this.status,
     this.statusReason,
@@ -1528,6 +1532,10 @@ class RecruiterCandidateDetailDto {
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
       jobId: (json['jobId'] as num?)?.toInt() ?? 0,
       jobTitle: (json['jobTitle'] ?? '').toString(),
+      jobStatus: json['jobStatus'] != null
+          ? _normalizeJobStatus(json['jobStatus'])
+          : null,
+      canSendOffer: json['canSendOffer'] as bool? ?? true,
       jobType: normalizeCandidateJobType(json['jobType']),
       status: _normalizeAppStatus(json['status']),
       statusReason: json['statusReason'] as String?,
