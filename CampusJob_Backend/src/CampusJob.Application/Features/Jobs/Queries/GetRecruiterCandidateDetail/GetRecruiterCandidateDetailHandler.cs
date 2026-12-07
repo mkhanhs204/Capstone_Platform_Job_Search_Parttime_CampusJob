@@ -6,6 +6,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Common.Time;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -19,15 +20,18 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IApplicationRepository _applicationRepository;
+        private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
 
         public GetRecruiterCandidateDetailHandler(
             ICurrentUser currentUser,
             IJobRepository jobRepository,
-            IApplicationRepository applicationRepository)
+            IApplicationRepository applicationRepository,
+            ICandidateScoringSettingsRepository scoringSettingsRepository)
         {
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _applicationRepository = applicationRepository;
+            _scoringSettingsRepository = scoringSettingsRepository;
         }
 
         public async Task<Result<RecruiterCandidateDetailDto>> HandleAsync(GetRecruiterCandidateDetailQuery query, CancellationToken cancellationToken = default)
@@ -75,8 +79,17 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     g => g.Key,
                     g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
             var jobCriteria = app.Job?.JobCandidateCriteria.OrderBy(c => c.Id).ToList() ?? new();
-            var totalCriteriaWeight = jobCriteria.Sum(c => CandidateMatchPercentage.GetWeight(c.IsRequired));
-            var matchPercentage = CandidateMatchPercentage.Calculate(app.AiScreeningTask?.Status, jobCriteria, criteriaById);
+            var scoringSettings = jobCriteria.Count == 0
+                ? CandidateScoringSettings.Default
+                : await _scoringSettingsRepository.GetAsync(cancellationToken);
+            var generalCriterionIds = app.Job is null
+                ? Array.Empty<long>()
+                : CandidateScoringRules.GetGeneralCriterionIds(app.Job.Title is null
+                    ? new Job { Title = job.Title, JobCandidateCriteria = app.Job.JobCandidateCriteria }
+                    : app.Job);
+            var totalCriteriaWeight = jobCriteria.Sum(c => scoringSettings.GetWeight(c.IsRequired));
+            var matchPercentage = CandidateMatchPercentage.Calculate(
+                app.AiScreeningTask?.Status, jobCriteria, criteriaById, scoringSettings, generalCriterionIds);
 
             var evaluations = jobCriteria.Select(c =>
             {
@@ -86,11 +99,12 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     c.CriterionName,
                     c.CriterionValue,
                     c.IsRequired,
-                    eval?.MatchStatus,
+                    eval is null ? null : CandidateScoringRules.GetCriterionMatchStatus(
+                        eval, generalCriterionIds.Contains(c.Id), scoringSettings.GeneralCriterionPassThreshold),
                     eval?.AiReason,
                     eval?.EvaluatedAtUtc,
                     eval is null ? null : CandidateMatchPercentage.GetCriterionPercentage(eval),
-                    Math.Round(100m * CandidateMatchPercentage.GetWeight(c.IsRequired) / totalCriteriaWeight, 2,
+                    Math.Round(100m * scoringSettings.GetWeight(c.IsRequired) / totalCriteriaWeight, 2,
                         MidpointRounding.AwayFromZero));
             }).ToList();
 
@@ -181,7 +195,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     ?? new List<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>(),
                 AiScreeningStatus = aiScreeningStatus,
                 AiMatchPercentage = matchPercentage,
-                AiScreeningRecommendation = CandidateMatchPercentage.GetRecommendation(matchPercentage, jobCriteria, criteriaById),
+                AiScreeningRecommendation = CandidateMatchPercentage.GetRecommendation(
+                    app.AiScreeningTask?.Status, matchPercentage, jobCriteria, criteriaById, scoringSettings,
+                    generalCriterionIds),
                 CriteriaEvaluations = evaluations,
                 StatusHistory = history,
                 Review = reviewDto

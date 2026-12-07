@@ -18,7 +18,8 @@ public enum CandidateCriterionScoringRule
     LowerSecondaryTutoring,
     TeachingMethod,
     TeachingSchedule,
-    TeachingCommitment
+    TeachingCommitment,
+    FixedTeachingSchedule
 }
 
 public sealed record CandidateTeachingSchedule(IReadOnlyList<int> IsoDays, TimeSpan StartTime, TimeSpan EndTime);

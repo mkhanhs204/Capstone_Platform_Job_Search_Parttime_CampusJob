@@ -7,6 +7,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -20,15 +21,18 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IApplicationRepository _applicationRepository;
+        private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
 
         public GetJobCandidatesHandler(
             ICurrentUser currentUser,
             IJobRepository jobRepository,
-            IApplicationRepository applicationRepository)
+            IApplicationRepository applicationRepository,
+            ICandidateScoringSettingsRepository scoringSettingsRepository)
         {
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _applicationRepository = applicationRepository;
+            _scoringSettingsRepository = scoringSettingsRepository;
         }
 
         public async Task<Result<PaginatedResult<RecruiterCandidateSummaryDto>>> HandleAsync(GetJobCandidatesQuery query, CancellationToken cancellationToken = default)
@@ -101,6 +105,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 }
             }
 
+            var scoringSettings = job.JobCandidateCriteria.Count == 0
+                ? CandidateScoringSettings.Default
+                : await _scoringSettingsRepository.GetAsync(cancellationToken);
+            var generalCriterionIds = CandidateScoringRules.GetGeneralCriterionIds(job);
+
             (IReadOnlyList<Domain.Entities.Application> applications, int totalCount) pagedResult;
             if (requiredCriterionIds.Count > 0 && selectedCriterionIds.Count > 0 && !matchAllCriteria)
             {
@@ -125,7 +134,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         cancellationToken,
                         query.JobRecurringShiftId,
                         requiredCriterionIds.ToList(),
-                        sort);
+                        sort,
+                        scoringSettings,
+                        generalCriterionIds);
                 }
                 else
                 {
@@ -142,7 +153,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         cancellationToken,
                         query.JobRecurringShiftId,
                         null,
-                        sort);
+                        sort,
+                        scoringSettings,
+                        generalCriterionIds);
                 }
             }
             else
@@ -169,7 +182,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     cancellationToken,
                     query.JobRecurringShiftId,
                     null,
-                    sort);
+                    sort,
+                    scoringSettings,
+                    generalCriterionIds);
             }
             var (applications, totalCount) = pagedResult;
 
@@ -269,13 +284,17 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 var resultsByCriterionId = a.ApplicationCriteriaResults
                     .GroupBy(cr => cr.CriterionId)
                     .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
+                var matchPercentage = CandidateMatchPercentage.Calculate(
+                    a.AiScreeningTask?.Status, job.JobCandidateCriteria, resultsByCriterionId, scoringSettings,
+                    generalCriterionIds);
 
                 var criteriaBadges = job.JobCandidateCriteria
                     .OrderBy(c => c.Id)
                     .Select(c =>
                     {
                         var badgeStatus = resultsByCriterionId.TryGetValue(c.Id, out var res)
-                            ? res.MatchStatus switch
+                            ? CandidateScoringRules.GetCriterionMatchStatus(
+                                res, generalCriterionIds.Contains(c.Id), scoringSettings.GeneralCriterionPassThreshold) switch
                             {
                                 CriteriaMatchStatus.Match => "MATCH",
                                 CriteriaMatchStatus.NoMatch => "NO_MATCH",
@@ -345,8 +364,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                     // Ai Screening
                     AiScreeningStatus = aiStatus,
-                    AiMatchPercentage = CandidateMatchPercentage.Calculate(
-                        a.AiScreeningTask?.Status, job.JobCandidateCriteria, resultsByCriterionId),
+                    AiMatchPercentage = matchPercentage,
+                    AiScreeningRecommendation = CandidateMatchPercentage.GetRecommendation(
+                        a.AiScreeningTask?.Status, matchPercentage, job.JobCandidateCriteria, resultsByCriterionId,
+                        scoringSettings, generalCriterionIds),
                     MatchedCriteriaCount = criteriaBadges.Count(badge => badge.MatchStatus == "MATCH"),
                     TotalCriteriaCount = totalJobCriteriaCount,
                     CriteriaResults = criteriaBadges,

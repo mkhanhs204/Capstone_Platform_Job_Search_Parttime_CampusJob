@@ -204,7 +204,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [reviewsLoadingMore, setReviewsLoadingMore] = useState(false)
   const [reviewsError, setReviewsError] = useState("")
   const [reEvaluatingAi, setReEvaluatingAi] = useState(false)
-  const [leftTab, setLeftTab] = useState<"OVERVIEW" | "AI" | "EXPERIENCE" | "ALL">("OVERVIEW")
+  const [leftTab, setLeftTab] = useState<"OVERVIEW" | "AI" | "EXPERIENCE">("OVERVIEW")
 
   const isAiInProgressStatus = (status: unknown): boolean => {
     const upper = String(status ?? "").trim().toUpperCase()
@@ -602,8 +602,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   ).length
   const totalCriteria = detail.criteriaEvaluations?.length || 0
   const matchPercentage = detail.aiMatchPercentage
-  const matchPercentageLabel = matchPercentage == null ? null : formatAiMatchPercentage(matchPercentage)
   const screeningRecommendation = detail.aiScreeningRecommendation
+  const notSuitable = screeningRecommendation === "REQUIRED_CRITERIA_NOT_MET"
+  const needsVerification = screeningRecommendation === "NEEDS_VERIFICATION"
+  const screeningOutcome = notSuitable ? "Không phù hợp" : needsVerification ? "Cần xác minh" : null
+  const matchPercentageLabel = matchPercentage == null ? null : formatAiMatchPercentage(matchPercentage)
+  const suitabilityLabel = screeningOutcome ?? (matchPercentageLabel ? `${matchPercentageLabel} phù hợp` : null)
+  const suitabilityColor = notSuitable ? "text-danger" : needsVerification ? "text-amber-800" : "text-brand"
   const screeningRecommendationLabel = screeningRecommendation ? {
     PRIORITY_REVIEW: "Ưu tiên xem",
     REVIEW: "Xem xét thêm",
@@ -762,7 +767,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
         <div className="min-w-0 space-y-6">
           <div className="@container rounded-2xl border border-rule bg-white p-2 shadow-2xs">
             <div
-              className="grid grid-cols-2 gap-1 rounded-xl bg-mist/50 p-1 @min-[33rem]:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)_minmax(0,1.4fr)_minmax(0,1fr)]"
+              className="grid grid-cols-3 gap-1 rounded-xl bg-mist/50 p-1"
               role="tablist"
               aria-label="Các mục hồ sơ ứng viên"
             >
@@ -781,7 +786,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 {
                   key: "AI" as const,
                   label: "Đánh giá AI",
-                  badge: matchPercentageLabel,
+                  badge: screeningOutcome ?? matchPercentageLabel,
                   icon: (
                     <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
@@ -796,19 +801,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <rect x="2" y="7" width="20" height="14" rx="2" />
                       <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-                    </svg>
-                  ),
-                },
-                {
-                  key: "ALL" as const,
-                  label: "Xem tất cả",
-                  badge: null as string | null,
-                  icon: (
-                    <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      <rect x="3" y="3" width="7" height="7" rx="1" />
-                      <rect x="14" y="3" width="7" height="7" rx="1" />
-                      <rect x="3" y="14" width="7" height="7" rx="1" />
-                      <rect x="14" y="14" width="7" height="7" rx="1" />
                     </svg>
                   ),
                 },
@@ -847,30 +839,22 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       setLeftTab(nextTab.key)
                       document.getElementById(`candidate-profile-tab-${nextTab.key}`)?.focus()
                     }}
-                    className={`relative flex min-h-12 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg border px-2 py-2 text-left text-xs font-semibold leading-tight transition-colors focus-visible:z-10 @min-[33rem]:justify-center ${
+                    className={`relative flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-xs font-semibold leading-tight transition-colors focus-visible:z-10 ${
                       isActive
                         ? "border-brand/20 bg-white text-brand shadow-2xs"
                         : "border-transparent text-ink-soft hover:bg-white/80 hover:text-navy"
                     }`}
                   >
-                    {tab.icon}
-                    <span className="min-w-0">
-                      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                        <span>{tab.label}</span>
-                        {tab.badge && (
-                          <span
-                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                              isActive ? "bg-brand text-white" : "bg-sky text-brand-deep"
-                            }`}
-                          >
-                            {tab.badge}
-                          </span>
-                        )}
-                      </span>
-                      {tab.key === "EXPERIENCE" && detail.cvSnapshotUrl && (
-                        <span className="mt-1 flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
-                          <span className="size-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-                          Có CV
+                    <span className="hidden shrink-0 @min-[26rem]:block">{tab.icon}</span>
+                    <span className="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
+                      <span>{tab.label}</span>
+                      {tab.badge && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                            isActive ? "bg-brand text-white" : "bg-sky text-brand-deep"
+                          }`}
+                        >
+                          {tab.badge}
                         </span>
                       )}
                     </span>
@@ -888,8 +872,8 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             className="space-y-6 rounded-2xl"
           >
           {/* 1. Thông tin ứng viên & Uy tín */}
-          {(leftTab === "OVERVIEW" || leftTab === "ALL") && (
-          <div className="space-y-6 animate-in fade-in duration-200">
+          {leftTab === "OVERVIEW" && (
+          <div className="animate-in fade-in duration-200">
           <Card title="Thông tin cá nhân & Chỉ số uy tín">
             <div className="flex flex-col sm:flex-row items-start gap-5 border-b border-rule pb-6">
               <SafeAvatar
@@ -1039,54 +1023,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             )}
           </Card>
 
-          {/* Tóm tắt nhanh từ AI ngay trong Tổng quan */}
-          {leftTab === "OVERVIEW" && (
-          <div className="rounded-2xl border border-brand/25 bg-gradient-to-br from-sky/40 via-white to-indigo-50/50 p-4 shadow-2xs space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2">
-                <span className="grid size-6 place-items-center rounded-lg bg-brand text-[11px] font-bold text-white">
-                  AI
-                </span>
-                <span className="font-display text-sm font-bold text-navy">
-                  Điểm nổi bật hồ sơ
-                </span>
-              </div>
-              {matchPercentageLabel ? (
-                <span className="rounded-full bg-sky px-2.5 py-0.5 text-[11px] font-bold text-brand">
-                  {matchPercentageLabel} phù hợp
-                </span>
-              ) : totalCriteria > 0 ? (
-                <span className="rounded-full bg-sky px-2.5 py-0.5 text-[11px] font-bold text-brand">
-                  Đạt {matchedCount}/{totalCriteria} tiêu chí
-                </span>
-              ) : (
-                <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-                  Tóm tắt tự động
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 font-semibold text-[#12793a]">
-                ★ {detail.averageRating ? `${detail.averageRating.toFixed(1)}/5` : "Chưa có đánh giá"} · {detail.completedShiftsCount ?? 0} ca · {detail.noShowCount ?? 0} vắng
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-brand/20 bg-sky/60 px-2.5 py-1 font-semibold text-brand">
-                {skillsSummaryList.length} kỹ năng · {workExperiencesSummaryList.length} kinh nghiệm
-              </span>
-              {(detail.cvSnapshotUrl || (detail.portfolioMedia?.length || 0) > 0) && (
-                <span className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 font-semibold text-indigo-700">
-                  {detail.cvSnapshotUrl ? "Có CV" : ""}
-                  {detail.cvSnapshotUrl && (detail.portfolioMedia?.length || 0) > 0 ? " · " : ""}
-                  {(detail.portfolioMedia?.length || 0) > 0 ? `${detail.portfolioMedia.length} minh chứng` : ""}
-                </span>
-              )}
-            </div>
-          </div>
-          )}
           </div>
           )}
 
           {/* 2. Kết quả Sàng lọc & Đánh giá bằng AI */}
-          {(leftTab === "AI" || leftTab === "ALL") && (
+          {(leftTab === "AI" || leftTab === "OVERVIEW") && (
           <div className="animate-in fade-in duration-200">
           <Card
             title="Đánh giá mức độ phù hợp (AI)"
@@ -1138,13 +1079,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           </span>
                         )}
                       </div>
-                      {matchPercentageLabel ? (
-                        <span className="text-sm font-bold tabular-nums text-brand">{matchPercentageLabel} phù hợp</span>
+                      {suitabilityLabel ? (
+                        <span className={`text-sm font-bold tabular-nums ${suitabilityColor}`}>{suitabilityLabel}</span>
                       ) : (
                         <span className="font-medium text-ink-soft">Chưa có điểm phù hợp AI</span>
                       )}
                     </div>
-                    {matchPercentage != null && (
+                    {matchPercentage != null && screeningOutcome == null && (
                       <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full border border-rule/60 bg-snow">
                         <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${matchPercentage}%` }} />
                       </div>
@@ -1299,7 +1240,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           )}
 
           {/* 3. Kỹ năng, Kinh nghiệm làm việc & Hồ sơ CV / Portfolio */}
-          {(leftTab === "EXPERIENCE" || leftTab === "ALL") && (
+          {(leftTab === "EXPERIENCE" || leftTab === "OVERVIEW") && (
           <div className="space-y-6 animate-in fade-in duration-200">
           <Card title="Kỹ năng & Hồ sơ Đính kèm">
             <div className="space-y-6">
@@ -1358,15 +1299,15 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
 
               <div className="border-t border-rule pt-5">
-                <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  Tệp CV lúc nộp đơn
-                </span>
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand/20 bg-gradient-to-r from-sky/30 via-white to-snow p-4">
-                  <div>
-                    <p className="text-sm font-bold text-navy">CV đính kèm khi nộp hồ sơ</p>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-snow/60 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-navy">CV ứng tuyển</p>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${detail.cvSnapshotUrl ? "bg-mint text-emerald-800" : "bg-mist text-ink-soft"}`}>
+                      {detail.cvSnapshotUrl ? "Đã đính kèm" : "Chưa đính kèm"}
+                    </span>
                   </div>
 
-                  {detail.cvSnapshotUrl ? (
+                  {detail.cvSnapshotUrl && (
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
@@ -1374,7 +1315,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         disabled={cvAccess.loading}
                         className="rounded-full border border-brand/30 bg-white px-4 py-2 text-xs font-bold text-brand hover:bg-sky/60 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        {cvAccess.loading ? "Đang tải..." : cvAccess.isOpen ? "Đóng khung xem CV" : "Xem trực tiếp"}
+                        {cvAccess.loading ? "Đang tải..." : cvAccess.isOpen ? "Đóng CV" : "Xem CV"}
                       </button>
                       <button
                         type="button"
@@ -1385,8 +1326,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         Mở tab mới ↗
                       </button>
                     </div>
-                  ) : (
-                    <span className="text-xs text-ink-soft">Không đính kèm file CV</span>
                   )}
                 </div>
 

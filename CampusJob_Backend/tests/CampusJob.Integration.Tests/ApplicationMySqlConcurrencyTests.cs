@@ -259,7 +259,8 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
             await using var context = database.Context();
             var result = await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, "cover note", attach));
             await using var read = database.Context();
-            var detail = (await new GetApplicationDetailHandler(new ApplicationRepository(read), new Actor(scenario.Owner))
+            var detail = (await new GetApplicationDetailHandler(
+                    new ApplicationRepository(read), new Actor(scenario.Owner), new CandidateScoringSettingsRepository(read))
                 .HandleAsync(new(result.Value))).Value!;
             Assert.Equal(attach, detail.HasCvSnapshot);
             Assert.Equal("cover note", detail.CoverNote);

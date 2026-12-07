@@ -446,10 +446,14 @@ export default function Candidates() {
 
     for (const item of allMatchedCandidates) {
       const key = getGroupKey(item)
-      const bestAiPercentage = groupBestAiApplication.get(key)?.aiMatchPercentage
+      const bestAiApplication = groupBestAiApplication.get(key)
+      const bestAiPercentage = bestAiApplication?.aiMatchPercentage
       if (
         item.aiMatchPercentage != null &&
-        (bestAiPercentage == null || item.aiMatchPercentage > bestAiPercentage)
+        (bestAiPercentage == null || item.aiMatchPercentage > bestAiPercentage ||
+          (item.aiMatchPercentage === bestAiPercentage &&
+            bestAiApplication?.aiScreeningRecommendation === "REQUIRED_CRITERIA_NOT_MET" &&
+            item.aiScreeningRecommendation !== "REQUIRED_CRITERIA_NOT_MET"))
       ) {
         groupBestAiApplication.set(key, item)
       }
@@ -1153,7 +1157,16 @@ export default function Candidates() {
               const primaryApp = siblingApps[0] || c
               const hasMultiShifts =
                 candJobType !== JobType.ProjectDeadline && siblingApps.length > 1
-              const matchPercentage = bestAiApplication?.aiMatchPercentage
+              const applicationsInCard = hasMultiShifts ? siblingApps : [c]
+              const notSuitable = applicationsInCard.every(
+                (app) => app.aiScreeningRecommendation === "REQUIRED_CRITERIA_NOT_MET"
+              )
+              const scoredApplication = hasMultiShifts ? bestAiApplication : c
+              const matchPercentage = scoredApplication?.aiScreeningRecommendation === "REQUIRED_CRITERIA_NOT_MET"
+                ? null
+                : scoredApplication?.aiMatchPercentage
+              const needsVerification = scoredApplication?.aiScreeningRecommendation === "NEEDS_VERIFICATION" ||
+                (matchPercentage == null && applicationsInCard.some((app) => app.aiScreeningRecommendation === "NEEDS_VERIFICATION"))
               const aiStatus = normalizeAiScreeningStatus(primaryApp.aiScreeningStatus)
               const noAiScoreLabel = primaryApp.totalCriteriaCount === 0
                 ? "Không yêu cầu tiêu chí AI"
@@ -1410,7 +1423,13 @@ export default function Candidates() {
                           </div>
                         )}
 
-                        {matchPercentage != null ? (
+                        {notSuitable ? (
+                          <span className="text-sm font-semibold text-danger" title={aiCriteriaTooltip}>
+                            Không phù hợp
+                          </span>
+                        ) : needsVerification ? (
+                          <span className="text-sm font-semibold text-amber-800">Cần xác minh tiêu chí bắt buộc</span>
+                        ) : matchPercentage != null ? (
                           <div className="space-y-1" title={aiCriteriaTooltip}>
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <span className="font-medium text-ink-soft">

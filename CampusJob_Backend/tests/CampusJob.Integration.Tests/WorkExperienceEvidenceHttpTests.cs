@@ -135,7 +135,8 @@ public partial class WorkExperienceEndpointTests
         using var anotherApplicant = await recruiterClient.GetAsync(candidatePath.Replace($"applications/{applicationId}/", $"applications/{otherApplicationId}/")); Assert.Equal(HttpStatusCode.NotFound, anotherApplicant.StatusCode);
         using var roleRejected = await owner.GetAsync(candidatePath); Assert.Equal(HttpStatusCode.Forbidden, roleRejected.StatusCode);
         await using var context = database.Context();
-        var detail = (await new GetRecruiterCandidateDetailHandler(new RecruiterUser(recruiter), new JobRepository(context), new ApplicationRepository(context))
+        var detail = (await new GetRecruiterCandidateDetailHandler(new RecruiterUser(recruiter), new JobRepository(context),
+                new ApplicationRepository(context), new CandidateScoringSettingsRepository(context))
             .HandleAsync(new(scenario.JobId, applicationId))).Value;
         Assert.Single(Assert.Single(detail.WorkExperiences).Evidence); Assert.Equal(0, detail.CompletedShiftsCount);
         Assert.DoesNotContain("private-reference", JsonSerializer.Serialize(detail));

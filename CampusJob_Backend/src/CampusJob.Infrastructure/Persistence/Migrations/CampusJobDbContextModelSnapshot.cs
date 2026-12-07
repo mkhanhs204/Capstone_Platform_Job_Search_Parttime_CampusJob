@@ -554,6 +554,53 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("campuses", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.CandidateScoringSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("EnforceRequiredCriteria")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enforce_required_criteria");
+
+                    b.Property<int>("GeneralCriterionPassThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60)
+                        .HasColumnName("general_criterion_pass_threshold");
+
+                    b.Property<int>("PreferredWeight")
+                        .HasColumnType("int")
+                        .HasColumnName("preferred_weight");
+
+                    b.Property<int>("PriorityReviewThreshold")
+                        .HasColumnType("int")
+                        .HasColumnName("priority_review_threshold");
+
+                    b.Property<int>("RequiredWeight")
+                        .HasColumnType("int")
+                        .HasColumnName("required_weight");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("candidate_scoring_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_candidate_scoring_singleton", "id = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            EnforceRequiredCriteria = true,
+                            GeneralCriterionPassThreshold = 60,
+                            PreferredWeight = 1,
+                            PriorityReviewThreshold = 70,
+                            RequiredWeight = 2
+                        });
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Category", b =>
                 {
                     b.Property<int>("Id")

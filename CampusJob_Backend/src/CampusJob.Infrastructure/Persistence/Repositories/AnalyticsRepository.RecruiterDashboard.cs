@@ -1,4 +1,6 @@
 using CampusJob.Application.Features.Analytics.DTOs;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
 using Microsoft.EntityFrameworkCore;
@@ -60,25 +62,47 @@ public sealed partial class AnalyticsRepository
             quota?.UrgentPostsRemaining ?? 0
         );
 
-        var recentPendingCandidates = (await appsQuery
+        var recentPending = await appsQuery
             .Where(a => a.Status == ApplicationStatus.Pending)
             .OrderByDescending(a => a.AppliedAtUtc)
+            .ThenByDescending(a => a.Id)
             .Take(5)
-            .Select(a => new RecruiterDashboardPendingCandidateDto(
-                a.Id,
-                a.JobId,
-                a.Job.Title,
-                a.JobSeekerId,
-                a.JobSeeker.User.FullName ?? a.JobSeeker.User.Username,
-                a.JobSeeker.User.AvatarUrl,
-                a.AppliedAtUtc,
-                a.AiScreeningTask != null ? a.AiScreeningTask.Status.ToString() : null,
-                a.ApplicationCriteriaResults.Count(r => r.MatchStatus == CriteriaMatchStatus.Match),
-                a.Job.JobCandidateCriteria.Count
-            ))
-            .ToListAsync(cancellationToken))
-            .Select(c => c with { AppliedAtUtc = DateTime.SpecifyKind(c.AppliedAtUtc, DateTimeKind.Utc) })
-            .ToList();
+            .AsSplitQuery()
+            .Select(a => new
+            {
+                Candidate = new RecruiterDashboardPendingCandidateDto(
+                    a.Id,
+                    a.JobId,
+                    a.Job.Title,
+                    a.JobSeekerId,
+                    a.JobSeeker.User.FullName ?? a.JobSeeker.User.Username,
+                    a.JobSeeker.User.AvatarUrl,
+                    a.AppliedAtUtc,
+                    a.AiScreeningTask != null ? a.AiScreeningTask.Status.ToString() : null,
+                    0,
+                    a.Job.JobCandidateCriteria.Count),
+                Criteria = a.Job.JobCandidateCriteria.ToList(),
+                Results = a.ApplicationCriteriaResults.ToList()
+            })
+            .ToListAsync(cancellationToken);
+        var generalThreshold = recentPending.Any(item => item.Results.Any(result => result.MatchPercentage.HasValue))
+            ? (await new CandidateScoringSettingsRepository(context).GetAsync(cancellationToken)).GeneralCriterionPassThreshold
+            : CandidateScoringSettings.DefaultGeneralCriterionPassThreshold;
+        var recentPendingCandidates = recentPending.Select(item =>
+        {
+            var generalIds = CandidateScoringRules.GetGeneralCriterionIds(new Job
+            {
+                Title = item.Candidate.JobTitle,
+                JobCandidateCriteria = item.Criteria
+            }).ToHashSet();
+            return item.Candidate with
+            {
+                AppliedAtUtc = DateTime.SpecifyKind(item.Candidate.AppliedAtUtc, DateTimeKind.Utc),
+                MatchedCriteriaCount = item.Results.Count(result =>
+                    CandidateScoringRules.GetCriterionMatchStatus(result, generalIds.Contains(result.CriterionId), generalThreshold)
+                    == CriteriaMatchStatus.Match)
+            };
+        }).ToList();
 
         var recentJobs = (await activeOpenJobsQuery
             .OrderByDescending(j => j.CreatedAtUtc)

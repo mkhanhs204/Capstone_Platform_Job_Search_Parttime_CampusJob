@@ -15,6 +15,7 @@ export const adminNav = [
   { key: "dash", label: "Tổng quan", href: "/admin" },
   { key: "users", label: "Người dùng", href: "/admin/users" },
   { key: "moderation", label: "Quy tắc AI", href: "/admin/moderation" },
+  { key: "candidate-scoring", label: "Chấm ứng viên AI", href: "/admin/candidate-scoring" },
   { key: "logs", label: "Nhật ký hệ thống", href: "/admin/logs" },
   { key: "reports", label: "Báo cáo quản trị", href: "/admin/reports" },
   { key: "backups", label: "Sao lưu & khôi phục", href: "/admin/backups" },
@@ -64,6 +65,15 @@ const navIcons: Record<string, ReactNode> = {
     </>
   ),
 
+  "candidate-scoring": (
+    <>
+      <path d="M4 6h6m4 0h6M4 12h10m4 0h2M4 18h3m4 0h9" />
+      <circle cx="12" cy="6" r="2" />
+      <circle cx="16" cy="12" r="2" />
+      <circle cx="9" cy="18" r="2" />
+    </>
+  ),
+
   logs: (
     <>
       <rect x="4" y="4" width="16" height="16" rx="2" />
@@ -103,6 +113,7 @@ const eyebrow: Record<string, string> = {
   dash: "Tổng quan hệ thống",
   users: "Giám sát người dùng",
   moderation: "Quy tắc kiểm duyệt AI",
+  "candidate-scoring": "Đánh giá ứng viên",
   logs: "Nhật ký hệ thống",
   reports: "Phân tích & thống kê",
   backups: "An toàn dữ liệu",
