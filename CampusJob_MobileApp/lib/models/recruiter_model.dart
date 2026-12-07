@@ -951,12 +951,16 @@ class RecruiterCandidateItemDto {
   final int totalCriteriaCount;
   final bool hasCvSnapshot;
   final bool hasReview;
+  final bool isRemote;
+  final bool? isReviewEligibleRaw;
   final List<String> skills;
   final List<CandidateCriterionEvalDto> criteriaResults;
 
   bool get isSpecificShift => jobType == 1;
   bool get isRecurringParttime => jobType == 2;
   bool get isProjectDeadline => jobType == 3;
+  bool get isReviewEligible =>
+      isReviewEligibleRaw ?? (isRemote || isProjectDeadline);
 
   RecruiterCandidateItemDto({
     required this.applicationId,
@@ -991,6 +995,8 @@ class RecruiterCandidateItemDto {
     this.totalCriteriaCount = 0,
     this.hasCvSnapshot = false,
     this.hasReview = false,
+    this.isRemote = false,
+    this.isReviewEligibleRaw,
     this.skills = const [],
     this.criteriaResults = const [],
   });
@@ -1043,6 +1049,8 @@ class RecruiterCandidateItemDto {
       totalCriteriaCount: totalCriteriaCount,
       hasCvSnapshot: json['hasCvSnapshot'] as bool? ?? false,
       hasReview: json['hasReview'] as bool? ?? false,
+      isRemote: json['isRemote'] as bool? ?? false,
+      isReviewEligibleRaw: json['isReviewEligible'] as bool?,
       skills: skillNames,
       criteriaResults: (json['criteriaResults'] as List<dynamic>?)
               ?.map((e) =>
@@ -1387,6 +1395,8 @@ class RecruiterCandidateDetailDto {
   final int applicationId;
   final int jobId;
   final String jobTitle;
+  final String? jobStatus;
+  final bool canSendOffer;
   final int jobType; // 1: SpecificShift, 2: RecurringParttime, 3: ProjectDeadline
   final String status;
   final String? statusReason;
@@ -1433,15 +1443,23 @@ class RecruiterCandidateDetailDto {
   final List<CandidateStatusHistoryDto> statusHistory;
   final bool hasReview;
   final CandidateSubmittedReviewDto? review;
+  final bool? isReviewEligibleRaw;
+  final String? reviewDeadlineUtc;
+  final bool? canSubmitReviewRaw;
 
   bool get isSpecificShift => jobType == 1;
   bool get isRecurringParttime => jobType == 2;
   bool get isProjectDeadline => jobType == 3;
+  bool get isReviewEligible => isReviewEligibleRaw ?? (isRemote || isProjectDeadline);
+  bool get canSubmitReview =>
+      canSubmitReviewRaw ?? (isReviewEligible && status == 'COMPLETED' && !hasReview);
 
   RecruiterCandidateDetailDto({
     required this.applicationId,
     required this.jobId,
     required this.jobTitle,
+    this.jobStatus,
+    this.canSendOffer = true,
     this.jobType = 1,
     required this.status,
     this.statusReason,
@@ -1488,6 +1506,9 @@ class RecruiterCandidateDetailDto {
     this.statusHistory = const [],
     this.hasReview = false,
     this.review,
+    this.isReviewEligibleRaw,
+    this.reviewDeadlineUtc,
+    this.canSubmitReviewRaw,
   });
 
   factory RecruiterCandidateDetailDto.fromJson(Map<String, dynamic> json) {
@@ -1511,6 +1532,10 @@ class RecruiterCandidateDetailDto {
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
       jobId: (json['jobId'] as num?)?.toInt() ?? 0,
       jobTitle: (json['jobTitle'] ?? '').toString(),
+      jobStatus: json['jobStatus'] != null
+          ? _normalizeJobStatus(json['jobStatus'])
+          : null,
+      canSendOffer: json['canSendOffer'] as bool? ?? true,
       jobType: normalizeCandidateJobType(json['jobType']),
       status: _normalizeAppStatus(json['status']),
       statusReason: json['statusReason'] as String?,
@@ -1575,6 +1600,9 @@ class RecruiterCandidateDetailDto {
           [],
       hasReview: parsedReview != null || (json['hasReview'] as bool? ?? false),
       review: parsedReview,
+      isReviewEligibleRaw: json['isReviewEligible'] as bool?,
+      reviewDeadlineUtc: json['reviewDeadlineUtc'] as String?,
+      canSubmitReviewRaw: json['canSubmitReview'] as bool?,
     );
   }
 }

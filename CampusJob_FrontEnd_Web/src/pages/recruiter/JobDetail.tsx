@@ -144,7 +144,7 @@ export default function RJobDetail({ id }: { id: number }) {
     setVisibilitySuccessMsg("")
     try {
       await recruitersApi.closeJob(job.id)
-      setJob((prev) => (prev ? { ...prev, status: "Closed" } : prev))
+      setJob((prev) => (prev ? { ...prev, status: "Closed", isHidden: false } : prev))
       setCriteriaMgmt((prev) =>
         prev
           ? {
@@ -419,6 +419,23 @@ export default function RJobDetail({ id }: { id: number }) {
     : isProject
     ? Math.max(0, totalVacancies - totalConfirmed)
     : job.shifts.reduce((acc, s) => acc + Math.max(0, s.vacancies - s.confirmedCount - s.activeOfferedCount), 0)
+
+  const effectiveStatusBadge: [string, string] =
+    normStatus === "Draft"
+      ? ["Bản nháp", "bg-mist text-ink-soft"]
+      : normStatus === "Closed"
+      ? ["Đã đóng", "bg-pink text-[#b4235a]"]
+      : isMgrRejected || isAiRejected
+      ? ["Bị từ chối", "bg-danger/10 text-danger"]
+      : isExpired
+      ? ["Đã hết hạn", "bg-danger/10 text-danger"]
+      : isChangesRequested
+      ? ["Cần chỉnh sửa", "bg-amber-100 text-amber-900"]
+      : isMgrPending || isAiFlaggedPending || isAiScanning
+      ? ["Chờ duyệt", "bg-butter text-[#8a6a00]"]
+      : job.isHidden
+      ? ["Đang tạm ẩn", "bg-mist text-ink-soft"]
+      : badge
 
   const isPublicLive =
     normStatus === "Open" &&
@@ -1459,7 +1476,7 @@ export default function RJobDetail({ id }: { id: number }) {
                     <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
                   </span>
                 )}
-                <Pill t={badge} />
+                <Pill t={effectiveStatusBadge} />
               </div>
             }
           >
@@ -1607,10 +1624,6 @@ export default function RJobDetail({ id }: { id: number }) {
                       <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-bold text-amber-900 border border-amber-300">
                         Tạm giữ: Cần chỉnh sửa
                       </span>
-                    ) : job.isHidden ? (
-                      <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
-                        Đang tạm ẩn
-                      </span>
                     ) : isMgrPending || isAiFlaggedPending ? (
                       <span className="rounded-full bg-butter px-2.5 py-0.5 text-xs font-bold text-[#8a6a00]">
                         Chờ Quản lý duyệt
@@ -1618,6 +1631,10 @@ export default function RJobDetail({ id }: { id: number }) {
                     ) : isAiScanning ? (
                       <span className="rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-bold text-blue-900">
                         Đang kiểm duyệt tự động
+                      </span>
+                    ) : job.isHidden ? (
+                      <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-bold text-ink-soft">
+                        Đang tạm ẩn
                       </span>
                     ) : (
                       <span className="rounded-full bg-mint px-2.5 py-0.5 text-xs font-bold text-[#12793a]">

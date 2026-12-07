@@ -15,6 +15,12 @@ class ProfileProvider extends ChangeNotifier {
   JobSeekerProfileDto? _profile;
   List<ProfileSkillDto> _availableSkills = [];
   List<SeekerReviewDto> _reviews = [];
+  SeekerReviewsSummaryDto _reviewsSummary = const SeekerReviewsSummaryDto();
+  String _reviewStatusFilter = 'ALL';
+  int _reviewsPage = 1;
+  bool _hasMoreReviews = false;
+  bool _isLoadingReviews = false;
+  bool _isLoadingMoreReviews = false;
   PublicProfilePreviewDto? _publicPreview;
 
   bool _isLoading = false;
@@ -37,6 +43,11 @@ class ProfileProvider extends ChangeNotifier {
   JobSeekerProfileDto? get profile => _profile;
   List<ProfileSkillDto> get availableSkills => _availableSkills;
   List<SeekerReviewDto> get reviews => _reviews;
+  SeekerReviewsSummaryDto get reviewsSummary => _reviewsSummary;
+  String get reviewStatusFilter => _reviewStatusFilter;
+  bool get hasMoreReviews => _hasMoreReviews;
+  bool get isLoadingReviews => _isLoadingReviews;
+  bool get isLoadingMoreReviews => _isLoadingMoreReviews;
   PublicProfilePreviewDto? get publicPreview => _publicPreview;
   bool get isLoading => _isLoading;
   bool get isMutating => _isMutating;
@@ -47,6 +58,12 @@ class ProfileProvider extends ChangeNotifier {
     _profile = null;
     _availableSkills = [];
     _reviews = [];
+    _reviewsSummary = const SeekerReviewsSummaryDto();
+    _reviewStatusFilter = 'ALL';
+    _reviewsPage = 1;
+    _hasMoreReviews = false;
+    _isLoadingReviews = false;
+    _isLoadingMoreReviews = false;
     _publicPreview = null;
     _isLoading = false;
     _isMutating = false;
@@ -723,24 +740,66 @@ class ProfileProvider extends ChangeNotifier {
     } catch (_) {}
   }
 
-  /// Tải các đánh giá từ Nhà tuyển dụng dành cho sinh viên hiện tại
-  Future<void> fetchMyReviews(String jobSeekerId) async {
+  /// Tải các đánh giá từ Nhà tuyển dụng & chỉ số uy tín dành cho sinh viên hiện tại
+  Future<void> fetchMyReviews([
+    String? jobSeekerId,
+    String? statusFilter,
+    bool append = false,
+  ]) async {
     final epoch = _sessionEpoch;
+    final targetFilter = (statusFilter ?? _reviewStatusFilter).toUpperCase();
+    final nextPage = append ? _reviewsPage + 1 : 1;
+
+    if (append) {
+      if (_isLoadingMoreReviews || !_hasMoreReviews) return;
+      _isLoadingMoreReviews = true;
+    } else {
+      _reviewStatusFilter = targetFilter;
+      _isLoadingReviews = true;
+    }
+    notifyListeners();
+
     try {
       final response = await _dio.get(
-        ApiEndpoints.reviews,
-        queryParameters: {'jobSeekerId': jobSeekerId, 'limit': 20},
+        ApiEndpoints.myReviews,
+        queryParameters: {
+          'pageNumber': nextPage,
+          'pageSize': 20,
+          'statusFilter': targetFilter,
+        },
       );
       if (epoch != _sessionEpoch) return;
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
+        final data = response.data as Map<String, dynamic>;
+        if (data['summary'] is Map<String, dynamic>) {
+          _reviewsSummary = SeekerReviewsSummaryDto.fromJson(
+            data['summary'] as Map<String, dynamic>,
+          );
+        }
         final items =
-            (response.data['items'] ?? response.data['reviews'] ?? [])
-                as List<dynamic>;
-        _reviews = items
+            (data['items'] ?? data['reviews'] ?? []) as List<dynamic>;
+        final parsed = items
             .map((e) => SeekerReviewDto.fromJson(e as Map<String, dynamic>))
             .toList();
+        if (append) {
+          final seen = _reviews.map((r) => r.id).toSet();
+          _reviews = [
+            ..._reviews,
+            ...parsed.where((r) => !seen.contains(r.id)),
+          ];
+        } else {
+          _reviews = parsed;
+        }
+        _reviewsPage = nextPage;
+        _hasMoreReviews = data['hasMore'] as bool? ?? false;
+      }
+    } catch (_) {
+    } finally {
+      if (epoch == _sessionEpoch) {
+        _isLoadingReviews = false;
+        _isLoadingMoreReviews = false;
         notifyListeners();
       }
-    } catch (_) {}
+    }
   }
 }

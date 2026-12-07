@@ -39,8 +39,14 @@ public sealed partial class AnalyticsRepository
         var openJobsCount = await activeOpenJobsQuery.CountAsync(cancellationToken);
         var totalJobsCount = await jobsQuery.CountAsync(cancellationToken);
 
-        // Hồ sơ chờ xử lý (backlog hiện hành) luôn đếm toàn bộ đơn đang Pending, không phụ thuộc khoảng thời gian xem biểu đồ.
-        var pendingCount = await appsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
+        // Hồ sơ chờ xử lý (backlog hiện hành) chỉ đếm các đơn Pending thuộc tin còn mở để có thể gửi lời mời.
+        var actionablePendingAppsQuery = appsQuery.Where(a =>
+            a.Status == ApplicationStatus.Pending
+            && a.Job.Status == JobStatus.Open
+            && (a.Job.ExpiredAtUtc == null || a.Job.ExpiredAtUtc > nowUtc)
+            && a.Job.ManagerModerationStatus != JobManagerModerationStatus.Rejected
+            && a.Job.AiModerationStatus != JobAiModerationStatus.Rejected);
+        var pendingCount = await actionablePendingAppsQuery.CountAsync(cancellationToken);
         var rangePendingCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Pending, cancellationToken);
         var offeredCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Offered, cancellationToken);
         var confirmedCount = await rangeAppsQuery.CountAsync(a => a.Status == ApplicationStatus.Confirmed, cancellationToken);
@@ -62,8 +68,7 @@ public sealed partial class AnalyticsRepository
             quota?.UrgentPostsRemaining ?? 0
         );
 
-        var recentPending = await appsQuery
-            .Where(a => a.Status == ApplicationStatus.Pending)
+        var recentPending = await actionablePendingAppsQuery
             .OrderByDescending(a => a.AppliedAtUtc)
             .ThenByDescending(a => a.Id)
             .Take(5)

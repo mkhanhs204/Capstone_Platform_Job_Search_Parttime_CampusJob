@@ -34,10 +34,7 @@ class JobCard extends StatelessWidget {
             ? 'Hạn: ${DateFormatter.formatDate(job.deadline)}'
             : 'Giờ linh hoạt')
         : rawShiftLabel;
-    final isClosedOrExpired = job.isExpired ||
-        (job.jobStatus != null &&
-            job.jobStatus!.trim().isNotEmpty &&
-            job.jobStatus!.trim().toUpperCase() != 'OPEN');
+    final isUnavailable = job.isUnavailableSavedJob;
 
     return Card(
       elevation: 0,
@@ -236,7 +233,7 @@ class JobCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (isClosedOrExpired)
+                  if (isUnavailable)
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3.5),
@@ -245,7 +242,7 @@ class JobCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        job.isExpired ? 'Đã hết hạn' : 'Đã đóng tuyển',
+                        job.unavailableSavedJobLabel,
                         style: const TextStyle(
                           color: AppColors.error,
                           fontSize: 11,

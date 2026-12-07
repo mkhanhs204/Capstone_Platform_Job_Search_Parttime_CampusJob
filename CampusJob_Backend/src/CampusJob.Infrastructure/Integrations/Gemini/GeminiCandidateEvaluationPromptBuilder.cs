@@ -19,7 +19,7 @@ public static class GeminiCandidateEvaluationPromptBuilder
         - Kỹ năng chuyên môn trên hồ sơ (sourceId = "profile:skills"): Danh sách kỹ năng chuyên môn và mức độ thành thạo (Cơ bản / Trung bình / Thành thạo).
         - Kinh nghiệm làm việc trên hồ sơ (sourceId = "profile:work-experiences"): Các công việc đã làm, vị trí, tên cửa hàng/tổ chức, hình thức, thời gian làm việc, ca làm, mô tả công việc và minh chứng.
         - Ca đăng ký ứng tuyển (sourceId = "profile:schedule-and-shift"): Ngày, giờ và giai đoạn của ca theo cấu hình hệ thống.
-        - Kỳ vọng & Uy tín trên CampusJob (sourceId = "profile:preferences-and-reputation"): Mức lương mong muốn, bán kính di chuyển, ngành nghề yêu thích, số ca đã hoàn thành, số lần vắng mặt, điểm đánh giá sao từ nhà tuyển dụng trước.
+        - Kỳ vọng & Uy tín trên CampusJob (sourceId = "profile:preferences-and-reputation"): Mức lương mong muốn, bán kính di chuyển, ngành nghề yêu thích, số công việc đã hoàn thành (toàn thời gian), số lần vắng mặt ca làm (No-show) trong 12 tháng gần nhất, và điểm đánh giá sao công việc Online/Dự án (chỉ áp dụng khi đủ tối thiểu 3 lượt đánh giá; không trừ điểm hoặc đánh giá NO_MATCH nếu ứng viên chưa đủ lượt đánh giá sao).
         - Thư giới thiệu ứng tuyển (sourceId = "cover-letter") và Dự án Portfolio (sourceId = "portfolio:*").
         - Tài liệu đính kèm (inlineData): File CV PDF và hình ảnh minh chứng Portfolio (nếu có).
 

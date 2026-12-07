@@ -4,10 +4,15 @@ import { RecruiterShell } from "../../components/recruiter"
 import { ManagerShell } from "../../components/manager"
 import { AdminShell } from "../../components/admin"
 import { Button } from "../../components/ui"
+import { navigate } from "../../routing"
 import { actions, useStore } from "../../store"
 
-function getNotifVisual(title: string) {
+function getNotifVisual(title: string, body?: string) {
   const lower = (title || "").toLowerCase()
+  const lowerBody = (body || "").toLowerCase()
+  if (lower.includes("đánh giá") || lowerBody.includes("về đánh giá")) {
+    return { icon: "★", tint: "bg-amber-100 text-amber-700" }
+  }
   if (lower.includes("việc làm phù hợp") || lower.includes("việc làm mới phù hợp") || lower.includes("match")) {
     return { icon: "🔥", tint: "bg-orange-100 text-orange-700" }
   }
@@ -92,12 +97,22 @@ export default function Notifications() {
       ) : list.length ? (
         <ul className="space-y-3">
           {list.map((n) => {
-            const visual = getNotifVisual(n.title)
+            const visual = getNotifVisual(n.title, n.body)
+            const lowerTitle = (n.title || "").toLowerCase()
+            const lowerBody = (n.body || "").toLowerCase()
+            const isSeekerReviewNotif =
+              user?.role === "seeker" &&
+              (lowerTitle.includes("đánh giá") || lowerBody.includes("về đánh giá"))
             return (
               <li
                 key={n.id}
-                onClick={() => !n.read && actions.read(n.id)}
-                className={n.read ? "" : "cursor-pointer"}
+                onClick={() => {
+                  if (!n.read) actions.read(n.id)
+                  if (isSeekerReviewNotif) {
+                    navigate("/me?tab=reviews")
+                  }
+                }}
+                className={!n.read || isSeekerReviewNotif ? "cursor-pointer" : ""}
               >
                 <Card
                   className={`!p-5 transition hover:shadow-sm ${
@@ -129,7 +144,7 @@ export default function Notifications() {
                           </svg>
                           {n.at}
                         </span>
-                        {n.href && (
+                        {n.href ? (
                           <a
                             href={n.href}
                             onClick={(e) => {
@@ -140,7 +155,19 @@ export default function Notifications() {
                           >
                             Xem →
                           </a>
-                        )}
+                        ) : isSeekerReviewNotif ? (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              if (!n.read) actions.read(n.id)
+                              navigate("/me?tab=reviews")
+                            }}
+                            className="font-semibold text-brand hover:underline cursor-pointer"
+                          >
+                            Xem đánh giá →
+                          </button>
+                        ) : null}
                         {!n.read && (
                           <button
                             onClick={(e) => {

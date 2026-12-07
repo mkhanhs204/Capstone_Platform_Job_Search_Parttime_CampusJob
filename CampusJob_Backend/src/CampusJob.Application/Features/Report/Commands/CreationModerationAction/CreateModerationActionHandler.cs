@@ -103,7 +103,19 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
                         ?? throw new AppException(ErrorCode.ReportTargetNotFound);
                     if (command.Action is ModerationActionAction.Hide or ModerationActionAction.Show)
                     {
-                        var (previousStatus, newStatus) = ChangeVisibility(job.IsHidden, command, hidden => job.IsHidden = hidden);
+                        var (previousStatus, newStatus) = ChangeVisibility(job.IsHidden, command, hidden =>
+                        {
+                            job.IsHidden = hidden;
+                            if (hidden)
+                            {
+                                job.ManagerModerationStatus = JobManagerModerationStatus.Rejected;
+                            }
+                            else if (job.ManagerModerationStatus == JobManagerModerationStatus.Rejected)
+                            {
+                                job.ManagerModerationStatus = JobManagerModerationStatus.Approved;
+                            }
+                            job.Version = Guid.NewGuid();
+                        });
                         return (targetId, previousStatus, newStatus);
                     }
 

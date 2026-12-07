@@ -14,6 +14,8 @@ using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCv;
 using CampusJob.Application.Features.JobSeekers.Queries.GetCurrentCvAccess;
 using CampusJob.Application.Features.JobSeekers.Queries.GetMyPublicProfilePreview;
 using CampusJob.Application.Features.JobSeekers.Queries.GetProfileSkillOptions;
+using CampusJob.Application.Features.Reviews.DTOs;
+using CampusJob.Application.Features.Reviews.Queries.GetMyReviews;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -162,6 +164,25 @@ public class JobSeekersController : ControllerBase
     {
         var result = await _getMyPublicProfilePreviewHandler.HandleAsync(
             new GetMyPublicProfilePreviewQuery(), cancellationToken);
+
+        return Ok(result.Value);
+    }
+
+    [Authorize(Policy = "JobSeekerOnly")]
+    [HttpGet("me/reviews")]
+    [ProducesResponseType(typeof(MyReviewsResponseDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    public async Task<ActionResult<MyReviewsResponseDto>> GetMyReviews(
+        [FromServices] GetMyReviewsHandler handler,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] string? statusFilter = null,
+        CancellationToken cancellationToken = default)
+    {
+        var result = await handler.HandleAsync(
+            new GetMyReviewsQuery(pageNumber, pageSize, statusFilter),
+            cancellationToken);
 
         return Ok(result.Value);
     }

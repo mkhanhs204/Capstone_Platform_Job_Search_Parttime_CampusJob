@@ -1550,14 +1550,54 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                           ? RecruiterPalette.warning
                                           : RecruiterPalette.brand,
                                     ),
-                                  if (c.averageRating != null)
+                                  if (c.isReviewEligible) ...[
+                                    if (c.averageRating != null)
+                                      _MetaPill(
+                                        icon: CupertinoIcons.star_fill,
+                                        text:
+                                            '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
+                                        bg: RecruiterPalette.warningSoft,
+                                        fg: RecruiterPalette.ink,
+                                      ),
                                     _MetaPill(
-                                      icon: CupertinoIcons.star_fill,
-                                      text:
-                                          '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
-                                      bg: RecruiterPalette.warningSoft,
-                                      fg: RecruiterPalette.ink,
+                                      icon: CupertinoIcons.checkmark_seal_fill,
+                                      text: '${c.completedShiftsCount} hoàn thành',
+                                      bg: const Color(0xFFECFDF5),
+                                      fg: const Color(0xFF047857),
                                     ),
+                                    if (c.noShowCount > 0)
+                                      _MetaPill(
+                                        icon: CupertinoIcons.exclamationmark_triangle_fill,
+                                        text: '${c.noShowCount} vắng (12t)',
+                                        bg: RecruiterPalette.dangerSoft,
+                                        fg: RecruiterPalette.danger,
+                                      ),
+                                  ] else ...[
+                                    _MetaPill(
+                                      icon: CupertinoIcons.checkmark_seal_fill,
+                                      text: '${c.completedShiftsCount} hoàn thành',
+                                      bg: const Color(0xFFECFDF5),
+                                      fg: const Color(0xFF047857),
+                                    ),
+                                    _MetaPill(
+                                      icon: CupertinoIcons.clock,
+                                      text: '${c.noShowCount} vắng (12t)',
+                                      bg: c.noShowCount > 0
+                                          ? RecruiterPalette.dangerSoft
+                                          : AppColors.snow,
+                                      fg: c.noShowCount > 0
+                                          ? RecruiterPalette.danger
+                                          : AppColors.textSecondary,
+                                    ),
+                                    if (c.averageRating != null)
+                                      _MetaPill(
+                                        icon: CupertinoIcons.star_fill,
+                                        text:
+                                            '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
+                                        bg: RecruiterPalette.warningSoft,
+                                        fg: RecruiterPalette.ink,
+                                      ),
+                                  ],
                                 ],
                               ),
                               if (group.isMultiShift) ...[

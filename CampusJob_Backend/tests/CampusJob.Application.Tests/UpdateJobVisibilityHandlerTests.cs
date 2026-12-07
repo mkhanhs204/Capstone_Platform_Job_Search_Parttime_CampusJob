@@ -342,6 +342,35 @@ public class UpdateJobVisibilityHandlerTests
         Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
     }
 
+    [Fact]
+    public async Task HandleAsync_ShouldThrowJobStatusNotEditable_WhenAiFlaggedWithoutManagerApproval()
+    {
+        var job = CreateSampleJob(
+            jobId: 100,
+            isHidden: true,
+            status: JobStatus.Open,
+            aiStatus: JobAiModerationStatus.Flagged,
+            managerStatus: JobManagerModerationStatus.NotRequired);
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new UpdateJobVisibilityCommand(IsHidden: false, JobId: 100)));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowJobStatusNotEditable_WhenProjectDeadlinePassed()
+    {
+        var job = CreateSampleJob(jobId: 100, isHidden: false, status: JobStatus.Open);
+        job.JobType = JobType.ProjectDeadline;
+        job.Deadline = DateTime.UtcNow.AddMinutes(-10);
+        _jobRepo.JobToReturn = job;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(new UpdateJobVisibilityCommand(IsHidden: true, JobId: 100)));
+        Assert.Equal(ErrorCode.JobStatusNotEditable, ex.ErrorCode);
+    }
+
     // =========================================================================
     // FAKE TEST DOUBLES
     // =========================================================================

@@ -4,10 +4,12 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -131,11 +133,14 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc, app.Review.IsHidden)
                 : null;
 
+            var targetJob = app.Job ?? job;
             var detailDto = new RecruiterCandidateDetailDto
             {
                 ApplicationId = app.Id,
                 JobId = app.JobId,
                 JobTitle = app.Job?.Title ?? job.Title,
+                JobStatus = targetJob.Status,
+                CanSendOffer = JobPublicationRules.CanSendOffer(targetJob, nowUtc),
                 JobTimeSlotId = app.JobTimeSlotId,
                 JobRecurringShiftId = app.JobRecurringShiftId,
                 RecurringShiftName = app.JobRecurringShift?.ShiftName,
@@ -200,7 +205,18 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     generalCriterionIds),
                 CriteriaEvaluations = evaluations,
                 StatusHistory = history,
-                Review = reviewDto
+                Review = reviewDto,
+                IsReviewEligible = CandidateReviewPolicy.IsReviewEligible((app.Job ?? job).JobType, (app.Job ?? job).IsRemote),
+                ReviewDeadlineUtc = CandidateReviewPolicy.IsReviewEligible((app.Job ?? job).JobType, (app.Job ?? job).IsRemote)
+                    ? CandidateReviewPolicy.GetSubmissionDeadlineUtc(app.CompletedAtUtc)
+                    : null,
+                CanSubmitReview = CandidateReviewPolicy.CanSubmitReview(
+                    (app.Job ?? job).JobType,
+                    (app.Job ?? job).IsRemote,
+                    app.Status,
+                    app.Review is not null,
+                    app.CompletedAtUtc,
+                    nowUtc)
             };
 
             return Result<RecruiterCandidateDetailDto>.Success(detailDto);

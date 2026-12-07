@@ -146,7 +146,7 @@ class _RecruiterJobDetailScreenState extends State<RecruiterJobDetailScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Đóng tin tuyển dụng?'),
         content: Text(
-          'Bạn có chắc chắn muốn đóng tin "${job.title}"? Sinh viên sẽ không thể nộp đơn mới.',
+          'Bạn có chắc chắn muốn đóng tin "${job.title}"? Tin sẽ ngừng nhận hồ sơ mới và không thể gửi thêm lời mời nhận việc mới. Toàn bộ ứng viên đã xác nhận vẫn tiếp tục được theo dõi và đánh giá. Thao tác này không thể hoàn tác.',
         ),
         actions: [
           TextButton(

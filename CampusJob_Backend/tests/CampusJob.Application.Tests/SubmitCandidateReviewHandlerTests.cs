@@ -34,13 +34,20 @@ public class SubmitCandidateReviewHandlerTests
             _unitOfWork);
     }
 
-    private static Job CreateSampleJob(string recruiterId = "recruiter_test_1", long jobId = 100, string title = "Phục vụ quán cà phê")
+    private static Job CreateSampleJob(
+        string recruiterId = "recruiter_test_1",
+        long jobId = 100,
+        string title = "Thiết kế banner sự kiện Online",
+        JobType jobType = JobType.SpecificShift,
+        bool isRemote = true)
     {
         return new Job
         {
             Id = jobId,
             RecruiterId = recruiterId,
             Title = title,
+            JobType = jobType,
+            IsRemote = isRemote,
             JobTimeSlots = new List<JobTimeSlot>(),
             JobCandidateCriteria = new List<JobCandidateCriterion>()
         };
@@ -52,7 +59,8 @@ public class SubmitCandidateReviewHandlerTests
         long timeSlotId = 10,
         string seekerId = "seeker_test_1",
         ApplicationStatus status = ApplicationStatus.Completed,
-        Review? review = null)
+        Review? review = null,
+        DateTime? completedAtUtc = null)
     {
         var app = new ApplicationEntity
         {
@@ -60,7 +68,8 @@ public class SubmitCandidateReviewHandlerTests
             JobId = jobId,
             JobTimeSlotId = timeSlotId,
             JobSeekerId = seekerId,
-            Review = review
+            Review = review,
+            CompletedAtUtc = completedAtUtc ?? (status == ApplicationStatus.Completed ? DateTime.UtcNow.AddDays(-1) : null)
         };
 
         if (status != ApplicationStatus.Pending)
@@ -69,6 +78,48 @@ public class SubmitCandidateReviewHandlerTests
         }
 
         return app;
+    }
+
+    [Theory]
+    [InlineData(JobType.SpecificShift)]
+    [InlineData(JobType.RecurringParttime)]
+    public async Task HandleAsync_ThrowsReviewNotSupportedForOfflineShift_WhenOfflineShiftBasedJob(JobType jobType)
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Phục vụ tại chỗ", jobType, isRemote: false);
+        _appRepo.ApplicationWithShiftToReturn = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Completed);
+
+        var handler = CreateHandler();
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new SubmitCandidateReviewCommand(5, "Tốt", 100, 1)));
+
+        Assert.Equal(ErrorCode.ReviewNotSupportedForOfflineShift.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task HandleAsync_Succeeds_WhenOfflineProjectDeadlineJob()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Chụp ảnh sự kiện nộp album", JobType.ProjectDeadline, isRemote: false);
+        _appRepo.ApplicationWithShiftToReturn = CreateApplication(1, 100, 10, "seeker_1", ApplicationStatus.Completed);
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync(new SubmitCandidateReviewCommand(5, "Ảnh đẹp, đúng hạn", 100, 1));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(5, result.Value.Rating);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ThrowsReviewSubmissionWindowExpired_WhenCompletedMoreThan14DaysAgo()
+    {
+        _jobRepo.JobToReturn = CreateSampleJob("recruiter_test_1", 100, "Thiết kế Online", JobType.ProjectDeadline, isRemote: true);
+        _appRepo.ApplicationWithShiftToReturn = CreateApplication(
+            1, 100, 10, "seeker_1", ApplicationStatus.Completed, completedAtUtc: DateTime.UtcNow.AddDays(-15));
+
+        var handler = CreateHandler();
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            handler.HandleAsync(new SubmitCandidateReviewCommand(4, "Tốt", 100, 1)));
+
+        Assert.Equal(ErrorCode.ReviewSubmissionWindowExpired.Code, ex.ErrorCode.Code);
     }
 
     // =========================================================================

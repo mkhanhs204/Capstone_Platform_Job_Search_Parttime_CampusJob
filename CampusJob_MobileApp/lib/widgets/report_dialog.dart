@@ -43,6 +43,11 @@ Future<void> showReportDialog(
             'Spam đơn ứng tuyển / Tài khoản ảo',
             'Nội dung CV / Lời nhắn không phù hợp',
           ],
+    'REVIEW' => const [
+        'Đánh giá sai sự thật về kết quả / tiến độ',
+        'Ngôn từ xúc phạm / Công kích cá nhân',
+        'Đánh giá ác ý / Trả đũa ngoài công việc',
+      ],
     'USER' => const [
         'Tài khoản giả mạo / có dấu hiệu lừa đảo',
         'Quấy rối / ngôn từ xúc phạm người khác',
