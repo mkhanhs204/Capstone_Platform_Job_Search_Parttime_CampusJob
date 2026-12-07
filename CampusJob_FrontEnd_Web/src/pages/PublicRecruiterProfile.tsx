@@ -29,7 +29,7 @@ function RecruiterJobCard({ job }: { job: PublicRecruiterJobDto }) {
     ? job.deadline && formatUtcDateTimeVi(job.deadline)
     : job.nextWorkDate && formatShiftWindowVi(job.nextWorkDate, job.nextStartTime, job.nextEndTime)
   const location = job.isRemote ? "Làm việc trực tuyến" : job.address?.trim() || "Chưa cập nhật địa điểm"
-  const href = `#/job/${job.id}`
+  const href = `/job/${job.id}`
 
   return (
     <li className="rounded-2xl border border-rule bg-white p-4 transition-colors hover:border-brand/35 sm:p-5">
@@ -124,9 +124,9 @@ export default function PublicRecruiterProfile({ idSegment }: { idSegment?: stri
     <main className="flex-1 bg-linear-to-b from-snow via-white to-snow text-ink">
       <div className="mx-auto w-full max-w-7xl px-4 pb-14 pt-5 sm:px-6 sm:pt-7 lg:px-8">
         <nav aria-label="Đường dẫn" className="mb-5 flex flex-wrap items-center gap-2 text-xs font-medium text-ink-soft sm:text-sm">
-          <a href="#/home" className="hover:text-brand">Trang chủ</a>
+          <a href="/home" className="hover:text-brand">Trang chủ</a>
           <span aria-hidden="true">›</span>
-          <a href="#/jobs" className="hover:text-brand">Tìm việc</a>
+          <a href="/jobs" className="hover:text-brand">Tìm việc</a>
           <span aria-hidden="true">›</span>
           <span aria-current="page" className="font-semibold text-navy">Hồ sơ nhà tuyển dụng</span>
         </nav>
@@ -136,7 +136,7 @@ export default function PublicRecruiterProfile({ idSegment }: { idSegment?: stri
             {missing ? (
               <>
                 <h1 className="font-display text-xl font-semibold text-navy sm:text-2xl">Hồ sơ nhà tuyển dụng không khả dụng</h1>
-                <a href="#/jobs" className={`${linkBtn("ghost")} mt-5`}>Quay lại tìm việc</a>
+                <a href="/jobs" className={`${linkBtn("ghost")} mt-5`}>Quay lại tìm việc</a>
               </>
             ) : loading ? (
               <p role="status" className="text-sm text-ink-soft">Đang tải hồ sơ nhà tuyển dụng…</p>

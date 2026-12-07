@@ -66,14 +66,14 @@ flutter run
 
 ## 2. PHÂN CẢNH 1 — XÁC THỰC, PHÂN QUYỀN & BẢO MẬT PHIÊN
 
-### Bước 1.1: Kiểm thử chặn tài khoản `BLOCKED` (tại `/#/login`)
+### Bước 1.1: Kiểm thử chặn tài khoản `BLOCKED` (tại `/login`)
 ```text
 Email:    khoataikhoan@campusjob.vn
 Mật khẩu: Password@123
 ```
 - **Kết quả kỳ vọng**: Hệ thống từ chối đăng nhập, hiển thị thông báo tài khoản đã bị khóa (403/400) và không cấp JWT/cookie.
 
-### Bước 1.2: Kiểm thử tài khoản `PENDING_VERIFICATION` (tại `/#/login`)
+### Bước 1.2: Kiểm thử tài khoản `PENDING_VERIFICATION` (tại `/login`)
 ```text
 Email:    chuaxacthuc@campusjob.vn
 Mật khẩu: Password@123
@@ -94,7 +94,7 @@ Mật khẩu: Password@123
 
 ## 3. PHÂN CẢNH 2 — JOB SEEKER (WEB + FLUTTER MOBILE), LỊCH 24/24H & MATCHING ENGINE
 
-### Bước 2.1: Cập nhật Lịch rảnh & Thêm Ngày bận đột xuất (tại `/#/schedule`)
+### Bước 2.1: Cập nhật Lịch rảnh & Thêm Ngày bận đột xuất (tại `/schedule`)
 1. Trên **giao diện chọn ca theo từng thứ (T2–CN)**, bấm bật/tắt 1 nút ca tiêu chuẩn (**Sáng / Chiều / Tối / 🌙 Đêm `22:00–06:00`**) — ví dụ bật **🌙 Đêm** cho Thứ 5 (hệ thống tự tách `[22:00–24:00]` Thứ 5 + `[00:00–06:00]` Thứ 6).
 2. Vào mục **Ngày bận đột xuất (`SpecificBusyDate`)**, nhập:
 ```text
@@ -104,7 +104,7 @@ Lý do:     Thi cuối kỳ môn Kỹ nghệ Phần mềm (SEP490)
 ```
 3. Bấm **Lưu lịch** → mở sang **Flutter Mobile App** (đã đăng nhập `minhanh.sv@campusjob.vn`), kéo làm mới màn hình **Lịch của tôi** để cho hội đồng thấy dữ liệu đồng bộ tức thì Web ↔ Mobile.
 
-### Bước 2.2: Tinh chỉnh 4 Trọng số Matching & Bật High-Match Alert (tại `/#/preferences`)
+### Bước 2.2: Tinh chỉnh 4 Trọng số Matching & Bật High-Match Alert (tại `/preferences`)
 ```text
 Lương mong muốn tối thiểu (VNĐ/giờ): 30000
 Khoảng cách tối đa (km):              15
@@ -116,7 +116,7 @@ Bật cảnh báo việc làm khớp cao:       BẬT (ON)
 Ngưỡng điểm kích hoạt (%):            75
 ```
 - Bấm **Lưu cấu hình**.
-- Quay lại **`/#/jobs`** (tab **Phù hợp nhất / Gợi ý cho bạn**):
+- Quay lại **`/jobs`** (tab **Phù hợp nhất / Gợi ý cho bạn**):
   - Chỉ vào **4 chỉ số Match Breakdown** (`📍 Khoảng cách`, `💰 Lương`, `🏷️ Ngành`, `⏰ Lịch`) trên thẻ `Job #1` (Campus Hub Hòa Lạc, cách `0.07 km`) và `Job #6` (Thiết kế Online — chứng minh **Dynamic Weight Re-normalization**: không bị phạt khoảng cách và không bị phạt lịch vì là `ProjectDeadline` + `IsRemote=true`).
   - Mở **Flutter Mobile App** ở màn hình **Khám phá việc làm** để thấy thứ tự gợi ý & 4 chỉ số khớp y hệt Web, sau đó **nhấn nút Home đưa Flutter App xuống nền (background)** để chờ đón Push Notification FCM ở Phân cảnh 3!
 
@@ -130,9 +130,9 @@ Ngưỡng điểm kích hoạt (%):            75
 Email:    thuha.shop@campusjob.vn
 Mật khẩu: Password@123
 ```
-- Vào `/#/r/jobs/new`: hệ thống cảnh báo **Quota hiện tại: `0 tin thường / 0 tin gấp`**, chặn xuất bản tin (`BR-02`) và dẫn sang trang mua gói `/#/r/packages`.
+- Vào `/r/jobs/new`: hệ thống cảnh báo **Quota hiện tại: `0 tin thường / 0 tin gấp`**, chặn xuất bản tin (`BR-02`) và dẫn sang trang mua gói `/r/packages`.
 
-### Bước 3.2a: Chuyển khoản VietQR PayOS thật `2.000đ` (tại `/#/r/packages`)
+### Bước 3.2a: Chuyển khoản VietQR PayOS thật `2.000đ` (tại `/r/packages`)
 - Chọn gói: **`Gói Demo Hội đồng (Test PayOS)` — `2.000đ`** (`+3 tin thường`, `+1 tin tuyển gấp`).
 - Bấm **Thanh toán qua PayOS** → Mở App Ngân hàng quét mã **VietQR `2.000đ`** → Xác nhận chuyển khoản.
 - Chờ 3–5 giây: Webhook HMAC-SHA256 cập nhật đơn `PAID` → Số dư Quota tự động nhảy lên **`3 tin thường / 1 tin gấp`**, kèm thông báo SignalR Realtime!
@@ -168,7 +168,7 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:5042/api/webhooks/payos" `
   -ContentType "application/json" -Headers @{ "x-payos-signature" = $sig } -Body $body
 ```
 
-### Bước 3.3: Nộp Hồ sơ Xác minh Nhà tuyển dụng 3-tier (tại `/#/r/company`)
+### Bước 3.3: Nộp Hồ sơ Xác minh Nhà tuyển dụng 3-tier (tại `/r/company`)
 Chọn mô hình: **`Hộ kinh doanh / Cửa hàng (HOUSEHOLD_STORE)`** và copy-paste nhanh:
 ```text
 Tên người liên hệ:       Lê Thu Hà
@@ -185,7 +185,7 @@ Mục đích tuyển dụng:     Tuyển sinh viên khu vực Hòa Lạc làm ph
 ```
 - Tải lên 1 ảnh bất kỳ (biển hiệu / giấy ĐKKD mẫu) → Tích đồng ý điều khoản → Bấm **Gửi yêu cầu xác minh** → Trạng thái chuyển sang **`PENDING_REVIEW`**.
 
-### Bước 3.4: Đăng Tin Sạch tại Hòa Lạc để kích hoạt AI Moderation + High-Match FCM Push (tại `/#/r/jobs/new`)
+### Bước 3.4: Đăng Tin Sạch tại Hòa Lạc để kích hoạt AI Moderation + High-Match FCM Push (tại `/r/jobs/new`)
 > **Mẹo sân khấu**: Sau khi bấm **Đăng tin**, giữ nguyên màn hình điện thoại Android ở chế độ khóa/home — trong vòng **15 giây**, `HighMatchAlertScannerWorker (JOB-15)` sẽ tính điểm khớp `> 85%` cho `Nguyễn Minh Anh` và bắn **Thông báo Đẩy (Firebase FCM Push)** kèm chuông lên điện thoại thật!
 
 ```text
@@ -231,7 +231,7 @@ Tiêu chí 2 (Bắt buộc = KHÔNG):
 
 ### Bước 3.5: Demo Chỉnh sửa & Khóa cứng Tiêu chí AI (`BR-29` + `SELECT ... FOR UPDATE`)
 Chuyển sang **Trình duyệt B (Tab 1 — `recruiter@campusjob.vn`)**:
-1. Mở **`/#/r/job/8`** (*Nhân viên Phân loại & Đóng gói Quà tặng Cuối tuần - Hòa Lạc* — **0 đơn ứng tuyển**):
+1. Mở **`/r/job/8`** (*Nhân viên Phân loại & Đóng gói Quà tặng Cuối tuần - Hòa Lạc* — **0 đơn ứng tuyển**):
    - Bấm **Sửa tiêu chí AI**, thêm tiêu chí thứ 3:
 ```text
 Tên tiêu chí:  Khả năng làm việc nhóm cuối tuần
@@ -239,7 +239,7 @@ Mô tả:         Sẵn sàng phối hợp đóng gói theo dây chuyền và ki
 Bắt buộc:      KHÔNG
 ```
    - Bấm **Lưu tiêu chí** → Thành công (transaction khóa hàng `FOR UPDATE`).
-2. Mở **`/#/r/job/1`** (*Nhân viên Pha chế & Phục vụ Ca Sáng - Campus Hub Hòa Lạc* — **đã có ứng viên**):
+2. Mở **`/r/job/1`** (*Nhân viên Pha chế & Phục vụ Ca Sáng - Campus Hub Hòa Lạc* — **đã có ứng viên**):
    - Quan sát nút chỉnh sửa tiêu chí đã bị **khóa cứng (`LOCKED`)** để bảo toàn tính công bằng của kết quả chấm AI trước đó.
 
 ---
@@ -249,13 +249,13 @@ Bắt buộc:      KHÔNG
 > **Bố cục màn hình**: Chia đôi màn hình (**Trái**: Seeker `minhanh.sv@campusjob.vn` | **Phải**: Recruiter `recruiter@campusjob.vn`).
 
 ### Bước 4.1: Seeker Nộp đơn vào 2 Ca Trùng giờ (`Job #1` Ca #1 & `Job #2` Ca #4)
-1. Bên **Trái** mở **`/#/jobs/1`** (*Nhân viên Pha chế & Phục vụ Ca Sáng - Campus Hub Hòa Lạc*):
+1. Bên **Trái** mở **`/jobs/1`** (*Nhân viên Pha chế & Phục vụ Ca Sáng - Campus Hub Hòa Lạc*):
    - Chọn **Ca 1 (`T+2 | 08:00 – 12:00`)**, dán Cover Letter:
 ```text
 Em là Nguyễn Minh Anh, sinh viên năm 3 ĐH FPT Hòa Lạc. Em đã có 1 năm kinh nghiệm pha chế đồ uống, giao tiếp Tiếng Anh cơ bản (IELTS 6.5) và có điểm đánh giá 5.0 sao từ các ca làm trước trên CampusJob. Em cam kết có mặt trước ca 10 phút!
 ```
    - Bấm **Ứng tuyển ngay**.
-2. Tiếp tục mở **`/#/jobs/2`** (*CTV Check-in & Điều phối Hội thảo Công nghệ Sinh viên Hòa Lạc*):
+2. Tiếp tục mở **`/jobs/2`** (*CTV Check-in & Điều phối Hội thảo Công nghệ Sinh viên Hòa Lạc*):
    - Chọn **Ca 4 (`T+2 | 09:00 – 13:00` — trùng 3 tiếng với Ca 1 ở trên!)**, dán Cover Letter:
 ```text
 Em từng tham gia điều phối check-in QR cho 3 hội thảo công nghệ tại khu CNC Hòa Lạc, giao tiếp tự tin và xử lý tình huống nhanh. Em rất mong được hỗ trợ sự kiện cùng anh/chị!
@@ -263,39 +263,39 @@ Em từng tham gia điều phối check-in QR cho 3 hội thảo công nghệ t�
    - Bấm **Ứng tuyển ngay**.
 
 ### Bước 4.2: Recruiter Xem AI Screening 7 Nguồn, Multi-shift & Masked Contact
-Bên **Phải** (`recruiter@campusjob.vn`) mở **`/#/r/job/1`** (tab **Ứng viên**):
+Bên **Phải** (`recruiter@campusjob.vn`) mở **`/r/job/1`** (tab **Ứng viên**):
 - Quan sát ứng viên `Nguyễn Minh Anh` vừa xuất hiện (trạng thái `PENDING`), AI Screening tự động chấm **7 nguồn** (Hồ sơ + Cover Letter + Kỹ năng + Kinh nghiệm + Lịch rảnh + CV PDF Snapshot + Portfolio + Uy tín 5.0 sao) → hiển thị badge `MATCH / NO_MATCH / UNKNOWN` + giải thích chi tiết bằng tiếng Việt.
 - *(Nếu Gemini API phản hồi chậm > 15s, chỉ ngay sang thẻ ứng viên đã seed sẵn trên cùng `Job #1`: `Phạm Gia Huy` có nhóm **Multi-shift `2 ca`** và `Bùi Khánh Linh` có trạng thái AI **`FAILED`** nhưng vẫn giữ nguyên `PENDING` theo `BR-28`!)*
 - Chỉ vào cột liên hệ của `Nguyễn Minh Anh`: **Email & SĐT đang bị che (Masked)** trước khi xác nhận nhận việc; bấm **Xem CV** để chứng minh **Signed CV URL (`/cv/access`)** bảo mật.
 
 ### Bước 4.3: Gửi Offer 12 giờ trên cả 2 Công việc trùng giờ
-- Trên **`/#/r/job/1`**, bấm **Gửi lời mời (Offer)** cho `Nguyễn Minh Anh` (Ca #1 `T+2 08:00–12:00`).
-- Chuyển sang **`/#/r/job/2`**, bấm **Gửi lời mời (Offer)** cho `Nguyễn Minh Anh` (Ca #4 `T+2 09:00–13:00`).
+- Trên **`/r/job/1`**, bấm **Gửi lời mời (Offer)** cho `Nguyễn Minh Anh` (Ca #1 `T+2 08:00–12:00`).
+- Chuyển sang **`/r/job/2`**, bấm **Gửi lời mời (Offer)** cho `Nguyễn Minh Anh` (Ca #4 `T+2 09:00–13:00`).
 - Bên **Trái** (`minhanh.sv@campusjob.vn`): **SignalR Realtime Toast** bật lên ở góc màn hình trong ~5 giây, đồng hồ đếm ngược **12 giờ** bắt đầu chạy!
 
 ### Bước 4.4: Demo Chặn Overbooking `BR-17` (`Vacancies = 1`) trên `Job #3`
-- Bên **Phải** (`recruiter@campusjob.vn`) mở **`/#/r/job/3`** (*Trợ giảng Lớp Giao tiếp Tiếng Anh Buổi Tối - Hòa Lạc* — **Ca #5 chỉ còn `1` suất trống**, đã có sẵn 2 đơn `PENDING`: `Nguyễn Minh Anh` và `Trần Đức Mạnh`).
+- Bên **Phải** (`recruiter@campusjob.vn`) mở **`/r/job/3`** (*Trợ giảng Lớp Giao tiếp Tiếng Anh Buổi Tối - Hòa Lạc* — **Ca #5 chỉ còn `1` suất trống**, đã có sẵn 2 đơn `PENDING`: `Nguyễn Minh Anh` và `Trần Đức Mạnh`).
 - Bấm **Gửi lời mời (Offer)** cho `Nguyễn Minh Anh` → Thành công (`0` suất trống khả dụng vì Offer đang giữ chỗ).
 - Bấm **Gửi lời mời (Offer)** tiếp cho `Trần Đức Mạnh` → **Hệ thống lập tức chặn `409 Conflict`** (Không cho phép gửi Offer vượt quá số lượng cần tuyển `BR-17`)!
 
 ### Bước 4.5: Seeker Chốt Offer → Tự động Hủy Đơn Trùng Ca (`CANCELLED_CONFLICT`) & Mở khóa Liên hệ
-- Bên **Trái** (`minhanh.sv@campusjob.vn`) vào **`/#/applications?tab=offers`**:
+- Bên **Trái** (`minhanh.sv@campusjob.vn`) vào **`/applications?tab=offers`**:
   - Thấy cả 2 lời mời đang mở (`Job #1` Ca `08:00–12:00` và `Job #2` Ca `09:00–13:00`).
   - Bấm **Chấp nhận nhận việc (Confirm)** cho **`Job #1`**.
 - **Quan sát 3 hiệu ứng ACID tức thì**:
-  1. Đơn **`Job #1`** chuyển **`CONFIRMED`**, hiện vào Lịch làm việc (`/#/schedule`).
+  1. Đơn **`Job #1`** chuyển **`CONFIRMED`**, hiện vào Lịch làm việc (`/schedule`).
   2. Đơn **`Job #2`** lập tức tự động chuyển **`CANCELLED_CONFLICT`** trong cùng Transaction và tự trả lại suất trống cho Recruiter.
   3. Bên **Phải** (`recruiter@campusjob.vn`) F5 lại chi tiết `Nguyễn Minh Anh` trên `Job #1`: **Email (`minhanh.sv@campusjob.vn`) và SĐT (`0912000001`) lập tức được mở khóa đầy đủ**!
 
 ### Bước 4.6: Hoàn thành Ca trong Cửa sổ 72 giờ, Nghiệm thu Dự án & Đánh giá 5 sao
-1. Bên **Phải** mở **`/#/r/job/4`** (*Nhân viên Thu ngân Ca Sáng - Campus Hub Hòa Lạc* — Ca #6 ngày hôm qua `T-1`, `Nguyễn Minh Anh` đang `CONFIRMED`):
+1. Bên **Phải** mở **`/r/job/4`** (*Nhân viên Thu ngân Ca Sáng - Campus Hub Hòa Lạc* — Ca #6 ngày hôm qua `T-1`, `Nguyễn Minh Anh` đang `CONFIRMED`):
    - Bấm **Xác nhận hoàn thành ca (`COMPLETED`)**.
    - Bấm **Đánh giá ứng viên**, chọn **5 sao (⭐⭐⭐⭐⭐)** và dán nhận xét:
 ```text
 Minh Anh làm việc cực kỳ chỉn chu, đối soát thu ngân cuối ca chính xác tuyệt đối 100%, thái độ vui vẻ và hỗ trợ đồng đội rất nhiệt tình. Chắc chắn sẽ ưu tiên mời lại!
 ```
    - Bấm **Gửi đánh giá** → điểm uy tín sinh viên tự cập nhật ngay.
-2. Mở nhanh **`/#/r/job/6`** (*Thiết kế Bộ Ấn phẩm Truyền thông Sự kiện Sinh viên — Dự án Online*, ứng viên `Đỗ Hoàng Nam` đang `CONFIRMED`):
+2. Mở nhanh **`/r/job/6`** (*Thiết kế Bộ Ấn phẩm Truyền thông Sự kiện Sinh viên — Dự án Online*, ứng viên `Đỗ Hoàng Nam` đang `CONFIRMED`):
    - Chỉ cho hội đồng thấy nút **"Nghiệm thu & Hoàn thành dự án"** (không hiển thị nút `Vắng mặt / NO_SHOW` vì là loại `ProjectDeadline` làm theo deadline).
 
 ---

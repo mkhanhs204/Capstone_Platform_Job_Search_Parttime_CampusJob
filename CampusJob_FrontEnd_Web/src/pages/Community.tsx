@@ -1,4 +1,5 @@
 import { Component, type ErrorInfo, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { navigate, parseAppLocation } from "../routing"
 import { useStore } from "../store"
 import { apiClient, getErrorMessage } from "../api"
 import { Button } from "../components/ui"
@@ -511,7 +512,7 @@ function CommunityContent() {
   // Tu dong cuon va lam noi bat bai viet khi mo tu lien ket bao cao (?post=ID, ?postId=ID hoac #post-ID)
   useEffect(() => {
     if (posts.length === 0) return;
-    const urlParams = new URLSearchParams(window.location.search);
+    const urlParams = parseAppLocation(window.location).params;
     const targetPostId = urlParams.get('postId') || urlParams.get('post') || window.location.hash.replace(/^#post-/, '');
     if (!targetPostId) return;
 
@@ -601,7 +602,7 @@ function CommunityContent() {
 
   const startPost = () => {
     if (!user) {
-      window.location.hash = "#/login?next=community"
+      navigate("/login?next=community")
       return
     }
     if (!canPost) {
@@ -803,7 +804,7 @@ function CommunityContent() {
   // Thích / Bỏ thích bài viết với Optimistic UI
   const toggleLike = async (postId: number) => {
     if (!user) {
-      window.location.hash = "#/login?next=community"
+      navigate("/login?next=community")
       return
     }
 
@@ -1015,7 +1016,7 @@ function CommunityContent() {
 
   const openReport = (type: "POST" | "COMMENT", id: number) => {
     if (!user) {
-      window.location.hash = "#/login?next=community"
+      navigate("/login?next=community")
       return
     }
     // Không thể báo cáo chính mình
@@ -1208,7 +1209,7 @@ function CommunityContent() {
               type="button"
               onClick={() => {
                 if (!user) {
-                  window.location.hash = "#/login?next=community"
+                  navigate("/login?next=community")
                   return
                 }
                 setActiveTab("MY_POSTS")

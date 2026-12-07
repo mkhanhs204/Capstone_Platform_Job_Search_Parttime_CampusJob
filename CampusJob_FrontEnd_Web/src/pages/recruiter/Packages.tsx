@@ -13,6 +13,7 @@ import {
   type PaymentOrderStatus,
 } from "../../api/packages"
 import { getErrorMessage } from "../../api/client"
+import { parseAppLocation } from "../../routing"
 import { ractions, useStore } from "../../store"
 
 const tone: Record<PaymentOrderStatus, [string, string]> = {
@@ -125,7 +126,7 @@ export default function Packages() {
     }
   }
 
-  // Handle PayOS return callback on URL parameters (both window.location.search & hash query)
+  // Process PayOS return parameters once per checkout.
   useEffect(() => {
     loadQuota()
     loadPackages()
@@ -133,18 +134,12 @@ export default function Packages() {
 
     const processPayOsCallback = async () => {
       try {
-        const searchParams = new URLSearchParams(window.location.search)
-        const hash = window.location.hash
-        const queryIdx = hash.indexOf("?")
-        const hashParams =
-          queryIdx !== -1
-            ? new URLSearchParams(hash.slice(queryIdx + 1).replace(/\?/g, "&"))
-            : new URLSearchParams()
-
-        const orderCodeStr = searchParams.get("orderCode") || hashParams.get("orderCode")
-        const cancelParam = (searchParams.get("cancel") || hashParams.get("cancel") || "").toLowerCase()
-        const statusParam = (searchParams.get("status") || hashParams.get("status") || "").toUpperCase()
-        const isCancelledCallback = cancelParam === "true" || statusParam === "CANCELLED"
+        const { query } = parseAppLocation(window.location)
+        const searchParams = new URLSearchParams(query.replace(/\?(?=[\w-]+=)/g, "&"))
+        const orderCodeStr = searchParams.get("orderCode")
+        const cancelParam = searchParams.get("cancel")?.toLowerCase()
+        const statusParam = searchParams.get("status")?.toUpperCase()
+        const isCancelledCallback = cancelParam === "true" || statusParam === "CANCELLED" || statusParam === "CANCEL"
 
         if (!orderCodeStr) return
         const orderCode = parseInt(orderCodeStr, 10)
@@ -152,7 +147,7 @@ export default function Packages() {
 
         // Clean callback query params from URL so refreshing won't replay
         try {
-          window.history.replaceState(null, "", `${window.location.pathname}#/r/packages`)
+          window.history.replaceState(window.history.state, "", "/r/packages")
         } catch {
           // ignore history errors
         }
@@ -283,8 +278,8 @@ export default function Packages() {
       setPurchasingPkgId(pkg.id)
       setStatusMessage(null)
 
-      const returnUrl = `${window.location.origin}/#/r/packages`
-      const cancelUrl = `${window.location.origin}/#/r/packages`
+      const returnUrl = `${window.location.origin}/r/packages`
+      const cancelUrl = `${window.location.origin}/r/packages`
 
       const res = await packagesApi.createCheckout({
         packageId: pkg.id,

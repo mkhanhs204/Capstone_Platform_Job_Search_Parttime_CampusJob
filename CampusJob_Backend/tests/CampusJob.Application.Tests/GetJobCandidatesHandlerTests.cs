@@ -498,10 +498,41 @@ public class GetJobCandidatesHandlerTests
         Assert.True(candidate.HasCvSnapshot);
         Assert.True(candidate.HasReview);
 
-        // Đánh giá AI: Job có 2 tiêu chí, đạt 1 tiêu chí
+        // The matched required criterion contributes twice the weight of the preferred criterion.
         Assert.Equal("COMPLETED", candidate.AiScreeningStatus);
+        Assert.Equal(66.67m, candidate.AiMatchPercentage);
         Assert.Equal(1, candidate.MatchedCriteriaCount);
         Assert.Equal(2, candidate.TotalCriteriaCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_MapsDifferentPercentagesForCandidatesWhoBothMatch()
+    {
+        var job = CreateSampleJob();
+        job.JobCandidateCriteria.Remove(job.JobCandidateCriteria.Last());
+        _jobRepo.JobToReturn = job;
+        var criterionId = job.JobCandidateCriteria.Single().Id;
+        var applicants = new[]
+        {
+            CreateApplication(1, job.Id, 1, "seeker_1", ApplicationStatus.Pending),
+            CreateApplication(2, job.Id, 1, "seeker_2", ApplicationStatus.Pending)
+        };
+        var percentages = new[] { 100m, 94.44m };
+        for (var i = 0; i < applicants.Length; i++)
+        {
+            applicants[i].AiScreeningTask = new AiScreeningTask { Status = AiScreeningTaskStatus.Completed };
+            applicants[i].ApplicationCriteriaResults.Add(new ApplicationCriteriaResult
+            {
+                CriterionId = criterionId,
+                MatchStatus = CriteriaMatchStatus.Match,
+                MatchPercentage = percentages[i]
+            });
+        }
+        _appRepo.CandidatesToReturn = (applicants, applicants.Length);
+
+        var result = await CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id });
+
+        Assert.Equal(new decimal?[] { 100m, 94.44m }, result.Value.Items.Select(candidate => candidate.AiMatchPercentage));
     }
 
     [Fact]
@@ -790,6 +821,7 @@ public class GetJobCandidatesHandlerTests
         var candidate = Assert.Single(result.Value.Items);
         Assert.Equal(4, candidate.CriteriaResults.Count);
         Assert.Equal("COMPLETED", candidate.AiScreeningStatus);
+        Assert.Null(candidate.AiMatchPercentage);
         Assert.Equal(1, candidate.MatchedCriteriaCount);
         Assert.Equal(4, candidate.TotalCriteriaCount);
 

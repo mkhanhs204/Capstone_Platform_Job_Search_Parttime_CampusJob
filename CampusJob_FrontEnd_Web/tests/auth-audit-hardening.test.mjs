@@ -37,7 +37,7 @@ globalThis.localStorage = {
   setItem: (key, value) => storageMap.set(key, String(value)),
   removeItem: (key) => storageMap.delete(key),
 }
-globalThis.window = Object.assign(new EventTarget(), { location: { hash: "#/jobs" } })
+globalThis.window = Object.assign(new EventTarget(), { location: { pathname: "/jobs" } })
 
 const { update } = await import("../src/store.ts")
 const { apiClient } = await import("../src/api/client.ts")

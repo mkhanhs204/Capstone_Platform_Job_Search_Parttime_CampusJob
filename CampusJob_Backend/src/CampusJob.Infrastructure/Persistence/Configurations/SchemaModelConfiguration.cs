@@ -517,6 +517,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.ApplicationId).HasColumnName("application_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.CriterionId).HasColumnName("criterion_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.MatchStatus).HasColumnName("match_status").HasColumnType("enum('MATCH', 'NO_MATCH', 'UNKNOWN')").IsRequired().HasConversion(new DatabaseEnumConverter<CriteriaMatchStatus>());
+            builder.Property(e => e.MatchPercentage).HasColumnName("match_percentage").HasColumnType("decimal(5,2)");
             builder.Property(e => e.AiReason).HasColumnName("ai_reason").HasColumnType("varchar(1000)").HasMaxLength(1000);
             builder.Property(e => e.EvaluatedAtUtc).HasColumnName("evaluated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasIndex(e => new { e.ApplicationId, e.CriterionId }).IsUnique().HasDatabaseName("uq_app_criteria");

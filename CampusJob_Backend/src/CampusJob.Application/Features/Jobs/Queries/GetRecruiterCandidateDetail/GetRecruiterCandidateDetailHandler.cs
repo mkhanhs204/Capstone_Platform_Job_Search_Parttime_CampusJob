@@ -4,6 +4,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Enums;
 using System;
@@ -74,6 +75,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     g => g.Key,
                     g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
             var jobCriteria = app.Job?.JobCandidateCriteria.OrderBy(c => c.Id).ToList() ?? new();
+            var totalCriteriaWeight = jobCriteria.Sum(c => CandidateMatchPercentage.GetWeight(c.IsRequired));
+            var matchPercentage = CandidateMatchPercentage.Calculate(app.AiScreeningTask?.Status, jobCriteria, criteriaById);
 
             var evaluations = jobCriteria.Select(c =>
             {
@@ -85,7 +88,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     c.IsRequired,
                     eval?.MatchStatus,
                     eval?.AiReason,
-                    eval?.EvaluatedAtUtc);
+                    eval?.EvaluatedAtUtc,
+                    eval is null ? null : CandidateMatchPercentage.GetCriterionPercentage(eval),
+                    Math.Round(100m * CandidateMatchPercentage.GetWeight(c.IsRequired) / totalCriteriaWeight, 2,
+                        MidpointRounding.AwayFromZero));
             }).ToList();
 
             var aiScreeningStatus = jobCriteria.Count == 0 ? "NOT_REQUIRED" : app.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
@@ -174,6 +180,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     .Select(CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto.From).ToList()
                     ?? new List<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>(),
                 AiScreeningStatus = aiScreeningStatus,
+                AiMatchPercentage = matchPercentage,
+                AiScreeningRecommendation = CandidateMatchPercentage.GetRecommendation(matchPercentage, jobCriteria, criteriaById),
                 CriteriaEvaluations = evaluations,
                 StatusHistory = history,
                 Review = reviewDto

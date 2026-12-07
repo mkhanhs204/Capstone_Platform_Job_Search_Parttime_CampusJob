@@ -52,8 +52,8 @@ async function run() {
 
   try {
     // 1. Đăng nhập thực tế qua UI Form Login
-    console.log('\n[STEP 1] Điều hướng đến trang Đăng nhập UI (/#/login)...');
-    await page.goto(`${FRONTEND_URL}/#/login`, { waitUntil: 'networkidle0' });
+    console.log('\n[STEP 1] Điều hướng đến trang Đăng nhập UI (/login)...');
+    await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle0' });
 
     console.log('          Nhập email: test_seeker@campusjob.vn và mật khẩu...');
     await page.waitForSelector('input[placeholder="Nhập tên đăng nhập hoặc email"]', { timeout: 8000 });
@@ -64,7 +64,7 @@ async function run() {
     await page.click('button[type="submit"]');
 
     await page.waitForFunction(
-      () => window.location.hash !== '#/login',
+      () => window.location.pathname !== '/login',
       { timeout: 10000 }
     );
     console.log('          Đăng nhập thành công! URL hiện tại:', page.url());
@@ -94,9 +94,9 @@ async function run() {
       }
     }, BACKEND_API);
 
-    // 2. Điều hướng đến trang Thời khóa biểu & Lịch rảnh (/#/schedule)
-    console.log('\n[STEP 2] Điều hướng đến trang Lịch rảnh (/#/schedule)...');
-    await page.goto(`${FRONTEND_URL}/#/schedule`, { waitUntil: 'networkidle0' });
+    // 2. Điều hướng đến trang Thời khóa biểu & Lịch rảnh (/schedule)
+    console.log('\n[STEP 2] Điều hướng đến trang Lịch rảnh (/schedule)...');
+    await page.goto(`${FRONTEND_URL}/schedule`, { waitUntil: 'networkidle0' });
 
     await page.waitForSelector('h1', { timeout: 10000 });
     await page.waitForSelector('table', { timeout: 10000 });
@@ -494,8 +494,8 @@ async function run() {
       const h2 = Array.from(document.querySelectorAll('h2')).find((el) =>
         el.innerText.includes('Ca làm khớp lịch của bạn')
       );
-      const link = document.querySelector('a[href="#/jobs"]')?.innerText;
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const link = document.querySelector('a[href="/jobs"]')?.innerText;
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       return {
         hasHeading: !!h2,
         viewAllLinkText: link,

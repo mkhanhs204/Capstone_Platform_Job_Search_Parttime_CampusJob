@@ -302,7 +302,7 @@ public class HighMatchAlertScannerWorker : BackgroundService
                 ? "Làm từ xa"
                 : $"Cách {top.DistanceKm.ToString("0.0", CultureInfo.InvariantCulture)} km";
             var content = $"{top.CompanyName} • {salaryText} • {locationText}";
-            var targetUrl = $"#/job/{top.JobId}";
+            var targetUrl = $"/job/{top.JobId}";
 
             var payloadJson = JsonSerializer.Serialize(new
             {
@@ -329,7 +329,7 @@ public class HighMatchAlertScannerWorker : BackgroundService
             ? $"Nổi bật: {string.Join(", ", previewItems)} và {jobs.Count - 2} việc khác. Chạm để xem danh sách."
             : $"Nổi bật: {string.Join(", ", previewItems)}. Chạm để xem danh sách.";
 
-        var digestTargetUrl = $"#/jobs?tab=matching&minScore={threshold}&alertJobs={string.Join(",", jobIds)}";
+        var digestTargetUrl = $"/jobs?tab=matching&minScore={threshold}&alertJobs={string.Join(",", jobIds)}";
         var digestPayloadJson = JsonSerializer.Serialize(new
         {
             alertMode = HighMatchAlertConstants.AlertModeDigest,

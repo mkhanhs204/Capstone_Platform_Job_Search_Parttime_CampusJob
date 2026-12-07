@@ -116,7 +116,7 @@ export default function AAccount() {
               Kết thúc phiên làm việc trên thiết bị này.
             </p>
           </div>
-          <Button variant="ghost" onClick={() => actions.requestLogout("/#/login")}>
+          <Button variant="ghost" onClick={() => actions.requestLogout("/login")}>
             Đăng xuất
           </Button>
         </div>

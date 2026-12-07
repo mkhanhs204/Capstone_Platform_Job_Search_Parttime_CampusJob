@@ -5,6 +5,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Domain.Enums;
 using System;
@@ -67,6 +68,15 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             if (normalizedMatchMode is not ("AND" or "OR"))
                 throw new AppException(ErrorCode.InvalidAiMatchFilterMode);
 
+            var sort = query.SortBy?.Trim().ToUpperInvariant() switch
+            {
+                "NEWEST" => RecruiterCandidateSort.Newest,
+                "OLDEST" => RecruiterCandidateSort.Oldest,
+                "RATING" => RecruiterCandidateSort.Rating,
+                "COMPLETED" => RecruiterCandidateSort.Completed,
+                _ => RecruiterCandidateSort.AiScore
+            };
+
             bool matchAllCriteria = normalizedMatchMode == "AND";
             var selectedCriterionIds = new HashSet<long>();
             var requiredCriterionIds = new HashSet<long>();
@@ -114,7 +124,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         pageSize,
                         cancellationToken,
                         query.JobRecurringShiftId,
-                        requiredCriterionIds.ToList());
+                        requiredCriterionIds.ToList(),
+                        sort);
                 }
                 else
                 {
@@ -129,7 +140,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         pageNumber,
                         pageSize,
                         cancellationToken,
-                        query.JobRecurringShiftId);
+                        query.JobRecurringShiftId,
+                        null,
+                        sort);
                 }
             }
             else
@@ -154,7 +167,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     pageNumber,
                     pageSize,
                     cancellationToken,
-                    query.JobRecurringShiftId);
+                    query.JobRecurringShiftId,
+                    null,
+                    sort);
             }
             var (applications, totalCount) = pagedResult;
 
@@ -251,8 +266,6 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 reputationMap.TryGetValue(a.JobSeekerId, out var rep);
 
                 var aiStatus = totalJobCriteriaCount == 0 ? "NOT_REQUIRED" : a.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
-                var matchedCount = a.ApplicationCriteriaResults.Count(cr => cr.MatchStatus == CriteriaMatchStatus.Match);
-
                 var resultsByCriterionId = a.ApplicationCriteriaResults
                     .GroupBy(cr => cr.CriterionId)
                     .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
@@ -332,7 +345,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                     // Ai Screening
                     AiScreeningStatus = aiStatus,
-                    MatchedCriteriaCount = matchedCount,
+                    AiMatchPercentage = CandidateMatchPercentage.Calculate(
+                        a.AiScreeningTask?.Status, job.JobCandidateCriteria, resultsByCriterionId),
+                    MatchedCriteriaCount = criteriaBadges.Count(badge => badge.MatchStatus == "MATCH"),
                     TotalCriteriaCount = totalJobCriteriaCount,
                     CriteriaResults = criteriaBadges,
                     HasReview = a.Review != null

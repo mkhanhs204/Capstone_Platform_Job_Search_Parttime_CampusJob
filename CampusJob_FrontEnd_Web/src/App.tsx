@@ -93,7 +93,8 @@ import MAccount from "./pages/manager/Account"
 import { useStore, update, actions, ractions, mactions, aactions } from "./store"
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
-import { navigate, normalizeAppLocation, parseAppLocation } from "./routing"
+import { confirmUnsavedNavigation, isAppUrl, listenForUnsavedNavigation, navigate, normalizeAppLocation, parseAppLocation } from "./routing"
+import { ConfirmDialog } from "./components/ConfirmDialog"
 import { RealtimeNotificationToast } from "./components/RealtimeNotificationToast"
 import { LogoutConfirmModal } from "./components/LogoutConfirmModal"
 import { initRealtimeNotifications, stopRealtimeNotifications } from "./services/realtimeNotifications"
@@ -101,12 +102,22 @@ import { initRealtimeNotifications, stopRealtimeNotifications } from "./services
 const seekerOnly = ["me", "schedule", "applications", "preferences", "account"]
 const guarded = [...seekerOnly, "notifications"]
 
+type BrowserNavigation = EventTarget & {
+  traverseTo(key: string): { finished: Promise<unknown> }
+}
+
+type BrowserNavigateEvent = Event & {
+  navigationType: string
+  destination: { url: string; key: string; sameDocument: boolean }
+}
+
 function parse() {
   return parseAppLocation(window.location)
 }
 
 export default function App() {
   const [s, setS] = useState(parse)
+  const [pendingNavigation, setPendingNavigation] = useState<(() => void) | null>(null)
 
   const { user } = useStore()
 
@@ -129,8 +140,8 @@ export default function App() {
       : user?.role === "manager"
         ? "/manager"
         : user?.role === "recruiter"
-          ? "#/r"
-          : "#/home"
+          ? "/r"
+          : "/home"
 
   const wrongRole =
     !!user &&
@@ -168,7 +179,7 @@ export default function App() {
         current.route === "admin" || current.route === "manager"
           ? `?next=${encodeURIComponent(current.path + (current.query ? "?" + current.query : ""))}`
           : ""
-      navigate("/#/login" + next, true)
+      navigate("/login" + next, true, { skipUnsavedConfirmation: true })
     }
 
     window.addEventListener("cjs-session-expired", expireSession)
@@ -261,16 +272,36 @@ export default function App() {
   useEffect(() => {
     if (!authReady || authError) return
 
-    if (blocked) navigate(`/#/login?next=${encodeURIComponent(s.path + (s.query ? "?" + s.query : ""))}`, true)
-    else if (wrongRole) navigate(home, true)
+    if (blocked) navigate(`/login?next=${encodeURIComponent(s.path + (s.query ? "?" + s.query : ""))}`, true, { skipUnsavedConfirmation: true })
+    else if (wrongRole) navigate(home, true, { skipUnsavedConfirmation: true })
   }, [authReady, authError, blocked, wrongRole, s.path, s.query, home])
 
   useEffect(() => {
+    const unsubscribe = listenForUnsavedNavigation((proceed) => setPendingNavigation(() => proceed))
+    const browserNavigation = (window as Window & { navigation?: BrowserNavigation }).navigation
+    let confirmedTraversal: string | null = null
+
     const onChange = () => {
       normalizeAppLocation()
       setS(parse())
+      setPendingNavigation(null)
 
-      window.scrollTo(0, 0)
+      if (!window.location.hash) window.scrollTo(0, 0)
+    }
+
+    const onBrowserNavigate = (event: Event) => {
+      const { navigationType, destination } = event as BrowserNavigateEvent
+      if (!browserNavigation || navigationType !== "traverse" || !destination.sameDocument || !event.cancelable) return
+      if (confirmedTraversal === destination.key) {
+        confirmedTraversal = null
+        return
+      }
+      if (confirmUnsavedNavigation(destination.url, () => {
+        confirmedTraversal = destination.key
+        void browserNavigation.traverseTo(destination.key).finished.catch(() => {
+          if (confirmedTraversal === destination.key) confirmedTraversal = null
+        })
+      })) event.preventDefault()
     }
 
     const onClick = (event: MouseEvent) => {
@@ -278,9 +309,7 @@ export default function App() {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href)
-      const isCurrentManaged = /^\/(admin|manager|community)(?:\/|$)/.test(window.location.pathname)
-      const isTargetManaged = /^\/(admin|manager|community)(?:\/|$)/.test(url.pathname)
-      if (url.origin !== window.location.origin || (!isCurrentManaged && !isTargetManaged)) return
+      if (url.origin !== window.location.origin || !isAppUrl(url) || (url.hash && !url.hash.startsWith("#/"))) return
       event.preventDefault()
       navigate(url.pathname + url.search + url.hash)
     }
@@ -288,11 +317,14 @@ export default function App() {
     window.addEventListener("hashchange", onChange)
     window.addEventListener("popstate", onChange)
     document.addEventListener("click", onClick)
+    browserNavigation?.addEventListener("navigate", onBrowserNavigate)
 
     return () => {
+      unsubscribe()
       window.removeEventListener("hashchange", onChange)
       window.removeEventListener("popstate", onChange)
       document.removeEventListener("click", onClick)
+      browserNavigation?.removeEventListener("navigate", onBrowserNavigate)
     }
   }, [])
 
@@ -584,15 +616,38 @@ export default function App() {
     (s.route === "notifications" && !!user && user.role !== "seeker")
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <RealtimeNotificationToast />
-      <LogoutConfirmModal />
-      {!isDashboard && <Header route={s.route} />}
-      <div className="flex flex-1 flex-col">
-        {blocked || wrongRole ? null : page}
+    <>
+      <div className="flex min-h-screen flex-col" inert={pendingNavigation !== null}>
+        <RealtimeNotificationToast />
+        <LogoutConfirmModal />
+        {!isDashboard && <Header route={s.route} />}
+        <div className="flex flex-1 flex-col">
+          {blocked || wrongRole ? null : page}
+        </div>
+        {!isDashboard && <Footer />}
       </div>
-      {!isDashboard && <Footer />}
-    </div>
+      {pendingNavigation && (
+        <div onKeyDown={(event) => {
+          if (event.key !== "Escape") return
+          event.stopPropagation()
+          setPendingNavigation(null)
+        }}>
+          <ConfirmDialog
+            open
+            title="Rời khỏi trang?"
+            description="Các thay đổi bạn đã thực hiện có thể không được lưu."
+            cancelLabel="Ở lại"
+            confirmLabel="Rời khỏi"
+            focusCancel
+            onClose={() => setPendingNavigation(null)}
+            onConfirm={() => {
+              setPendingNavigation(null)
+              pendingNavigation()
+            }}
+          />
+        </div>
+      )}
+    </>
   )
 }
 

@@ -91,122 +91,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
 
                 try
                 {
-                    var criteriaInputs = app.Job.JobCandidateCriteria
-                        .OrderBy(c => c.Id)
-                        .Select(c => new CandidateCriterionInput(
-                            c.Id,
-                            c.CriterionName,
-                            c.CriterionValue,
-                            c.IsRequired))
-                        .ToList();
-
-                    var portfolioMedia = app.JobSeeker?.JobSeekerPortfolioMedia?.ToList()
-                        ?? new List<JobSeekerPortfolioMedia>();
-
-                    (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null;
-                    if (!string.IsNullOrWhiteSpace(app.JobSeekerId))
-                    {
-                        try
-                        {
-                            var repMap = await _applicationRepository.GetCandidatesReputationStatsAsync(
-                                [app.JobSeekerId],
-                                cancellationToken);
-                            if (repMap.TryGetValue(app.JobSeekerId, out var rep))
-                            {
-                                reputationStats = rep;
-                            }
-                        }
-                        catch (NotSupportedException)
-                        {
-                            // Fallback cho in-memory fake repository trong unit test
-                        }
-                    }
-
-                    // B2: Chuan bi du lieu dau vao (Full Profile + CV PDF + Portfolio + CoverLetter)
-                    CandidateEvaluationInput evaluationInput;
-                    try
-                    {
-                        evaluationInput = await _inputBuilder.BuildAsync(
-                            app.Job.Title,
-                            app.Job.Description,
-                            criteriaInputs,
-                            app.JobSeekerId,
-                            app.CvSnapshotUrl,
-                            app.CoverLetter,
-                            portfolioMedia,
-                            cancellationToken,
-                            app,
-                            reputationStats);
-                    }
-                    catch (InvalidDataException)
-                    {
-                        // Neu tai lieu dinh kem khong hop le/khong doc duoc, khong danh sap ngay neu van co ho so/CoverLetter/Caption
-                        evaluationInput = BuildTextOnlyFallbackInput(
-                            app.Job.Title,
-                            app.Job.Description,
-                            criteriaInputs,
-                            app.CoverLetter,
-                            portfolioMedia,
-                            app,
-                            reputationStats);
-                    }
-
-                    IReadOnlyList<CandidateCriterionEvaluation> aiEvaluations;
-
-                    // Neu ung vien hoan toan khong co CV, khong co CoverLetter va khong co Portfolio -> Gan UNKNOWN 
-                    if (evaluationInput.Documents.Count == 0 && evaluationInput.TextSources.Count == 0)
-                    {
-                        aiEvaluations = criteriaInputs
-                            .Select(c => new CandidateCriterionEvaluation(
-                                c.Id,
-                                CriteriaMatchStatus.Unknown,
-                                "Ứng viên chưa đính kèm CV, lời nhắn ứng tuyển hoặc minh chứng hồ sơ để đánh giá tiêu chí này."))
-                            .ToList();
-                    }
-                    else
-                    {
-                        //B3): Goi Gemini AI danh gia theo tieu chi
-                        aiEvaluations = await _evaluationClient.EvaluateAsync(evaluationInput, cancellationToken);
-                    }
-
-                    // B4: Chuan hoa du moi tieu chi cua Job & Idempotent Upsert
-                    var evaluatedAtUtc = DateTime.UtcNow;
-
-                    var aiByCriterionId = (aiEvaluations ?? Array.Empty<CandidateCriterionEvaluation>())
-                        .GroupBy(e => e.CriterionId)
-                        .ToDictionary(g => g.Key, g => g.Last());
-
-                    var finalEntities = new List<ApplicationCriteriaResult>(criteriaInputs.Count);
-                    foreach (var criterion in criteriaInputs)
-                    {
-                        if (aiByCriterionId.TryGetValue(criterion.Id, out var eval) &&
-                            Enum.IsDefined(typeof(CriteriaMatchStatus), eval.MatchStatus))
-                        {
-                            var reason = string.IsNullOrWhiteSpace(eval.AiReason)
-                                ? "Đã đánh giá bởi hệ thống AI."
-                                : eval.AiReason.Trim();
-
-                            finalEntities.Add(new ApplicationCriteriaResult
-                            {
-                                ApplicationId = app.Id,
-                                CriterionId = criterion.Id,
-                                MatchStatus = eval.MatchStatus,
-                                AiReason = reason.Length > 1000 ? reason[..1000] : reason,
-                                EvaluatedAtUtc = evaluatedAtUtc
-                            });
-                        }
-                        else
-                        {
-                            finalEntities.Add(new ApplicationCriteriaResult
-                            {
-                                ApplicationId = app.Id,
-                                CriterionId = criterion.Id,
-                                MatchStatus = CriteriaMatchStatus.Unknown,
-                                AiReason = "Chưa đủ thông tin minh chứng trong hồ sơ để kết luận tiêu chí này.",
-                                EvaluatedAtUtc = evaluatedAtUtc
-                            });
-                        }
-                    }
+                    var (evaluatedAtUtc, finalEntities) = await EvaluateCriteriaAsync(app, app.Job, cancellationToken);
 
                     await _unitOfWork.BeginTransactionAsync(cancellationToken);
                     try
@@ -365,114 +250,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
 
             try
             {
-                var criteriaInputs = app.Job.JobCandidateCriteria
-                    .OrderBy(c => c.Id)
-                    .Select(c => new CandidateCriterionInput(
-                        c.Id,
-                        c.CriterionName,
-                        c.CriterionValue,
-                        c.IsRequired))
-                    .ToList();
-
-                var portfolioMedia = app.JobSeeker?.JobSeekerPortfolioMedia?.ToList()
-                    ?? new List<JobSeekerPortfolioMedia>();
-
-                (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null;
-                if (!string.IsNullOrWhiteSpace(app.JobSeekerId))
-                {
-                    try
-                    {
-                        var repMap = await _applicationRepository.GetCandidatesReputationStatsAsync(
-                            [app.JobSeekerId],
-                            cancellationToken);
-                        if (repMap.TryGetValue(app.JobSeekerId, out var rep))
-                        {
-                            reputationStats = rep;
-                        }
-                    }
-                    catch (NotSupportedException)
-                    {
-                    }
-                }
-
-                CandidateEvaluationInput evaluationInput;
-                try
-                {
-                    evaluationInput = await _inputBuilder.BuildAsync(
-                        app.Job.Title,
-                        app.Job.Description,
-                        criteriaInputs,
-                        app.JobSeekerId,
-                        app.CvSnapshotUrl,
-                        app.CoverLetter,
-                        portfolioMedia,
-                        cancellationToken,
-                        app,
-                        reputationStats);
-                }
-                catch (InvalidDataException)
-                {
-                    evaluationInput = BuildTextOnlyFallbackInput(
-                        app.Job.Title,
-                        app.Job.Description,
-                        criteriaInputs,
-                        app.CoverLetter,
-                        portfolioMedia,
-                        app,
-                        reputationStats);
-                }
-
-                IReadOnlyList<CandidateCriterionEvaluation> aiEvaluations;
-                if (evaluationInput.Documents.Count == 0 && evaluationInput.TextSources.Count == 0)
-                {
-                    aiEvaluations = criteriaInputs
-                        .Select(c => new CandidateCriterionEvaluation(
-                            c.Id,
-                            CriteriaMatchStatus.Unknown,
-                            "Ứng viên chưa đính kèm CV, lời nhắn ứng tuyển hoặc minh chứng hồ sơ để đánh giá tiêu chí này."))
-                        .ToList();
-                }
-                else
-                {
-                    aiEvaluations = await _evaluationClient.EvaluateAsync(evaluationInput, cancellationToken);
-                }
-
-                var evaluatedAtUtc = DateTime.UtcNow;
-                var aiByCriterionId = (aiEvaluations ?? Array.Empty<CandidateCriterionEvaluation>())
-                    .GroupBy(e => e.CriterionId)
-                    .ToDictionary(g => g.Key, g => g.Last());
-
-                var finalEntities = new List<ApplicationCriteriaResult>(criteriaInputs.Count);
-                foreach (var criterion in criteriaInputs)
-                {
-                    if (aiByCriterionId.TryGetValue(criterion.Id, out var eval) &&
-                        Enum.IsDefined(typeof(CriteriaMatchStatus), eval.MatchStatus))
-                    {
-                        var reason = string.IsNullOrWhiteSpace(eval.AiReason)
-                            ? "Đã đánh giá toàn bộ hồ sơ bởi hệ thống AI."
-                            : eval.AiReason.Trim();
-
-                        finalEntities.Add(new ApplicationCriteriaResult
-                        {
-                            ApplicationId = app.Id,
-                            CriterionId = criterion.Id,
-                            MatchStatus = eval.MatchStatus,
-                            AiReason = reason.Length > 1000 ? reason[..1000] : reason,
-                            EvaluatedAtUtc = evaluatedAtUtc
-                        });
-                    }
-                    else
-                    {
-                        finalEntities.Add(new ApplicationCriteriaResult
-                        {
-                            ApplicationId = app.Id,
-                            CriterionId = criterion.Id,
-                            MatchStatus = CriteriaMatchStatus.Unknown,
-                            AiReason = "Chưa đủ thông tin minh chứng trong toàn bộ hồ sơ để kết luận tiêu chí này.",
-                            EvaluatedAtUtc = evaluatedAtUtc
-                        });
-                    }
-                }
+                var (evaluatedAtUtc, finalEntities) = await EvaluateCriteriaAsync(app, app.Job, cancellationToken);
 
                 await _unitOfWork.BeginTransactionAsync(cancellationToken);
                 try
@@ -500,6 +278,99 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 await _unitOfWork.SaveChangesAsync(cancellationToken);
                 return Result<bool>.Success(false);
             }
+        }
+
+        private async Task<(DateTime EvaluatedAtUtc, IReadOnlyList<ApplicationCriteriaResult> Results)> EvaluateCriteriaAsync(
+            Domain.Entities.Application application,
+            Job job,
+            CancellationToken cancellationToken)
+        {
+            var criteria = CandidateScoringRules.BuildCriteria(job);
+            var teachingSchedule = CandidateScoringRules.GetTeachingSchedule(application, criteria);
+            var portfolioMedia = application.JobSeeker?.JobSeekerPortfolioMedia?.ToList()
+                ?? new List<JobSeekerPortfolioMedia>();
+
+            (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null;
+            if (!string.IsNullOrWhiteSpace(application.JobSeekerId))
+            {
+                try
+                {
+                    var stats = await _applicationRepository.GetCandidatesReputationStatsAsync(
+                        [application.JobSeekerId], cancellationToken);
+                    if (stats.TryGetValue(application.JobSeekerId, out var candidateStats))
+                        reputationStats = candidateStats;
+                }
+                catch (NotSupportedException)
+                {
+                    // Some repositories do not provide reputation statistics.
+                }
+            }
+
+            CandidateEvaluationInput input;
+            try
+            {
+                input = await _inputBuilder.BuildAsync(
+                    job.Title,
+                    job.Description,
+                    criteria,
+                    application.JobSeekerId,
+                    application.CvSnapshotUrl,
+                    application.CoverLetter,
+                    portfolioMedia,
+                    cancellationToken,
+                    application,
+                    reputationStats);
+            }
+            catch (InvalidDataException)
+            {
+                input = BuildTextOnlyFallbackInput(
+                    job.Title, job.Description, criteria, application.CoverLetter, portfolioMedia, application, reputationStats);
+            }
+
+            if (teachingSchedule is not null)
+                input = input with { RequiredTeachingSchedule = teachingSchedule };
+
+            var hasEvidence = input.Documents.Count > 0 || input.TextSources.Count > 0;
+            var evaluations = hasEvidence
+                ? await _evaluationClient.EvaluateAsync(input, cancellationToken)
+                : Array.Empty<CandidateCriterionEvaluation>();
+            var byCriterion = (evaluations ?? Array.Empty<CandidateCriterionEvaluation>())
+                .GroupBy(evaluation => evaluation.CriterionId)
+                .ToDictionary(group => group.Key, group => group.Last());
+
+            var evaluatedAtUtc = DateTime.UtcNow;
+            var results = new List<ApplicationCriteriaResult>(criteria.Count);
+            foreach (var criterion in criteria)
+            {
+                var evaluation = byCriterion.GetValueOrDefault(criterion.Id);
+                if (evaluation is null || !Enum.IsDefined(evaluation.MatchStatus))
+                {
+                    evaluation = new CandidateCriterionEvaluation(criterion.Id, CriteriaMatchStatus.Unknown,
+                        hasEvidence
+                            ? "Chưa đủ thông tin minh chứng trong hồ sơ để kết luận tiêu chí này."
+                            : "Ứng viên chưa đính kèm CV, lời nhắn ứng tuyển hoặc minh chứng hồ sơ để đánh giá tiêu chí này.",
+                        0m);
+                }
+                else
+                {
+                    evaluation = CandidateScoringRules.Score(criterion, evaluation, teachingSchedule);
+                }
+
+                var reason = string.IsNullOrWhiteSpace(evaluation.AiReason)
+                    ? "Đã đánh giá bởi hệ thống AI."
+                    : evaluation.AiReason.Trim();
+                results.Add(new ApplicationCriteriaResult
+                {
+                    ApplicationId = application.Id,
+                    CriterionId = criterion.Id,
+                    MatchStatus = evaluation.MatchStatus,
+                    MatchPercentage = evaluation.MatchPercentage,
+                    AiReason = reason.Length > 1000 ? reason[..1000] : reason,
+                    EvaluatedAtUtc = evaluatedAtUtc
+                });
+            }
+
+            return (evaluatedAtUtc, results);
         }
 
         private static CandidateEvaluationInput BuildTextOnlyFallbackInput(

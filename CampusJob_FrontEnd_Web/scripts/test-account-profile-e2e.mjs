@@ -57,7 +57,7 @@ async function takeScreenshot(page, filename) {
 
 async function loginAs(page, usernameOrEmail, password) {
   console.log(`    [AUTH] Đang đăng nhập tài khoản: ${usernameOrEmail}...`);
-  await page.goto(`${FRONTEND_URL}/#/login`, { waitUntil: 'networkidle0' });
+  await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle0' });
   await page.waitForSelector('input[placeholder="Nhập tên đăng nhập hoặc email"]', { timeout: 10000 });
 
   await page.evaluate(() => {
@@ -74,7 +74,7 @@ async function loginAs(page, usernameOrEmail, password) {
   await page.type('input[placeholder="Nhập mật khẩu"]', password, { delay: 10 });
   await page.click('button[type="submit"]');
 
-  await page.waitForFunction(() => window.location.hash !== '#/login', { timeout: 12000 });
+  await page.waitForFunction(() => window.location.pathname !== '/login', { timeout: 12000 });
   await new Promise((r) => setTimeout(r, 800));
 }
 
@@ -105,10 +105,10 @@ async function run() {
     await loginAs(page, 'test_seeker@campusjob.vn', 'Password@123');
 
     // =========================================================================
-    // TC1: Tải dữ liệu ban đầu Seeker Account (/#/account)
+    // TC1: Tải dữ liệu ban đầu Seeker Account (/account)
     // =========================================================================
-    console.log('\n--- Kiểm tra TC1: Tải dữ liệu ban đầu Cài đặt tài khoản (/#/account) ---');
-    await page.goto(`${FRONTEND_URL}/#/account`, { waitUntil: 'networkidle0' });
+    console.log('\n--- Kiểm tra TC1: Tải dữ liệu ban đầu Cài đặt tài khoản (/account) ---');
+    await page.goto(`${FRONTEND_URL}/account`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('h1', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1000));
 
@@ -142,20 +142,20 @@ async function run() {
       initialAccountData.emailDisabled === true &&
       initialAccountData.hasAvatarOrInitials
     ) {
-      logStep('TC1: Tải dữ liệu ban đầu Cài đặt tài khoản (/#/account)', 'passed', {
+      logStep('TC1: Tải dữ liệu ban đầu Cài đặt tài khoản (/account)', 'passed', {
         ...initialAccountData,
         screenshot: shot1,
       });
     } else {
-      logStep('TC1: Tải dữ liệu ban đầu Cài đặt tài khoản (/#/account)', 'failed', {
+      logStep('TC1: Tải dữ liệu ban đầu Cài đặt tài khoản (/account)', 'failed', {
         initialAccountData,
       });
     }
 
     // =========================================================================
-    // TC2: Validation form thông tin cá nhân (/#/account)
+    // TC2: Validation form thông tin cá nhân (/account)
     // =========================================================================
-    console.log('\n--- Kiểm tra TC2: Validation lỗi form thông tin cá nhân (/#/account) ---');
+    console.log('\n--- Kiểm tra TC2: Validation lỗi form thông tin cá nhân (/account) ---');
     await page.evaluate(() => {
       function setReactVal(el, val) {
         if (!el) return;
@@ -309,9 +309,9 @@ async function run() {
     }
 
     // =========================================================================
-    // TC4: Validation form Đổi mật khẩu (/#/account)
+    // TC4: Validation form Đổi mật khẩu (/account)
     // =========================================================================
-    console.log('\n--- Kiểm tra TC4: Validation form Đổi mật khẩu (/#/account) ---');
+    console.log('\n--- Kiểm tra TC4: Validation form Đổi mật khẩu (/account) ---');
     await page.evaluate(() => {
       function setReactVal(el, val) {
         if (!el) return;
@@ -415,9 +415,9 @@ async function run() {
     console.log('    [VERIFY] Đăng nhập lại bằng NewPassword@2026...');
     await loginAs(page, 'test_seeker@campusjob.vn', 'NewPassword@2026');
 
-    // Điều hướng về /#/account để khôi phục mật khẩu gốc Password@123
+    // Điều hướng về /account để khôi phục mật khẩu gốc Password@123
     console.log('    [REVERT] Đang khôi phục mật khẩu gốc Password@123...');
-    await page.goto(`${FRONTEND_URL}/#/account`, { waitUntil: 'networkidle0' });
+    await page.goto(`${FRONTEND_URL}/account`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('input[autocomplete="current-password"]', { timeout: 10000 });
 
     await page.evaluate(() => {
@@ -467,10 +467,10 @@ async function run() {
     });
 
     // =========================================================================
-    // TC6: Tải không gian Hồ sơ (Tab 1: Tổng quan) (/#/me)
+    // TC6: Tải không gian Hồ sơ (Tab 1: Tổng quan) (/me)
     // =========================================================================
-    console.log('\n--- Kiểm tra TC6: Khởi tạo không gian Hồ sơ Seeker (/#/me) & Tải Tab Tổng quan ---');
-    await page.goto(`${FRONTEND_URL}/#/me`, { waitUntil: 'networkidle0' });
+    console.log('\n--- Kiểm tra TC6: Khởi tạo không gian Hồ sơ Seeker (/me) & Tải Tab Tổng quan ---');
+    await page.goto(`${FRONTEND_URL}/me`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('div[role="tablist"]', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1000));
 
@@ -501,12 +501,12 @@ async function run() {
     const isOverviewSelected = meOverviewData.tabs.find((t) => t.label === 'Tổng quan')?.selected;
 
     if (hasAll4Tabs && isOverviewSelected && meOverviewData.counter) {
-      logStep('TC6: Khởi tạo không gian Hồ sơ Seeker (/#/me) & Tải Tab Tổng quan', 'passed', {
+      logStep('TC6: Khởi tạo không gian Hồ sơ Seeker (/me) & Tải Tab Tổng quan', 'passed', {
         ...meOverviewData,
         screenshot: shot6,
       });
     } else {
-      logStep('TC6: Khởi tạo không gian Hồ sơ Seeker (/#/me) & Tải Tab Tổng quan', 'failed', {
+      logStep('TC6: Khởi tạo không gian Hồ sơ Seeker (/me) & Tải Tab Tổng quan', 'failed', {
         meOverviewData,
         hasAll4Tabs,
         isOverviewSelected,
@@ -514,7 +514,7 @@ async function run() {
     }
 
     // =========================================================================
-    // TC7: Cập nhật Giới thiệu bản thân & Toggle Trạng thái công khai (/#/me)
+    // TC7: Cập nhật Giới thiệu bản thân & Toggle Trạng thái công khai (/me)
     // =========================================================================
     console.log('\n--- Kiểm tra TC7: Cập nhật Giới thiệu & Toggle Trạng thái công khai ---');
     const testIntroContent = 'Sinh viên năm 3 năng động, có kinh nghiệm phục vụ part-time và giao tiếp tiếng Anh tốt.';
@@ -588,7 +588,7 @@ async function run() {
     }
 
     // =========================================================================
-    // TC8: Quản lý Kỹ năng (Tab 2: Kỹ năng & kinh nghiệm) (/#/me)
+    // TC8: Quản lý Kỹ năng (Tab 2: Kỹ năng & kinh nghiệm) (/me)
     // =========================================================================
     console.log('\n--- Kiểm tra TC8: Quản lý Kỹ năng (Tab Kỹ năng & kinh nghiệm) ---');
     await page.evaluate(() => {
@@ -597,20 +597,28 @@ async function run() {
       if (skillsTab) skillsTab.click();
     });
 
-    await page.waitForSelector('select[aria-label="Chọn kỹ năng từ danh mục"]', { timeout: 8000 });
-    await new Promise((r) => setTimeout(r, 1000));
+    const skillTrigger = 'button[aria-label="Chọn kỹ năng từ danh mục"]';
+    const skillPopup = '[role="dialog"][aria-label="Chọn kỹ năng từ danh mục"]:popover-open';
+    await page.waitForFunction((selector) => document.querySelector(selector)?.matches(':enabled'), { timeout: 8000 }, skillTrigger);
+    await page.click(skillTrigger);
+    await page.waitForSelector(`${skillPopup} input[role="combobox"]`, { visible: true, timeout: 8000 });
 
-    // Lấy kỹ năng đầu tiên khả dụng từ dropdown
-    const skillToSelect = await page.evaluate(() => {
-      const select = document.querySelector('select[aria-label="Chọn kỹ năng từ danh mục"]');
-      const validOptions = Array.from(select.options).filter((o) => o.value && o.value !== '');
-      return validOptions.length > 0 ? { value: validOptions[0].value, text: validOptions[0].text } : null;
+    const skillToSelect = await page.$eval(skillPopup, (popup) => {
+      const option = popup.querySelector('[role="option"]');
+      const text = option?.querySelector('span.font-semibold')?.textContent?.trim();
+      return text ? { text } : null;
     });
 
     let addedSkillName = '';
     if (skillToSelect) {
-      await page.select('select[aria-label="Chọn kỹ năng từ danh mục"]', skillToSelect.value);
-      await page.select('select[aria-label="Mức độ thành thạo"]', 'ADVANCED');
+      await page.type(`${skillPopup} input[role="combobox"]`, skillToSelect.text);
+      await page.keyboard.press('Enter');
+
+      const levelPopup = '[role="dialog"][aria-label="Mức độ thành thạo"]:popover-open';
+      await page.click('button[aria-label="Mức độ thành thạo"]');
+      await page.waitForSelector(`${levelPopup} input[role="combobox"]`, { visible: true, timeout: 8000 });
+      await page.type(`${levelPopup} input[role="combobox"]`, 'thanh thao');
+      await page.keyboard.press('Enter');
 
       await page.evaluate(() => {
         const addBtn = Array.from(document.querySelectorAll('button[type="submit"]')).find((b) =>
@@ -620,7 +628,7 @@ async function run() {
       });
 
       await new Promise((r) => setTimeout(r, 1000));
-      addedSkillName = skillToSelect.text.split('—')[0].trim();
+      addedSkillName = skillToSelect.text;
     }
 
     const skillsListAfterAdd = await page.evaluate(() => {
@@ -660,7 +668,7 @@ async function run() {
     }
 
     // =========================================================================
-    // TC9: Quản lý CV hiện hành (Tab 3: CV) (/#/me)
+    // TC9: Quản lý CV hiện hành (Tab 3: CV) (/me)
     // =========================================================================
     console.log('\n--- Kiểm tra TC9: Quản lý CV hiện hành (Tab CV) ---');
     await page.evaluate(() => {
@@ -751,13 +759,13 @@ async function run() {
     }
 
     // =========================================================================
-    // TC11: Cài đặt tài khoản Nhà tuyển dụng (/#/r/account)
+    // TC11: Cài đặt tài khoản Nhà tuyển dụng (/r/account)
     // =========================================================================
-    console.log('\n--- Kiểm tra TC11: Cài đặt tài khoản Nhà tuyển dụng (/#/r/account) ---');
+    console.log('\n--- Kiểm tra TC11: Cài đặt tài khoản Nhà tuyển dụng (/r/account) ---');
     // Clear storage và đăng nhập Recruiter
     await loginAs(page, 'recruiter.demo@campusjob.vn', 'Password@123');
 
-    await page.goto(`${FRONTEND_URL}/#/r/account`, { waitUntil: 'networkidle0' });
+    await page.goto(`${FRONTEND_URL}/r/account`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('h1', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
 
@@ -814,13 +822,13 @@ async function run() {
       recruiterAccountData.email === 'recruiter.demo@campusjob.vn' &&
       recruiterAccountData.emailDisabled === true
     ) {
-      logStep('TC11: Quản lý Tài khoản Nhà tuyển dụng (/#/r/account) - Kiểm tra người đại diện & Cập nhật', 'passed', {
+      logStep('TC11: Quản lý Tài khoản Nhà tuyển dụng (/r/account) - Kiểm tra người đại diện & Cập nhật', 'passed', {
         ...recruiterAccountData,
         updatedRepName: 'Nguyễn Tuyển Dụng Demo',
         screenshot: shot11,
       });
     } else {
-      logStep('TC11: Quản lý Tài khoản Nhà tuyển dụng (/#/r/account)', 'failed', {
+      logStep('TC11: Quản lý Tài khoản Nhà tuyển dụng (/r/account)', 'failed', {
         recruiterAccountData,
       });
     }

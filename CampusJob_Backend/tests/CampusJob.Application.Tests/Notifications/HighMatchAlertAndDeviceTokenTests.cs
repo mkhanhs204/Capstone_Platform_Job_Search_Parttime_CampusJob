@@ -64,7 +64,7 @@ public class HighMatchAlertAndDeviceTokenTests
             alertMode = HighMatchAlertConstants.AlertModeDigest,
             jobIds = new[] { 101L, 102L },
             minScore = 80,
-            targetUrl = "#/jobs?tab=matching&minScore=80&alertJobs=101,102"
+            targetUrl = "/jobs?tab=matching&minScore=80&alertJobs=101,102"
         });
         var notification = new Notification
         {

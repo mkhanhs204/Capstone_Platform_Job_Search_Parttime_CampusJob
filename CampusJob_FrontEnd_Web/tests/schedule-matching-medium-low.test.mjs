@@ -18,11 +18,11 @@ test("M-FE-1 & L-FE-1 (Web): Preferences weight ratio shows 0% when weight=0, us
   assert.match(src, /setWeightSchedule\(1\.0\)/)
 })
 
-test("M-FE-2 (Web): Schedule fixes #/offers link, deduplicates confirmedByDay, removes duplicate time text, adds validations and loading/delete error states", () => {
+test("M-FE-2 (Web): Schedule links to offers under applications, deduplicates confirmedByDay, removes duplicate time text, adds validations and loading/delete error states", () => {
   const src = read("src/pages/seeker/Schedule.tsx")
   const storeSrc = read("src/store.ts")
-  assert.doesNotMatch(src, /href="#\/offers"/)
-  assert.match(src, /href="#\/applications\?tab=offers"/)
+  assert.doesNotMatch(src, /href="\/offers"/)
+  assert.match(src, /href="\/applications\?tab=offers"/)
   assert.match(src, /occurrenceCount/)
   assert.match(src, /scheduleLoadError/)
   assert.match(src, /deleteError/)

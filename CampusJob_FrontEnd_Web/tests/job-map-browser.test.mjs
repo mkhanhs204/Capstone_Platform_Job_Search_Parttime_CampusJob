@@ -269,7 +269,7 @@ test("Browser E2E: Out-of-order response from Region A arriving AFTER Region B n
       window.__CJS_FORCE_DISABLE_WEBGL = true
     })
 
-    await page.goto(`${baseUrl}/#/jobs?view=map`, { waitUntil: "domcontentloaded" })
+    await page.goto(`${baseUrl}/jobs?view=map`, { waitUntil: "domcontentloaded" })
     await page.waitForSelector('[data-testid="job-map-explorer"]')
 
     // 1. Kéo tới Vùng A và bấm "Tìm trong khung bản đồ này" (request A bị giữ trễ 650ms)
@@ -450,7 +450,7 @@ test("Browser E2E: WebGL fallback preserves full region list, pagination (includ
       window.__CJS_FORCE_DISABLE_WEBGL = true
     })
 
-    await page.goto(`${baseUrl}/#/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
+    await page.goto(`${baseUrl}/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
     await page.waitForSelector('[data-testid="map-webgl-fallback"]')
     await page.waitForSelector('[data-testid="split-job-card-1"]')
 
@@ -709,7 +709,7 @@ test("Browser E2E Milestone 2: Radius search (3 km -> 7 km), dual admin search (
       window.__CJS_FORCE_DISABLE_WEBGL = true
     })
 
-    await page.goto(`${baseUrl}/#/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
+    await page.goto(`${baseUrl}/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
     await page.waitForSelector('[data-testid="job-map-explorer"]')
 
     // 1. Chuyển sang Quanh Trường / Nhà (3 km mặc định) -> kiểm tra nhãn đường chim bay & số đếm 9 tin
@@ -760,7 +760,7 @@ test("Browser E2E Milestone 2: Radius search (3 km -> 7 km), dual admin search (
       window.__CJS_FORCE_DISABLE_WEBGL = true
       window.__CJS_FORCE_GRID_MODE = true
     })
-    await gridPage.goto(`${baseUrl}/#/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
+    await gridPage.goto(`${baseUrl}/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
     await gridPage.waitForSelector('[data-testid="map-mode-grid-badge"]')
     await gridPage.waitForSelector('[data-testid="fallback-grid-grid:12:4207:2115"]')
     const gridTotals = await gridPage.$eval('[data-testid="map-totals-summary"]', (el) => el.textContent ?? "")
@@ -921,7 +921,7 @@ test("Browser E2E P2-4 & P2-6: Shrinking page 2 recovers automatically to page 1
 
     // P2-4: Trang 1 nhận 8 tin (2 trang). Dữ liệu co xuống còn 5 tin (1 trang) ngay trước khi bấm Trang 2 ->
     // UI phải tự quay về Trang 1 hiển thị 5 tin chứ KHÔNG rơi vào màn hình rỗng mất nút Trang trước.
-    await page.goto(`${baseUrl}/#/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
+    await page.goto(`${baseUrl}/jobs?province=01&view=map`, { waitUntil: "domcontentloaded" })
     await page.waitForSelector('[data-testid="split-job-card-701"]')
 
     shrunkToFive = true
@@ -1051,7 +1051,7 @@ test("Browser E2E P1 (LocationPickerModal + JobForm): Geocode isFallback=true ne
       )
     })
 
-    await page.goto(`${baseUrl}/#/r/new`, { waitUntil: "domcontentloaded" })
+    await page.goto(`${baseUrl}/r/new`, { waitUntil: "domcontentloaded" })
     await page.waitForSelector('[data-testid="job-form-address-input"]', { timeout: 15000 })
 
     // === CA 1A: Mở hộp thoại với địa chỉ có sẵn ở Đống Đa, Hà Nội khi geocode trả isFallback=true (Cao Thắng, TP.HCM) ===
@@ -1257,7 +1257,7 @@ test("Browser E2E P1 & P2 (LocationPickerModal Async Map Clicks): Clicking map w
       }
     })
 
-    await page.goto(`${baseUrl}/#/r/new`, { waitUntil: "domcontentloaded" })
+    await page.goto(`${baseUrl}/r/new`, { waitUntil: "domcontentloaded" })
     await page.waitForSelector('[data-testid="job-form-address-input"]', { timeout: 15000 })
 
     // Mở LocationPickerModal
@@ -1884,7 +1884,7 @@ test("Browser E2E Milestones 3 and 4: Single leg, return deadline, selection, co
       window.__CJS_FORCE_DISABLE_WEBGL = true
     })
 
-    await page.goto(`${baseUrl}/#/jobs?view=map`, { waitUntil: "domcontentloaded" })
+    await page.goto(`${baseUrl}/jobs?view=map`, { waitUntil: "domcontentloaded" })
     await page.waitForSelector('[data-testid="journey-planner-toggle"]', { timeout: 15000 })
     await page.waitForSelector('[data-testid="split-job-card-301"]', { timeout: 15000 })
 
@@ -1986,7 +1986,7 @@ test("Browser E2E Milestones 3 and 4: Single leg, return deadline, selection, co
       if (url.pathname.startsWith("/glyphs/")) return req.respond({ contentType: "application/x-protobuf", body: Buffer.alloc(0) })
       return req.continue()
     })
-    await mapPage.goto(`${baseUrl}/#/jobs?view=map`, { waitUntil: "domcontentloaded" })
+    await mapPage.goto(`${baseUrl}/jobs?view=map`, { waitUntil: "domcontentloaded" })
     await mapPage.waitForSelector('[data-testid="split-job-card-301"]')
     await mapPage.$eval('[data-testid="journey-planner-toggle"]', (el) => el.click())
     await mapPage.waitForSelector(".maplibregl-ctrl-zoom-in")

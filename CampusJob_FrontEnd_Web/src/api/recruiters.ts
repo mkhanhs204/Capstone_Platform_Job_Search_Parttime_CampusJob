@@ -478,6 +478,8 @@ export interface JobCriterionInputDto {
 
 // --- Candidate Recruitment Workspace Types (Module 10 Part 1 & Part 2) ---
 
+export type JobCandidateSort = "AI_SCORE" | "NEWEST" | "OLDEST" | "RATING" | "COMPLETED"
+
 export interface GetJobCandidatesQueryParams {
   jobTimeSlotId?: number
   jobRecurringShiftId?: number
@@ -487,6 +489,7 @@ export interface GetJobCandidatesQueryParams {
   matchMode?: "AND" | "OR"
   aiScreeningStatus?: string | number
   onlyRequiredCriteriaMatched?: boolean
+  sortBy?: JobCandidateSort
   pageNumber?: number
   pageSize?: number
 }
@@ -555,6 +558,7 @@ export interface JobCandidateItemDto {
   completedAtUtc?: string | null
   // AI Screening
   aiScreeningStatus: "PENDING" | "COMPLETED" | "FAILED" | "NOT_REQUIRED" | number | string
+  aiMatchPercentage?: number | null
   matchedCriteriaCount: number
   totalCriteriaCount: number
   criteriaResults: CandidateCriterionBadgeDto[]
@@ -584,6 +588,8 @@ export interface CandidateCriterionEvaluationDto {
   matchStatus?: "MATCH" | "NO_MATCH" | "UNKNOWN" | number | string | null
   aiReason?: string | null
   evaluatedAtUtc?: string | null
+  matchPercentage?: number | null
+  weightPercentage?: number | null
   // Legacy fallback fields
   status?: string
   reason?: string | null
@@ -741,6 +747,8 @@ export interface RecruiterCandidateDetailDto {
   skills: Array<CandidateSkillItemDto | string>
   portfolioMedia: CandidatePortfolioItemDto[]
   aiScreeningStatus: string | number
+  aiMatchPercentage?: number | null
+  aiScreeningRecommendation?: "PRIORITY_REVIEW" | "REVIEW" | "NEEDS_VERIFICATION" | "REQUIRED_CRITERIA_NOT_MET" | null
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
@@ -1142,7 +1150,7 @@ export const recruitersApi = {
   },
 
   // --- Candidate Recruitment Workspace (Module 10 Part 1 & Task 10.04) ---
-  async getJobCandidates(jobId: number, params?: GetJobCandidatesQueryParams): Promise<PaginatedResult<JobCandidateItemDto>> {
+  async getJobCandidates(jobId: number, params?: GetJobCandidatesQueryParams, signal?: AbortSignal): Promise<PaginatedResult<JobCandidateItemDto>> {
     const searchParams = new URLSearchParams()
     if (params) {
       if (params.jobTimeSlotId !== undefined && params.jobTimeSlotId > 0) {
@@ -1171,6 +1179,9 @@ export const recruitersApi = {
       if (params.onlyRequiredCriteriaMatched !== undefined) {
         searchParams.append("onlyRequiredCriteriaMatched", String(params.onlyRequiredCriteriaMatched))
       }
+      if (params.sortBy) {
+        searchParams.append("sortBy", params.sortBy)
+      }
       if (params.pageNumber !== undefined) {
         searchParams.append("pageNumber", String(params.pageNumber))
       }
@@ -1180,7 +1191,7 @@ export const recruitersApi = {
     }
     const queryStr = searchParams.toString()
     const url = queryStr ? `/jobs/${jobId}/candidates?${queryStr}` : `/jobs/${jobId}/candidates`
-    const { data } = await apiClient.get<PaginatedResult<JobCandidateItemDto>>(url)
+    const { data } = await apiClient.get<PaginatedResult<JobCandidateItemDto>>(url, { signal })
     return data
   },
 

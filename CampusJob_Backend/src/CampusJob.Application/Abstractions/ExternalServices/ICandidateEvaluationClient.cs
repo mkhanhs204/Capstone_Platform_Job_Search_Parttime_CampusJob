@@ -6,7 +6,30 @@ public sealed record CandidateCriterionInput(
     long Id,
     string Name,
     string Value,
-    bool IsRequired);
+    bool IsRequired,
+    CandidateCriterionScoringRule ScoringRule = CandidateCriterionScoringRule.General);
+
+public enum CandidateCriterionScoringRule
+{
+    General,
+    EnglishProficiency,
+    MathExamScore,
+    RequiredTutorMath,
+    LowerSecondaryTutoring,
+    TeachingMethod,
+    TeachingSchedule,
+    TeachingCommitment
+}
+
+public sealed record CandidateTeachingSchedule(IReadOnlyList<int> IsoDays, TimeSpan StartTime, TimeSpan EndTime);
+
+public sealed record CandidateTutoringEvidence(
+    bool? HasLowerSecondaryTutoring,
+    decimal? LowerSecondaryTutoringMonths,
+    bool? HasDetailedTeachingMethod,
+    IReadOnlyList<int>? AvailableTeachingIsoDays,
+    decimal? MinimumCommitmentMonths,
+    decimal? MaximumCommitmentMonths);
 
 public sealed record CandidateTextSource(
     string SourceId,
@@ -22,12 +45,17 @@ public sealed record CandidateEvaluationInput(
     string JobDescription,
     IReadOnlyList<CandidateCriterionInput> Criteria,
     IReadOnlyList<CandidateTextSource> TextSources,
-    IReadOnlyList<CandidateDocument> Documents);
+    IReadOnlyList<CandidateDocument> Documents,
+    CandidateTeachingSchedule? RequiredTeachingSchedule = null);
 
 public sealed record CandidateCriterionEvaluation(
     long CriterionId,
     CriteriaMatchStatus MatchStatus,
-    string AiReason);
+    string AiReason,
+    decimal? MatchPercentage = null,
+    decimal? CandidateIeltsBand = null,
+    decimal? CandidateMathExamScore = null,
+    CandidateTutoringEvidence? TutoringEvidence = null);
 
 public interface ICandidateEvaluationClient
 {

@@ -2409,7 +2409,8 @@ class _RecruiterCandidateDetailScreenState
     final noMatch =
         c.criteriaEvaluations.where((e) => e.matchStatus == 'NO_MATCH').length;
     final unknown = (total - matched - noMatch).clamp(0, total);
-    final pct = total > 0 ? ((matched / total) * 100).round() : 0;
+    final percentage = c.aiMatchPercentage;
+    final hasAiEvaluation = total > 0 || percentage != null;
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -2449,13 +2450,14 @@ class _RecruiterCandidateDetailScreenState
                     padding:
                         const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
-                      color: total > 0 ? aiStyle.bg : const Color(0xFFEEF2FF),
+                      color:
+                          hasAiEvaluation ? aiStyle.bg : const Color(0xFFEEF2FF),
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        if (total > 0 && aiInProgress) ...[
+                        if (hasAiEvaluation && aiInProgress) ...[
                           SizedBox(
                             width: 11,
                             height: 11,
@@ -2467,11 +2469,11 @@ class _RecruiterCandidateDetailScreenState
                           const SizedBox(width: 6),
                         ],
                         Text(
-                          total > 0 ? aiStyle.label : 'Tóm tắt tự động',
+                          hasAiEvaluation ? aiStyle.label : 'Tóm tắt tự động',
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.w700,
-                            color: total > 0
+                            color: hasAiEvaluation
                                 ? aiStyle.fg
                                 : const Color(0xFF4338CA),
                           ),
@@ -2480,8 +2482,7 @@ class _RecruiterCandidateDetailScreenState
                     ),
                   ),
                   const SizedBox(height: 12),
-                  if (total > 0) ...[
-                    // Progress bar + 3 pill Đạt / Không đạt / Chưa rõ giống Website
+                  if (hasAiEvaluation) ...[
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -2501,11 +2502,12 @@ class _RecruiterCandidateDetailScreenState
                                   spacing: 6,
                                   runSpacing: 6,
                                   children: [
-                                    _miniBadge(
-                                      '✓ $matched Đạt',
-                                      const Color(0xFFDCFCE7),
-                                      const Color(0xFF12793A),
-                                    ),
+                                    if (total > 0)
+                                      _miniBadge(
+                                        '✓ $matched Đạt',
+                                        const Color(0xFFDCFCE7),
+                                        const Color(0xFF12793A),
+                                      ),
                                     if (noMatch > 0)
                                       _miniBadge(
                                         '✕ $noMatch Không đạt',
@@ -2521,34 +2523,35 @@ class _RecruiterCandidateDetailScreenState
                                   ],
                                 ),
                               ),
-                              Text(
-                                '$pct% phù hợp',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w800,
-                                  color: AppColors.navy,
+                              if (percentage != null)
+                                Text(
+                                  '${formatAiMatchPercentage(percentage)} phù hợp',
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: AppColors.navy,
+                                  ),
                                 ),
-                              ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              value: (matched / total).clamp(0.0, 1.0),
-                              minHeight: 7,
-                              backgroundColor: Colors.white,
-                              color: matched == total
-                                  ? const Color(0xFF12793A)
-                                  : matched > 0
-                                      ? RecruiterPalette.brand
-                                      : const Color(0xFFE11D48),
+                          if (percentage != null) ...[
+                            const SizedBox(height: 10),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(999),
+                              child: LinearProgressIndicator(
+                                value: (percentage / 100).clamp(0.0, 1.0),
+                                minHeight: 7,
+                                backgroundColor: Colors.white,
+                                color: RecruiterPalette.brand,
+                              ),
                             ),
-                          ),
+                          ],
                         ],
                       ),
                     ),
                     const SizedBox(height: 12),
+                  ],
+                  if (total > 0) ...[
                     // Danh sách tiêu chí với viền trái màu theo kết quả
                     ...c.criteriaEvaluations.map((ev) {
                       final isMatch = ev.matchStatus == 'MATCH';
@@ -3308,11 +3311,7 @@ class _RecruiterCandidateDetailScreenState
             deadline: c.deadline,
           );
 
-    final totalCriteria = c?.criteriaEvaluations.length ?? 0;
-    final matchedCriteria = c?.criteriaEvaluations
-            .where((e) => e.matchStatus == 'MATCH')
-            .length ??
-        0;
+    final aiMatchPercentage = c?.aiMatchPercentage;
 
     return Scaffold(
       backgroundColor: RecruiterPalette.canvas,
@@ -3458,7 +3457,7 @@ class _RecruiterCandidateDetailScreenState
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              if (totalCriteria > 0) ...[
+                              if (aiMatchPercentage != null) ...[
                                 const SizedBox(width: 3),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
@@ -3468,7 +3467,7 @@ class _RecruiterCandidateDetailScreenState
                                     borderRadius: BorderRadius.circular(999),
                                   ),
                                   child: Text(
-                                    '$matchedCriteria/$totalCriteria',
+                                    formatAiMatchPercentage(aiMatchPercentage),
                                     style: const TextStyle(
                                       fontSize: 9.5,
                                       fontWeight: FontWeight.w800,

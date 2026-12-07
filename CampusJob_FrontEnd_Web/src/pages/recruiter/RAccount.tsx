@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { extractNameInitials } from "../../utils/nameInitials"
+import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 import { RecruiterShell } from "../../components/recruiter"
 import { Card, SafeAvatar } from "../../components/seeker"
 import { ConfirmDialog } from "../../components/ConfirmDialog"
@@ -14,7 +15,7 @@ export default function RAccount() {
   const [f, setF] = useState({
     name: user?.name ?? "",
     phone: user?.phone ?? "",
-    dateOfBirth: user?.dateOfBirth ?? "",
+    dateOfBirth: (user?.dateOfBirth ?? "").slice(0, 10),
     gender: user?.gender ?? "Male",
   })
   const [avatarUrl, setAvatarUrl] = useState(user?.avatarUrl ?? "")
@@ -47,6 +48,14 @@ export default function RAccount() {
       }
     })
   }, [])
+
+  useUnsavedChangesGuard(Boolean(user && (
+    f.name.trim() !== user.name.trim() ||
+    f.phone.trim() !== (user.phone ?? "").trim() ||
+    f.dateOfBirth !== (user.dateOfBirth ?? "").slice(0, 10) ||
+    f.gender !== (user.gender ?? "Male") ||
+    pw.cur || pw.next || pw.again
+  )))
 
   if (!user) return null
 
@@ -389,7 +398,7 @@ export default function RAccount() {
             <Button
               variant="ghost"
               onClick={() => {
-                actions.requestLogout("/#/home")
+                actions.requestLogout("/home")
               }}
             >
               Đăng xuất

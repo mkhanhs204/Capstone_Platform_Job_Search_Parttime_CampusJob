@@ -113,7 +113,7 @@ export default function Forgot() {
     }
   }
 
-  const back = <a href="#/login" className="block text-center text-sm font-medium underline-offset-4 hover:text-brand hover:underline">← Quay lại đăng nhập</a>
+  const back = <a href="/login" className="block text-center text-sm font-medium underline-offset-4 hover:text-brand hover:underline">← Quay lại đăng nhập</a>
 
   return (
     <AuthLayout
@@ -248,8 +248,8 @@ export default function Forgot() {
             <div className="flex justify-between gap-3"><dt className="text-ink-soft">Trạng thái</dt><dd className="font-medium">Mật khẩu mới đã lưu</dd></div>
             <div className="flex justify-between gap-3"><dt className="text-ink-soft">Thời gian</dt><dd className="font-mono">Vừa xong · {new Date().toLocaleTimeString("vi-VN")}</dd></div>
           </dl>
-          <a href="#/login" className="inline-flex w-full items-center justify-center rounded-2xl bg-brand px-5 py-3 text-sm font-semibold text-snow hover:bg-navy">Đăng nhập ngay →</a>
-          <a href="#/home" className="block text-sm underline underline-offset-4">Quay lại trang chủ CJS</a>
+          <a href="/login" className="inline-flex w-full items-center justify-center rounded-2xl bg-brand px-5 py-3 text-sm font-semibold text-snow hover:bg-navy">Đăng nhập ngay →</a>
+          <a href="/home" className="block text-sm underline underline-offset-4">Quay lại trang chủ CJS</a>
           <NoteBar>Vì lý do bảo mật, tất cả các phiên đăng nhập trước đó trên các thiết bị khác đã được tự động đăng xuất.</NoteBar>
         </div>
       )}

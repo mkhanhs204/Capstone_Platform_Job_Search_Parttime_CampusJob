@@ -61,7 +61,7 @@ async function run() {
     // TC1: Khởi tạo Trang & Tải Danh mục Việc làm ban đầu (Trang 1 / 2, 12 jobs)
     // =========================================================================
     console.log('\n--- Kiểm tra TC1: Khởi tạo Trang & Tải Danh mục Việc làm ban đầu ---');
-    await page.goto(`${FRONTEND_URL}/#/jobs`, { waitUntil: 'networkidle0' });
+    await page.goto(`${FRONTEND_URL}/jobs`, { waitUntil: 'networkidle0' });
     await page.waitForSelector('h1', { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 1200));
 
@@ -69,7 +69,7 @@ async function run() {
       const h1 = document.querySelector('h1')?.innerText?.trim();
       const countText = document.querySelector('p strong')?.innerText?.trim();
       const pageInfo = Array.from(document.querySelectorAll('span')).find((s) => s.innerText.includes('Trang '))?.innerText?.trim();
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const cardTitles = jobCards.map((c) => c.querySelector('h3')?.innerText?.trim()).filter(Boolean);
       const prevBtnDisabled = Array.from(document.querySelectorAll('button')).find((b) => b.getAttribute('aria-label') === 'Trang trước')?.hasAttribute('disabled');
       const nextBtnDisabled = Array.from(document.querySelectorAll('button')).find((b) => b.getAttribute('aria-label') === 'Trang sau')?.hasAttribute('disabled');
@@ -119,7 +119,7 @@ async function run() {
       const chip = Array.from(document.querySelectorAll('div button')).find((b) => b.innerText.includes('Barista'))?.innerText?.trim();
       const countText = document.querySelector('p strong')?.innerText?.trim();
       const pageInfo = Array.from(document.querySelectorAll('span')).find((s) => s.innerText.includes('Trang '))?.innerText?.trim();
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const cardTitles = jobCards.map((c) => c.querySelector('h3')?.innerText?.trim()).filter(Boolean);
 
       return {
@@ -199,7 +199,7 @@ async function run() {
     const areaFilterResult = await page.evaluate(() => {
       const chip = Array.from(document.querySelectorAll('div button')).find((b) => b.innerText.includes('Khu vực: Cầu Giấy'))?.innerText?.trim();
       const countText = document.querySelector('p strong')?.innerText?.trim();
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const locations = jobCards.map((c) => c.innerText);
 
       return {
@@ -261,7 +261,7 @@ async function run() {
     const categoryFilterResult = await page.evaluate(() => {
       const chip = Array.from(document.querySelectorAll('div button')).find((b) => b.innerText.includes('Ngành: Thiết kế và công nghệ'))?.innerText?.trim();
       const countText = document.querySelector('p strong')?.innerText?.trim();
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const cardTitles = jobCards.map((c) => c.querySelector('h3')?.innerText?.trim()).filter(Boolean);
 
       return {
@@ -319,7 +319,7 @@ async function run() {
     const salaryFilterResult = await page.evaluate(() => {
       const chip = Array.from(document.querySelectorAll('div button')).find((b) => b.innerText.includes('Trên 40.000đ/giờ'))?.innerText?.trim();
       const countText = document.querySelector('p strong')?.innerText?.trim();
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const salaryPills = jobCards.map((c) => Array.from(c.querySelectorAll('span')).find((s) => s.innerText.includes('đ/giờ'))?.innerText?.trim()).filter(Boolean);
 
       return {
@@ -375,7 +375,7 @@ async function run() {
     await new Promise((r) => setTimeout(r, 1200));
 
     const sortResult = await page.evaluate(() => {
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const topJobTitle = jobCards[0]?.querySelector('h3')?.innerText?.trim();
       const topJobSalary = Array.from(jobCards[0]?.querySelectorAll('span') || []).find((s) => s.innerText.includes('đ/giờ'))?.innerText?.trim();
       const secondJobTitle = jobCards[1]?.querySelector('h3')?.innerText?.trim();
@@ -417,7 +417,7 @@ async function run() {
 
     const page2Data = await page.evaluate(() => {
       const pageInfo = Array.from(document.querySelectorAll('span')).find((s) => s.innerText.includes('Trang '))?.innerText?.trim();
-      const jobCards = Array.from(document.querySelectorAll('a[href^="#/job/"]'));
+      const jobCards = Array.from(document.querySelectorAll('a[href^="/job/"]'));
       const cardTitles = jobCards.map((c) => c.querySelector('h3')?.innerText?.trim()).filter(Boolean);
       const isBtn2Active = Array.from(document.querySelectorAll('button')).find((b) => b.innerText.trim() === '2')?.className.includes('bg-brand');
       const prevBtnDisabled = Array.from(document.querySelectorAll('button')).find((b) => b.getAttribute('aria-label') === 'Trang trước')?.hasAttribute('disabled');

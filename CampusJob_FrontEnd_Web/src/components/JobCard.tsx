@@ -1,4 +1,5 @@
 import { normalizeJobType, getJobTypeBadge } from "../api/recruiters"
+import { navigate } from "../routing"
 import { payText, type Job } from "../data"
 import type { JobSummaryDto, MatchingJobDto, ScoreExplanationDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
@@ -168,7 +169,7 @@ export function JobCard({ j }: { j: JobCardInput }) {
     e.preventDefault()
     e.stopPropagation()
     if (!user) {
-      window.location.hash = `#/login?next=job/${id}`
+      navigate(`/login?next=job/${id}`)
       return
     }
     actions.toggleSave(id, isSaved)
@@ -176,7 +177,7 @@ export function JobCard({ j }: { j: JobCardInput }) {
 
   return (
     <a
-      href={`#/job/${id}`}
+      href={`/job/${id}`}
       className={`group relative flex h-full flex-col justify-between rounded-[24px] border p-5 transition-all duration-200 hover:-translate-y-0.5 ${
         isUrgent
           ? "border-[#f6c8c6] bg-gradient-to-br from-white via-white to-[#fff6f5] shadow-[0_10px_28px_-18px_rgba(229,50,45,0.16)] hover:border-[#f05248]/60 hover:shadow-[0_18px_36px_-18px_rgba(229,50,45,0.22)]"

@@ -45,34 +45,30 @@ export function RealtimeNotificationToast() {
   const resolveToastTarget = (event: RealtimeNotificationEvent): string => {
     const p = event.payload
     if (p && typeof p === "object") {
-      if (typeof p.targetUrl === "string" && p.targetUrl.trim()) return p.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
-      if (typeof p.url === "string" && p.url.trim()) return p.url.trim().replace(/^#\/jobs\/(\d+)$/, "#/job/$1")
+      if (typeof p.targetUrl === "string" && p.targetUrl.trim()) return p.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
+      if (typeof p.url === "string" && p.url.trim()) return p.url.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
       if (p.alertMode === "digest" && p.minScore != null) {
         const ids = Array.isArray(p.jobIds) ? p.jobIds.join(",") : ""
-        return `#/jobs?tab=matching&minScore=${p.minScore}${ids ? `&alertJobs=${ids}` : ""}`
+        return `/jobs?tab=matching&minScore=${p.minScore}${ids ? `&alertJobs=${ids}` : ""}`
       }
       if (p.jobId != null) {
         if (user?.role === "recruiter" && event.notificationType === "JOB_MODERATION") {
           const decision = String(p.decision ?? p.status ?? "").toUpperCase()
           return decision === "CHANGES_REQUESTED"
-            ? `#/r/edit/${p.jobId}`
-            : `#/r/job/${p.jobId}`
+            ? `/r/edit/${p.jobId}`
+            : `/r/job/${p.jobId}`
         }
-        return `#/job/${p.jobId}`
+        return `/job/${p.jobId}`
       }
     }
-    return "#/notifications"
+    return "/notifications"
   }
 
   const handleOpenNotifications = () => {
     const target = resolveToastTarget(currentToast)
     setVisible(false)
     setCurrentToast(null)
-    if (target.startsWith("#/")) {
-      window.location.hash = target
-    } else {
-      navigate(target)
-    }
+    navigate(target)
   }
 
   const handleClose = () => {
