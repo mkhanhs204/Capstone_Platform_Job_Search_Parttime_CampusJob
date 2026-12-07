@@ -318,7 +318,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
               {shiftBadge}
             </span>
           )}
-          {distanceKm != null && !("isRemote" in j && j.isRemote) && (
+          {distanceKm != null &&
+            !("isRemote" in j && j.isRemote) &&
+            (explanation ? explanation.isDistanceApplicable !== false : true) && (
             <span className="inline-flex items-center gap-1 rounded-full border border-[#e5ecf8] bg-[#f7f9fd] px-3 py-1 text-ink-soft">
               Cách {formatDistanceVi(distanceKm)}
             </span>
@@ -330,6 +332,8 @@ export function JobCard({ j }: { j: JobCardInput }) {
           const isDistApplicable = explanation.isDistanceApplicable !== false && !isRemoteJob
           const isSchedApplicable = explanation.isScheduleApplicable !== false && !isProject
           const isSalApplicable = explanation.isSalaryApplicable !== false
+          const isCatApplicable = explanation.isCategoryApplicable !== false
+          const isSchedMissing = Boolean(explanation.isSeekerScheduleMissing) && !isProject
           const activeCls = "rounded-md bg-slate-100 px-2 py-0.5"
           const mutedCls = "rounded-md border border-dashed border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-400"
           return (
@@ -348,12 +352,25 @@ export function JobCard({ j }: { j: JobCardInput }) {
                   💰 Lương linh hoạt
                 </span>
               )}
-              <span className={activeCls}>🏷️ Ngành {Math.round((explanation.categoryScore ?? 0) * 100)}%</span>
+              {isCatApplicable ? (
+                <span className={activeCls}>🏷️ Ngành {Math.round((explanation.categoryScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Chưa chọn ngành ưu tiên — không tính vào trọng số điểm tổng">
+                  🏷️ Mọi ngành
+                </span>
+              )}
               {isSchedApplicable ? (
                 <span className={activeCls}>⏰ Lịch {Math.round((explanation.scheduleScore ?? 0) * 100)}%</span>
               ) : (
-                <span className={mutedCls} title="Dự án theo hạn chót — không tính lịch cố định vào trọng số">
-                  ⏰ Linh hoạt
+                <span
+                  className={mutedCls}
+                  title={
+                    isSchedMissing
+                      ? "Chưa thiết lập lịch mong muốn nhận việc — không tính vào trọng số điểm tổng"
+                      : "Dự án theo hạn chót — không tính lịch cố định vào trọng số"
+                  }
+                >
+                  ⏰ {isSchedMissing ? "Chưa đặt lịch" : "Linh hoạt"}
                 </span>
               )}
             </div>

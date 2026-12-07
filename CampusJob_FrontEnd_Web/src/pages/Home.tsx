@@ -872,6 +872,55 @@ export default function Home() {
           </a>
         </div>
 
+        {activeTab === "matching" &&
+          !isTabLoading &&
+          (() => {
+            const missingLoc = matchingJobs.some((m) => m.explanation?.isSeekerLocationMissing)
+            const missingSched = matchingJobs.some((m) => m.explanation?.isSeekerScheduleMissing)
+            if (!missingLoc && !missingSched) return null
+            const title =
+              missingLoc && missingSched
+                ? "📍 Bạn chưa thiết lập vị trí nơi ở và lịch mong muốn nhận việc"
+                : missingLoc
+                  ? "📍 Bạn chưa thiết lập địa chỉ & tọa độ nơi ở"
+                  : "⏰ Bạn chưa thiết lập lịch mong muốn nhận việc"
+            const desc =
+              missingLoc && missingSched
+                ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách và lịch nhận việc để không chấm lệch điểm. Hoàn thiện cả hai để gợi ý sát nhu cầu hơn."
+                : missingLoc
+                  ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách để không loại nhầm việc làm quanh bạn. Hãy cập nhật vị trí để chấm điểm khoảng cách chính xác hơn."
+                  : "Hệ thống đang tạm bỏ qua tiêu chí lịch nhận việc để không bơm điểm ảo. Hãy chọn khung giờ mong muốn nhận việc để gợi ý ca làm khớp nhất."
+            return (
+              <div
+                role="status"
+                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-amber-950">{title}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-amber-900/90">{desc}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {missingLoc && (
+                    <a
+                      href="/account"
+                      className="shrink-0 rounded-full bg-amber-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-700 transition"
+                    >
+                      Cập nhật vị trí ↗
+                    </a>
+                  )}
+                  {missingSched && (
+                    <a
+                      href="/schedule"
+                      className="shrink-0 rounded-full border border-amber-400 bg-white px-4 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+                    >
+                      Cập nhật lịch nhận việc ↗
+                    </a>
+                  )}
+                </div>
+              </div>
+            )
+          })()}
+
         {isTabLoading ? (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
@@ -895,9 +944,9 @@ export default function Home() {
             {activeTab === "matching" ? (
               <>
                 <p className="font-display text-lg font-bold text-navy">Chưa có ca làm khớp với tiêu chí của bạn</p>
-                <p className="mt-1 text-sm text-ink-soft">Mở thêm khung giờ rảnh hoặc tăng bán kính di chuyển để nhận nhiều gợi ý hơn.</p>
+                <p className="mt-1 text-sm text-ink-soft">Mở thêm khung giờ mong muốn nhận việc hoặc tăng bán kính di chuyển để nhận nhiều gợi ý hơn.</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <a href="/schedule" className="rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1741b8]">Cập nhật lịch rảnh</a>
+                  <a href="/schedule" className="rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1741b8]">Cập nhật lịch nhận việc</a>
                   <a href="/preferences" className="rounded-full border border-brand/40 bg-white px-5 py-2.5 text-xs font-bold text-brand hover:bg-sky">Chỉnh tiêu chí</a>
                 </div>
               </>

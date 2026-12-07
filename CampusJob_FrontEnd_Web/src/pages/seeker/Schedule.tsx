@@ -716,6 +716,18 @@ export default function Schedule() {
           </button>
         </div>
 
+        {!loadingSchedule && scheduleOverview?.hasConfiguredWeeklySchedule === false && (
+          <div
+            role="status"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs sm:text-sm text-amber-950"
+          >
+            <p className="leading-relaxed">
+              <strong className="font-semibold">Bạn chưa cấu hình lịch mong muốn nhận việc cá nhân.</strong>{" "}
+              Hãy chọn nhanh một mẫu khung giờ bên dưới, bấm <strong>➕ Thêm giờ nhận việc</strong>, hoặc bấm <strong>Nhận cả tuần</strong> để hệ thống chấm điểm khớp lịch chính xác.
+            </p>
+          </div>
+        )}
+
         {/* DANH SÁCH 7 NGÀY — CHỈ HIỂN THỊ KHUNG GIỜ NHẬN VIỆC (MÀU XANH / MÀU CHÀM CA ĐÊM) + CA ĐÃ CHỐT */}
         <div className="divide-y divide-rule/80 overflow-hidden rounded-2xl border border-rule bg-white shadow-xs">
           {FRONTEND_DAYS.map((day) => {

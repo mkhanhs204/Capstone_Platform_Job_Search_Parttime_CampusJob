@@ -303,6 +303,7 @@ class JobCard extends StatelessWidget {
                     final isSchedApplicable =
                         exp.isScheduleApplicable && job.jobType != 3;
                     final isSalApplicable = exp.isSalaryApplicable;
+                    final isCatApplicable = exp.isCategoryApplicable;
                     final items = <(String, bool)>[
                       (
                         isDistApplicable
@@ -317,13 +318,17 @@ class JobCard extends StatelessWidget {
                         isSalApplicable,
                       ),
                       (
-                        '🏷️ Ngành ${(exp.categoryScore * 100).round()}%',
-                        true,
+                        isCatApplicable
+                            ? '🏷️ Ngành ${(exp.categoryScore * 100).round()}%'
+                            : '🏷️ Mọi ngành',
+                        isCatApplicable,
                       ),
                       (
                         isSchedApplicable
                             ? '⏰ Lịch ${(exp.scheduleScore * 100).round()}%'
-                            : '⏰ Linh hoạt',
+                            : (exp.isSeekerScheduleMissing && job.jobType != 3
+                                ? '⏰ Chưa đặt lịch'
+                                : '⏰ Linh hoạt'),
                         isSchedApplicable,
                       ),
                     ];
@@ -443,7 +448,10 @@ class JobCard extends StatelessWidget {
                           child: Text(
                             job.isRemote
                                 ? 'Online / Từ xa'
-                                : job.distanceKm != null
+                                : (job.distanceKm != null &&
+                                        (job.scoreExplanation
+                                                ?.isDistanceApplicable ??
+                                            true))
                                     ? LocationService.formatDistance(
                                         job.distanceKm)
                                     : job.address.isNotEmpty

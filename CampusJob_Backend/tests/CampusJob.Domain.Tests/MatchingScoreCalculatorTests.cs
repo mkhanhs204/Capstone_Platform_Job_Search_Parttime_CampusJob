@@ -311,4 +311,126 @@ public class MatchingScoreCalculatorTests
         Assert.Equal("30 m", MatchingScoreCalculator.FormatDistanceVi(0.03));
         Assert.Equal("1.9 km", MatchingScoreCalculator.FormatDistanceVi(1.9));
     }
+
+    [Fact]
+    public void Calculate_WhenNoPreferredCategories_ShouldExcludeCategoryFromWeightedAverage()
+    {
+        // Arrange: seeker has NOT selected any preferred categories (hasPreferredCategories = false)
+        var calculator = new MatchingScoreCalculator();
+        var loc = new GeoLocation(21.0285, 105.8542);
+
+        // Act: distance=1.0, salary=1.0, schedule=1.0, category not configured -> should score 1.0 (NOT penalized to 0.75)
+        var explanation = calculator.Calculate(
+            seekerLocation: loc,
+            jobLocation: loc,
+            actualSalaryPerHour: 35000m,
+            expectedSalaryMin: 25000m,
+            isMatchingCategory: false,
+            availabilityRatio: 1.0,
+            weightDistance: 1.0,
+            weightSalary: 1.0,
+            weightCategory: 1.0,
+            weightSchedule: 1.0,
+            hasPreferredCategories: false
+        );
+
+        // Assert
+        Assert.False(explanation.IsCategoryApplicable);
+        Assert.Equal(1.0, explanation.TotalScore);
+        Assert.DoesNotContain(explanation.Highlights, h => h.Contains("Đúng ngành nghề"));
+    }
+
+    [Fact]
+    public void Calculate_WhenSeekerLocationMissing_ShouldExcludeDistanceAndFlagMissingLocation()
+    {
+        // Arrange: seeker has no location on profile
+        var calculator = new MatchingScoreCalculator();
+        var emptyLoc = new GeoLocation(0, 0);
+
+        // Act: salary=1.0 (30k >= 25k), category=1.0, schedule=0.5 -> (1.0 + 1.0 + 0.5) / 3 = 0.8333
+        var explanation = calculator.Calculate(
+            seekerLocation: emptyLoc,
+            jobLocation: emptyLoc,
+            actualSalaryPerHour: 30000m,
+            expectedSalaryMin: 25000m,
+            isMatchingCategory: true,
+            availabilityRatio: 0.5,
+            weightDistance: 2.0,
+            weightSalary: 1.0,
+            weightCategory: 1.0,
+            weightSchedule: 1.0,
+            hasLocationInfo: false,
+            hasPreferredCategories: true,
+            isSeekerLocationMissing: true
+        );
+
+        // Assert
+        Assert.False(explanation.IsDistanceApplicable);
+        Assert.True(explanation.IsSeekerLocationMissing);
+        Assert.Equal(Math.Round((1.0 + 1.0 + 0.5) / 3.0, 4), explanation.TotalScore);
+    }
+
+    [Fact]
+    public void Calculate_WhenAllFourCriteriaNonApplicable_ShouldReturnNeutralScoreWithoutNaN()
+    {
+        // Arrange: Remote + ProjectDeadline + Hourly without expectedSalaryMin + no preferred categories
+        var calculator = new MatchingScoreCalculator();
+        var loc = new GeoLocation(0, 0);
+
+        // Act
+        var explanation = calculator.Calculate(
+            seekerLocation: loc,
+            jobLocation: loc,
+            actualSalaryPerHour: 30000m,
+            expectedSalaryMin: null,
+            isMatchingCategory: false,
+            availabilityRatio: 1.0,
+            salaryType: Enums.SalaryType.Hourly,
+            isRemote: true,
+            isFlexibleSchedule: true,
+            hasLocationInfo: false,
+            hasPreferredCategories: false,
+            isSeekerLocationMissing: true
+        );
+
+        // Assert
+        Assert.False(double.IsNaN(explanation.TotalScore));
+        Assert.Equal(0.75, explanation.TotalScore);
+        Assert.False(explanation.IsDistanceApplicable);
+        Assert.False(explanation.IsScheduleApplicable);
+        Assert.False(explanation.IsSalaryApplicable);
+        Assert.False(explanation.IsCategoryApplicable);
+        Assert.True(explanation.IsSeekerLocationMissing);
+    }
+
+    [Fact]
+    public void Calculate_WhenSeekerScheduleNotConfigured_ShouldExcludeScheduleAndOmitScheduleHighlight()
+    {
+        // Arrange: distance=1.0, salary=0.5, schedule not configured (weightSchedule=2.0 should be ignored)
+        var calculator = new MatchingScoreCalculator();
+        var loc = new GeoLocation(21.0285, 105.8542);
+
+        // Act: active = {distance=1.0, salary=0.5} => 0.75
+        var explanation = calculator.Calculate(
+            seekerLocation: loc,
+            jobLocation: loc,
+            actualSalaryPerHour: 15000m,
+            expectedSalaryMin: 30000m,
+            isMatchingCategory: false,
+            availabilityRatio: 1.0,
+            weightDistance: 1.0,
+            weightSalary: 1.0,
+            weightCategory: 1.0,
+            weightSchedule: 2.0,
+            hasPreferredCategories: false,
+            hasConfiguredSchedule: false,
+            isSeekerScheduleMissing: true
+        );
+
+        // Assert
+        Assert.False(explanation.IsScheduleApplicable);
+        Assert.True(explanation.IsSeekerScheduleMissing);
+        Assert.Equal(0.75, explanation.TotalScore);
+        Assert.DoesNotContain(explanation.Highlights, h => h.Contains("lịch nhận việc"));
+    }
 }

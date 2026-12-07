@@ -231,9 +231,12 @@ export function HomeStyleJobCard({
         )}
 
         {job.explanation && (() => {
+          const isProject = normalizeJobType(job.jobType) === 3
           const isDistApplicable = job.explanation.isDistanceApplicable !== false && !job.isRemote
-          const isSchedApplicable = job.explanation.isScheduleApplicable !== false && normalizeJobType(job.jobType) !== 3
+          const isSchedApplicable = job.explanation.isScheduleApplicable !== false && !isProject
           const isSalApplicable = job.explanation.isSalaryApplicable !== false
+          const isCatApplicable = job.explanation.isCategoryApplicable !== false
+          const isSchedMissing = Boolean(job.explanation.isSeekerScheduleMissing) && !isProject
           const mutedCls = "rounded border border-dashed border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400"
           const activeCls = "rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
           return (
@@ -252,12 +255,25 @@ export function HomeStyleJobCard({
                   💰 Linh hoạt
                 </span>
               )}
-              <span className={activeCls}>🏷️ {Math.round((job.explanation.categoryScore ?? 0) * 100)}%</span>
+              {isCatApplicable ? (
+                <span className={activeCls}>🏷️ {Math.round((job.explanation.categoryScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Chưa chọn ngành ưu tiên — không tính vào trọng số điểm tổng">
+                  🏷️ Mọi ngành
+                </span>
+              )}
               {isSchedApplicable ? (
                 <span className={activeCls}>⏰ {Math.round((job.explanation.scheduleScore ?? 0) * 100)}%</span>
               ) : (
-                <span className={mutedCls} title="Dự án theo hạn chót — không tính lịch cố định vào trọng số">
-                  ⏰ Linh hoạt
+                <span
+                  className={mutedCls}
+                  title={
+                    isSchedMissing
+                      ? "Chưa thiết lập lịch mong muốn nhận việc — không tính vào trọng số điểm tổng"
+                      : "Dự án theo hạn chót — không tính lịch cố định vào trọng số"
+                  }
+                >
+                  ⏰ {isSchedMissing ? "Chưa đặt lịch" : "Linh hoạt"}
                 </span>
               )}
             </div>

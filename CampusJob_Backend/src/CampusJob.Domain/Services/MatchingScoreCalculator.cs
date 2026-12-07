@@ -11,8 +11,11 @@ public record ScoreExplanation(
     double ScheduleScore,       // Điểm lịch rảnh (1.0 = hoàn toàn không trùng lịch bận)
     List<string> Highlights,    // Các câu tóm tắt điểm nổi bật để hiển thị UI
     bool IsDistanceApplicable = true, // False nếu việc làm Online / thiếu tọa độ (W_distance = 0)
-    bool IsScheduleApplicable = true, // False nếu việc làm Dự án linh hoạt theo deadline (W_schedule = 0)
-    bool IsSalaryApplicable = true    // False nếu ứng viên chưa đặt lương kỳ vọng cho job theo giờ (W_salary = 0)
+    bool IsScheduleApplicable = true, // False nếu việc làm Dự án linh hoạt hoặc chưa thiết lập lịch nhận việc (W_schedule = 0)
+    bool IsSalaryApplicable = true,   // False nếu ứng viên chưa đặt lương kỳ vọng cho job theo giờ (W_salary = 0)
+    bool IsCategoryApplicable = true, // False nếu ứng viên chưa chọn ngành nghề yêu thích (W_category = 0)
+    bool IsSeekerLocationMissing = false, // True nếu ứng viên chưa thiết lập tọa độ nơi ở trên hồ sơ
+    bool IsSeekerScheduleMissing = false  // True nếu ứng viên chưa thiết lập lịch mong muốn nhận việc
 );
 
 public class MatchingScoreCalculator
@@ -61,7 +64,11 @@ public class MatchingScoreCalculator
         decimal? originalSalary = null,
         bool isRemote = false,
         bool isFlexibleSchedule = false,
-        bool hasLocationInfo = true)
+        bool hasLocationInfo = true,
+        bool hasPreferredCategories = true,
+        bool isSeekerLocationMissing = false,
+        bool hasConfiguredSchedule = true,
+        bool isSeekerScheduleMissing = false)
     {
         var highlights = new List<string>();
 
@@ -141,40 +148,46 @@ public class MatchingScoreCalculator
         }
 
         // 3. Tính điểm Ngành nghề
-        var categoryScore = isMatchingCategory ? 1.0 : 0.0;
-        if (isMatchingCategory)
+        // Nếu ứng viên chưa chọn ngành yêu thích (hasPreferredCategories = false), không phạt 0 điểm
+        // mà loại tiêu chí ngành khỏi trọng số theo cơ chế Dynamic Weight Re-normalization.
+        var categoryScore = hasPreferredCategories ? (isMatchingCategory ? 1.0 : 0.0) : 1.0;
+        if (hasPreferredCategories && isMatchingCategory)
         {
             highlights.Add("Đúng ngành nghề yêu thích");
         }
 
-        // 4. Điểm Lịch rảnh
-        var scheduleScore = Math.Clamp(availabilityRatio, 0.0, 1.0);
+        // 4. Điểm Lịch mong muốn nhận việc
+        // Nếu ứng viên chưa thiết lập lịch nhận việc (hasConfiguredSchedule = false) và job không phải ProjectDeadline,
+        // loại tiêu chí lịch khỏi trọng số (W_schedule = 0) để không bơm điểm ảo 100%.
+        var hasApplicableSchedule = !isFlexibleSchedule && hasConfiguredSchedule;
+        var scheduleScore = hasApplicableSchedule ? Math.Clamp(availabilityRatio, 0.0, 1.0) : 1.0;
         if (isFlexibleSchedule)
             highlights.Add("Thời gian linh hoạt theo deadline");
-        else if (scheduleScore >= 0.99)
-            highlights.Add("Khớp 100% lịch rảnh của bạn");
-        else if (scheduleScore >= 0.70)
-            highlights.Add("Khớp phần lớn thời gian rảnh");
+        else if (hasApplicableSchedule && scheduleScore >= 0.99)
+            highlights.Add("Khớp 100% lịch nhận việc của bạn");
+        else if (hasApplicableSchedule && scheduleScore >= 0.70)
+            highlights.Add("Khớp phần lớn khung giờ nhận việc");
 
         // 5. Tính điểm trung bình có trọng số theo Dynamic Weight Re-normalization:
         // Loại bỏ hoàn toàn tiêu chí không áp dụng (Remote hoặc thiếu tọa độ -> bỏ khoảng cách;
-        // ProjectDeadline -> bỏ lịch cố định; không đặt lương kỳ vọng -> bỏ tiêu chí lương)
-        // khỏi cả tử số và mẫu số để tránh bơm điểm ảo (score inflation).
+        // ProjectDeadline hoặc chưa thiết lập lịch nhận việc -> bỏ tiêu chí lịch;
+        // không đặt lương kỳ vọng -> bỏ tiêu chí lương; không chọn ngành ưu tiên -> bỏ tiêu chí ngành nghề)
+        // khỏi cả tử số và mẫu số để tránh bơm điểm ảo hoặc phạt oan.
         var hasApplicableSalary = salaryType == SalaryType.Project || (expectedSalaryMin.HasValue && expectedSalaryMin.Value > 0);
         var effectiveWeightDistance = hasApplicableDistance ? Math.Max(0.0, weightDistance) : 0.0;
-        var effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : Math.Max(0.0, weightSchedule);
+        var effectiveWeightSchedule = hasApplicableSchedule ? Math.Max(0.0, weightSchedule) : 0.0;
         var effectiveWeightSalary = hasApplicableSalary ? Math.Max(0.0, weightSalary) : 0.0;
-        var effectiveWeightCategory = Math.Max(0.0, weightCategory);
+        var effectiveWeightCategory = hasPreferredCategories ? Math.Max(0.0, weightCategory) : 0.0;
 
         var totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
         if (totalWeight <= 0)
         {
-            // Edge case: người dùng chỉ đặt trọng số > 0 cho tiêu chí không áp dụng ở job này
-            // -> fallback sang trọng số đều 1.0 cho các tiêu chí còn lại có nghĩa (tối thiểu ngành nghề)
+            // Edge case: người dùng chỉ đặt trọng số > 0 cho các tiêu chí không áp dụng ở job này
+            // -> fallback sang trọng số đều 1.0 cho các tiêu chí còn lại đang áp dụng
             effectiveWeightDistance = hasApplicableDistance ? 1.0 : 0.0;
-            effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : 1.0;
+            effectiveWeightSchedule = hasApplicableSchedule ? 1.0 : 0.0;
             effectiveWeightSalary = hasApplicableSalary ? 1.0 : 0.0;
-            effectiveWeightCategory = 1.0;
+            effectiveWeightCategory = hasPreferredCategories ? 1.0 : 0.0;
             totalWeight = effectiveWeightDistance + effectiveWeightSalary + effectiveWeightCategory + effectiveWeightSchedule;
         }
 
@@ -183,7 +196,11 @@ public class MatchingScoreCalculator
                           (categoryScore * effectiveWeightCategory) +
                           (scheduleScore * effectiveWeightSchedule);
 
-        var finalScore = Math.Round(weightedSum / totalWeight, 4);
+        // Nếu cả 4 tiêu chí đều không áp dụng (ví dụ Remote + ProjectDeadline + chưa đặt lương + chưa chọn ngành),
+        // trả điểm trung tính 0.75 thay vì chia 0 hoặc bơm 100% ảo.
+        var finalScore = totalWeight > 0
+            ? Math.Round(weightedSum / totalWeight, 4)
+            : 0.75;
 
         return new ScoreExplanation(
             TotalScore: finalScore,
@@ -193,8 +210,11 @@ public class MatchingScoreCalculator
             ScheduleScore: Math.Round(scheduleScore, 2),
             Highlights: highlights,
             IsDistanceApplicable: hasApplicableDistance,
-            IsScheduleApplicable: !isFlexibleSchedule,
-            IsSalaryApplicable: hasApplicableSalary
+            IsScheduleApplicable: hasApplicableSchedule,
+            IsSalaryApplicable: hasApplicableSalary,
+            IsCategoryApplicable: hasPreferredCategories,
+            IsSeekerLocationMissing: isSeekerLocationMissing,
+            IsSeekerScheduleMissing: isSeekerScheduleMissing
         );
     }
 

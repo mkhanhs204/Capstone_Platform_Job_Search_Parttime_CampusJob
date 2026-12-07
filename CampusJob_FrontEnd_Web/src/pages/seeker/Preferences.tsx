@@ -39,6 +39,8 @@ export default function Preferences() {
   const [alertEnabled, setAlertEnabled] = useState<boolean>(false)
   const [alertThreshold, setAlertThreshold] = useState<number>(80)
   const [currentAddress, setCurrentAddress] = useState<string | null>(null)
+  const [hasLocationCoords, setHasLocationCoords] = useState<boolean>(true)
+  const [locationLoaded, setLocationLoaded] = useState<boolean>(false)
 
   // Tính tổng số giờ nhận việc trong tuần từ Lịch cá nhân
   const availableHoursCount = useMemo(() => {
@@ -145,11 +147,16 @@ export default function Preferences() {
     jobSeekersApi
       .getMyProfile()
       .then((ws) => {
-        if (isMounted && ws?.address) {
-          setCurrentAddress(ws.address)
-        }
+        if (!isMounted) return
+        setCurrentAddress(ws?.address || null)
+        const lat = Number(ws?.location?.latitude ?? 0)
+        const lng = Number(ws?.location?.longitude ?? 0)
+        setHasLocationCoords(lat !== 0 || lng !== 0)
+        setLocationLoaded(true)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (isMounted) setLocationLoaded(true)
+      })
 
     return () => {
       isMounted = false
@@ -497,6 +504,24 @@ export default function Preferences() {
                     <span>50 km</span>
                   </div>
                 </div>
+
+                {locationLoaded && !hasLocationCoords && (
+                  <div
+                    role="status"
+                    className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900"
+                  >
+                    <p className="leading-relaxed">
+                      <strong className="font-semibold">Chưa có tọa độ vị trí nơi ở.</strong>{" "}
+                      Hệ thống hiện tạm bỏ qua tiêu chí khoảng cách và không lọc theo bán kính để tránh loại nhầm việc làm quanh bạn.
+                    </p>
+                    <a
+                      href="/account"
+                      className="shrink-0 rounded-full bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 transition"
+                    >
+                      Cập nhật vị trí ngay ↗
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
           </Card>

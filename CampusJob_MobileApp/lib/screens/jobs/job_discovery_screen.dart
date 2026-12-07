@@ -20,6 +20,7 @@ import '../../widgets/job_card.dart';
 import '../../widgets/jobs_map_view.dart';
 import '../map/job_map_explorer_screen.dart';
 import '../notifications/notifications_screen.dart';
+import '../profile/edit_account_screen.dart';
 import '../schedule/preferences_screen.dart';
 import '../schedule/weekly_schedule_screen.dart';
 import 'job_detail_screen.dart';
@@ -812,6 +813,155 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
 
                 const SizedBox(height: 12),
 
+                if (!isGuest &&
+                    _activeTab == _JobsTab.matching &&
+                    !jobProvider.isLoadingMatching &&
+                    jobProvider.matchingJobs.any((m) =>
+                        (m.explanation?.isSeekerLocationMissing ?? false) ||
+                        (m.explanation?.isSeekerScheduleMissing ?? false)))
+                  Builder(builder: (context) {
+                    final missingLoc = jobProvider.matchingJobs.any(
+                        (m) => m.explanation?.isSeekerLocationMissing ?? false);
+                    final missingSched = jobProvider.matchingJobs.any(
+                        (m) => m.explanation?.isSeekerScheduleMissing ?? false);
+                    final title = missingLoc && missingSched
+                        ? 'Chưa thiết lập vị trí và lịch mong muốn nhận việc'
+                        : missingLoc
+                            ? 'Chưa thiết lập địa chỉ & tọa độ nơi ở'
+                            : 'Chưa thiết lập lịch mong muốn nhận việc';
+                    final desc = missingLoc && missingSched
+                        ? 'Hệ thống đang tạm bỏ qua tiêu chí khoảng cách và lịch nhận việc để không chấm lệch điểm. Hoàn thiện để gợi ý sát nhu cầu hơn.'
+                        : missingLoc
+                            ? 'Hệ thống đang tạm bỏ qua tiêu chí khoảng cách để không loại nhầm việc quanh bạn. Cập nhật vị trí để gợi ý chính xác hơn.'
+                            : 'Hệ thống đang tạm bỏ qua tiêu chí lịch nhận việc để không bơm điểm ảo. Chọn khung giờ mong muốn nhận việc để gợi ý ca làm khớp nhất.';
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFFBEB),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFFDE68A)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            missingLoc
+                                ? Icons.location_off_outlined
+                                : Icons.schedule_outlined,
+                            color: const Color(0xFFB45309),
+                            size: 20,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  title,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Color(0xFF78350F),
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  desc,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    height: 1.35,
+                                    color: Color(0xFF92400E),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    if (missingLoc)
+                                      SizedBox(
+                                        height: 32,
+                                        child: ElevatedButton(
+                                          onPressed: () async {
+                                            await Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    const EditAccountScreen(),
+                                              ),
+                                            );
+                                            if (mounted) {
+                                              jobProvider.fetchMatchingJobs();
+                                            }
+                                          },
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor:
+                                                const Color(0xFFD97706),
+                                            foregroundColor: Colors.white,
+                                            elevation: 0,
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Cập nhật vị trí',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    if (missingSched)
+                                      SizedBox(
+                                        height: 32,
+                                        child: OutlinedButton(
+                                          onPressed: () async {
+                                            await Navigator.of(context).push(
+                                              MaterialPageRoute(
+                                                builder: (_) =>
+                                                    const WeeklyScheduleScreen(),
+                                              ),
+                                            );
+                                            if (mounted) {
+                                              jobProvider.fetchMatchingJobs();
+                                            }
+                                          },
+                                          style: OutlinedButton.styleFrom(
+                                            backgroundColor: Colors.white,
+                                            foregroundColor:
+                                                const Color(0xFF78350F),
+                                            side: const BorderSide(
+                                                color: Color(0xFFF59E0B)),
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 12),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                          ),
+                                          child: const Text(
+                                            'Cập nhật lịch nhận việc',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }),
+
                 // 7. NỘI DUNG DANH SÁCH / BẢN ĐỒ / TRẠNG THÁI ĐẶC BIỆT
                 if (isGuest &&
                     (_activeTab == _JobsTab.matching ||
@@ -880,7 +1030,7 @@ class _JobDiscoveryScreenState extends State<JobDiscoveryScreen> {
                     description: _activeTab == _JobsTab.saved
                         ? 'Nhấn biểu tượng lưu trên thẻ việc làm để theo dõi tại đây.'
                         : _activeTab == _JobsTab.matching
-                            ? 'Thử tải lại gợi ý hoặc điều chỉnh lịch rảnh / tiêu chí tìm việc.'
+                            ? 'Thử tải lại gợi ý hoặc điều chỉnh lịch nhận việc / tiêu chí tìm việc.'
                             : 'Thử xóa bớt bộ lọc hoặc thay đổi từ khóa tìm kiếm.',
                     buttonText: _activeTab == _JobsTab.saved
                         ? 'Khám phá việc làm'

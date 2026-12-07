@@ -1730,6 +1730,55 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               </button>
             </div>
 
+            {/* NHẮC NHỞ HOÀN THIỆN VỊ TRÍ / LỊCH NHẬN VIỆC CHO MATCHING */}
+            {activeTab === "matching" &&
+              (() => {
+                const missingLoc = matchingJobs.some((m) => m.explanation?.isSeekerLocationMissing)
+                const missingSched = matchingJobs.some((m) => m.explanation?.isSeekerScheduleMissing)
+                if (!missingLoc && !missingSched) return null
+                const title =
+                  missingLoc && missingSched
+                    ? "📍 Bạn chưa thiết lập vị trí nơi ở và lịch mong muốn nhận việc"
+                    : missingLoc
+                      ? "📍 Bạn chưa thiết lập địa chỉ & tọa độ nơi ở"
+                      : "⏰ Bạn chưa thiết lập lịch mong muốn nhận việc"
+                const desc =
+                  missingLoc && missingSched
+                    ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách và lịch nhận việc để không chấm lệch điểm. Hoàn thiện cả hai để nhận gợi ý sát nhu cầu hơn."
+                    : missingLoc
+                      ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách để không loại nhầm việc làm quanh bạn. Cập nhật vị trí để nhận gợi ý gần bạn và lọc bán kính chính xác hơn."
+                      : "Hệ thống đang tạm bỏ qua tiêu chí lịch nhận việc để không bơm điểm ảo. Chọn khung giờ mong muốn nhận việc để gợi ý ca làm khớp nhất."
+                return (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950 shadow-2xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-amber-950">{title}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-amber-900/90">{desc}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {missingLoc && (
+                        <a
+                          href="/account"
+                          className="shrink-0 rounded-full bg-amber-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-700 transition"
+                        >
+                          Cập nhật vị trí ↗
+                        </a>
+                      )}
+                      {missingSched && (
+                        <a
+                          href="/schedule"
+                          className="shrink-0 rounded-full border border-amber-400 bg-white px-4 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+                        >
+                          Cập nhật lịch nhận việc ↗
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )
+              })()}
+
             {/* BANNER LỌC TỪ THÔNG BÁO VIỆC LÀM PHÙ HỢP CAO */}
             {activeTab === "matching" && minMatchScore != null && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50 via-amber-50/70 to-purple-50/60 px-4 py-3 text-sm shadow-2xs">

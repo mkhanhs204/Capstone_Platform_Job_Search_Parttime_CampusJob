@@ -1551,7 +1551,10 @@ class _HomeJobCard extends StatelessWidget {
                           child: Text(
                             job.isRemote
                                 ? 'Online / Từ xa'
-                                : job.distanceKm != null
+                                : (job.distanceKm != null &&
+                                        (job.scoreExplanation
+                                                ?.isDistanceApplicable ??
+                                            true))
                                     ? LocationService.formatDistance(
                                         job.distanceKm)
                                     : (job.address.isNotEmpty

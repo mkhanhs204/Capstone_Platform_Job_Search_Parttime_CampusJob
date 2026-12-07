@@ -25,6 +25,7 @@ export interface JobSeekerScheduleOverviewDto {
   availableGridSlots: TimeSlotItemDto[]
   weeklySchedule: WeeklyDayScheduleDto[]
   specificBusyDates: SpecificBusyDateItemDto[]
+  hasConfiguredWeeklySchedule?: boolean
 }
 
 export interface WeeklyDayBusySlotsInput {
