@@ -4,6 +4,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Entities;
@@ -200,7 +201,18 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     generalCriterionIds),
                 CriteriaEvaluations = evaluations,
                 StatusHistory = history,
-                Review = reviewDto
+                Review = reviewDto,
+                IsReviewEligible = CandidateReviewPolicy.IsReviewEligible((app.Job ?? job).JobType, (app.Job ?? job).IsRemote),
+                ReviewDeadlineUtc = CandidateReviewPolicy.IsReviewEligible((app.Job ?? job).JobType, (app.Job ?? job).IsRemote)
+                    ? CandidateReviewPolicy.GetSubmissionDeadlineUtc(app.CompletedAtUtc)
+                    : null,
+                CanSubmitReview = CandidateReviewPolicy.CanSubmitReview(
+                    (app.Job ?? job).JobType,
+                    (app.Job ?? job).IsRemote,
+                    app.Status,
+                    app.Review is not null,
+                    app.CompletedAtUtc,
+                    nowUtc)
             };
 
             return Result<RecruiterCandidateDetailDto>.Success(detailDto);

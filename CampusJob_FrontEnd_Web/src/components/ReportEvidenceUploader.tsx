@@ -112,7 +112,7 @@ export default function ReportEvidenceUploader({
             void handleFiles(e.dataTransfer.files)
           }}
           onClick={() => !disabled && uploadingCount === 0 && inputRef.current?.click()}
-          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-4 text-center transition cursor-pointer ${
+          className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-4 py-3 text-center transition cursor-pointer ${
             dragOver
               ? "border-blue-500 bg-blue-50/70"
               : urls.length === 0
@@ -157,8 +157,8 @@ export default function ReportEvidenceUploader({
               </p>
               <p className="mt-0.5 text-[11px] text-slate-400">
                 {maxImages === 1
-                  ? "Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (không bắt buộc, tối đa 1 ảnh)"
-                  : `Ảnh chụp màn hình tin nhắn, bài đăng hoặc bằng chứng liên quan (không bắt buộc, tối đa ${maxImages} ảnh)`}
+                  ? "PNG, JPG, WEBP · tối đa 1 ảnh"
+                  : `PNG, JPG, WEBP · tối đa ${maxImages} ảnh`}
               </p>
             </>
           )}

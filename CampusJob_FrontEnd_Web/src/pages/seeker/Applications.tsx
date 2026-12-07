@@ -21,6 +21,7 @@ import {
   evaluateLiveOfferWindow,
   isConflictImpactAcknowledged,
   isOfferImpactChangedError,
+  normalizeJobType,
   offersApi,
   type ApplicationDetailDto,
   type ApplicationStatus,
@@ -35,6 +36,7 @@ import SearchClearButton from "../../components/SearchClearButton"
 import { Card, Empty, Modal, SeekerShell, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import { actions, useStore } from "../../store"
+import { navigate } from "../../routing"
 
 const PAGE_SIZE = 10
 const SAVED_PAGE_SIZE = 6
@@ -1685,6 +1687,24 @@ export default function Applications({
                     </div>
                   )}
                 </dl>
+                {detail.status === "COMPLETED" &&
+                  (detail.isRemote || normalizeJobType(detail.jobType) === 3) && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs">
+                      <span className="text-amber-950/90">
+                        Công việc Dự án / Freelance / Online áp dụng đánh giá sao từ nhà tuyển dụng.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAppId(null)
+                          navigate("/me?tab=reviews")
+                        }}
+                        className="font-semibold text-brand hover:underline cursor-pointer"
+                      >
+                        Xem đánh giá &amp; Uy tín →
+                      </button>
+                    </div>
+                  )}
               </section>
 
               {/* Cover Note */}

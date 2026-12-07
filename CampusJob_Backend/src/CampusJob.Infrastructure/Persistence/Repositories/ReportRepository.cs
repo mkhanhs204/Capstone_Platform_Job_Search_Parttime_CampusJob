@@ -558,10 +558,63 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 ReportTargetType.Post => await _context.Posts.AnyAsync(x => x.Id == id && x.UserId == userId, cancellationToken),
                 ReportTargetType.Comment => await _context.PostComments.AnyAsync(x => x.Id == id && x.UserId == userId, cancellationToken),
                 ReportTargetType.Job => await _context.Jobs.AnyAsync(x => x.Id == id && x.RecruiterId == userId, cancellationToken),
-                ReportTargetType.Review => await _context.Reviews.AnyAsync(x => x.Id == id && (x.RecruiterId == userId || x.JobSeekerId == userId), cancellationToken),
+                ReportTargetType.Review => await _context.Reviews.AnyAsync(x => x.Id == id && x.RecruiterId == userId, cancellationToken),
                 ReportTargetType.Application => await _context.Applications.AnyAsync(x => x.Id == id && x.JobSeekerId == userId, cancellationToken),
                 _ => false
             };
+        }
+
+        public async Task<bool> IsReviewSubjectAsync(long reviewId, string userId, CancellationToken cancellationToken = default)
+        {
+            if (reviewId <= 0 || string.IsNullOrWhiteSpace(userId))
+                return false;
+
+            return await _context.Reviews
+                .AsNoTracking()
+                .AnyAsync(r => r.Id == reviewId && r.JobSeekerId == userId, cancellationToken);
+        }
+
+        public async Task<bool> HasUserReportedTargetAsync(ReportTargetType targetType, string targetId, string reporterId, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(targetId) || string.IsNullOrWhiteSpace(reporterId))
+                return false;
+
+            return await _context.Reports
+                .AsNoTracking()
+                .AnyAsync(r => r.TargetType == targetType && r.TargetId == targetId && r.ReporterId == reporterId, cancellationToken);
+        }
+
+        public async Task<ReportReviewDetailDto?> GetReviewDetailAsync(long reviewId, CancellationToken cancellationToken = default)
+        {
+            if (reviewId <= 0)
+                return null;
+
+            return await (
+                from review in _context.Reviews.AsNoTracking().Where(r => r.Id == reviewId)
+                join recruiter in _context.Recruiters on review.RecruiterId equals recruiter.Id into recruiters
+                from recruiter in recruiters.DefaultIfEmpty()
+                join author in _context.Users on review.RecruiterId equals author.Id into authors
+                from author in authors.DefaultIfEmpty()
+                join candidate in _context.Users on review.JobSeekerId equals candidate.Id into candidates
+                from candidate in candidates.DefaultIfEmpty()
+                select new ReportReviewDetailDto
+                {
+                    ReviewId = review.Id,
+                    ApplicationId = review.ApplicationId,
+                    JobId = review.Application.JobId,
+                    JobTitle = review.Application.Job.Title,
+                    JobType = review.Application.Job.JobType,
+                    IsRemote = review.Application.Job.IsRemote,
+                    Rating = review.Rating,
+                    Comment = review.Comment,
+                    IsHidden = review.IsHidden,
+                    CreatedAtUtc = review.CreatedAtUtc,
+                    RecruiterId = review.RecruiterId,
+                    RecruiterName = author == null ? null : author.FullName ?? author.Username,
+                    CompanyName = recruiter == null ? null : recruiter.CompanyName,
+                    JobSeekerId = review.JobSeekerId,
+                    JobSeekerName = candidate == null ? null : candidate.FullName ?? candidate.Username
+                }).FirstOrDefaultAsync(cancellationToken);
         }
 
         public async Task EnrichTargetTitlesAsync(IReadOnlyList<ReportDto> items, CancellationToken cancellationToken = default)

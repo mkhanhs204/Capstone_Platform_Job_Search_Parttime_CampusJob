@@ -106,5 +106,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public IReadOnlyList<CandidateCriterionEvaluationDto> CriteriaEvaluations { get; init; } = Array.Empty<CandidateCriterionEvaluationDto>();
         public IReadOnlyList<ApplicationStatusHistoryItemDto> StatusHistory { get; init; } = Array.Empty<ApplicationStatusHistoryItemDto>();
         public CandidateApplicationReviewDto? Review { get; init; }
+        public bool IsReviewEligible { get; init; }
+        public DateTime? ReviewDeadlineUtc { get; init; }
+        public bool CanSubmitReview { get; init; }
     }
 }

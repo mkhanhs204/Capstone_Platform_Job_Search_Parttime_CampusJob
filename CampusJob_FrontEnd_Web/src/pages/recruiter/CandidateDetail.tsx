@@ -440,10 +440,15 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     try {
       await recruitersApi.confirmJobCompletion(jobId, applicationId)
       setActionPrompt("")
-      setActionSuccess("Đã xác nhận hoàn thành ca làm việc thành công.")
+      setActionSuccess("Đã xác nhận hoàn thành công việc thành công.")
       await fetchDetail()
-      // Tự động mở Modal Đánh giá & Chấm sao ngay sau khi hoàn thành ca
-      setShowReviewModal(true)
+      // Chỉ tự động mở Modal Đánh giá đối với công việc Online / Dự án
+      const reviewEligible = detail
+        ? (detail.isReviewEligible ?? (Boolean(detail.isRemote) || normalizeJobType(detail.jobType) === JobType.ProjectDeadline))
+        : false
+      if (reviewEligible) {
+        setShowReviewModal(true)
+      }
     } catch (e) {
       setActionError(getErrorMessage(e))
     } finally {
@@ -677,10 +682,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
     const repText = `Lịch sử uy tín trên CampusJob: hoàn thành ${
       detail.completedShiftsCount ?? 0
-    } ca, vắng mặt ${detail.noShowCount ?? 0} lần${
-      detail.averageRating
-        ? `, điểm đánh giá ★ ${detail.averageRating.toFixed(1)}/5.0 (${
-            detail.totalReviewsCount ?? 0
+    } công việc, vắng mặt ${detail.noShowCount ?? 0} lần (12 tháng gần nhất)${
+      detail.averageRating && (detail.totalReviewsCount ?? 0) >= 3
+        ? `, điểm đánh giá công việc Dự án / Freelance / Online ★ ${detail.averageRating.toFixed(1)}/5.0 (${
+            detail.totalReviewsCount
           } lượt)`
         : ""
     }.`
@@ -971,9 +976,25 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
             {/* 3 Thẻ thống kê uy tín */}
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4">
+                <span className="block text-xs font-semibold text-emerald-900/80">Công việc hoàn thành</span>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#12793a]">
+                  {detail.completedShiftsCount ?? 0} <span className="text-sm font-semibold">việc</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-emerald-900/65">Toàn thời gian</p>
+              </div>
+
+              <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-4">
+                <span className="block text-xs font-semibold text-rose-900/80">Vắng mặt (12 tháng)</span>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#b4235a]">
+                  {detail.noShowCount ?? 0} <span className="text-sm font-semibold">lần</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-rose-900/65">12 tháng gần nhất</p>
+              </div>
+
               <div className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
                 <div>
-                  <span className="block text-xs font-semibold text-amber-900/80">Điểm đánh giá</span>
+                  <span className="block text-xs font-semibold text-amber-900/80">Đánh giá (Online / Dự án)</span>
                   <div className="mt-1.5 flex items-baseline gap-2">
                     <span className="font-display text-2xl font-extrabold text-[#b88700]">
                       ★ {detail.averageRating ? detail.averageRating.toFixed(1) : "—"}
@@ -983,31 +1004,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleOpenReviewsModal()}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline focus:outline-none cursor-pointer"
-                >
-                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                  </svg>
-                  <span>Xem lịch sử nhận xét</span>
-                  <span aria-hidden="true">&rarr;</span>
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4">
-                <span className="block text-xs font-semibold text-emerald-900/80">Ca đã hoàn thành</span>
-                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#12793a]">
-                  {detail.completedShiftsCount ?? 0} <span className="text-sm font-semibold">ca</span>
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-4">
-                <span className="block text-xs font-semibold text-rose-900/80">Vắng mặt / Bỏ việc</span>
-                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#b4235a]">
-                  {detail.noShowCount ?? 0} <span className="text-sm font-semibold">lần</span>
-                </p>
+                {(detail.totalReviewsCount ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenReviewsModal()}
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline focus:outline-none cursor-pointer"
+                  >
+                    <span>Xem nhận xét</span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -1888,35 +1894,54 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     )}
                   </div>
 
-                  {/* Khối Đánh giá: Nút mở Popup hoặc Thẻ đánh giá đã gửi */}
-                  {!detail.review ? (
-                    <div className="rounded-2xl border-2 border-dashed border-[#5b34c9]/30 bg-lilac/10 p-5 text-center space-y-3">
-                      <div className="mx-auto grid size-11 place-items-center rounded-2xl bg-white text-xl text-[#b88700] shadow-sm">
-                        ★
-                      </div>
-                      <div className="space-y-1">
-                        <h5 className="font-display text-sm font-bold text-navy">
-                          Chưa đánh giá ứng viên
-                        </h5>
-                        <p className="mx-auto max-w-xs text-xs text-ink-soft leading-relaxed">
-                          Hãy dành 1 phút để chấm sao và nhận xét. Điểm số sẽ được ghi nhận vào hồ sơ
-                          uy tín của ứng viên.
+                  {/* Khối Đánh giá: Chỉ áp dụng cho việc Online / Dự án & trong hạn 14 ngày */}
+                  {!detail.review ? (() => {
+                    const reviewEligible =
+                      detail.isReviewEligible ??
+                      (Boolean(detail.isRemote) || normalizeJobType(detail.jobType) === JobType.ProjectDeadline)
+                    if (!reviewEligible) {
+                      return (
+                        <p className="flex items-start gap-1.5 px-1 text-[11.5px] leading-relaxed text-ink-soft">
+                          <span aria-hidden="true">ⓘ</span>
+                          <span>Đánh giá sao chỉ áp dụng cho công việc Dự án / Freelance / Online. Số ca hoàn thành đã được cộng vào hồ sơ uy tín.</span>
                         </p>
+                      )
+                    }
+                    const canSubmit = detail.canSubmitReview ?? true
+                    if (!canSubmit) {
+                      return (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+                          Đã quá hạn <strong>14 ngày</strong> gửi đánh giá cho công việc này.
+                        </p>
+                      )
+                    }
+                    return (
+                      <div className="rounded-2xl border border-[#5b34c9]/25 bg-lilac/10 p-4 text-center space-y-2.5">
+                        <div className="space-y-0.5">
+                          <h5 className="font-display text-sm font-bold text-navy">
+                            Đánh giá ứng viên
+                          </h5>
+                          {detail.reviewDeadlineUtc && (
+                            <p className="text-xs text-[#5b34c9] font-medium">
+                              Hạn gửi: {formatDateVi(detail.reviewDeadlineUtc)}
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            setActionError("")
+                            setRating(5)
+                            setReviewComment("")
+                            setShowReviewModal(true)
+                          }}
+                          className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-sm font-bold"
+                        >
+                          ★ Viết đánh giá
+                        </Button>
                       </div>
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          setActionError("")
-                          setRating(5)
-                          setReviewComment("")
-                          setShowReviewModal(true)
-                        }}
-                        className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-md shadow-[#5b34c9]/20 font-bold"
-                      >
-                        ★ Viết đánh giá & Chấm sao
-                      </Button>
-                    </div>
-                  ) : (
+                    )
+                  })() : (
                     <div className="rounded-2xl border border-lilac bg-white p-4 shadow-sm space-y-2.5">
                       <div className="flex items-center justify-between border-b border-rule pb-2">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-[#5b34c9]">
@@ -2017,6 +2042,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       <ReviewCandidateModal
         open={showReviewModal}
         title="Đánh giá ứng viên"
+        reviewDeadlineUtc={detail?.reviewDeadlineUtc}
         rating={rating}
         onRatingChange={setRating}
         comment={reviewComment}
@@ -2055,6 +2081,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 />
                 <div>
                   <h3 className="font-display text-base font-bold text-navy">{detail.fullName}</h3>
+                  <p className="mt-0.5 text-[11.5px] text-ink-soft">
+                    Chỉ gồm đánh giá từ công việc Dự án / Freelance / Online
+                  </p>
                 </div>
               </div>
 
@@ -2128,7 +2157,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   Chưa có đánh giá nào
                 </h4>
                 <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-ink-soft">
-                  Ứng viên này hiện chưa có phản hồi hay đánh giá nào từ các nhà tuyển dụng trên hệ thống.
+                  Ứng viên hiện chưa có đánh giá nào từ các công việc Dự án / Freelance / Online.
                 </p>
               </div>
             )}
@@ -2174,9 +2203,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 text-[11px] text-ink-soft">
-                            {rev.jobTitle}
-                          </p>
+                          {rev.isCurrentRecruiter && rev.jobTitle && (
+                            <p className="mt-0.5 text-[11px] text-ink-soft">
+                              {rev.jobTitle}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -2245,9 +2276,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           jobTitle={detail.jobTitle}
           workLabel={isProject ? "dự án" : isRecurring ? "kỳ làm việc" : "ca làm việc"}
           noteText={
-            isProject
-              ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
-              : "Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+            (detail.isReviewEligible ?? (Boolean(detail.isRemote) || isProject))
+              ? "Sau khi xác nhận hoàn thành, bạn có thể chấm sao và gửi nhận xét cho ứng viên trong vòng 14 ngày."
+              : "Số ca hoàn thành sẽ được cộng vào hồ sơ uy tín của ứng viên. Đánh giá sao chỉ áp dụng cho công việc Dự án / Freelance / Online."
           }
           submitting={submitting}
           error={actionError}

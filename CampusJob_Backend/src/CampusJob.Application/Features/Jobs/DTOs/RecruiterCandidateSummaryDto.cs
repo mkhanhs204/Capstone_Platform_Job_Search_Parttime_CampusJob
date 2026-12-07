@@ -62,6 +62,10 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public IReadOnlyList<CandidateCriterionBadgeDto> CriteriaResults { get; init; } = Array.Empty<CandidateCriterionBadgeDto>();
 
         public bool HasReview { get; init; }
+        public bool IsRemote { get; init; }
+        public bool IsReviewEligible { get; init; }
+        public DateTime? ReviewDeadlineUtc { get; init; }
+        public bool CanSubmitReview { get; init; }
     }
 
     public record CandidateCriterionBadgeDto

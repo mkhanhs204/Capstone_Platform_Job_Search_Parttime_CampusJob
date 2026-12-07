@@ -9,6 +9,7 @@ import {
   getErrorMessage,
   type ReportItemDto,
   type ReportApplicationDetailDto,
+  type ReportReviewDetailDto,
   type BackendReportStatus,
 } from "../../api"
 import { mactions, actions } from "../../store"
@@ -16,7 +17,8 @@ import { onRealtimeNotification } from "../../services/realtimeNotifications"
 
 function formatReportDateTime(iso?: string | null): string {
   if (!iso) return "—"
-  const d = new Date(iso)
+  const normalized = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : `${iso}Z`
+  const d = new Date(normalized)
   if (Number.isNaN(d.getTime())) return iso
   const hours = String(d.getHours()).padStart(2, "0")
   const minutes = String(d.getMinutes()).padStart(2, "0")
@@ -448,7 +450,7 @@ function getAvailableActions(targetType: string): string[] {
     case "COMMENT":
       return ["Xóa/ẩn bình luận vi phạm", "Cảnh cáo người bình luận"]
     case "REVIEW":
-      return ["Gỡ/ẩn đánh giá vi phạm", "Cảnh cáo người đánh giá"]
+      return ["Gỡ/ẩn đánh giá vi phạm"]
     case "APPLICATION":
       return ["Chặn tài khoản ứng viên", "Cảnh cáo ứng viên"]
     default:
@@ -630,6 +632,8 @@ export default function Reports() {
     null,
   )
   const [loadingApplication, setLoadingApplication] = useState(false)
+  const [reviewDetail, setReviewDetail] = useState<ReportReviewDetailDto | null>(null)
+  const [loadingReview, setLoadingReview] = useState(false)
   const [previewEvidenceUrl, setPreviewEvidenceUrl] = useState<string | null>(null)
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false)
 
@@ -643,9 +647,16 @@ export default function Reports() {
     setLoading(true)
     setError("")
     try {
-      const res = await reportsApi.getReports({ limit: 50 })
-      const items = res.items || []
-      setReports(items)
+      const allItems: ReportItemDto[] = []
+      let afterId: number | undefined = undefined
+      for (let page = 0; page < 5; page++) {
+        const res = await reportsApi.getReports({ limit: 50, afterId })
+        const chunk = res.items || []
+        allItems.push(...chunk)
+        if (!res.hasMore || !res.nextAfterId) break
+        afterId = res.nextAfterId
+      }
+      setReports(allItems)
       mactions.fetchReports()
     } catch (err) {
       setError(getErrorMessage(err) || "Không thể tải dữ liệu báo cáo từ máy chủ.")
@@ -763,19 +774,34 @@ export default function Reports() {
     }
   }, [cur?.id, cur?.targetType, cur?.targetId])
 
-  // Nạp chi tiết đơn ứng tuyển khi mở modal báo cáo APPLICATION
+  // Nạp chi tiết đơn ứng tuyển hoặc đánh giá khi mở modal báo cáo APPLICATION / REVIEW
   useEffect(() => {
-    if (cur && normalizeReportTargetType(cur.targetType) === "APPLICATION") {
+    const normTarget = cur ? normalizeReportTargetType(cur.targetType) : null
+    if (cur && normTarget === "APPLICATION") {
       setLoadingApplication(true)
       setApplicationDetail(null)
+      setReviewDetail(null)
+      setLoadingReview(false)
       reportsApi
         .getReportById(cur.id)
         .then((res) => setApplicationDetail(res.applicationDetail ?? null))
         .catch(() => setApplicationDetail(null))
         .finally(() => setLoadingApplication(false))
+    } else if (cur && normTarget === "REVIEW") {
+      setLoadingReview(true)
+      setReviewDetail(null)
+      setApplicationDetail(null)
+      setLoadingApplication(false)
+      reportsApi
+        .getReportById(cur.id)
+        .then((res) => setReviewDetail(res.reviewDetail ?? null))
+        .catch(() => setReviewDetail(null))
+        .finally(() => setLoadingReview(false))
     } else {
       setApplicationDetail(null)
       setLoadingApplication(false)
+      setReviewDetail(null)
+      setLoadingReview(false)
     }
   }, [cur?.id, cur?.targetType])
 
@@ -1231,7 +1257,9 @@ export default function Reports() {
                 <h3 className="mt-2 text-base leading-snug font-semibold wrap-anywhere text-navy sm:text-lg">
                   {curTargetType === "COMMENT"
                     ? "Bình luận bị báo cáo"
-                    : stripHtml(cur.targetTitle) || `${curTypeLabel} #${cur.targetId}`}
+                    : curTargetType === "REVIEW"
+                      ? `Đánh giá bị khiếu nại #${cur.targetId}`
+                      : stripHtml(cur.targetTitle) || `${curTypeLabel} #${cur.targetId}`}
                 </h3>
               </div>
 
@@ -1589,6 +1617,65 @@ export default function Reports() {
                 ) : (
                   <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 text-xs text-slate-500">
                     Không tìm thấy dữ liệu chi tiết cho đơn ứng tuyển #{cur.targetId}.
+                  </div>
+                )
+              ) : curTargetType === "REVIEW" ? (
+                loadingReview ? (
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-6 text-center">
+                    <div className="inline-block size-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+                    <p className="mt-2 text-xs font-medium text-slate-500">
+                      Đang tải chi tiết đánh giá bị khiếu nại...
+                    </p>
+                  </div>
+                ) : reviewDetail ? (
+                  <div className="rounded-xl border border-fuchsia-200/80 bg-white p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {reviewDetail.companyName || reviewDetail.recruiterName || "Nhà tuyển dụng"}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          Tin tuyển dụng: <strong className="text-slate-700">{reviewDetail.jobTitle}</strong>
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Ứng viên bị đánh giá: <strong className="text-slate-700">{reviewDetail.jobSeekerName || reviewDetail.jobSeekerId}</strong>
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className="inline-flex items-center gap-0.5 text-sm font-bold">
+                          <span className="text-amber-500">{"★".repeat(reviewDetail.rating)}</span>
+                          <span className="text-slate-300">{"☆".repeat(Math.max(0, 5 - reviewDetail.rating))}</span>
+                          <span className="ml-1 text-xs font-semibold text-amber-700">({reviewDetail.rating}/5)</span>
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {formatReportDateTime(reviewDetail.createdAtUtc)}
+                        </span>
+                      </div>
+                    </div>
+                    {reviewDetail.comment ? (
+                      <blockquote className="rounded-xl border-l-4 border-fuchsia-400 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap break-words">
+                        {reviewDetail.comment}
+                      </blockquote>
+                    ) : (
+                      <p className="text-xs italic text-slate-400">(Không có nhận xét bằng lời)</p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span>
+                        Trạng thái đánh giá:{" "}
+                        {reviewDetail.isHidden ? (
+                          <strong className="text-rose-600">Đã ẩn vĩnh viễn</strong>
+                        ) : normalizeReportStatus(cur.status) === "PENDING" ||
+                          normalizeReportStatus(cur.status) === "IN_REVIEW" ? (
+                          <strong className="text-amber-700">Đang tạm ẩn (chờ duyệt)</strong>
+                        ) : (
+                          <strong className="text-emerald-700">Đang hiển thị</strong>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 text-xs text-slate-500">
+                    Không tìm thấy chi tiết đánh giá #{cur.targetId}.
                   </div>
                 )
               ) : curTargetType === "POST" ? (

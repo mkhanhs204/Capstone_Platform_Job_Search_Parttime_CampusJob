@@ -7,6 +7,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
@@ -371,7 +372,19 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     MatchedCriteriaCount = criteriaBadges.Count(badge => badge.MatchStatus == "MATCH"),
                     TotalCriteriaCount = totalJobCriteriaCount,
                     CriteriaResults = criteriaBadges,
-                    HasReview = a.Review != null
+                    HasReview = a.Review != null,
+                    IsRemote = (a.Job ?? job).IsRemote,
+                    IsReviewEligible = CandidateReviewPolicy.IsReviewEligible((a.Job ?? job).JobType, (a.Job ?? job).IsRemote),
+                    ReviewDeadlineUtc = CandidateReviewPolicy.IsReviewEligible((a.Job ?? job).JobType, (a.Job ?? job).IsRemote)
+                        ? CandidateReviewPolicy.GetSubmissionDeadlineUtc(a.CompletedAtUtc)
+                        : null,
+                    CanSubmitReview = CandidateReviewPolicy.CanSubmitReview(
+                        (a.Job ?? job).JobType,
+                        (a.Job ?? job).IsRemote,
+                        a.Status,
+                        a.Review != null,
+                        a.CompletedAtUtc,
+                        nowUtc)
                 };
             }).ToList();
 

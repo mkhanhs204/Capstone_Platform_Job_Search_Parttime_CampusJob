@@ -29,9 +29,12 @@ public class SendPostJobReviewRemindersHandlerTests
         long shiftId = 10,
         string seekerId = "seeker_1",
         string? recruiterId = "recruiter_test_1",
-        string? jobTitle = "Phục vụ quán cà phê",
+        string? jobTitle = "Trực fanpage Online",
         string? candidateFullName = "Nguyễn Văn A",
-        string? candidateUsername = "nguyenvana")
+        string? candidateUsername = "nguyenvana",
+        JobType jobType = JobType.SpecificShift,
+        bool isRemote = true,
+        DateTime? completedAtUtc = null)
     {
         Job? job = null;
         if (recruiterId != null || jobTitle != null)
@@ -40,7 +43,9 @@ public class SendPostJobReviewRemindersHandlerTests
             {
                 Id = jobId,
                 RecruiterId = recruiterId ?? string.Empty,
-                Title = jobTitle ?? string.Empty
+                Title = jobTitle ?? string.Empty,
+                JobType = jobType,
+                IsRemote = isRemote
             };
         }
 
@@ -66,10 +71,27 @@ public class SendPostJobReviewRemindersHandlerTests
             JobSeekerId = seekerId,
             Job = job,
             JobSeeker = seeker,
-            CompletedAtUtc = DateTime.UtcNow.AddHours(-2)
+            CompletedAtUtc = completedAtUtc ?? DateTime.UtcNow.AddHours(-2)
         };
         app.MoveToTestStatus(ApplicationStatus.Completed);
         return app;
+    }
+
+    [Fact]
+    public async Task HandleAsync_SkipsOfflineShiftAndExpiredWindowApplications()
+    {
+        var offlineShift = CreateCompletedApplication(1, 100, 10, "seeker_1", "recruiter_1", "Phục vụ quán cafe", jobType: JobType.SpecificShift, isRemote: false);
+        var expiredOnline = CreateCompletedApplication(2, 101, 11, "seeker_2", "recruiter_1", "Thiết kế Online", jobType: JobType.ProjectDeadline, isRemote: true, completedAtUtc: DateTime.UtcNow.AddDays(-15));
+        var eligibleProject = CreateCompletedApplication(3, 102, 12, "seeker_3", "recruiter_1", "Chụp ảnh sự kiện", jobType: JobType.ProjectDeadline, isRemote: false);
+        _appRepo.ApplicationsToReturn = new List<ApplicationEntity> { offlineShift, expiredOnline, eligibleProject };
+
+        var handler = CreateHandler();
+        var result = await handler.HandleAsync();
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(1, result.Value);
+        Assert.Single(_appRepo.AddedNotificationsWithOutbox);
+        Assert.Equal("REVIEW_REMINDER:3", _appRepo.AddedNotificationsWithOutbox[0].Outbox.EventKey);
     }
 
     // =========================================================================
@@ -113,7 +135,7 @@ public class SendPostJobReviewRemindersHandlerTests
         var (notif1, outbox1) = _appRepo.AddedNotificationsWithOutbox[0];
         Assert.Equal("recruiter_1", notif1.UserId);
         Assert.Equal("POST_JOB_REVIEW_REMINDER", notif1.NotificationType);
-        Assert.Equal("Nhắc nhở đánh giá ứng viên sau ca làm", notif1.Title);
+        Assert.Equal("Nhắc nhở đánh giá ứng viên sau khi hoàn thành", notif1.Title);
         Assert.Contains("Nguyễn Văn A", notif1.Content);
         Assert.Contains("Phục vụ quán cà phê", notif1.Content);
         Assert.False(notif1.IsRead);
@@ -180,7 +202,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobId = 100,
             JobTimeSlotId = 10,
             JobSeekerId = "seeker_uuid_999",
-            Job = new Job { Id = 100, RecruiterId = "recruiter_1", Title = "Trực quầy vé" },
+            Job = new Job { Id = 100, RecruiterId = "recruiter_1", Title = "Trực quầy vé", IsRemote = true },
             JobSeeker = null // JobSeeker navigation is null
         };
         app.MoveToTestStatus(ApplicationStatus.Completed);
@@ -203,7 +225,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobId = 100,
             JobTimeSlotId = 10,
             JobSeekerId = "seeker_fallback_id",
-            Job = new Job { Id = 100, RecruiterId = "recruiter_1", Title = "Phát tờ rơi" },
+            Job = new Job { Id = 100, RecruiterId = "recruiter_1", Title = "Phát tờ rơi", IsRemote = true },
             JobSeeker = new JobSeeker
             {
                 Id = "seeker_fallback_id",
@@ -248,7 +270,7 @@ public class SendPostJobReviewRemindersHandlerTests
             JobId = 250,
             JobTimeSlotId = 10,
             JobSeekerId = "seeker_1",
-            Job = new Job { Id = 250, RecruiterId = "recruiter_1", Title = null! },
+            Job = new Job { Id = 250, RecruiterId = "recruiter_1", Title = null!, IsRemote = true },
             JobSeeker = new JobSeeker { Id = "seeker_1", User = new User { FullName = "Huy" } }
         };
         app.MoveToTestStatus(ApplicationStatus.Completed);

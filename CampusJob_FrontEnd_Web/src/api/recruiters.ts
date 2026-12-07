@@ -565,6 +565,10 @@ export interface JobCandidateItemDto {
   totalCriteriaCount: number
   criteriaResults: CandidateCriterionBadgeDto[]
   hasReview: boolean
+  isRemote?: boolean
+  isReviewEligible?: boolean
+  reviewDeadlineUtc?: string | null
+  canSubmitReview?: boolean
 }
 
 export interface CandidateSkillItemDto {
@@ -754,6 +758,9 @@ export interface RecruiterCandidateDetailDto {
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
+  isReviewEligible?: boolean
+  reviewDeadlineUtc?: string | null
+  canSubmitReview?: boolean
 }
 
 export interface CandidateDecisionResultDto {

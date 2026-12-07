@@ -146,6 +146,52 @@ public class ReportHandlerTests
     }
 
     [Fact]
+    public async Task CreateReport_Review_RejectsNonSubjectAndDuplicateReport()
+    {
+        var nonSubjectStore = new Store { IsReviewSubject = false };
+        var cmd = new CreateReportCommand { TargetType = ReportTargetType.Review, TargetId = "42", Reason = "Sai sự thật" };
+        var exForbidden = await Assert.ThrowsAsync<AppException>(() =>
+            new CreateReportHandler(nonSubjectStore, nonSubjectStore, new()).HandleAsync(cmd, "stranger"));
+        Assert.Same(ErrorCode.ReviewReportForbidden, exForbidden.ErrorCode);
+
+        var dupStore = new Store { IsReviewSubject = true, HasUserReportedTarget = true };
+        var exDup = await Assert.ThrowsAsync<AppException>(() =>
+            new CreateReportHandler(dupStore, dupStore, new()).HandleAsync(cmd, "seeker-1"));
+        Assert.Same(ErrorCode.ReviewReportAlreadyExists, exDup.ErrorCode);
+    }
+
+    [Fact]
+    public async Task GetReportDetail_PopulatesReviewDetail_ForManager()
+    {
+        var store = new Store
+        {
+            ReviewDetailToReturn = new ReportReviewDetailDto
+            {
+                ReviewId = 42,
+                Rating = 1,
+                Comment = "Đánh giá không đúng thực tế",
+                JobTitle = "Thiết kế banner Online",
+                CompanyName = "ABC Studio"
+            }
+        };
+        store.Rows.Add(new ReportEntity
+        {
+            Id = 500,
+            ReporterId = "seeker-1",
+            TargetType = ReportTargetType.Review,
+            TargetId = "42",
+            Reason = "Sai sự thật",
+            Status = ReportStatus.Pending
+        });
+
+        var result = await new GetReportDetailHandler(store).HandleAsync(500, "manager-1", canManage: true);
+        Assert.True(result.IsSuccess);
+        Assert.NotNull(result.Value.ReviewDetail);
+        Assert.Equal(42, result.Value.ReviewDetail!.ReviewId);
+        Assert.Equal("Thiết kế banner Online", result.Value.ReviewDetail.JobTitle);
+    }
+
+    [Fact]
     public void Validator_EnforcesReasonLengthAndNormalizesInput()
     {
         var validator = new CreateReportCommandValidator();
@@ -661,8 +707,17 @@ public class ReportHandlerTests
         public CancellationToken LastModerationCreateToken { get; private set; }
         public Task<bool> TargetExistsAsync(ReportTargetType targetType, string targetId, CancellationToken cancellationToken = default) =>
             Task.FromResult(TargetExists);
+        public bool IsReviewSubject { get; set; } = true;
+        public bool HasUserReportedTarget { get; set; }
+        public ReportReviewDetailDto? ReviewDetailToReturn { get; set; }
         public Task<bool> IsTargetOwnedByUserAsync(ReportTargetType targetType, string targetId, string userId, CancellationToken cancellationToken = default) =>
             Task.FromResult(IsTargetOwnedByUser);
+        public Task<bool> IsReviewSubjectAsync(long reviewId, string userId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(IsReviewSubject);
+        public Task<bool> HasUserReportedTargetAsync(ReportTargetType targetType, string targetId, string reporterId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(HasUserReportedTarget);
+        public Task<ReportReviewDetailDto?> GetReviewDetailAsync(long reviewId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(ReviewDetailToReturn);
         public Task EnrichTargetTitlesAsync(IReadOnlyList<ReportDto> items, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task<Job?> GetJobForModerationAsync(long id, CancellationToken cancellationToken = default) =>
             Task.FromResult(TargetExists && Job.Id == id ? Job : null);
