@@ -16,12 +16,12 @@ public class CccdSecurityService : ICccdSecurityService
 
         var rawHmacSecret = !string.IsNullOrWhiteSpace(settings.HashSecretKey)
             ? settings.HashSecretKey
-            : "your-ekyc-hash-secret-key";
+            : "dev-only-ekyc-hmac-fallback";
         _hmacKey = SHA256.HashData(Encoding.UTF8.GetBytes(rawHmacSecret));
 
         var rawAesSecret = !string.IsNullOrWhiteSpace(settings.EncryptionKey)
             ? settings.EncryptionKey
-            : "your-ekyc-encryption-key";
+            : "dev-only-ekyc-aes-fallback";
         _aesKey = SHA256.HashData(Encoding.UTF8.GetBytes(rawAesSecret)); // 32 bytes (256-bit key)
     }
 

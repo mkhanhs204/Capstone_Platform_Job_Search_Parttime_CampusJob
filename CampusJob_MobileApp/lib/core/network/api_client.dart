@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart' show VoidCallback;
+import 'package:flutter/foundation.dart' show VoidCallback, kReleaseMode;
 import '../constants/api_endpoints.dart';
 import '../storage/secure_storage.dart';
 import 'api_error_messages.dart';
@@ -41,7 +41,12 @@ class ApiClient {
     try {
       final customUrl = await _storage.getBaseUrl();
       if (customUrl != null && customUrl.isNotEmpty) {
-        dio.options.baseUrl = customUrl;
+        final isLocalDevUrl = customUrl.contains('10.0.2.2') ||
+            customUrl.contains('localhost') ||
+            customUrl.contains('127.0.0.1');
+        if (!kReleaseMode || !isLocalDevUrl) {
+          dio.options.baseUrl = customUrl;
+        }
       }
     } catch (_) {}
   }
