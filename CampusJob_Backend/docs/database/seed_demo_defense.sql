@@ -12824,6 +12824,27 @@ SET
   r.contact_phone = COALESCE(NULLIF(r.contact_phone, ''), NULLIF(v.contact_phone, ''), NULLIF(u.phone_number, '')),
   r.contact_email = COALESCE(NULLIF(r.contact_email, ''), NULLIF(v.contact_email, ''), NULLIF(u.email, ''));
 
+-- Sync candidate_scoring_settings singleton added by migrations 20261206054744 & 20261207072813
+CREATE TABLE IF NOT EXISTS `candidate_scoring_settings` (
+  `id` INT NOT NULL PRIMARY KEY,
+  `required_weight` INT NOT NULL,
+  `preferred_weight` INT NOT NULL,
+  `priority_review_threshold` INT NOT NULL,
+  `enforce_required_criteria` TINYINT(1) NOT NULL,
+  `general_criterion_pass_threshold` INT NOT NULL DEFAULT 60,
+  CONSTRAINT `chk_candidate_scoring_singleton` CHECK (`id` = 1)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+INSERT INTO `candidate_scoring_settings`
+  (`id`, `required_weight`, `preferred_weight`, `priority_review_threshold`, `enforce_required_criteria`, `general_criterion_pass_threshold`)
+VALUES (1, 2, 1, 70, 1, 60)
+ON DUPLICATE KEY UPDATE
+  `required_weight` = VALUES(`required_weight`),
+  `preferred_weight` = VALUES(`preferred_weight`),
+  `priority_review_threshold` = VALUES(`priority_review_threshold`),
+  `enforce_required_criteria` = VALUES(`enforce_required_criteria`),
+  `general_criterion_pass_threshold` = VALUES(`general_criterion_pass_threshold`);
+
 COMMIT;
 
 SET SQL_SAFE_UPDATES = COALESCE(@OLD_SQL_SAFE_UPDATES, 1);
@@ -12848,4 +12869,5 @@ UNION ALL SELECT 'admin_provinces', COUNT(*) FROM admin_provinces
 UNION ALL SELECT 'admin_wards', COUNT(*) FROM admin_wards
 UNION ALL SELECT 'legacy_districts', COUNT(*) FROM legacy_districts
 UNION ALL SELECT 'ward_legacy_districts', COUNT(*) FROM ward_legacy_districts
-UNION ALL SELECT 'campuses', COUNT(*) FROM campuses;
+UNION ALL SELECT 'campuses', COUNT(*) FROM campuses
+UNION ALL SELECT 'candidate_scoring_settings', COUNT(*) FROM candidate_scoring_settings;
