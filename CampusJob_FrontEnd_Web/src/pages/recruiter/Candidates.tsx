@@ -1274,68 +1274,40 @@ export default function Candidates() {
                           </p>
 
                           {(() => {
-                            const isOnlineOrProject = Boolean(
-                              c.isReviewEligible ??
-                                (c.isRemote || candJobType === JobType.ProjectDeadline)
-                            )
                             const noShowCount = c.noShowCount ?? 0
-                            const ratingNode = (
-                              <span
-                                className={
-                                  isOnlineOrProject
-                                    ? "font-semibold text-amber-600"
-                                    : "font-medium text-amber-600/85"
-                                }
-                                title="Đánh giá từ công việc Online / Dự án"
-                              >
-                                ★ {c.averageRating ? `${c.averageRating.toFixed(1)} (${c.totalReviewsCount})` : "—"}
-                              </span>
-                            )
-                            const completedNode = (
-                              <span className="font-semibold text-emerald-700">
-                                {completedCount} hoàn thành
-                              </span>
-                            )
-                            const noShowNode = (
-                              <span
-                                className={
-                                  noShowCount > 0
-                                    ? "font-semibold text-danger"
-                                    : "text-ink-soft"
-                                }
-                                title="Số lần vắng mặt trong 12 tháng gần nhất"
-                              >
-                                {noShowCount} vắng (12t)
-                              </span>
-                            )
+                            const hasRating =
+                              c.averageRating != null && (c.totalReviewsCount ?? 0) > 0
 
                             return (
                               <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-ink-soft">
-                                {isOnlineOrProject ? (
-                                  <>
-                                    {ratingNode}
-                                    <span className="text-rule">·</span>
-                                    {completedNode}
-                                    {noShowCount > 0 && (
-                                      <>
-                                        <span className="text-rule">·</span>
-                                        {noShowNode}
-                                      </>
-                                    )}
-                                  </>
-                                ) : (
-                                  <>
-                                    {completedNode}
-                                    <span className="text-rule">·</span>
-                                    {noShowNode}
-                                    {c.averageRating != null && (
-                                      <>
-                                        <span className="text-rule">·</span>
-                                        {ratingNode}
-                                      </>
-                                    )}
-                                  </>
-                                )}
+                                <span className="font-semibold text-emerald-700">
+                                  {completedCount} hoàn thành
+                                </span>
+                                <span className="text-rule">·</span>
+                                <span
+                                  className={
+                                    noShowCount > 0
+                                      ? "font-semibold text-danger"
+                                      : "text-ink-soft"
+                                  }
+                                  title="Số lần vắng mặt trong 12 tháng gần nhất"
+                                >
+                                  {noShowCount} vắng (12t)
+                                </span>
+                                <span className="text-rule">·</span>
+                                <span
+                                  className={
+                                    hasRating
+                                      ? "font-semibold text-amber-600"
+                                      : "text-ink-soft"
+                                  }
+                                  title="Đánh giá từ công việc Online / Dự án"
+                                >
+                                  ★{" "}
+                                  {hasRating
+                                    ? `${c.averageRating!.toFixed(1)} (${c.totalReviewsCount})`
+                                    : "—"}
+                                </span>
                               </div>
                             )
                           })()}
