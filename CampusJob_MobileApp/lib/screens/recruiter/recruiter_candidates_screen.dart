@@ -1416,7 +1416,16 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                       (context, index) {
                         final group = groups[index];
                         final c = group.primary;
-                        final score = group.aiMatchPercentage;
+                        final scored = group.bestAiApplication;
+                        final notSuitable = group.applications.every((app) =>
+                            app.aiScreeningRecommendation == aiRequiredCriteriaNotMet);
+                        final score = scored?.aiScreeningRecommendation == aiRequiredCriteriaNotMet
+                            ? null
+                            : scored?.aiMatchPercentage;
+                        final needsVerification =
+                            scored?.aiScreeningRecommendation == aiNeedsVerification ||
+                            (score == null && group.applications.any((app) =>
+                                app.aiScreeningRecommendation == aiNeedsVerification));
                         final isExpanded =
                             _expandedGroupKeys.contains(group.groupKey);
                         final visibleApps = isExpanded
@@ -1520,23 +1529,75 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                         deadline: c.deadline,
                                       ),
                                     ),
-                                  if (score != null || c.totalCriteriaCount > 0)
+                                  if (notSuitable || needsVerification || score != null || c.totalCriteriaCount > 0)
                                     _MetaPill(
                                       icon: CupertinoIcons.sparkles,
-                                      text: score == null
+                                      text: notSuitable
+                                          ? 'Không phù hợp'
+                                          : needsVerification
+                                          ? 'Cần xác minh'
+                                          : score == null
                                           ? 'AI chưa có điểm'
                                           : 'AI phù hợp ${formatAiMatchPercentage(score)}',
-                                      bg: RecruiterPalette.brandSoft,
-                                      fg: RecruiterPalette.brand,
+                                      bg: notSuitable
+                                          ? RecruiterPalette.dangerSoft
+                                          : needsVerification
+                                          ? RecruiterPalette.warningSoft
+                                          : RecruiterPalette.brandSoft,
+                                      fg: notSuitable
+                                          ? RecruiterPalette.danger
+                                          : needsVerification
+                                          ? RecruiterPalette.warning
+                                          : RecruiterPalette.brand,
                                     ),
-                                  if (c.averageRating != null)
+                                  if (c.isReviewEligible) ...[
+                                    if (c.averageRating != null)
+                                      _MetaPill(
+                                        icon: CupertinoIcons.star_fill,
+                                        text:
+                                            '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
+                                        bg: RecruiterPalette.warningSoft,
+                                        fg: RecruiterPalette.ink,
+                                      ),
                                     _MetaPill(
-                                      icon: CupertinoIcons.star_fill,
-                                      text:
-                                          '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
-                                      bg: RecruiterPalette.warningSoft,
-                                      fg: RecruiterPalette.ink,
+                                      icon: CupertinoIcons.checkmark_seal_fill,
+                                      text: '${c.completedShiftsCount} hoàn thành',
+                                      bg: const Color(0xFFECFDF5),
+                                      fg: const Color(0xFF047857),
                                     ),
+                                    if (c.noShowCount > 0)
+                                      _MetaPill(
+                                        icon: CupertinoIcons.exclamationmark_triangle_fill,
+                                        text: '${c.noShowCount} vắng (12t)',
+                                        bg: RecruiterPalette.dangerSoft,
+                                        fg: RecruiterPalette.danger,
+                                      ),
+                                  ] else ...[
+                                    _MetaPill(
+                                      icon: CupertinoIcons.checkmark_seal_fill,
+                                      text: '${c.completedShiftsCount} hoàn thành',
+                                      bg: const Color(0xFFECFDF5),
+                                      fg: const Color(0xFF047857),
+                                    ),
+                                    _MetaPill(
+                                      icon: CupertinoIcons.clock,
+                                      text: '${c.noShowCount} vắng (12t)',
+                                      bg: c.noShowCount > 0
+                                          ? RecruiterPalette.dangerSoft
+                                          : AppColors.snow,
+                                      fg: c.noShowCount > 0
+                                          ? RecruiterPalette.danger
+                                          : AppColors.textSecondary,
+                                    ),
+                                    if (c.averageRating != null)
+                                      _MetaPill(
+                                        icon: CupertinoIcons.star_fill,
+                                        text:
+                                            '${c.averageRating!.toStringAsFixed(1)} (${c.totalReviewsCount})',
+                                        bg: RecruiterPalette.warningSoft,
+                                        fg: RecruiterPalette.ink,
+                                      ),
+                                  ],
                                 ],
                               ),
                               if (group.isMultiShift) ...[

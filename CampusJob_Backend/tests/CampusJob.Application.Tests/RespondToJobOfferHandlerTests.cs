@@ -51,6 +51,52 @@ public sealed class RespondToJobOfferHandlerTests
     }
 
     [Fact]
+    public async Task ConfirmAsync_WhenJobIsRejectedByManager_ThrowsJobNoLongerAcceptingOffers()
+    {
+        var offered = CreateOfferedApplication(JobStatus.Open, isHidden: true);
+        offered.Job.ManagerModerationStatus = JobManagerModerationStatus.Rejected;
+        var store = new Store(offered);
+        var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion));
+
+        Assert.Equal(ErrorCode.JobNoLongerAcceptingOffers, ex.ErrorCode);
+        Assert.Equal(ApplicationStatus.Offered, store.OfferedApp.Status);
+        Assert.Equal(0, store.Commits);
+    }
+
+    [Fact]
+    public async Task ConfirmAsync_WhenJobIsRejectedByAi_ThrowsJobNoLongerAcceptingOffers()
+    {
+        var offered = CreateOfferedApplication(JobStatus.Open, isHidden: true);
+        offered.Job.AiModerationStatus = JobAiModerationStatus.Rejected;
+        var store = new Store(offered);
+        var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion));
+
+        Assert.Equal(ErrorCode.JobNoLongerAcceptingOffers, ex.ErrorCode);
+        Assert.Equal(0, store.Commits);
+    }
+
+    [Fact]
+    public async Task ConfirmAsync_WhenOpenJobHasExpiredByTimestamp_ThrowsJobNoLongerAcceptingOffers()
+    {
+        var offered = CreateOfferedApplication(JobStatus.Open, isHidden: false);
+        offered.Job.ExpiredAtUtc = NowUtc.AddMinutes(-1);
+        var store = new Store(offered);
+        var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
+
+        var ex = await Assert.ThrowsAsync<AppException>(() =>
+            store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion));
+
+        Assert.Equal(ErrorCode.JobNoLongerAcceptingOffers, ex.ErrorCode);
+        Assert.Equal(0, store.Commits);
+    }
+
+    [Fact]
     public async Task DeclineAsync_WhenJobIsClosed_StillSucceeds()
     {
         var store = new Store(CreateOfferedApplication(JobStatus.Closed, isHidden: false));

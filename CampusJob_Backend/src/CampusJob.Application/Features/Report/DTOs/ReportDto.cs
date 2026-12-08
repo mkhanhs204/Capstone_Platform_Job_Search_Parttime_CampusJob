@@ -24,6 +24,26 @@ public sealed class ReportDto
     public string? ResolvedBy { get; set; }
     public DateTime? ResolvedAtUtc { get; set; }
     public ReportApplicationDetailDto? ApplicationDetail { get; set; }
+    public ReportReviewDetailDto? ReviewDetail { get; set; }
+}
+
+public sealed class ReportReviewDetailDto
+{
+    public long ReviewId { get; set; }
+    public long ApplicationId { get; set; }
+    public long JobId { get; set; }
+    public string JobTitle { get; set; } = string.Empty;
+    public JobType JobType { get; set; }
+    public bool IsRemote { get; set; }
+    public int Rating { get; set; }
+    public string? Comment { get; set; }
+    public bool IsHidden { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public string RecruiterId { get; set; } = string.Empty;
+    public string? RecruiterName { get; set; }
+    public string? CompanyName { get; set; }
+    public string JobSeekerId { get; set; } = string.Empty;
+    public string? JobSeekerName { get; set; }
 }
 
 public sealed class ReportApplicationDetailDto

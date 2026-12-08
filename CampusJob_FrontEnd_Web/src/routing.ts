@@ -98,7 +98,7 @@ export function adminLoginDestination(next: string | null): string {
     next,
     /^a(?=\/|\?|$)/,
     "admin",
-    /^admin(?:\/(?:users|moderation|logs|reports|backups|notifications|account))?$/,
+    /^admin(?:\/(?:users|moderation|candidate-scoring|logs|reports|backups|notifications|account))?$/,
     "/",
   )
 }

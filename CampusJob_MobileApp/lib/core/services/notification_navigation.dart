@@ -4,6 +4,7 @@ import '../../models/notification_model.dart';
 import '../../screens/jobs/job_detail_screen.dart';
 import '../../screens/jobs/job_discovery_screen.dart';
 import '../../screens/notifications/notifications_screen.dart';
+import '../../screens/profile/profile_workspace_screen.dart';
 import '../../screens/recruiter/recruiter_candidates_screen.dart';
 import '../../screens/recruiter/recruiter_job_detail_screen.dart';
 
@@ -22,6 +23,8 @@ class NotificationNavigationHelper {
         if (notification.payload != null) ...notification.payload!,
         if (notification.targetUrl != null) 'targetUrl': notification.targetUrl,
         if (notification.type != null) 'notificationType': notification.type,
+        if (notification.title.isNotEmpty) 'title': notification.title,
+        if (notification.content.isNotEmpty) 'content': notification.content,
       },
       fallbackToNotifications: false,
     );
@@ -58,10 +61,30 @@ class NotificationNavigationHelper {
     if (nav == null) return;
 
     final alertMode = data['alertMode']?.toString().toLowerCase();
+    final notifType = data['notificationType']?.toString().toUpperCase() ?? '';
+    final titleLower = (data['title'] ?? '').toString().toLowerCase();
+    final contentLower = (data['content'] ?? data['body'] ?? '').toString().toLowerCase();
     final minScore = _parseInt(data['minScore']);
     final jobIds = _parseIntList(data['jobIds'] ?? data['alertJobs']);
     final jobId = _parseInt(data['jobId']);
     final targetUrl = (data['targetUrl'] ?? data['url'])?.toString() ?? '';
+
+    final isReviewReminderForRecruiter =
+        notifType == 'POST_JOB_REVIEW_REMINDER' ||
+        titleLower.contains('nhắc nhở đánh giá');
+
+    if (!isReviewReminderForRecruiter &&
+        (notifType == 'CANDIDATE_REVIEW_RECEIVED' ||
+            targetUrl.contains('tab=reviews') ||
+            titleLower.contains('đánh giá') ||
+            contentLower.contains('về đánh giá'))) {
+      nav.push(
+        MaterialPageRoute(
+          builder: (_) => const ProfileWorkspaceScreen(initialTab: 1),
+        ),
+      );
+      return;
+    }
 
     // 1. Digest (nhiều việc làm cùng vượt ngưỡng) -> Mở trang Tìm việc lọc sẵn > minScore + badge Mới
     if (alertMode == 'digest' ||

@@ -3,6 +3,13 @@ import { apiClient } from "./client"
 export type AdminRole = "ADMIN" | "MANAGER" | "RECRUITER" | "JOBSEEKER"
 export type AccountStatus = "ACTIVE" | "PENDING_VERIFICATION" | "SUSPENDED" | "BLOCKED" | "DEACTIVATED"
 export type Params = Record<string, string | number | boolean | undefined>
+export interface CandidateScoringSettings {
+  requiredWeight: number
+  preferredWeight: number
+  generalCriterionPassThreshold?: number
+  priorityReviewThreshold: number
+  enforceRequiredCriteria: boolean
+}
 export interface Page<T> {
   items: T[]
   pageNumber: number
@@ -318,6 +325,10 @@ const get = async <T>(url: string, params?: Params, signal?: AbortSignal) =>
 const userPath = (id: string) => "/users/" + encodeURIComponent(id)
 
 export const adminApi = {
+  candidateScoringSettings: (signal?: AbortSignal) =>
+    get<CandidateScoringSettings>("/admin/candidate-scoring-settings", undefined, signal),
+  updateCandidateScoringSettings: async (settings: CandidateScoringSettings) =>
+    (await apiClient.put<CandidateScoringSettings>("/admin/candidate-scoring-settings", settings)).data,
   adminReport: (params: Params, signal?: AbortSignal) =>
     get<AdminReportData>("/admin/reports", params, signal),
   dashboard: (params: Params, signal?: AbortSignal) =>

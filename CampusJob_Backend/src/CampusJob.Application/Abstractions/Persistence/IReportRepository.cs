@@ -23,6 +23,12 @@ namespace CampusJob.Application.Abstractions.Persistence
         Task EnrichTargetTitlesAsync(IReadOnlyList<ReportDto> items, CancellationToken cancellationToken = default);
         Task<ReportApplicationDetailDto?> GetApplicationDetailAsync(long applicationId, CancellationToken cancellationToken = default)
             => Task.FromResult<ReportApplicationDetailDto?>(null);
+        Task<ReportReviewDetailDto?> GetReviewDetailAsync(long reviewId, CancellationToken cancellationToken = default)
+            => Task.FromResult<ReportReviewDetailDto?>(null);
+        Task<bool> IsReviewSubjectAsync(long reviewId, string userId, CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+        Task<bool> HasUserReportedTargetAsync(ReportTargetType targetType, string targetId, string reporterId, CancellationToken cancellationToken = default)
+            => Task.FromResult(false);
 
     }
 }

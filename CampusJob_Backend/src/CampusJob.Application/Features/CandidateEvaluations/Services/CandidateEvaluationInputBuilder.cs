@@ -2,6 +2,7 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Applications;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Services;
@@ -358,12 +359,12 @@ public sealed class CandidateEvaluationInputBuilder(
         }
         if (reputationStats is { } rep)
         {
-            var ratingStr = rep.AverageRating.HasValue
-                ? $"{rep.AverageRating.Value:0.0}/5.0 sao ({rep.TotalReviews} lượt đánh giá)"
-                : "Chưa có lượt đánh giá";
-            prefRepSb.AppendLine($"- Điểm uy tín từ các nhà tuyển dụng trước: {ratingStr}");
-            prefRepSb.AppendLine($"- Số công việc / ca làm đã hoàn thành trên CampusJob: {rep.CompletedCount}");
-            prefRepSb.AppendLine($"- Số lần vắng mặt / không bàn giao công việc: {rep.NoShowCount} lần");
+            var ratingStr = rep.AverageRating.HasValue && rep.TotalReviews >= CandidateReviewPolicy.MinimumReviewsForAiScreening
+                ? $"{rep.AverageRating.Value:0.0}/5.0 sao ({rep.TotalReviews} lượt đánh giá công việc Online / Dự án)"
+                : $"Chưa đủ dữ liệu đánh giá chất lượng (hiện có {rep.TotalReviews}/{CandidateReviewPolicy.MinimumReviewsForAiScreening} lượt đánh giá tối thiểu; công việc theo ca trực tiếp không áp dụng chấm sao — không dùng điểm sao để đánh giá tiêu cực ứng viên)";
+            prefRepSb.AppendLine($"- Điểm đánh giá chất lượng công việc Online / Dự án từ nhà tuyển dụng trước: {ratingStr}");
+            prefRepSb.AppendLine($"- Số công việc đã hoàn thành trên CampusJob (toàn thời gian): {rep.CompletedCount}");
+            prefRepSb.AppendLine($"- Số lần vắng mặt ca làm (No-show) trong {CandidateReviewPolicy.NoShowRollingWindowMonths} tháng gần nhất: {rep.NoShowCount} lần");
         }
         sources.Add(new CandidateTextSource("profile:preferences-and-reputation", prefRepSb.ToString().Trim()));
 

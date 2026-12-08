@@ -508,6 +508,22 @@ public static class SchemaModelConfiguration
             });
         });
 
+        modelBuilder.Entity<CandidateScoringSettings>(builder =>
+        {
+            builder.ToTable("candidate_scoring_settings", table =>
+                table.HasCheckConstraint("chk_candidate_scoring_singleton", "id = 1"));
+            builder.HasKey(e => e.Id);
+            builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(e => e.RequiredWeight).HasColumnName("required_weight");
+            builder.Property(e => e.PreferredWeight).HasColumnName("preferred_weight");
+            builder.Property(e => e.PriorityReviewThreshold).HasColumnName("priority_review_threshold");
+            builder.Property(e => e.EnforceRequiredCriteria).HasColumnName("enforce_required_criteria");
+            builder.Property(e => e.GeneralCriterionPassThreshold)
+                .HasColumnName("general_criterion_pass_threshold")
+                .HasDefaultValue(CandidateScoringSettings.DefaultGeneralCriterionPassThreshold);
+            builder.HasData(CandidateScoringSettings.Default);
+        });
+
         modelBuilder.Entity<ApplicationCriteriaResult>(builder =>
         {
             builder.ToTable("application_criteria_results");

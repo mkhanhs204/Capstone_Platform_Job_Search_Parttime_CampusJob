@@ -44,7 +44,7 @@ public class CloseJobPostingHandler
         var nowUtc = _clock?.UtcNow ?? DateTime.UtcNow;
 
         if (job.Status != JobStatus.Open
-            || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= nowUtc))
+            || JobExpirationRules.IsExpired(job, nowUtc))
         {
             throw new AppException(ErrorCode.OnlyOpenJobCanBeClosed);
         }
@@ -66,6 +66,7 @@ public class CloseJobPostingHandler
                 throw new AppException(ErrorCode.CannotCloseJobWithActiveOffers);
 
             job.Status = JobStatus.Closed;
+            job.IsHidden = false;
             await _jobRepository.UpdateAsync(job, cancellationToken);
             await _unitOfWork.CommitTransactionAsync(cancellationToken);
         }

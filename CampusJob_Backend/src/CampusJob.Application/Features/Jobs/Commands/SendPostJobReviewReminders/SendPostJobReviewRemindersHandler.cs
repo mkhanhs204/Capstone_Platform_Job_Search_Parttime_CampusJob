@@ -1,5 +1,6 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
@@ -36,6 +37,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminder
                 var job = app.Job;
                 if (job is null || string.IsNullOrWhiteSpace(job.RecruiterId))
                     continue;
+                if (!CandidateReviewPolicy.IsReviewEligible(job.JobType, job.IsRemote) ||
+                    !CandidateReviewPolicy.IsWithinSubmissionWindow(app.CompletedAtUtc, nowUtc))
+                    continue;
 
                 var recruiterId = job.RecruiterId;
                 var candidateName = app.JobSeeker?.User?.FullName
@@ -46,8 +50,8 @@ namespace CampusJob.Application.Features.Jobs.Commands.SendPostJobReviewReminder
                 {
                     UserId = recruiterId,
                     NotificationType = "POST_JOB_REVIEW_REMINDER",
-                    Title = "Nhắc nhở đánh giá ứng viên sau ca làm",
-                    Content = $"Ứng viên '{candidateName}' đã hoàn thành ca làm việc cho tin '{jobTitle}'. Hãy dành ít giây chấm sao và nhận xét ứng viên nhé!",
+                    Title = "Nhắc nhở đánh giá ứng viên sau khi hoàn thành",
+                    Content = $"Ứng viên '{candidateName}' đã hoàn thành công việc '{jobTitle}'. Bạn có 14 ngày để chấm sao và gửi nhận xét đánh giá ứng viên.",
                     IsRead = false,
                     CreatedAtUtc = nowUtc
                 };

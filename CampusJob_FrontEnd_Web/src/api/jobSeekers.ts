@@ -365,4 +365,61 @@ export const jobSeekersApi = {
     )
     return data
   },
+
+  /**
+   * Xem danh sách đánh giá từ Nhà tuyển dụng & chỉ số uy tín của JobSeeker hiện tại
+   */
+  async getMyReviews(params?: {
+    pageNumber?: number
+    pageSize?: number
+    statusFilter?: "ALL" | "VISIBLE" | "DISPUTED" | "HIDDEN"
+  }): Promise<MyReviewsResponseDto> {
+    const { data } = await apiClient.get<MyReviewsResponseDto>("/job-seekers/me/reviews", {
+      params: {
+        pageNumber: params?.pageNumber ?? 1,
+        pageSize: params?.pageSize ?? 20,
+        statusFilter: params?.statusFilter ?? "ALL",
+      },
+    })
+    return data
+  },
+}
+
+export interface MyReviewsSummaryDto {
+  averageRating?: number | null
+  totalReviewsCount: number
+  isEligibleForAiScreening: boolean
+  completedCountAllTime: number
+  noShowCountLast12Months: number
+  visibleCount: number
+  disputedCount: number
+  hiddenCount: number
+}
+
+export interface MyReviewItemDto {
+  reviewId: number
+  applicationId: number
+  jobId: number
+  jobTitle: string
+  jobType: number | string
+  isRemote: boolean
+  companyName: string
+  companyLogoUrl?: string | null
+  isCompanyVerified: boolean
+  rating: number
+  comment?: string | null
+  createdAtUtc: string
+  isHidden: boolean
+  disputeStatus: "NONE" | "PENDING" | "IN_REVIEW" | "REJECTED" | "RESOLVED"
+  disputeReportId?: number | null
+  disputeResolutionNote?: string | null
+  canReport: boolean
+}
+
+export interface MyReviewsResponseDto {
+  summary: MyReviewsSummaryDto
+  pageNumber: number
+  pageSize: number
+  hasMore: boolean
+  items: MyReviewItemDto[]
 }

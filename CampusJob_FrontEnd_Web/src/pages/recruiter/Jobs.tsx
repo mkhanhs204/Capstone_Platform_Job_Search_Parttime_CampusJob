@@ -874,7 +874,14 @@ export default function RJobs() {
                           <span className={`size-1.5 rounded-full ${statusDotClass}`} aria-hidden="true" />
                           <span>{primaryBadge[0]}</span>
                         </span>
-                        {p.isHidden && !isChangesRequested && !isMgrPending && !isMgrRejected && (
+                        {p.isHidden &&
+                          normStatus === "Open" &&
+                          !isExpired &&
+                          !isChangesRequested &&
+                          !isMgrPending &&
+                          !isMgrRejected &&
+                          !isAiScanning &&
+                          !isAiRejected && (
                           <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
                             Đang ẩn
                           </span>

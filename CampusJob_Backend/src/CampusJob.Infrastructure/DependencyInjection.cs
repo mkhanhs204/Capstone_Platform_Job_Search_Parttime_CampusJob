@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<IJobLocationAuditService, JobLocationAuditService>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<ICandidateScoringSettingsRepository, CandidateScoringSettingsRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
         services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
         services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();

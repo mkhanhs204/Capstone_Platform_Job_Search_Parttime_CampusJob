@@ -5,22 +5,23 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Services;
 
 public static class CandidateMatchPercentage
 {
-    public const int RequiredWeight = 2;
-    public const int PreferredWeight = 1;
-    public const decimal PriorityReviewThreshold = 70m;
-
-    public static int GetWeight(bool isRequired) => isRequired ? RequiredWeight : PreferredWeight;
-
     public static decimal GetCriterionPercentage(ApplicationCriteriaResult result) =>
         result.MatchPercentage ?? (result.MatchStatus == CriteriaMatchStatus.Match ? 100m : 0m);
 
     public static decimal? Calculate(
         AiScreeningTaskStatus? screeningStatus,
         ICollection<JobCandidateCriterion> criteria,
-        IReadOnlyDictionary<long, ApplicationCriteriaResult> resultsByCriterionId)
+        IReadOnlyDictionary<long, ApplicationCriteriaResult> resultsByCriterionId,
+        CandidateScoringSettings? settings = null,
+        IReadOnlyCollection<long>? generalCriterionIds = null)
     {
         if (screeningStatus != AiScreeningTaskStatus.Completed || criteria.Count == 0)
             return null;
+
+        settings ??= CandidateScoringSettings.Default;
+        if (settings.EnforceRequiredCriteria && HasRequiredFailure(
+            criteria, resultsByCriterionId, generalCriterionIds, settings.GeneralCriterionPassThreshold))
+            return 0m;
 
         decimal weightedTotal = 0;
         var totalWeight = 0;
@@ -29,7 +30,7 @@ public static class CandidateMatchPercentage
             if (!resultsByCriterionId.TryGetValue(criterion.Id, out var result))
                 return null;
 
-            var weight = GetWeight(criterion.IsRequired);
+            var weight = settings.GetWeight(criterion.IsRequired);
             weightedTotal += GetCriterionPercentage(result) * weight;
             totalWeight += weight;
         }
@@ -38,24 +39,40 @@ public static class CandidateMatchPercentage
     }
 
     public static string? GetRecommendation(
+        AiScreeningTaskStatus? screeningStatus,
         decimal? matchPercentage,
         IEnumerable<JobCandidateCriterion> criteria,
-        IReadOnlyDictionary<long, ApplicationCriteriaResult> resultsByCriterionId)
+        IReadOnlyDictionary<long, ApplicationCriteriaResult> resultsByCriterionId,
+        CandidateScoringSettings? settings = null,
+        IReadOnlyCollection<long>? generalCriterionIds = null)
     {
+        if (screeningStatus != AiScreeningTaskStatus.Completed)
+            return null;
+
+        settings ??= CandidateScoringSettings.Default;
+        if (settings.EnforceRequiredCriteria && HasRequiredFailure(
+            criteria, resultsByCriterionId, generalCriterionIds, settings.GeneralCriterionPassThreshold))
+            return "REQUIRED_CRITERIA_NOT_MET";
+
+        if (criteria.Any(criterion => criterion.IsRequired &&
+            resultsByCriterionId.GetValueOrDefault(criterion.Id)?.MatchStatus is not
+                (CriteriaMatchStatus.Match or CriteriaMatchStatus.NoMatch)))
+            return "NEEDS_VERIFICATION";
+
         if (!matchPercentage.HasValue)
             return null;
 
-        var requiredStatuses = criteria
-            .Where(criterion => criterion.IsRequired)
-            .Select(criterion => resultsByCriterionId.GetValueOrDefault(criterion.Id)?.MatchStatus)
-            .ToArray();
-
-        if (requiredStatuses.Contains(CriteriaMatchStatus.NoMatch))
-            return "REQUIRED_CRITERIA_NOT_MET";
-
-        if (requiredStatuses.Any(status => status != CriteriaMatchStatus.Match))
-            return "NEEDS_VERIFICATION";
-
-        return matchPercentage.Value >= PriorityReviewThreshold ? "PRIORITY_REVIEW" : "REVIEW";
+        return matchPercentage.Value >= settings.PriorityReviewThreshold ? "PRIORITY_REVIEW" : "REVIEW";
     }
+
+    private static bool HasRequiredFailure(
+        IEnumerable<JobCandidateCriterion> criteria,
+        IReadOnlyDictionary<long, ApplicationCriteriaResult> resultsByCriterionId,
+        IReadOnlyCollection<long>? generalCriterionIds,
+        int generalCriterionPassThreshold) =>
+        criteria.Any(criterion => criterion.IsRequired &&
+            resultsByCriterionId.TryGetValue(criterion.Id, out var result) &&
+            CandidateScoringRules.GetCriterionMatchStatus(
+                result, generalCriterionIds?.Contains(criterion.Id) == true,
+                generalCriterionPassThreshold) == CriteriaMatchStatus.NoMatch);
 }

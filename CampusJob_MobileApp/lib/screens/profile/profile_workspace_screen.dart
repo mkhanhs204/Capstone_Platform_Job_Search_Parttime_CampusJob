@@ -13,6 +13,7 @@ import '../../providers/profile_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/report_dialog.dart';
 
 /// Không gian Hồ sơ năng lực Sinh viên (4 tab đồng bộ seeker/Me.tsx trên Web App)
 class ProfileWorkspaceScreen extends StatefulWidget {
@@ -520,7 +521,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
 
     return DefaultTabController(
       initialIndex: widget.initialTab,
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Hồ sơ năng lực'),
@@ -530,7 +531,8 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
             unselectedLabelColor: AppColors.textSecondary,
             indicatorColor: AppColors.primary,
             tabs: [
-              Tab(text: 'Tổng quan & Đánh giá'),
+              Tab(text: 'Giới thiệu'),
+              Tab(text: 'Uy tín & Đánh giá'),
               Tab(text: 'Kỹ năng & Kinh nghiệm'),
               Tab(text: 'CV & Portfolio'),
               Tab(text: 'Xem trước'),
@@ -553,6 +555,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                     child: TabBarView(
                       children: [
                         _buildOverviewTab(profile, profileProvider),
+                        _buildReviewsTab(profileProvider),
                         _buildSkillsAndExpTab(profile, profileProvider),
                         _buildCvAndPortfolioTab(profile, profileProvider),
                         _buildPreviewTab(profileProvider),
@@ -619,56 +622,301 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  Widget _buildReviewsTab(ProfileProvider provider) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
         Card(
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Đánh giá từ Nhà tuyển dụng (${provider.reviews.length})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.navy,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Uy tín & Đánh giá (${provider.reviews.length})',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.navy,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Quy tắc đánh giá',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(
+                        Icons.info_outline_rounded,
+                        size: 19,
+                        color: AppColors.textSecondary,
+                      ),
+                      onPressed: () {
+                        showDialog<void>(
+                          context: context,
+                          builder: (ctx) => AlertDialog(
+                            title: const Text('Quy tắc đánh giá'),
+                            content: const Text(
+                              'Đánh giá sao chỉ áp dụng cho việc Online & Dự án (trong 14 ngày sau hoàn thành). '
+                              'Việc theo ca trực tiếp được ghi nhận qua số ca hoàn thành & vắng mặt (12 tháng). '
+                              'Bạn có thể khiếu nại đánh giá sai sự thật (1 lần/đánh giá) để tạm ẩn trong lúc QTV xác minh.',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('Đã hiểu'),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 10),
-                if (provider.reviews.isEmpty)
-                  const Text(
-                    'Chưa có đánh giá nào. Sau khi hoàn thành công việc (COMPLETED), đánh giá từ Nhà tuyển dụng sẽ hiển thị tại đây.',
-                    style:
-                        TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFA7F3D0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Hoàn thành',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF065F46),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${provider.reviewsSummary.completedCountAllTime} việc',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF047857),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF1F2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFECDD3)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Vắng (12t)',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF9F1239),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${provider.reviewsSummary.noShowCountLast12Months} lần',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFB4235A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Đánh giá',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              provider.reviewsSummary.averageRating != null
+                                  ? '★ ${provider.reviewsSummary.averageRating!.toStringAsFixed(1)} (${provider.reviewsSummary.totalReviewsCount})'
+                                  : 'Chưa có',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final item in [
+                      (
+                        'ALL',
+                        'Tất cả (${provider.reviewsSummary.visibleCount + provider.reviewsSummary.disputedCount + provider.reviewsSummary.hiddenCount})'
+                      ),
+                      (
+                        'VISIBLE',
+                        'Hiển thị (${provider.reviewsSummary.visibleCount})'
+                      ),
+                      (
+                        'DISPUTED',
+                        'Khiếu nại (${provider.reviewsSummary.disputedCount})'
+                      ),
+                      (
+                        'HIDDEN',
+                        'Đã ẩn (${provider.reviewsSummary.hiddenCount})'
+                      ),
+                    ])
+                      ChoiceChip(
+                        showCheckmark: false,
+                        label: Text(
+                          item.$2,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w600,
+                            color: provider.reviewStatusFilter == item.$1
+                                ? Colors.white
+                                : AppColors.navy,
+                          ),
+                        ),
+                        selected: provider.reviewStatusFilter == item.$1,
+                        selectedColor: AppColors.navy,
+                        backgroundColor: AppColors.snow,
+                        side: const BorderSide(color: AppColors.rule),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        onSelected: (_) {
+                          provider.fetchMyReviews(null, item.$1, false);
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (provider.isLoadingReviews && provider.reviews.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (provider.reviews.isEmpty)
+                  Text(
+                    provider.reviewStatusFilter == 'ALL'
+                        ? 'Chưa có đánh giá nào từ việc Dự án / Freelance / Online.'
+                        : 'Không có đánh giá nào thuộc trạng thái này.',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      color: AppColors.textSecondary,
+                    ),
                   )
                 else
                   ...provider.reviews.map(
-                    (rev) => Container(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: AppColors.snow,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.rule),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  rev.companyName ??
-                                      rev.recruiterName ??
-                                      rev.jobTitle,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.navy,
+                    (rev) {
+                      final statusLabel = rev.isHidden
+                          ? 'Đã ẩn bởi QTV'
+                          : rev.isDisputedActive
+                              ? 'Đang xác minh khiếu nại'
+                              : 'Đang hiển thị';
+                      final statusBg = rev.isHidden
+                          ? const Color(0xFFF1F5F9)
+                          : rev.isDisputedActive
+                              ? const Color(0xFFFEF3C7)
+                              : const Color(0xFFECFDF5);
+                      final statusFg = rev.isHidden
+                          ? const Color(0xFF475569)
+                          : rev.isDisputedActive
+                              ? const Color(0xFF92400E)
+                              : const Color(0xFF047857);
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: rev.isHidden ? const Color(0xFFF8FAFC) : AppColors.snow,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.rule),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    rev.companyName ??
+                                        rev.recruiterName ??
+                                        rev.jobTitle,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.navy,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Row(
-                                children: List.generate(
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(
+                                    color: statusBg,
+                                    borderRadius: BorderRadius.circular(99),
+                                  ),
+                                  child: Text(
+                                    statusLabel,
+                                    style: TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: statusFg,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            Row(
+                              children: [
+                                ...List.generate(
                                   5,
                                   (i) => Icon(
                                     i < rev.rating
@@ -678,28 +926,116 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                                     color: AppColors.sunDeep,
                                   ),
                                 ),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Text(
+                                    rev.jobTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if ((rev.comment ?? '').isNotEmpty) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                rev.comment!,
+                                style: const TextStyle(fontSize: 13),
                               ),
                             ],
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            rev.jobTitle,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textMuted,
-                            ),
-                          ),
-                          if ((rev.comment ?? '').isNotEmpty) ...[
-                            const SizedBox(height: 6),
-                            Text(
-                              rev.comment!,
-                              style: const TextStyle(fontSize: 13),
-                            ),
+                            if (rev.createdAtUtc != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                DateFormatter.formatDateTime(
+                                  rev.createdAtUtc!.toIso8601String(),
+                                ),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                            if (rev.isHidden) ...[
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Không tính vào điểm uy tín',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.textMuted,
+                                ),
+                              ),
+                            ],
+                            if (rev.isDisputedActive) ...[
+                              const SizedBox(height: 4),
+                              const Text(
+                                'Đang tạm ẩn trong lúc chờ duyệt',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Color(0xFF92400E),
+                                ),
+                              ),
+                            ],
+                            if (rev.canReport) ...[
+                              const SizedBox(height: 8),
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: OutlinedButton.icon(
+                                  onPressed: () async {
+                                    await showReportDialog(
+                                      context,
+                                      targetType: 'REVIEW',
+                                      targetId: '${rev.id}',
+                                      targetLabel:
+                                          '${rev.companyName ?? 'Nhà tuyển dụng'} · ★ ${rev.rating}/5 (${rev.jobTitle})',
+                                    );
+                                    if (!mounted) return;
+                                    await provider.fetchMyReviews(
+                                      null,
+                                      provider.reviewStatusFilter,
+                                      false,
+                                    );
+                                  },
+                                  icon: const Icon(Icons.flag_outlined, size: 14),
+                                  label: const Text('Khiếu nại đánh giá'),
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: AppColors.textSecondary,
+                                    side: const BorderSide(color: AppColors.rule),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 6),
+                                    textStyle: const TextStyle(
+                                        fontSize: 12, fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ],
-                        ],
+                        ),
+                      );
+                    },
+                  ),
+                if (provider.hasMoreReviews) ...[
+                  const SizedBox(height: 6),
+                  Center(
+                    child: OutlinedButton(
+                      onPressed: provider.isLoadingMoreReviews
+                          ? null
+                          : () => provider.fetchMyReviews(
+                                null,
+                                provider.reviewStatusFilter,
+                                true,
+                              ),
+                      child: Text(
+                        provider.isLoadingMoreReviews
+                            ? 'Đang tải thêm...'
+                            : 'Xem thêm đánh giá',
                       ),
                     ),
                   ),
+                ],
               ],
             ),
           ),
@@ -1245,6 +1581,113 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                     style: const TextStyle(color: AppColors.textSecondary),
                   ),
                 ],
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFECFDF5),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFA7F3D0)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Hoàn thành',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF065F46),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${provider.reviewsSummary.completedCountAllTime} việc',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFF047857),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFF1F2),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFECDD3)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Vắng (12t)',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF9F1239),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              '${provider.reviewsSummary.noShowCountLast12Months} lần',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFB4235A),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFFFBEB),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: const Color(0xFFFDE68A)),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Đánh giá',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF92400E),
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              provider.reviewsSummary.averageRating != null
+                                  ? '★ ${provider.reviewsSummary.averageRating!.toStringAsFixed(1)} (${provider.reviewsSummary.totalReviewsCount})'
+                                  : 'Chưa có',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w900,
+                                color: Color(0xFFB45309),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 if (bio.isNotEmpty) ...[
                   const Divider(height: 24),
                   const Text(

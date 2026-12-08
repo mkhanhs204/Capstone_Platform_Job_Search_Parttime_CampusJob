@@ -288,6 +288,18 @@ class _SavedJobsBodyState extends State<SavedJobsBody> {
                                   return JobCard(
                                     job: job,
                                     onTap: () {
+                                      if (job.isUnavailableSavedJob) {
+                                        ScaffoldMessenger.of(context)
+                                          ..hideCurrentSnackBar()
+                                          ..showSnackBar(
+                                            SnackBar(
+                                              content: Text(
+                                                'Tin này hiện "${job.unavailableSavedJobLabel}" và không còn nhận hồ sơ. Bạn có thể nhấn biểu tượng bookmark để bỏ lưu.',
+                                              ),
+                                            ),
+                                          );
+                                        return;
+                                      }
                                       Navigator.push(
                                         context,
                                         MaterialPageRoute(

@@ -212,6 +212,37 @@ public class CloseJobPostingHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_ShouldResetIsHiddenToFalse_WhenClosingHiddenOpenJob()
+    {
+        const string recruiterId = "recruiter_test_1";
+        _currentUser.UserId = recruiterId;
+        var existingJob = CreateSampleJob(jobId: 100, recruiterId: recruiterId, status: JobStatus.Open);
+        existingJob.IsHidden = true;
+        _jobRepo.JobToReturn = existingJob;
+
+        var result = await CreateHandler().HandleAsync(new CloseJobPostingCommand(JobId: 100));
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(JobStatus.Closed, existingJob.Status);
+        Assert.False(existingJob.IsHidden);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldThrowOnlyOpenJobCanBeClosed_WhenProjectDeadlinePassed()
+    {
+        const string recruiterId = "recruiter_test_1";
+        _currentUser.UserId = recruiterId;
+        var existingJob = CreateSampleJob(jobId: 100, recruiterId: recruiterId, status: JobStatus.Open);
+        existingJob.JobType = JobType.ProjectDeadline;
+        existingJob.Deadline = DateTime.UtcNow.AddMinutes(-10);
+        _jobRepo.JobToReturn = existingJob;
+
+        var ex = await Assert.ThrowsAsync<AppException>(() => CreateHandler().HandleAsync(new CloseJobPostingCommand(JobId: 100)));
+        Assert.Equal(ErrorCode.OnlyOpenJobCanBeClosed, ex.ErrorCode);
+        Assert.Equal(0, _jobRepo.UpdateCallCount);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldThrowAppException_WhenJobHasActiveOffers()
     {
         const string recruiterId = "recruiter_test_1";

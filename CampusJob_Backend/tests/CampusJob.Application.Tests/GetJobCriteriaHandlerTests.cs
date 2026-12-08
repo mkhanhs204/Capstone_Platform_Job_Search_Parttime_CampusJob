@@ -18,10 +18,11 @@ public class GetJobCriteriaHandlerTests
 {
     private readonly FakeCurrentUser _currentUser = new();
     private readonly FakeJobRepository _jobRepo = new();
+    private readonly CandidateScoringSettingsRepositoryStub _scoringSettingsRepository = new();
 
     private GetJobCriteriaHandler CreateHandler()
     {
-        return new GetJobCriteriaHandler(_currentUser, _jobRepo);
+        return new GetJobCriteriaHandler(_currentUser, _jobRepo, _scoringSettingsRepository);
     }
 
     private static Job CreateSampleJob(string recruiterId = "recruiter_test_1", JobStatus status = JobStatus.Open)
@@ -241,6 +242,33 @@ public class GetJobCriteriaHandlerTests
             Assert.Equal(0, c.NoMatchCount);
             Assert.Equal(0, c.UnknownCount);
         });
+    }
+
+    [Fact]
+    public async Task HandleAsync_UsesCurrentThresholdForGeneralCriterionStats()
+    {
+        var job = CreateSampleJob();
+        job.JobCandidateCriteria.Single(c => c.Id == 1).CriterionName = "Tiếng Anh";
+        job.Applications.Add(new ApplicationEntity
+        {
+            Id = 1,
+            JobId = job.Id,
+            ApplicationCriteriaResults =
+            [
+                new() { CriterionId = 1, MatchStatus = CriteriaMatchStatus.NoMatch, MatchPercentage = 50m },
+                new() { CriterionId = 2, MatchStatus = CriteriaMatchStatus.NoMatch, MatchPercentage = 50m }
+            ]
+        });
+        _jobRepo.JobToReturn = job;
+        _scoringSettingsRepository.Settings = new(GeneralCriterionPassThreshold: 10);
+
+        var result = await CreateHandler().HandleAsync(new GetJobCriteriaQuery(100));
+
+        var english = Assert.Single(result.Value.Criteria, c => c.Id == 1);
+        Assert.Equal(1, english.NoMatchCount);
+        var experience = Assert.Single(result.Value.Criteria, c => c.Id == 2);
+        Assert.Equal(1, experience.MatchedCount);
+        Assert.Equal(0, experience.NoMatchCount);
     }
 
     [Fact]
