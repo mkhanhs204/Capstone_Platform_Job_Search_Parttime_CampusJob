@@ -95,6 +95,9 @@ class ScoreExplanationDto {
   final bool isDistanceApplicable;
   final bool isScheduleApplicable;
   final bool isSalaryApplicable;
+  final bool isCategoryApplicable;
+  final bool isSeekerLocationMissing;
+  final bool isSeekerScheduleMissing;
 
   const ScoreExplanationDto({
     required this.totalScore,
@@ -106,6 +109,9 @@ class ScoreExplanationDto {
     this.isDistanceApplicable = true,
     this.isScheduleApplicable = true,
     this.isSalaryApplicable = true,
+    this.isCategoryApplicable = true,
+    this.isSeekerLocationMissing = false,
+    this.isSeekerScheduleMissing = false,
   });
 
   factory ScoreExplanationDto.fromJson(Map<String, dynamic> json) {
@@ -123,6 +129,11 @@ class ScoreExplanationDto {
       isDistanceApplicable: json['isDistanceApplicable'] as bool? ?? true,
       isScheduleApplicable: json['isScheduleApplicable'] as bool? ?? true,
       isSalaryApplicable: json['isSalaryApplicable'] as bool? ?? true,
+      isCategoryApplicable: json['isCategoryApplicable'] as bool? ?? true,
+      isSeekerLocationMissing:
+          json['isSeekerLocationMissing'] as bool? ?? false,
+      isSeekerScheduleMissing:
+          json['isSeekerScheduleMissing'] as bool? ?? false,
     );
   }
 }
