@@ -479,6 +479,7 @@ export interface JobCriterionInputDto {
 // --- Candidate Recruitment Workspace Types (Module 10 Part 1 & Part 2) ---
 
 export type JobCandidateSort = "AI_SCORE" | "NEWEST" | "OLDEST" | "RATING" | "COMPLETED"
+export type CandidateScreeningRecommendation = "PRIORITY_REVIEW" | "REVIEW" | "NEEDS_VERIFICATION" | "REQUIRED_CRITERIA_NOT_MET"
 
 export interface GetJobCandidatesQueryParams {
   jobTimeSlotId?: number
@@ -559,10 +560,15 @@ export interface JobCandidateItemDto {
   // AI Screening
   aiScreeningStatus: "PENDING" | "COMPLETED" | "FAILED" | "NOT_REQUIRED" | number | string
   aiMatchPercentage?: number | null
+  aiScreeningRecommendation?: CandidateScreeningRecommendation | null
   matchedCriteriaCount: number
   totalCriteriaCount: number
   criteriaResults: CandidateCriterionBadgeDto[]
   hasReview: boolean
+  isRemote?: boolean
+  isReviewEligible?: boolean
+  reviewDeadlineUtc?: string | null
+  canSubmitReview?: boolean
 }
 
 export interface CandidateSkillItemDto {
@@ -588,6 +594,8 @@ export interface CandidateCriterionEvaluationDto {
   matchStatus?: "MATCH" | "NO_MATCH" | "UNKNOWN" | number | string | null
   aiReason?: string | null
   evaluatedAtUtc?: string | null
+  matchPercentage?: number | null
+  weightPercentage?: number | null
   // Legacy fallback fields
   status?: string
   reason?: string | null
@@ -698,6 +706,8 @@ export interface RecruiterCandidateDetailDto {
   applicationId: number
   jobId: number
   jobTitle: string
+  jobStatus?: string | number
+  canSendOffer?: boolean
   jobTimeSlotId?: number | null
   jobRecurringShiftId?: number | null
   recurringShiftName?: string | null
@@ -746,9 +756,13 @@ export interface RecruiterCandidateDetailDto {
   portfolioMedia: CandidatePortfolioItemDto[]
   aiScreeningStatus: string | number
   aiMatchPercentage?: number | null
+  aiScreeningRecommendation?: CandidateScreeningRecommendation | null
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
+  isReviewEligible?: boolean
+  reviewDeadlineUtc?: string | null
+  canSubmitReview?: boolean
 }
 
 export interface CandidateDecisionResultDto {

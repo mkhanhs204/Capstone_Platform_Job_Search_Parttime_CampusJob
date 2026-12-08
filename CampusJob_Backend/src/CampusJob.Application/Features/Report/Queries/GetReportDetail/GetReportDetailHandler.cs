@@ -71,6 +71,12 @@ public sealed class GetReportDetailHandler(
                 dto.ApplicationDetail = detail;
             }
         }
+        else if (canManage && report.TargetType == ReportTargetType.Review &&
+                 long.TryParse(report.TargetId, NumberStyles.None, CultureInfo.InvariantCulture, out var reviewId) &&
+                 reviewId > 0)
+        {
+            dto.ReviewDetail = await reports.GetReviewDetailAsync(reviewId, cancellationToken);
+        }
 
         return Result<ReportDto>.Success(dto);
     }

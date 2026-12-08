@@ -4,6 +4,8 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.SavedJobs.DTOs;
+using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 
 namespace CampusJob.Application.Features.SavedJobs.Queries.GetMySavedJobs;
 
@@ -38,26 +40,35 @@ public class GetMySavedJobsHandler
 
         var now = DateTime.UtcNow;
 
-        var dtos = items.Select(s => new SavedJobDto(
-            s.JobId,
-            s.Job.Title,
-            s.Job.Recruiter?.CompanyName ?? string.Empty,
-            s.Job.Recruiter?.LogoUrl ?? s.Job.Recruiter?.User?.AvatarUrl,
-            s.Job.Address,
-            s.Job.Salary,
-            s.Job.Urgent,
-            s.Job.Status.ToString().ToUpperInvariant(),
-            s.Job.ExpiredAtUtc != null && s.Job.ExpiredAtUtc <= now,
-            s.SavedAtUtc,
-            s.Job.Category?.Name
-        ) {
-            JobType=s.Job.JobType,
-            IsRemote=s.Job.IsRemote,
-            Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(s.Job.Deadline),
-            SalaryType=s.Job.SalaryType,
-            IsCompanyVerified=s.Job.Recruiter?.IsVerified ?? false,
-            VerifiedEmployerType=CampusJob.Domain.Rules.RecruiterVerificationRules.ToEmployerTypeCode(s.Job.Recruiter?.VerifiedEmployerType),
-            VerificationBadgeLabel=CampusJob.Domain.Rules.RecruiterVerificationRules.GetBadgeLabel(s.Job.Recruiter?.IsVerified ?? false, s.Job.Recruiter?.VerifiedEmployerType)
+        var dtos = items.Select(s =>
+        {
+            var isExpired = s.Job.Status == JobStatus.Expired
+                || (s.Job.ExpiredAtUtc != null && s.Job.ExpiredAtUtc <= now)
+                || (s.Job.JobType == JobType.ProjectDeadline && s.Job.Deadline != null && s.Job.Deadline <= now);
+
+            return new SavedJobDto(
+                s.JobId,
+                s.Job.Title,
+                s.Job.Recruiter?.CompanyName ?? string.Empty,
+                s.Job.Recruiter?.LogoUrl ?? s.Job.Recruiter?.User?.AvatarUrl,
+                s.Job.Address,
+                s.Job.Salary,
+                s.Job.Urgent,
+                s.Job.Status.ToString().ToUpperInvariant(),
+                isExpired,
+                s.SavedAtUtc,
+                s.Job.Category?.Name
+            ) {
+                JobType=s.Job.JobType,
+                IsRemote=s.Job.IsRemote,
+                Deadline=CampusJob.Application.Features.Applications.ApplicationWorkMapping.AsUtc(s.Job.Deadline),
+                SalaryType=s.Job.SalaryType,
+                IsCompanyVerified=s.Job.Recruiter?.IsVerified ?? false,
+                VerifiedEmployerType=CampusJob.Domain.Rules.RecruiterVerificationRules.ToEmployerTypeCode(s.Job.Recruiter?.VerifiedEmployerType),
+                VerificationBadgeLabel=CampusJob.Domain.Rules.RecruiterVerificationRules.GetBadgeLabel(s.Job.Recruiter?.IsVerified ?? false, s.Job.Recruiter?.VerifiedEmployerType),
+                IsHidden=s.Job.IsHidden,
+                IsAvailable=!isExpired && JobPublicationRules.IsPublic(s.Job, now)
+            };
         }).ToList();
 
         var paginated = new PaginatedResult<SavedJobDto>(dtos, totalCount, page, pageSize);

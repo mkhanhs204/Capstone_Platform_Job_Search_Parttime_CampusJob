@@ -127,9 +127,9 @@ export default function ForRecruiters() {
   }
 
   const getPackageHref = () => {
-    if (isRecruiter) return "#/r/packages"
-    if (!user) return "#/register?as=recruiter"
-    return "#/register?as=recruiter"
+    if (isRecruiter) return "/r/packages"
+    if (!user) return "/register?as=recruiter"
+    return "/register?as=recruiter"
   }
 
   const getPackageCtaLabel = () => {
@@ -179,11 +179,11 @@ export default function ForRecruiters() {
             <div className="mt-6 flex flex-wrap items-center gap-3">
               {isRecruiter ? (
                 <>
-                  <a href="#/r" className={linkBtn("accent")}>
+                  <a href="/r" className={linkBtn("accent")}>
                     Vào Quản lý tuyển dụng
                   </a>
                   <a
-                    href="#/r/new"
+                    href="/r/new"
                     className="inline-flex items-center justify-center gap-2 rounded-full border-2 border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white transition-all hover:bg-white/20"
                   >
                     Đăng tin ngay
@@ -191,7 +191,7 @@ export default function ForRecruiters() {
                 </>
               ) : (
                 <>
-                  <a href="#/register?as=recruiter" className={linkBtn("accent")}>
+                  <a href="/register?as=recruiter" className={linkBtn("accent")}>
                     Đăng ký Nhà tuyển dụng
                   </a>
                   <button
@@ -369,7 +369,7 @@ export default function ForRecruiters() {
                     Bạn vẫn có thể đăng ký tài khoản Nhà tuyển dụng trước để sẵn sàng đăng tin khi
                     các gói được cập nhật.
                   </p>
-                  <a href="#/register?as=recruiter" className={`${linkBtn("primary")} mt-5`}>
+                  <a href="/register?as=recruiter" className={`${linkBtn("primary")} mt-5`}>
                     Đăng ký Nhà tuyển dụng
                   </a>
                 </div>
@@ -577,16 +577,16 @@ export default function ForRecruiters() {
           </div>
           <div className="flex flex-wrap gap-3">
             {isRecruiter ? (
-              <a href="#/r/packages" className={linkBtn("accent")}>
+              <a href="/r/packages" className={linkBtn("accent")}>
                 Xem gói &amp; Mua lượt
               </a>
             ) : (
               <>
-                <a href="#/register?as=recruiter" className={linkBtn("accent")}>
+                <a href="/register?as=recruiter" className={linkBtn("accent")}>
                   Đăng ký ngay
                 </a>
                 <a
-                  href="#/login"
+                  href="/login"
                   className="inline-flex items-center justify-center rounded-full border-2 border-white/25 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10"
                 >
                   Đăng nhập

@@ -49,6 +49,7 @@ import ADashboard from "./pages/admin/Dashboard"
 import AAccount from "./pages/admin/AAccount"
 
 import Backups from "./pages/admin/Backups"
+import CandidateScoring from "./pages/admin/CandidateScoring"
 
 import Logs from "./pages/admin/Logs"
 
@@ -93,7 +94,7 @@ import MAccount from "./pages/manager/Account"
 import { useStore, update, actions, ractions, mactions, aactions } from "./store"
 
 import { authApi, getErrorMessage, mapBackendRoleToFrontend } from "./api"
-import { confirmUnsavedNavigation, listenForUnsavedNavigation, navigate, normalizeAppLocation, parseAppLocation } from "./routing"
+import { confirmUnsavedNavigation, isAppUrl, listenForUnsavedNavigation, navigate, normalizeAppLocation, parseAppLocation } from "./routing"
 import { ConfirmDialog } from "./components/ConfirmDialog"
 import { RealtimeNotificationToast } from "./components/RealtimeNotificationToast"
 import { LogoutConfirmModal } from "./components/LogoutConfirmModal"
@@ -140,8 +141,8 @@ export default function App() {
       : user?.role === "manager"
         ? "/manager"
         : user?.role === "recruiter"
-          ? "#/r"
-          : "#/home"
+          ? "/r"
+          : "/home"
 
   const wrongRole =
     !!user &&
@@ -179,7 +180,7 @@ export default function App() {
         current.route === "admin" || current.route === "manager"
           ? `?next=${encodeURIComponent(current.path + (current.query ? "?" + current.query : ""))}`
           : ""
-      navigate("/#/login" + next, true, { skipUnsavedConfirmation: true })
+      navigate("/login" + next, true, { skipUnsavedConfirmation: true })
     }
 
     window.addEventListener("cjs-session-expired", expireSession)
@@ -272,7 +273,7 @@ export default function App() {
   useEffect(() => {
     if (!authReady || authError) return
 
-    if (blocked) navigate(`/#/login?next=${encodeURIComponent(s.path + (s.query ? "?" + s.query : ""))}`, true, { skipUnsavedConfirmation: true })
+    if (blocked) navigate(`/login?next=${encodeURIComponent(s.path + (s.query ? "?" + s.query : ""))}`, true, { skipUnsavedConfirmation: true })
     else if (wrongRole) navigate(home, true, { skipUnsavedConfirmation: true })
   }, [authReady, authError, blocked, wrongRole, s.path, s.query, home])
 
@@ -286,7 +287,7 @@ export default function App() {
       setS(parse())
       setPendingNavigation(null)
 
-      window.scrollTo(0, 0)
+      if (!window.location.hash) window.scrollTo(0, 0)
     }
 
     const onBrowserNavigate = (event: Event) => {
@@ -309,9 +310,7 @@ export default function App() {
       const link = event.target instanceof Element ? event.target.closest("a") : null
       if (!link || link.hasAttribute("download") || (link.target && link.target !== "_self")) return
       const url = new URL(link.href)
-      const isCurrentManaged = /^\/(admin|manager|community)(?:\/|$)/.test(window.location.pathname)
-      const isTargetManaged = /^\/(admin|manager|community)(?:\/|$)/.test(url.pathname)
-      if (url.origin !== window.location.origin || (!isCurrentManaged && !isTargetManaged && !url.hash.startsWith("#/"))) return
+      if (url.origin !== window.location.origin || !isAppUrl(url) || (url.hash && !url.hash.startsWith("#/"))) return
       event.preventDefault()
       navigate(url.pathname + url.search + url.hash)
     }
@@ -470,6 +469,10 @@ export default function App() {
 
         case "moderation":
           page = <Moderation />
+          break
+
+        case "candidate-scoring":
+          page = <CandidateScoring />
           break
 
         case "reports":

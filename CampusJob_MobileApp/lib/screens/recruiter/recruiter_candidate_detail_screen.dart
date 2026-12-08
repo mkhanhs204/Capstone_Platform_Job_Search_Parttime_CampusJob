@@ -408,9 +408,9 @@ class _RecruiterCandidateDetailScreenState
                                 Text(
                                   isLoading
                                       ? 'Đang tải đánh giá...'
-                                      : '$totalCount đánh giá từ nhà tuyển dụng',
+                                      : '$totalCount đánh giá · Dự án / Freelance / Online',
                                   style: const TextStyle(
-                                    fontSize: 12,
+                                    fontSize: 11.5,
                                     color: AppColors.textSecondary,
                                   ),
                                 ),
@@ -659,7 +659,8 @@ class _RecruiterCandidateDetailScreenState
                                                   ),
                                               ],
                                             ),
-                                            if (r.jobTitle.isNotEmpty) ...[
+                                            if (r.isCurrentRecruiter &&
+                                                r.jobTitle.isNotEmpty) ...[
                                               const SizedBox(height: 3),
                                               Row(
                                                 children: [
@@ -1284,9 +1285,9 @@ class _RecruiterCandidateDetailScreenState
               : 'Xác nhận hoàn thành công việc?',
         ),
         content: Text(
-          c.isProjectDeadline
-              ? 'Xác nhận ${c.fullName} đã bàn giao sản phẩm và hoàn thành dự án? Thao tác này không thể hoàn tác.'
-              : 'Xác nhận ${c.fullName} đã hoàn thành ca làm việc theo đúng thỏa thuận? Thao tác này không thể hoàn tác.',
+          c.isReviewEligible
+              ? 'Xác nhận ${c.fullName} đã hoàn thành công việc? Sau khi xác nhận, bạn có thể đánh giá sao trong vòng 14 ngày.'
+              : 'Xác nhận ${c.fullName} đã hoàn thành ca làm việc? Số ca hoàn thành sẽ được cộng vào hồ sơ uy tín (đánh giá sao chỉ áp dụng cho công việc Dự án / Freelance / Online).',
         ),
         actions: [
           TextButton(
@@ -1551,6 +1552,9 @@ class _RecruiterCandidateDetailScreenState
         c.status == 'NO_SHOW';
     final isPending = c.status == 'PENDING';
     final isOffered = c.status == 'OFFERED';
+    final requiredCriteriaLabel =
+        requiredCriteriaResultLabel(c.aiScreeningRecommendation);
+    final notSuitable = c.aiScreeningRecommendation == aiRequiredCriteriaNotMet;
     final genderVi = formatGenderVi(c.gender);
     final dobVi = (c.dateOfBirth != null && c.dateOfBirth!.isNotEmpty)
         ? DateFormatter.formatDate(c.dateOfBirth)
@@ -1569,6 +1573,21 @@ class _RecruiterCandidateDetailScreenState
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (requiredCriteriaLabel != null) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: _miniBadge(
+                    requiredCriteriaLabel,
+                    notSuitable
+                        ? RecruiterPalette.dangerSoft
+                        : RecruiterPalette.warningSoft,
+                    notSuitable
+                        ? RecruiterPalette.danger
+                        : RecruiterPalette.warning,
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               // Bộ chuyển ca có bảng màu trạng thái chuẩn Web
               if (!c.isProjectDeadline && _siblings.length > 1) ...[
                 Container(
@@ -2004,66 +2023,6 @@ class _RecruiterCandidateDetailScreenState
                             child: Container(
                               padding: const EdgeInsets.all(10),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFFFFBEB),
-                                borderRadius: BorderRadius.circular(12),
-                                border:
-                                    Border.all(color: const Color(0xFFFDE68A)),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Text(
-                                    'Điểm đánh giá',
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w600,
-                                      color: Color(0xFF92400E),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  Text(
-                                    '★ ${c.averageRating != null ? c.averageRating!.toStringAsFixed(1) : '—'}',
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.w900,
-                                      color: Color(0xFFB88700),
-                                    ),
-                                  ),
-                                  Text(
-                                    '(${c.totalReviewsCount} lượt)',
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  InkWell(
-                                    onTap: () => _showHistoricalReviewsSheet(c),
-                                    borderRadius: BorderRadius.circular(6),
-                                    child: const FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        'Xem nhận xét →',
-                                        maxLines: 1,
-                                        softWrap: false,
-                                        style: TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w800,
-                                          color: RecruiterPalette.brand,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
                                 color: const Color(0xFFECFDF5),
                                 borderRadius: BorderRadius.circular(12),
                                 border:
@@ -2073,7 +2032,7 @@ class _RecruiterCandidateDetailScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    'Đã hoàn thành',
+                                    'Hoàn thành',
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -2090,7 +2049,7 @@ class _RecruiterCandidateDetailScreenState
                                     ),
                                   ),
                                   const Text(
-                                    'ca làm',
+                                    'việc',
                                     style: TextStyle(
                                       fontSize: 11,
                                       color: AppColors.textSecondary,
@@ -2114,7 +2073,7 @@ class _RecruiterCandidateDetailScreenState
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   const Text(
-                                    'Vắng / Bỏ việc',
+                                    'Vắng mặt (12t)',
                                     style: TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -2137,6 +2096,79 @@ class _RecruiterCandidateDetailScreenState
                                       color: AppColors.textSecondary,
                                     ),
                                   ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFFBEB),
+                                borderRadius: BorderRadius.circular(12),
+                                border:
+                                    Border.all(color: const Color(0xFFFDE68A)),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Đánh giá sao',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: Color(0xFF92400E),
+                                    ),
+                                  ),
+                                  const Text(
+                                    'Dự án / Online',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 9.5,
+                                      color: Color(0xFFB45309),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '★ ${c.averageRating != null ? c.averageRating!.toStringAsFixed(1) : '—'}',
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w900,
+                                      color: Color(0xFFB88700),
+                                    ),
+                                  ),
+                                  Text(
+                                    '(${c.totalReviewsCount} lượt)',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                  if (c.totalReviewsCount > 0) ...[
+                                    const SizedBox(height: 6),
+                                    InkWell(
+                                      onTap: () => _showHistoricalReviewsSheet(c),
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: const FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(
+                                          'Xem nhận xét →',
+                                          maxLines: 1,
+                                          softWrap: false,
+                                          style: TextStyle(
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: RecruiterPalette.brand,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ],
                               ),
                             ),
@@ -2409,7 +2441,10 @@ class _RecruiterCandidateDetailScreenState
     final noMatch =
         c.criteriaEvaluations.where((e) => e.matchStatus == 'NO_MATCH').length;
     final unknown = (total - matched - noMatch).clamp(0, total);
-    final percentage = c.aiMatchPercentage;
+    final requiredCriteriaLabel =
+        requiredCriteriaResultLabel(c.aiScreeningRecommendation);
+    final notSuitable = c.aiScreeningRecommendation == aiRequiredCriteriaNotMet;
+    final percentage = requiredCriteriaLabel == null ? c.aiMatchPercentage : null;
     final hasAiEvaluation = total > 0 || percentage != null;
 
     return ListView(
@@ -2534,7 +2569,21 @@ class _RecruiterCandidateDetailScreenState
                                 ),
                             ],
                           ),
-                          if (percentage != null) ...[
+                          if (requiredCriteriaLabel != null) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              notSuitable
+                                  ? 'Không phù hợp do chưa đạt tiêu chí bắt buộc'
+                                  : 'Cần xác minh tiêu chí bắt buộc',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: notSuitable
+                                    ? RecruiterPalette.danger
+                                    : RecruiterPalette.warning,
+                              ),
+                            ),
+                          ] else if (percentage != null) ...[
                             const SizedBox(height: 10),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(999),
@@ -3311,7 +3360,10 @@ class _RecruiterCandidateDetailScreenState
             deadline: c.deadline,
           );
 
-    final aiMatchPercentage = c?.aiMatchPercentage;
+    final aiMatchPercentage =
+        requiredCriteriaResultLabel(c?.aiScreeningRecommendation) == null
+            ? c?.aiMatchPercentage
+            : null;
 
     return Scaffold(
       backgroundColor: RecruiterPalette.canvas,
@@ -3519,7 +3571,7 @@ class _RecruiterCandidateDetailScreenState
       bottomNavigationBar: (c != null &&
               (c.status == 'PENDING' ||
                   (c.status == 'CONFIRMED' && guard != null) ||
-                  (c.status == 'COMPLETED' && !c.hasReview)))
+                  (c.status == 'COMPLETED' && c.canSubmitReview)))
           ? Container(
               key: const Key('candidate_sticky_action_bar'),
               decoration: BoxDecoration(
@@ -3552,58 +3604,89 @@ class _RecruiterCandidateDetailScreenState
                             final isHeldByPendingOffers = isShiftFull &&
                                 c.shiftConfirmedCount < c.shiftVacancies &&
                                 c.shiftActiveOfferedCount > 0;
-                            final offerBtnLabel = isHeldByPendingOffers
+                            final cannotSendOffer = !c.canSendOffer;
+                            final offerBtnLabel = cannotSendOffer
+                                ? 'Tin đã đóng / không thể mời'
+                                : isHeldByPendingOffers
                                 ? 'Đang giữ đủ chỗ (Chờ phản hồi)'
                                 : isShiftFull
                                     ? (c.isProjectDeadline
                                         ? 'Đã đủ chỉ tiêu tuyển'
                                         : 'Ca làm đã đủ người')
                                     : 'Gửi lời mời nhận việc';
-                            return Row(
+                            return Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                OutlinedButton.icon(
-                                  onPressed: rec.isSubmitting
-                                      ? null
-                                      : _showRejectDialog,
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: AppColors.error,
-                                    side: const BorderSide(
-                                        color: AppColors.error),
+                                if (cannotSendOffer) ...[
+                                  Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
                                     padding: const EdgeInsets.symmetric(
-                                        horizontal: 14, vertical: 12),
+                                        horizontal: 10, vertical: 7),
+                                    decoration: BoxDecoration(
+                                      color: const Color(0xFFFFFBEB),
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(
+                                          color: const Color(0xFFFDE68A)),
+                                    ),
+                                    child: const Text(
+                                      'Tin tuyển dụng đã đóng, hết hạn hoặc không còn mở tuyển nên không thể gửi lời mời mới.',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: Color(0xFF92400E),
+                                      ),
+                                    ),
                                   ),
-                                  icon: const Icon(Icons.close, size: 17),
-                                  label: const Text(
-                                    'Từ chối',
-                                    maxLines: 1,
-                                    softWrap: false,
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: ElevatedButton.icon(
-                                    onPressed: rec.isSubmitting || isShiftFull
-                                        ? null
-                                        : () => _confirmAndSendOffer(c),
+                                ],
+                                Row(
+                                  children: [
+                                    OutlinedButton.icon(
+                                      onPressed: rec.isSubmitting
+                                          ? null
+                                          : _showRejectDialog,
+                                      style: OutlinedButton.styleFrom(
+                                        foregroundColor: AppColors.error,
+                                        side: const BorderSide(
+                                            color: AppColors.error),
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 14, vertical: 12),
+                                      ),
+                                      icon: const Icon(Icons.close, size: 17),
+                                      label: const Text(
+                                        'Từ chối',
+                                        maxLines: 1,
+                                        softWrap: false,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 10),
+                                    Expanded(
+                                      child: ElevatedButton.icon(
+                                        onPressed: rec.isSubmitting ||
+                                                isShiftFull ||
+                                                cannotSendOffer
+                                            ? null
+                                            : () => _confirmAndSendOffer(c),
                                     style: ElevatedButton.styleFrom(
                                       padding: const EdgeInsets.symmetric(
                                           horizontal: 12, vertical: 12),
                                     ),
-                                    icon: Icon(
-                                      isShiftFull
-                                          ? Icons.block_rounded
-                                          : Icons.send_rounded,
-                                      size: 17,
-                                    ),
-                                    label: Text(
-                                      offerBtnLabel,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
+                                      icon: Icon(
+                                        isShiftFull || cannotSendOffer
+                                            ? Icons.block_rounded
+                                            : Icons.send_rounded,
+                                        size: 17,
+                                      ),
+                                      label: Text(
+                                        offerBtnLabel,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            );
+                                ],
+                              ),
+                            ],
+                          );
                           },
                         ),
                       if (c.status == 'CONFIRMED' && guard != null) ...[
@@ -3701,7 +3784,7 @@ class _RecruiterCandidateDetailScreenState
                           ],
                         ),
                       ],
-                      if (c.status == 'COMPLETED' && !c.hasReview)
+                      if (c.status == 'COMPLETED' && c.canSubmitReview)
                         ElevatedButton.icon(
                           onPressed:
                               rec.isSubmitting ? null : _showReviewDialog,

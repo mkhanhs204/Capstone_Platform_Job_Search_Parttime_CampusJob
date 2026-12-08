@@ -228,7 +228,7 @@ public partial class MyApplicationHistoryTests
     public async Task DetailAndCv_HandlersRejectMissingIdentityBeforeReading(bool authenticated, string? id)
     {
         var user = new TestCurrentUser(authenticated, id);
-        var detail = new GetApplicationDetailHandler(null!, user);
+        var detail = new GetApplicationDetailHandler(null!, user, null!);
         var error = await Assert.ThrowsAsync<AppException>(() => detail.HandleAsync(new(5)));
         Assert.Same(ErrorCode.AuthenticationRequired, error.ErrorCode);
         var access = new GetApplicationCvAccessHandler(user, null!, _documents);

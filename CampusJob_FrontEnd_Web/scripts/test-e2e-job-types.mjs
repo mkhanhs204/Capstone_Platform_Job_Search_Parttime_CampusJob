@@ -30,7 +30,7 @@ async function runTests() {
   try {
     // 1. Login as Recruiter
     console.log('>>> [STEP 1] Logging in as recruiter@campusjob.vn...');
-    await page.goto(`${FRONTEND_URL}/#/login`, { waitUntil: 'networkidle0', timeout: 15000 });
+    await page.goto(`${FRONTEND_URL}/login`, { waitUntil: 'networkidle0', timeout: 15000 });
     
     await page.evaluate(() => {
       localStorage.clear();
@@ -43,12 +43,12 @@ async function runTests() {
     await page.type('input[placeholder="Nhập mật khẩu"]', 'Password@123', { delay: 15 });
     await page.click('button[type="submit"]');
 
-    await page.waitForFunction(() => window.location.hash !== '#/login', { timeout: 10000 });
-    console.log('    Login successful. Current hash:', await page.evaluate(() => window.location.hash));
+    await page.waitForFunction(() => window.location.pathname !== '/login', { timeout: 10000 });
+    console.log('    Login successful. Current path:', await page.evaluate(() => window.location.pathname));
 
-    // 2. Navigate to Jobs List (#/r/jobs)
-    console.log('>>> [STEP 2] Testing Recruiter Jobs List (#/r/jobs)...');
-    await page.goto(`${FRONTEND_URL}/#/r/jobs`, { waitUntil: 'networkidle0', timeout: 15000 });
+    // 2. Navigate to Jobs List (/r/jobs)
+    console.log('>>> [STEP 2] Testing Recruiter Jobs List (/r/jobs)...');
+    await page.goto(`${FRONTEND_URL}/r/jobs`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1500));
 
     const shot1 = path.join(ARTIFACTS_DIR, 'verify_01_recruiter_jobs_list.png');
@@ -61,8 +61,8 @@ async function runTests() {
     console.log(`    Found ${jobsCount} job rows in Jobs table.`);
 
     // 3. Navigate to Job 1050 Detail (Recurring Part-time)
-    console.log('>>> [STEP 3] Testing Job 1050 Detail (Recurring Parttime) (#/r/job/1050)...');
-    await page.goto(`${FRONTEND_URL}/#/r/job/1050`, { waitUntil: 'networkidle0', timeout: 15000 });
+    console.log('>>> [STEP 3] Testing Job 1050 Detail (Recurring Parttime) (/r/job/1050)...');
+    await page.goto(`${FRONTEND_URL}/r/job/1050`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1500));
 
     const shot2 = path.join(ARTIFACTS_DIR, 'verify_02_job_1050_recurring_detail.png');
@@ -70,17 +70,17 @@ async function runTests() {
     console.log('    Screenshot saved:', shot2);
 
     // 4. Navigate to Job 1051 Detail (Project Deadline - Remote)
-    console.log('>>> [STEP 4] Testing Job 1051 Detail (Project Deadline) (#/r/job/1051)...');
-    await page.goto(`${FRONTEND_URL}/#/r/job/1051`, { waitUntil: 'networkidle0', timeout: 15000 });
+    console.log('>>> [STEP 4] Testing Job 1051 Detail (Project Deadline) (/r/job/1051)...');
+    await page.goto(`${FRONTEND_URL}/r/job/1051`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1500));
 
     const shot3 = path.join(ARTIFACTS_DIR, 'verify_03_job_1051_project_detail.png');
     await page.screenshot({ path: shot3, fullPage: true });
     console.log('    Screenshot saved:', shot3);
 
-    // 5. Navigate to Candidates Management for Job 1050 (#/r/candidates?jobId=1050)
-    console.log('>>> [STEP 5] Testing Candidates for Job 1050 (#/r/candidates?jobId=1050)...');
-    await page.goto(`${FRONTEND_URL}/#/r/candidates?jobId=1050`, { waitUntil: 'networkidle0', timeout: 15000 });
+    // 5. Navigate to Candidates Management for Job 1050 (/r/candidates?jobId=1050)
+    console.log('>>> [STEP 5] Testing Candidates for Job 1050 (/r/candidates?jobId=1050)...');
+    await page.goto(`${FRONTEND_URL}/r/candidates?jobId=1050`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1500));
 
     const shot4 = path.join(ARTIFACTS_DIR, 'verify_04_candidates_recurring_1050.png');
@@ -88,8 +88,8 @@ async function runTests() {
     console.log('    Screenshot saved:', shot4);
 
     // 5B. Navigate to Candidates Management for Job 1051 (Project Deadline)
-    console.log('>>> [STEP 5B] Testing Candidates for Job 1051 (#/r/candidates?jobId=1051)...');
-    await page.goto(`${FRONTEND_URL}/#/r/candidates?jobId=1051`, { waitUntil: 'networkidle0', timeout: 15000 });
+    console.log('>>> [STEP 5B] Testing Candidates for Job 1051 (/r/candidates?jobId=1051)...');
+    await page.goto(`${FRONTEND_URL}/r/candidates?jobId=1051`, { waitUntil: 'networkidle0', timeout: 15000 });
     await page.reload({ waitUntil: 'networkidle0' });
     await new Promise(r => setTimeout(r, 1500));
 
@@ -97,18 +97,18 @@ async function runTests() {
     await page.screenshot({ path: shot4b, fullPage: true });
     console.log('    Screenshot saved:', shot4b);
 
-    // 6. Navigate to Candidate Detail (#/r/candidate/1050/4051)
-    console.log('>>> [STEP 6] Testing Candidate Detail for App 4051 (#/r/candidate/1050/4051)...');
-    await page.goto(`${FRONTEND_URL}/#/r/candidate/1050/4051`, { waitUntil: 'networkidle0', timeout: 15000 });
+    // 6. Navigate to Candidate Detail (/r/candidate/1050/4051)
+    console.log('>>> [STEP 6] Testing Candidate Detail for App 4051 (/r/candidate/1050/4051)...');
+    await page.goto(`${FRONTEND_URL}/r/candidate/1050/4051`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1500));
 
     const shot5 = path.join(ARTIFACTS_DIR, 'verify_05_candidate_detail_4051.png');
     await page.screenshot({ path: shot5, fullPage: true });
     console.log('    Screenshot saved:', shot5);
 
-    // 7. Navigate to JobForm Post (#/r/new) and test UI switching between Job Types
-    console.log('>>> [STEP 7] Testing JobForm Post (#/r/new)...');
-    await page.goto(`${FRONTEND_URL}/#/r/new`, { waitUntil: 'networkidle0', timeout: 15000 });
+    // 7. Navigate to JobForm Post (/r/new) and test UI switching between Job Types
+    console.log('>>> [STEP 7] Testing JobForm Post (/r/new)...');
+    await page.goto(`${FRONTEND_URL}/r/new`, { waitUntil: 'networkidle0', timeout: 15000 });
     await new Promise(r => setTimeout(r, 1500));
 
     // Switch to Recurring Part-time

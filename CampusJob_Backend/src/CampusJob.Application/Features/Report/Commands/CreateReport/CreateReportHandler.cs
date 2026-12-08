@@ -25,6 +25,18 @@ public sealed class CreateReportHandler(
         if (await reports.IsTargetOwnedByUserAsync(input.Type, input.TargetId, currentUserId, cancellationToken))
             throw new AppException(ErrorCode.CannotReportOwnContent);
 
+        if (input.Type == ReportTargetType.Review)
+        {
+            if (long.TryParse(input.TargetId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var reviewId) &&
+                !await reports.IsReviewSubjectAsync(reviewId, currentUserId, cancellationToken))
+            {
+                throw new AppException(ErrorCode.ReviewReportForbidden);
+            }
+
+            if (await reports.HasUserReportedTargetAsync(input.Type, input.TargetId, currentUserId, cancellationToken))
+                throw new AppException(ErrorCode.ReviewReportAlreadyExists);
+        }
+
         var report = new ReportEntity
         {
             ReporterId = currentUserId,

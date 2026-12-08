@@ -17,14 +17,17 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IUnitOfWork _unitOfWork;
+        private readonly IClock? _clock;
         public UpdateJobVisibilityHandler(
             ICurrentUser currentUser,
             IJobRepository jobRepository,
-            IUnitOfWork unitOfWork)
+            IUnitOfWork unitOfWork,
+            IClock? clock = null)
         {
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _unitOfWork = unitOfWork;
+            _clock = clock;
         }
 
         public async Task<Result<JobVisibilityResultDto>>HandleAsync(UpdateJobVisibilityCommand command, CancellationToken cancellationToken = default)
@@ -50,8 +53,12 @@ namespace CampusJob.Application.Features.Jobs.Commands.UpdateJobVisibility
             }
 
             // Chi cho phep an/hien tin dang OPEN, chua het han va khong dang cho duyet/can sua/bi tu choi
+            var nowUtc = _clock?.UtcNow ?? DateTime.UtcNow;
+            var isUnapprovedFlagged = job.AiModerationStatus == JobAiModerationStatus.Flagged
+                && job.ManagerModerationStatus != JobManagerModerationStatus.Approved;
             if (job.Status != JobStatus.Open
-                || (job.ExpiredAtUtc.HasValue && job.ExpiredAtUtc.Value <= DateTime.UtcNow)
+                || JobExpirationRules.IsExpired(job, nowUtc)
+                || isUnapprovedFlagged
                 || job.ManagerModerationStatus is JobManagerModerationStatus.Pending
                     or JobManagerModerationStatus.ChangesRequested
                     or JobManagerModerationStatus.Rejected

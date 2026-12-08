@@ -42,18 +42,64 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
         Assert.Contains(orderColumn, orderClause, StringComparison.OrdinalIgnoreCase);
         Assert.Contains(orderSuffix, orderClause, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("APPLY", pageSql, StringComparison.OrdinalIgnoreCase);
+        if (sort == RecruiterCandidateSort.AiScore)
+        {
+            Assert.Contains("SUM(", orderClause, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("`is_required`", orderClause, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GeneralCriterionThresholdTranslatesInFiltersAndAiScoreGate(bool matchAllCriteria)
+    {
+        var commands = new CaptureCommands();
+        var options = new DbContextOptionsBuilder<CampusJobDbContext>()
+            .UseMySql("Server=localhost;Database=unused;User=test;", new MySqlServerVersion(new Version(8, 0, 21)),
+                mysql => mysql.UseNetTopologySuite())
+            .AddInterceptors(new OfflineConnection(), commands)
+            .Options;
+        await using var context = new CampusJobDbContext(options);
+        var repository = new ApplicationRepository(context);
+
+        await Assert.ThrowsAsync<PageSqlCapturedException>(() => repository.GetJobCandidatesPagedAsync(
+            1, null, null, null, [101, 102], matchAllCriteria, null, 2, 1, default, null, [101],
+            RecruiterCandidateSort.AiScore, new CandidateScoringSettings(GeneralCriterionPassThreshold: 10), [101]));
+
+        Assert.Equal(2, commands.Sql.Count);
+        var countSql = commands.Sql[0];
+        var pageSql = commands.Sql[1];
+        Assert.StartsWith("SELECT COUNT(*)", countSql);
+        Assert.Contains("`match_percentage` >=", countSql);
+        Assert.Contains("`match_percentage` IS NOT NULL", countSql);
+        var orderStart = pageSql.IndexOf("ORDER BY", StringComparison.OrdinalIgnoreCase);
+        var limitStart = pageSql.IndexOf("LIMIT", StringComparison.OrdinalIgnoreCase);
+        Assert.True(orderStart >= 0 && orderStart < limitStart, pageSql);
+        Assert.Contains("`match_percentage` >=", pageSql[orderStart..limitStart]);
+        Assert.Contains("`is_required`", pageSql[orderStart..limitStart]);
     }
 
     [ApplicationMySqlFact]
-    public async Task RanksCandidatesByAiPercentageBeforePaging()
+    public async Task RanksCandidatesByWeightedAiPercentageBeforePaging()
     {
         var scenario = await database.SeedAsync();
         var otherSeeker = await database.SeedAsync();
         await using var context = database.Context();
         var criterion = await context.JobCandidateCriteria.SingleAsync(item => item.JobId == scenario.JobId);
+        criterion.IsRequired = true;
+        var preferred = new JobCandidateCriterion
+        {
+            JobId = scenario.JobId,
+            CriterionName = "Preferred skill",
+            CriterionValue = "Experience"
+        };
+        context.JobCandidateCriteria.Add(preferred);
+        await context.SaveChangesAsync();
 
         CampusJob.Domain.Entities.Application AddCandidate(string owner, long shift, int hoursAfterNow,
-            AiScreeningTaskStatus screeningStatus, decimal percentage)
+            AiScreeningTaskStatus screeningStatus, decimal requiredPercentage, decimal preferredPercentage,
+            CriteriaMatchStatus requiredStatus = CriteriaMatchStatus.Match)
         {
             var application = new CampusJob.Domain.Entities.Application
             {
@@ -67,8 +113,14 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
                     new ApplicationCriteriaResult
                     {
                         CriterionId = criterion.Id,
+                        MatchStatus = requiredStatus,
+                        MatchPercentage = requiredPercentage
+                    },
+                    new ApplicationCriteriaResult
+                    {
+                        CriterionId = preferred.Id,
                         MatchStatus = CriteriaMatchStatus.Match,
-                        MatchPercentage = percentage
+                        MatchPercentage = preferredPercentage
                     }
                 ]
             };
@@ -76,19 +128,105 @@ public sealed class RecruiterJobQueriesMySqlTests(ApplicationMySqlTestDatabase d
             return application;
         }
 
-        var top = AddCandidate(scenario.Owner, scenario.FirstShift, 0, AiScreeningTaskStatus.Completed, 100m);
-        var second = AddCandidate(otherSeeker.Owner, scenario.FirstShift, 1, AiScreeningTaskStatus.Completed, 94.44m);
-        var pending = AddCandidate(scenario.Owner, scenario.AdjacentShift, 2, AiScreeningTaskStatus.Pending, 100m);
+        var top = AddCandidate(scenario.Owner, scenario.FirstShift, 0, AiScreeningTaskStatus.Completed, 94m, 60m);
+        var second = AddCandidate(otherSeeker.Owner, scenario.FirstShift, 1, AiScreeningTaskStatus.Completed, 70m, 98m);
+        var pending = AddCandidate(scenario.Owner, scenario.AdjacentShift, 2, AiScreeningTaskStatus.Pending, 100m, 100m);
+        var requiredFailure = AddCandidate(otherSeeker.Owner, scenario.AdjacentShift, 3,
+            AiScreeningTaskStatus.Completed, 79m, 100m, CriteriaMatchStatus.NoMatch);
         await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
 
         var repository = new ApplicationRepository(context);
-        foreach (var (page, expectedId) in new[] { (1, top.Id), (2, second.Id), (3, pending.Id) })
+        foreach (var (page, expectedId) in new[] { (1, top.Id), (2, second.Id), (3, requiredFailure.Id), (4, pending.Id) })
         {
             var (items, total) = await repository.GetJobCandidatesPagedAsync(scenario.JobId, null, null, null, page, 1);
-            Assert.Equal(3, total);
+            Assert.Equal(4, total);
             Assert.Equal(expectedId, Assert.Single(items).Id);
         }
+    }
+
+    [ApplicationMySqlFact]
+    public async Task AppliesGeneralCriterionThresholdBeforeFilteringAndSortingCandidatePages()
+    {
+        var scenario = await database.SeedAsync();
+        var otherSeeker = await database.SeedAsync();
+        await using var context = database.Context();
+        var general = await context.JobCandidateCriteria.SingleAsync(item => item.JobId == scenario.JobId);
+        general.IsRequired = true;
+        var specialized = new JobCandidateCriterion
+        {
+            JobId = scenario.JobId,
+            CriterionName = "Tiếng Anh",
+            CriterionValue = "IELTS"
+        };
+        context.JobCandidateCriteria.Add(specialized);
+        await context.SaveChangesAsync();
+
+        CampusJob.Domain.Entities.Application AddCandidate(string owner, long shift, int hoursAfterNow,
+            CriteriaMatchStatus generalStatus, decimal? generalPercentage, CriteriaMatchStatus specializedStatus,
+            decimal specializedPercentage)
+        {
+            var application = new CampusJob.Domain.Entities.Application
+            {
+                JobId = scenario.JobId,
+                JobTimeSlotId = shift,
+                JobSeekerId = owner,
+                AppliedAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(hoursAfterNow),
+                AiScreeningTask = new AiScreeningTask { Status = AiScreeningTaskStatus.Completed },
+                ApplicationCriteriaResults =
+                [
+                    new ApplicationCriteriaResult
+                    {
+                        CriterionId = general.Id,
+                        MatchStatus = generalStatus,
+                        MatchPercentage = generalPercentage
+                    },
+                    new ApplicationCriteriaResult
+                    {
+                        CriterionId = specialized.Id,
+                        MatchStatus = specializedStatus,
+                        MatchPercentage = specializedPercentage
+                    }
+                ]
+            };
+            context.Applications.Add(application);
+            return application;
+        }
+
+        var passing = AddCandidate(scenario.Owner, scenario.FirstShift, 0,
+            CriteriaMatchStatus.NoMatch, 50m, CriteriaMatchStatus.Match, 100m);
+        var failing = AddCandidate(otherSeeker.Owner, scenario.FirstShift, 1,
+            CriteriaMatchStatus.Match, 9m, CriteriaMatchStatus.Match, 100m);
+        var unknown = AddCandidate(scenario.Owner, scenario.AdjacentShift, 2,
+            CriteriaMatchStatus.Unknown, 0m, CriteriaMatchStatus.NoMatch, 80m);
+        var legacy = AddCandidate(otherSeeker.Owner, scenario.AdjacentShift, 3,
+            CriteriaMatchStatus.Match, null, CriteriaMatchStatus.NoMatch, 50m);
+        await context.SaveChangesAsync();
+        context.ChangeTracker.Clear();
+
+        var repository = new ApplicationRepository(context);
+        var settings = new CandidateScoringSettings(GeneralCriterionPassThreshold: 10);
+        Task<(IReadOnlyList<CampusJob.Domain.Entities.Application> Items, int TotalCount)> QueryAsync(
+            int page, int size, IReadOnlyCollection<long>? matches = null, bool matchAll = false,
+            IReadOnlyCollection<long>? required = null) =>
+            repository.GetJobCandidatesPagedAsync(scenario.JobId, null, null, null, matches, matchAll, null, page, size,
+                default, null, required, RecruiterCandidateSort.AiScore, settings, [general.Id]);
+
+        foreach (var (page, expectedId) in new[] { (1, legacy.Id), (2, passing.Id), (3, unknown.Id), (4, failing.Id) })
+        {
+            var (items, total) = await QueryAsync(page, 1);
+            Assert.Equal(4, total);
+            Assert.Equal(expectedId, Assert.Single(items).Id);
+        }
+
+        var onlyRequired = await QueryAsync(1, 10, required: [general.Id]);
+        Assert.Equal(2, onlyRequired.TotalCount);
+        Assert.Equal(new[] { legacy.Id, passing.Id }, onlyRequired.Items.Select(item => item.Id));
+        var and = await QueryAsync(1, 10, [general.Id, specialized.Id], matchAll: true);
+        Assert.Equal(passing.Id, Assert.Single(and.Items).Id);
+        var or = await QueryAsync(1, 10, [general.Id, specialized.Id]);
+        Assert.Equal(3, or.TotalCount);
+        Assert.Equal(new[] { legacy.Id, passing.Id, failing.Id }, or.Items.Select(item => item.Id));
     }
 
     [ApplicationMySqlFact]

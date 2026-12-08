@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { navigate } from "../routing"
 import type { CategoryDto } from "../api/categories"
 import { buildDiscoveryFilterFromUi, type SearchJobDiscoveryResponse } from "../api/jobDiscovery"
 import type { JobSummaryDto } from "../api/jobs"
@@ -6,6 +7,7 @@ import type { EvaluateJourneyResponse, JourneyJobEvaluationDto } from "../api/jo
 import { administrativeData, getDistrictByCode, getDistrictsOfProvince, getProvinceByCode } from "../data/administrative"
 import { actions, useStore } from "../store"
 import { formatJobLocation, formatJobSalary, formatJobShift, initialsOf, VerifiedCompanyBadge } from "./HomeStyleJobCard"
+import { CustomSelectDropdown } from "./map/CustomSelectDropdown"
 import {
   JobMapExplorer,
   type AdminAreaSelectionChange,
@@ -23,6 +25,7 @@ export interface JobSearchMapDialogProps {
 }
 
 const DIALOG_PAGE_SIZE = 12
+const MAP_PREFERRED_PROVINCE_STORAGE_KEY = "campusjob:map:preferred-province"
 type SheetSnapLevel = 0 | 1 | 2
 
 const LOGO_TINTS = [
@@ -83,7 +86,7 @@ function MapBottomSheetJobRow({
     e.preventDefault()
     e.stopPropagation()
     if (!user) {
-      window.location.hash = `#/login?next=job/${job.id}`
+      navigate(`/login?next=job/${job.id}`)
       return
     }
     actions.toggleSave(job.id)
@@ -97,7 +100,7 @@ function MapBottomSheetJobRow({
       className="rounded-2xl border border-slate-200/85 bg-white shadow-[0_2px_10px_-6px_rgba(15,23,42,0.16)] transition hover:border-[#1847c6]/45 hover:shadow-[0_10px_24px_-16px_rgba(24,71,198,0.3)]"
     >
       <a
-        href={`#/job/${job.id}`}
+        href={`/job/${job.id}`}
         className="flex items-stretch justify-between gap-4 p-4 text-left"
       >
         {/* Cột thông tin chính bên trái (dạng thanh ngang chuẩn Viecoday) */}
@@ -217,7 +220,18 @@ export function JobSearchMapDialog({
 
   const [keyword, setKeyword] = useState(initialKeyword)
   const [debouncedKeyword, setDebouncedKeyword] = useState(initialKeyword)
-  const [provinceCode, setProvinceCode] = useState(initialProvinceCode || "01")
+  const [provinceCode, setProvinceCode] = useState(() => {
+    if (initialProvinceCode) return initialProvinceCode
+    if (typeof window !== "undefined") {
+      try {
+        const saved = window.localStorage.getItem(MAP_PREFERRED_PROVINCE_STORAGE_KEY)
+        if (saved) return saved
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn truy cập localStorage
+      }
+    }
+    return "01"
+  })
   const [districtCode, setDistrictCode] = useState(initialDistrictCode)
   const [legacyDistrictCode, setLegacyDistrictCode] = useState("")
   const [legacyDistrictName, setLegacyDistrictName] = useState("")
@@ -251,8 +265,10 @@ export function JobSearchMapDialog({
 
   const explorerRef = useRef<JobMapExplorerHandle | null>(null)
   const searchShellRef = useRef<HTMLDivElement | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
   const campusWrapRef = useRef<HTMLDivElement | null>(null)
   const lastMultiPinKeyRef = useRef<string | null>(null)
+  const suppressInitialFocusRef = useRef(true)
 
   const [mapUi, setMapUi] = useState<FullscreenMapUiState | null>(null)
 
@@ -292,6 +308,7 @@ export function JobSearchMapDialog({
     const dialog = dialogRef.current
     if (!dialog) return
 
+    suppressInitialFocusRef.current = true
     const rootStyle = document.documentElement.style
     const previousOverflow = rootStyle.overflow
     const previousScrollbarGutter = rootStyle.scrollbarGutter
@@ -299,17 +316,31 @@ export function JobSearchMapDialog({
     rootStyle.overflow = "hidden"
     rootStyle.scrollbarGutter = "auto"
     closeButtonRef.current?.focus({ preventScroll: true })
+    setSearchDropdownOpen(false)
+    const rafId = window.requestAnimationFrame(() => {
+      suppressInitialFocusRef.current = false
+    })
 
     const onResize = () => setViewportH(window.innerHeight)
     window.addEventListener("resize", onResize)
 
     return () => {
+      window.cancelAnimationFrame(rafId)
       window.removeEventListener("resize", onResize)
       dialog.close()
       rootStyle.overflow = previousOverflow
       rootStyle.scrollbarGutter = previousScrollbarGutter
     }
   }, [])
+
+  useEffect(() => {
+    if (!provinceCode || typeof window === "undefined") return
+    try {
+      window.localStorage.setItem(MAP_PREFERRED_PROVINCE_STORAGE_KEY, provinceCode)
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn truy cập localStorage
+    }
+  }, [provinceCode])
 
   useEffect(() => {
     const t = window.setTimeout(() => setDebouncedKeyword(keyword), 250)
@@ -385,6 +416,71 @@ export function JobSearchMapDialog({
   )
 
   const districts = useMemo(() => getDistrictsOfProvince(provinceCode), [provinceCode])
+
+  const provinceOptions = useMemo(
+    () => [
+      { value: "all", label: "Toàn quốc" },
+      ...administrativeData.map((p) => ({
+        value: p.code,
+        label: p.name.replace(/^(Thành phố|Tỉnh)\s+/i, ""),
+      })),
+    ],
+    [],
+  )
+
+  const districtOptions = useMemo(
+    () => [
+      { value: "", label: "Tất cả phường/xã" },
+      ...districts.map((d) => ({ value: d.code, label: d.name })),
+    ],
+    [districts],
+  )
+
+  const payOptions = useMemo(
+    () => [
+      { value: "", label: "💰 Mọi mức lương" },
+      { value: "low", label: "Dưới 25K/giờ" },
+      { value: "mid", label: "25K – 40K/giờ" },
+      { value: "high", label: "Trên 40K/giờ" },
+    ],
+    [],
+  )
+
+  const jobKindOptions = useMemo(
+    () => [
+      { value: "", label: "Tất cả loại hình" },
+      { value: "short", label: "Theo ca cụ thể" },
+      { value: "recurring", label: "Part-time định kỳ theo tuần" },
+      { value: "project", label: "Dự án / Freelance" },
+    ],
+    [],
+  )
+
+  const chipJobKindOptions = useMemo(
+    () => [
+      { value: "", label: "💼 Hình thức" },
+      { value: "short", label: "Theo ca cụ thể" },
+      { value: "recurring", label: "Part-time định kỳ theo tuần" },
+      { value: "project", label: "Dự án / Freelance" },
+    ],
+    [],
+  )
+
+  const categoryOptions = useMemo(
+    () => [
+      { value: "0", label: "Mọi ngành nghề" },
+      ...categories.map((c) => ({ value: String(c.id), label: c.name })),
+    ],
+    [categories],
+  )
+
+  const sortOptions = useMemo(
+    () => [
+      { value: "createdAt", label: "Mới nhất" },
+      { value: "salary", label: "Lương cao nhất" },
+    ],
+    [],
+  )
 
   const selectedProvinceName = useMemo(() => {
     if (!provinceCode || provinceCode === "all") return ""
@@ -531,6 +627,11 @@ export function JobSearchMapDialog({
       aria-labelledby="job-search-map-title"
       onCancel={(event) => {
         event.preventDefault()
+        if (searchDropdownOpen || campusPopoverOpen) {
+          setSearchDropdownOpen(false)
+          setCampusPopoverOpen(false)
+          return
+        }
         onDismiss()
       }}
       className="fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none flex-col overflow-hidden bg-white text-slate-900 open:flex"
@@ -539,25 +640,17 @@ export function JobSearchMapDialog({
         Khám phá việc làm trên bản đồ toàn màn hình
       </h2>
 
-      {/* NỀN TRẮNG GỌN 2 HÀNG: THANH TÌM KIẾM LỚN CĂN GIỮA + DẢI CHIP & NHÓM NGÀNH */}
+      {/* NỀN TRẮNG GỌN 2 HÀNG: THANH TÌM KIẾM CĂN GIỮA TUYỆT ĐỐI + NÚT ĐÓNG GÓC PHẢI */}
       <header className="relative z-40 shrink-0 border-b border-slate-200/80 bg-white px-4 pt-3 pb-2.5 shadow-[0_2px_14px_-8px_rgba(15,23,42,0.14)]">
-        {/* HÀNG 1: NÚT QUAY LẠI + THANH TÌM KIẾM HỢP NHẤT TO HƠN & CĂN GIỮA */}
-        <div
-          ref={searchShellRef}
-          className="relative mx-auto flex w-full max-w-[840px] items-center gap-2.5"
-        >
-          <button
-            ref={closeButtonRef}
-            type="button"
-            onClick={onDismiss}
-            aria-label="Quay lại trang chủ"
-            className="grid size-11 shrink-0 place-items-center rounded-full text-lg font-bold text-slate-700 transition hover:bg-slate-100 cursor-pointer"
-            title="Quay lại Trang chủ"
-          >
-            ←
-          </button>
+        {/* HÀNG 1: LƯỚI 3 CỘT ĐỂ THANH TÌM KIẾM LUÔN CĂN GIỮA TUYỆT ĐỐI */}
+        <div className="flex w-full items-center gap-2 sm:grid sm:grid-cols-[1fr_minmax(0,840px)_1fr] sm:gap-3">
+          <div className="hidden sm:block" aria-hidden="true" />
 
-          <div className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-slate-200/80 bg-[#f4f5f7] px-4 transition focus-within:border-[#1847c6] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(24,71,198,0.1)]">
+          <div
+            ref={searchShellRef}
+            className="relative flex min-w-0 flex-1 items-center gap-2.5 sm:w-full"
+          >
+            <div className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-slate-200/80 bg-[#f4f5f7] px-4 transition focus-within:border-[#1847c6] focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(24,71,198,0.1)]">
             <svg
               viewBox="0 0 24 24"
               aria-hidden="true"
@@ -572,12 +665,26 @@ export function JobSearchMapDialog({
               <path d="m20 20-3.8-3.8" />
             </svg>
             <input
-              type="search"
+              ref={searchInputRef}
+              type="text"
+              enterKeyHint="search"
               data-testid="map-unified-search-input"
               value={keyword}
-              onFocus={() => {
+              onClick={() => {
+                suppressInitialFocusRef.current = false
                 setCampusPopoverOpen(false)
                 setSearchDropdownOpen(true)
+              }}
+              onFocus={() => {
+                if (suppressInitialFocusRef.current) return
+                setCampusPopoverOpen(false)
+                setSearchDropdownOpen(true)
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Escape" && searchDropdownOpen) {
+                  e.preventDefault()
+                  setSearchDropdownOpen(false)
+                }
               }}
               onChange={(e) => {
                 const val = e.target.value
@@ -590,27 +697,61 @@ export function JobSearchMapDialog({
               className="h-full w-full min-w-0 bg-transparent text-sm font-medium text-slate-800 outline-none placeholder:text-slate-500"
             />
 
+            {keyword && (
+              <button
+                type="button"
+                data-testid="map-unified-search-clear"
+                aria-label="Xóa từ khóa tìm kiếm"
+                title="Xóa từ khóa"
+                onClick={() => {
+                  setKeyword("")
+                  setDebouncedKeyword("")
+                  explorerRef.current?.setAreaSearchQuery("")
+                  setPage(1)
+                  searchInputRef.current?.focus()
+                }}
+                className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-200/80 text-slate-600 transition hover:bg-slate-300/90 hover:text-slate-900 cursor-pointer"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
+                  className="size-3.5"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M18 6 6 18" />
+                  <path d="m6 6 12 12" />
+                </svg>
+              </button>
+            )}
+
             <span className="hidden sm:block h-6 w-px shrink-0 bg-slate-300/80" aria-hidden="true" />
 
-            <select
-              aria-label="Chọn Tỉnh/Thành phố"
+            <CustomSelectDropdown
+              ariaLabel="Chọn Tỉnh/Thành phố"
+              dataTestId="map-province-select"
               value={provinceCode}
-              onChange={(e) => {
-                setProvinceCode(e.target.value)
+              options={provinceOptions}
+              searchable
+              searchPlaceholder="Tìm tỉnh / thành phố…"
+              align="right"
+              menuWidthClassName="w-60"
+              onBeforeOpen={() => {
+                setSearchDropdownOpen(false)
+                setCampusPopoverOpen(false)
+              }}
+              onChange={(nextProvince) => {
+                setProvinceCode(nextProvince)
                 setDistrictCode("")
                 setLegacyDistrictCode("")
                 setLegacyDistrictName("")
                 setPage(1)
               }}
-              className="hidden sm:block h-9 shrink-0 rounded-xl bg-transparent px-2 text-xs font-bold text-slate-700 outline-none hover:bg-slate-200/60 cursor-pointer"
-            >
-              <option value="all">Toàn quốc</option>
-              {administrativeData.map((p) => (
-                <option key={p.code} value={p.code}>
-                  {p.name.replace(/^(Thành phố|Tỉnh)\s+/i, "")}
-                </option>
-              ))}
-            </select>
+              buttonClassName="hidden sm:inline-flex h-9 shrink-0 rounded-xl bg-transparent px-2.5 text-xs font-bold text-slate-700 hover:bg-slate-200/60"
+            />
 
             <button
               type="button"
@@ -639,7 +780,7 @@ export function JobSearchMapDialog({
           {searchDropdownOpen && (
             <div
               data-testid="map-unified-dropdown"
-              className="absolute left-0 sm:left-[54px] right-0 top-[calc(100%+8px)] z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl text-xs"
+              className="absolute left-0 right-0 top-[calc(100%+8px)] z-50 max-h-[420px] overflow-y-auto rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl text-xs"
             >
               {/* Nhóm 1: Gần trường đại học */}
               {filteredCampuses.length > 0 && (
@@ -814,6 +955,34 @@ export function JobSearchMapDialog({
               </div>
             </div>
           )}
+          </div>
+
+          <div className="flex shrink-0 items-center justify-end">
+            <button
+              ref={closeButtonRef}
+              type="button"
+              data-testid="map-dialog-close-btn"
+              onClick={onDismiss}
+              aria-label="Đóng bản đồ"
+              className="inline-flex h-12 shrink-0 items-center gap-2 rounded-full border border-slate-200/90 bg-slate-50/90 px-5 text-sm font-bold text-slate-800 shadow-[0_1px_3px_rgba(15,23,42,0.06)] transition hover:border-rose-200 hover:bg-rose-50 hover:text-rose-700 active:scale-95 cursor-pointer"
+              title="Đóng bản đồ"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                className="size-4.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+              <span>Đóng</span>
+            </button>
+          </div>
         </div>
 
         {/* HÀNG 2: DẢI CHIP GỌN TRÊN NỀN TRẮNG GỒM QUANH TRƯỜNG, KỊP GIỜ LÀM, LỌC NHANH & CÁC NHÓM NGÀNH */}
@@ -825,6 +994,42 @@ export function JobSearchMapDialog({
           }}
           className="no-scrollbar mt-2.5 flex items-center gap-2 overflow-x-auto pb-0.5"
         >
+          <button
+            type="button"
+            data-testid="map-chip-gps"
+            disabled={Boolean(mapUi?.locatingOrigin)}
+            aria-pressed={mapUi?.geoMode === "Radius" && mapUi.originKind === "gps"}
+            onClick={() => {
+              setSearchDropdownOpen(false)
+              setCampusPopoverOpen(false)
+              explorerRef.current?.triggerGps()
+            }}
+            className={`inline-flex h-8.5 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-xs font-extrabold transition cursor-pointer disabled:opacity-75 ${
+              mapUi?.geoMode === "Radius" && mapUi.originKind === "gps"
+                ? "border-teal-600 bg-gradient-to-r from-teal-600 to-[#1847c6] text-white shadow-[0_4px_14px_-4px_rgba(13,148,136,0.55)]"
+                : "border-teal-500/50 bg-gradient-to-r from-teal-50 to-sky-50 text-teal-800 shadow-2xs hover:border-teal-600 hover:from-teal-100 hover:to-sky-100"
+            }`}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              className={`size-3.5 shrink-0 ${mapUi?.locatingOrigin ? "animate-spin" : ""}`}
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <circle cx="12" cy="12" r="3" />
+              <path d="M12 2v3" />
+              <path d="M12 19v3" />
+              <path d="M2 12h3" />
+              <path d="M19 12h3" />
+              <circle cx="12" cy="12" r="7" />
+            </svg>
+            <span>{mapUi?.locatingOrigin ? "Đang định vị…" : "Vị trí hiện tại"}</span>
+          </button>
+
           <div ref={campusWrapRef} className="shrink-0">
             <button
               type="button"
@@ -936,6 +1141,41 @@ export function JobSearchMapDialog({
             </span>
           </button>
 
+          <span className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+
+          <CustomSelectDropdown
+            ariaLabel="Chọn mức lương"
+            value={pay}
+            options={payOptions}
+            menuWidthClassName="w-48"
+            onChange={(nextPay) => {
+              setPay(nextPay)
+              setPage(1)
+            }}
+            buttonClassName={`h-8.5 shrink-0 rounded-full border px-3 text-xs font-bold ${
+              pay
+                ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
+            }`}
+          />
+
+          <CustomSelectDropdown
+            ariaLabel="Chọn hình thức tuyển dụng"
+            dataTestId="map-chip-job-kind-select"
+            value={jobKind}
+            options={chipJobKindOptions}
+            menuWidthClassName="w-56"
+            onChange={(nextKind) => {
+              setJobKind(nextKind)
+              setPage(1)
+            }}
+            buttonClassName={`h-8.5 shrink-0 rounded-full border px-3 text-xs font-bold ${
+              jobKind
+                ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
+                : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
+            }`}
+          />
+
           <button
             type="button"
             aria-pressed={onlyUrgent}
@@ -968,24 +1208,9 @@ export function JobSearchMapDialog({
             🌙 Ca tối
           </button>
 
-          <select
-            aria-label="Chọn mức lương"
-            value={pay}
-            onChange={(e) => {
-              setPay(e.target.value)
-              setPage(1)
-            }}
-            className={`h-8.5 shrink-0 rounded-full border px-3 text-xs font-bold outline-none cursor-pointer ${
-              pay
-                ? "border-[#1847c6] bg-[#eef4ff] text-[#1847c6]"
-                : "border-slate-200 bg-white text-slate-700 hover:border-[#1847c6]"
-            }`}
-          >
-            <option value="">💰 Mọi mức lương</option>
-            <option value="low">Dưới 25K/giờ</option>
-            <option value="mid">25K – 40K/giờ</option>
-            <option value="high">Trên 40K/giờ</option>
-          </select>
+          {categories.length > 0 && (
+            <span className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" aria-hidden="true" />
+          )}
 
           {categories.map((c) => {
             const active = categoryId === c.id
@@ -1023,6 +1248,26 @@ export function JobSearchMapDialog({
 
       {/* PHẦN BẢN ĐỒ PHỦ TRỌN KHÔNG GIAN BÊN DƯỚI HEADER TRẮNG + PILL PHẠM VI + BOTTOM SHEET */}
       <div className="relative min-h-0 flex-1 overflow-hidden bg-slate-100">
+        {mapUi?.locatingOrigin && (
+          <div
+            data-testid="map-gps-loading-pill"
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none absolute left-1/2 top-3 z-35 -translate-x-1/2 inline-flex items-center gap-2.5 rounded-full border border-[#1847c6]/25 bg-white/95 px-4 py-2 text-xs font-bold text-slate-800 shadow-[0_8px_28px_-8px_rgba(24,71,198,0.35)] backdrop-blur-md"
+          >
+            <span className="relative flex size-2.5 shrink-0">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#1847c6] opacity-75" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-[#1847c6]" />
+            </span>
+            <span>Đang lấy vị trí GPS</span>
+            <span className="inline-flex items-center gap-0.5 text-[#1847c6]" aria-hidden="true">
+              <span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.3s]" />
+              <span className="size-1 rounded-full bg-current animate-bounce [animation-delay:-0.15s]" />
+              <span className="size-1 rounded-full bg-current animate-bounce" />
+            </span>
+          </div>
+        )}
+
         <JobMapExplorer
           layout="fullscreen"
           heightClassName="h-full"
@@ -1043,47 +1288,59 @@ export function JobSearchMapDialog({
           onAdminAreaSelect={handleAdminAreaSelect}
         />
 
-        {/* PILL PHẠM VI NỔI GÓC TRÊN TRÁI (CHỈ HIỆN KHI ĐANG LỌC GPS / QUANH TRƯỜNG / QUẬN / PHƯỜNG) */}
+        {/* PILL PHẠM VI NỔI GÓC TRÊN TRÁI: KHI ĐANG LỌC KHUNG BẢN ĐỒ -> NÚT "XEM TOÀN BẢN ĐỒ"; KHI LỌC BÁN KÍNH/KHU VỰC -> PILL KÈM × */}
         {hasCustomScope && mapUi && (
-          <div className="absolute left-3.5 top-3 z-30 inline-flex flex-wrap items-center gap-2 rounded-full bg-slate-900/92 px-3 py-1.5 text-[11.5px] font-bold text-white shadow-lg backdrop-blur-md">
-            <span>
-              {mapUi.geoMode === "Radius" && mapUi.originKind === "gps"
-                ? "◎ "
-                : mapUi.geoMode === "Radius" && mapUi.originKind === "campus"
-                  ? "🏫 "
-                  : mapUi.geoMode === "Radius" && mapUi.originKind === "home"
-                    ? "🏠 "
-                    : "📍 "}
-              {mapUi.appliedScopeLabel}
-            </span>
-
-            {mapUi.geoMode === "Radius" && (
-              <div className="inline-flex rounded-full bg-white/15 p-0.5 text-[10.5px] font-extrabold">
-                {[3, 5, 7].map((km) => (
-                  <button
-                    key={km}
-                    type="button"
-                    onClick={() => explorerRef.current?.setRadiusKm(km)}
-                    className={`rounded-full px-2 py-0.5 transition cursor-pointer ${
-                      mapUi.radiusKm === km ? "bg-white text-[#1847c6]" : "text-slate-200 hover:text-white"
-                    }`}
-                  >
-                    {km} km
-                  </button>
-                ))}
-              </div>
-            )}
-
+          mapUi.geoMode === "Viewport" ? (
             <button
               type="button"
-              aria-label="Bỏ phạm vi lọc hiện tại"
+              data-testid="map-reset-viewport-btn"
               onClick={() => explorerRef.current?.resetScope()}
-              className="grid size-5 place-items-center rounded-full bg-white/20 text-xs font-extrabold hover:bg-white/35 cursor-pointer"
-              title="Quay lại toàn tỉnh"
+              title="Quay lại toàn vùng đã chọn"
+              className="absolute left-3.5 top-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-slate-700/80 bg-slate-900/92 px-3.5 py-2 text-xs font-bold text-white shadow-lg backdrop-blur-md transition hover:bg-slate-800 active:scale-95 cursor-pointer"
             >
-              ×
+              <span>Xem toàn bản đồ</span>
             </button>
-          </div>
+          ) : (
+            <div className="absolute left-3.5 top-3 z-30 inline-flex flex-wrap items-center gap-2 rounded-full bg-slate-900/92 px-3 py-1.5 text-[11.5px] font-bold text-white shadow-lg backdrop-blur-md">
+              <span>
+                {mapUi.geoMode === "Radius" && mapUi.originKind === "gps"
+                  ? "◎ "
+                  : mapUi.geoMode === "Radius" && mapUi.originKind === "campus"
+                    ? "🏫 "
+                    : mapUi.geoMode === "Radius" && mapUi.originKind === "home"
+                      ? "🏠 "
+                      : "📍 "}
+                {mapUi.appliedScopeLabel}
+              </span>
+
+              {mapUi.geoMode === "Radius" && (
+                <div className="inline-flex rounded-full bg-white/15 p-0.5 text-[10.5px] font-extrabold">
+                  {[3, 5, 7].map((km) => (
+                    <button
+                      key={km}
+                      type="button"
+                      onClick={() => explorerRef.current?.setRadiusKm(km)}
+                      className={`rounded-full px-2 py-0.5 transition cursor-pointer ${
+                        mapUi.radiusKm === km ? "bg-white text-[#1847c6]" : "text-slate-200 hover:text-white"
+                      }`}
+                    >
+                      {km} km
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              <button
+                type="button"
+                aria-label="Bỏ phạm vi lọc hiện tại"
+                onClick={() => explorerRef.current?.resetScope()}
+                className="grid size-5 place-items-center rounded-full bg-white/20 text-xs font-extrabold hover:bg-white/35 cursor-pointer"
+                title="Quay lại toàn tỉnh"
+              >
+                ×
+              </button>
+            </div>
+          )
         )}
 
         {/* BOTTOM SHEET CĂN GIỮA 3 NẤC KÉO (0 -> 1 VIỆC -> 3 VIỆC) — DÙNG CHUNG CHO CẢ CỤM ĐA VIỆC! */}
@@ -1193,18 +1450,18 @@ export function JobSearchMapDialog({
                   {!activeMultiPin && (
                     <div className="flex items-center gap-1.5">
                       <span className="text-[11px] text-slate-400">Sắp xếp:</span>
-                      <select
-                        aria-label="Sắp xếp kết quả"
+                      <CustomSelectDropdown
+                        ariaLabel="Sắp xếp kết quả"
                         value={sortBy}
-                        onChange={(e) => {
-                          setSortBy(e.target.value as "createdAt" | "salary")
+                        options={sortOptions}
+                        align="right"
+                        menuWidthClassName="w-40"
+                        onChange={(nextSort) => {
+                          setSortBy(nextSort as "createdAt" | "salary")
                           setPage(1)
                         }}
-                        className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 outline-none cursor-pointer"
-                      >
-                        <option value="createdAt">Mới nhất</option>
-                        <option value="salary">Lương cao nhất</option>
-                      </select>
+                        buttonClassName="h-7 rounded-lg border border-slate-200 bg-white px-2 text-[11px] font-semibold text-slate-700 hover:border-slate-300"
+                      />
                     </div>
                   )}
                 </div>
@@ -1282,84 +1539,74 @@ export function JobSearchMapDialog({
             </div>
 
             <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-4">
-              <label className="grid gap-1.5 font-bold text-slate-700">
+              <div className="grid gap-1.5 font-bold text-slate-700">
                 <span>Phường / Xã</span>
-                <select
-                  aria-label="Chọn Phường/Xã"
+                <CustomSelectDropdown
+                  ariaLabel="Chọn Phường/Xã"
                   value={districtCode}
+                  options={districtOptions}
                   disabled={!provinceCode || provinceCode === "all"}
-                  onChange={(e) => {
-                    setDistrictCode(e.target.value)
+                  searchable
+                  searchPlaceholder="Tìm phường / xã…"
+                  menuWidthClassName="w-68"
+                  onChange={(nextDistrict) => {
+                    setDistrictCode(nextDistrict)
                     setLegacyDistrictCode("")
                     setLegacyDistrictName("")
                     setPage(1)
                   }}
-                  className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 outline-none disabled:opacity-50"
-                >
-                  <option value="">Tất cả phường/xã</option>
-                  {districts.map((d) => (
-                    <option key={d.code} value={d.code}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                  buttonClassName="h-9.5 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-[#1847c6]/60"
+                />
+              </div>
 
-              <label className="grid gap-1.5 font-bold text-slate-700">
+              <div className="grid gap-1.5 font-bold text-slate-700">
                 <span>Hình thức tuyển dụng</span>
-                <select
+                <CustomSelectDropdown
+                  ariaLabel="Chọn hình thức tuyển dụng"
                   value={jobKind}
-                  onChange={(e) => {
-                    setJobKind(e.target.value)
+                  options={jobKindOptions}
+                  menuWidthClassName="w-68"
+                  onChange={(nextKind) => {
+                    setJobKind(nextKind)
                     setPage(1)
                   }}
-                  className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 outline-none"
-                >
-                  <option value="">Tất cả loại hình</option>
-                  <option value="short">Theo ca cụ thể</option>
-                  <option value="recurring">Part-time định kỳ theo tuần</option>
-                  <option value="project">Dự án / Freelance</option>
-                </select>
-              </label>
+                  buttonClassName="h-9.5 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-[#1847c6]/60"
+                />
+              </div>
 
               {categories.length > 0 && (
-                <label className="grid gap-1.5 font-bold text-slate-700">
+                <div className="grid gap-1.5 font-bold text-slate-700">
                   <span>Ngành nghề</span>
-                  <select
-                    aria-label="Chọn ngành nghề"
-                    value={categoryId}
-                    onChange={(e) => {
-                      setCategoryId(Number(e.target.value))
+                  <CustomSelectDropdown
+                    ariaLabel="Chọn ngành nghề"
+                    value={String(categoryId)}
+                    options={categoryOptions}
+                    searchable={categoryOptions.length > 8}
+                    searchPlaceholder="Tìm ngành nghề…"
+                    menuWidthClassName="w-68"
+                    onChange={(nextCat) => {
+                      setCategoryId(Number(nextCat))
                       setPage(1)
                     }}
-                    className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 outline-none"
-                  >
-                    <option value={0}>Mọi ngành nghề</option>
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    buttonClassName="h-9.5 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-[#1847c6]/60"
+                  />
+                </div>
               )}
 
-              <label className="grid gap-1.5 font-bold text-slate-700">
+              <div className="grid gap-1.5 font-bold text-slate-700">
                 <span>Mức lương (theo giờ)</span>
-                <select
+                <CustomSelectDropdown
+                  ariaLabel="Chọn mức lương theo giờ"
                   value={pay}
-                  onChange={(e) => {
-                    setPay(e.target.value)
+                  options={payOptions}
+                  menuWidthClassName="w-68"
+                  onChange={(nextPay) => {
+                    setPay(nextPay)
                     setPage(1)
                   }}
-                  className="h-9 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 outline-none"
-                >
-                  <option value="">Mọi mức lương</option>
-                  <option value="low">Dưới 25K/giờ</option>
-                  <option value="mid">25K – 40K/giờ</option>
-                  <option value="high">Trên 40K/giờ</option>
-                </select>
-              </label>
+                  buttonClassName="h-9.5 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:border-[#1847c6]/60"
+                />
+              </div>
             </div>
 
             <div className="flex gap-2 border-t border-slate-100 pt-3">

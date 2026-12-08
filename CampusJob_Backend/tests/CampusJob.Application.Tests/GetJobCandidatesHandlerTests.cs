@@ -14,6 +14,7 @@ public class GetJobCandidatesHandlerTests
     private readonly FakeCurrentUser _currentUser = new();
     private readonly FakeJobRepository _jobRepo = new();
     private readonly FakeApplicationRepository _appRepo = new();
+    private readonly CandidateScoringSettingsRepositoryStub _scoringSettingsRepository = new();
 
     [Theory]
     [InlineData(JobType.RecurringParttime)]
@@ -80,7 +81,7 @@ public class GetJobCandidatesHandlerTests
 
     private GetJobCandidatesHandler CreateHandler()
     {
-        return new GetJobCandidatesHandler(_currentUser, _jobRepo, _appRepo);
+        return new GetJobCandidatesHandler(_currentUser, _jobRepo, _appRepo, _scoringSettingsRepository);
     }
 
     private static Job CreateSampleJob(string recruiterId = "recruiter_test_1", long jobId = 100)
@@ -498,9 +499,9 @@ public class GetJobCandidatesHandlerTests
         Assert.True(candidate.HasCvSnapshot);
         Assert.True(candidate.HasReview);
 
-        // Đánh giá AI: Job có 2 tiêu chí, đạt 1 tiêu chí
+        // The matched required criterion contributes twice the weight of the preferred criterion.
         Assert.Equal("COMPLETED", candidate.AiScreeningStatus);
-        Assert.Equal(50m, candidate.AiMatchPercentage);
+        Assert.Equal(66.67m, candidate.AiMatchPercentage);
         Assert.Equal(1, candidate.MatchedCriteriaCount);
         Assert.Equal(2, candidate.TotalCriteriaCount);
     }
@@ -533,6 +534,120 @@ public class GetJobCandidatesHandlerTests
         var result = await CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id });
 
         Assert.Equal(new decimal?[] { 100m, 94.44m }, result.Value.Items.Select(candidate => candidate.AiMatchPercentage));
+    }
+
+    [Fact]
+    public async Task HandleAsync_PublishesAnUnconditionalMismatchForOneFailedRequiredCriterion()
+    {
+        var job = CreateSampleJob();
+        job.JobCandidateCriteria.Add(new JobCandidateCriterion
+        {
+            Id = 3, JobId = job.Id, CriterionName = "Lịch làm cố định", IsRequired = true
+        });
+        _jobRepo.JobToReturn = job;
+        var app = CreateApplication(1, job.Id, 1, "seeker_1", ApplicationStatus.Pending);
+        app.AiScreeningTask = new AiScreeningTask { Status = AiScreeningTaskStatus.Completed };
+        app.ApplicationCriteriaResults =
+        [
+            new() { CriterionId = 1, MatchStatus = CriteriaMatchStatus.NoMatch, MatchPercentage = 79m },
+            new() { CriterionId = 2, MatchStatus = CriteriaMatchStatus.Match, MatchPercentage = 100m },
+            new() { CriterionId = 3, MatchStatus = CriteriaMatchStatus.Match, MatchPercentage = 100m }
+        ];
+        _appRepo.CandidatesToReturn = (new[] { app }, 1);
+
+        var result = await CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id });
+
+        var candidate = Assert.Single(result.Value.Items);
+        Assert.Equal(0m, candidate.AiMatchPercentage);
+        Assert.Equal("REQUIRED_CRITERIA_NOT_MET", candidate.AiScreeningRecommendation);
+        Assert.Equal(ApplicationStatus.Pending, candidate.Status);
+        Assert.Equal(2, candidate.MatchedCriteriaCount);
+    }
+
+    [Theory]
+    [InlineData(1, 3, 95, false, 95, "PRIORITY_REVIEW")]
+    [InlineData(1, 3, 96, false, 95, "REVIEW")]
+    [InlineData(3, 1, 90, false, 85, "REVIEW")]
+    [InlineData(3, 1, 70, true, 0, "REQUIRED_CRITERIA_NOT_MET")]
+    public async Task HandleAsync_AppliesSavedScoringSettingsToExistingResults(
+        int requiredWeight, int preferredWeight, int priorityThreshold, bool enforceRequiredCriteria,
+        int expectedScore, string expectedRecommendation)
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+        var app = CreateApplication(1, job.Id, 1, "seeker_1", ApplicationStatus.Pending);
+        app.AiScreeningTask = new AiScreeningTask { Status = AiScreeningTaskStatus.Completed };
+        app.ApplicationCriteriaResults =
+        [
+            new() { CriterionId = 1, MatchStatus = CriteriaMatchStatus.NoMatch, MatchPercentage = 80m },
+            new() { CriterionId = 2, MatchStatus = CriteriaMatchStatus.Match, MatchPercentage = 100m }
+        ];
+        _appRepo.CandidatesToReturn = (new[] { app }, 1);
+        _scoringSettingsRepository.Settings = new(requiredWeight, preferredWeight, priorityThreshold, enforceRequiredCriteria);
+
+        var result = await CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id });
+
+        var candidate = Assert.Single(result.Value.Items);
+        Assert.Equal((decimal?)expectedScore, candidate.AiMatchPercentage);
+        Assert.Equal(expectedRecommendation, candidate.AiScreeningRecommendation);
+    }
+
+    [Theory]
+    [InlineData(10, "MATCH", 50, "REVIEW")]
+    [InlineData(50, "MATCH", 50, "REVIEW")]
+    [InlineData(51, "NO_MATCH", 0, "REQUIRED_CRITERIA_NOT_MET")]
+    public async Task HandleAsync_ReclassifiesStoredGeneralScoreWithCurrentThreshold(
+        int threshold, string expectedStatus, int expectedOverall, string expectedRecommendation)
+    {
+        var job = CreateSampleJob();
+        job.JobCandidateCriteria =
+        [
+            new() { Id = 1, JobId = job.Id, CriterionName = "Đáp ứng tối thiểu 4 ca/tuần", IsRequired = true }
+        ];
+        _jobRepo.JobToReturn = job;
+        _scoringSettingsRepository.Settings = new(GeneralCriterionPassThreshold: threshold);
+        var app = CreateApplication(1, job.Id, 1, "seeker_1", ApplicationStatus.Pending);
+        app.AiScreeningTask = new AiScreeningTask { Status = AiScreeningTaskStatus.Completed };
+        var stored = new ApplicationCriteriaResult
+        {
+            CriterionId = 1, MatchStatus = CriteriaMatchStatus.NoMatch, MatchPercentage = 50m
+        };
+        app.ApplicationCriteriaResults = [stored];
+        _appRepo.CandidatesToReturn = ([app], 1);
+
+        var result = await CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id });
+
+        var candidate = Assert.Single(result.Value.Items);
+        Assert.Equal(expectedStatus, Assert.Single(candidate.CriteriaResults).MatchStatus);
+        Assert.Equal((decimal)expectedOverall, candidate.AiMatchPercentage);
+        Assert.Equal(expectedRecommendation, candidate.AiScreeningRecommendation);
+        Assert.Equal(CriteriaMatchStatus.NoMatch, stored.MatchStatus);
+        Assert.Equal(50m, stored.MatchPercentage);
+    }
+
+    [Theory]
+    [InlineData(CriteriaMatchStatus.Unknown)]
+    [InlineData(null)]
+    public async Task HandleAsync_ReportsRequiredCriteriaWithoutEvidenceAsNeedingVerification(
+        CriteriaMatchStatus? status)
+    {
+        var job = CreateSampleJob();
+        _jobRepo.JobToReturn = job;
+        var app = CreateApplication(1, job.Id, 1, "seeker_1", ApplicationStatus.Pending);
+        app.AiScreeningTask = new AiScreeningTask { Status = AiScreeningTaskStatus.Completed };
+        app.ApplicationCriteriaResults =
+        [
+            new() { CriterionId = 2, MatchStatus = CriteriaMatchStatus.Match, MatchPercentage = 100m }
+        ];
+        if (status.HasValue)
+            app.ApplicationCriteriaResults.Add(new() { CriterionId = 1, MatchStatus = status.Value });
+        _appRepo.CandidatesToReturn = (new[] { app }, 1);
+
+        var result = await CreateHandler().HandleAsync(new GetJobCandidatesQuery { JobId = job.Id });
+
+        var candidate = Assert.Single(result.Value.Items);
+        Assert.Equal(status.HasValue ? (decimal?)33.33m : null, candidate.AiMatchPercentage);
+        Assert.Equal("NEEDS_VERIFICATION", candidate.AiScreeningRecommendation);
     }
 
     [Fact]
@@ -821,7 +936,8 @@ public class GetJobCandidatesHandlerTests
         var candidate = Assert.Single(result.Value.Items);
         Assert.Equal(4, candidate.CriteriaResults.Count);
         Assert.Equal("COMPLETED", candidate.AiScreeningStatus);
-        Assert.Null(candidate.AiMatchPercentage);
+        Assert.Equal(0m, candidate.AiMatchPercentage);
+        Assert.Equal("REQUIRED_CRITERIA_NOT_MET", candidate.AiScreeningRecommendation);
         Assert.Equal(1, candidate.MatchedCriteriaCount);
         Assert.Equal(4, candidate.TotalCriteriaCount);
 

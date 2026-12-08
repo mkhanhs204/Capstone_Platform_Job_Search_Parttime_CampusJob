@@ -5,6 +5,7 @@ using CampusJob.Application.Common.Models;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Offers.Models;
 using CampusJob.Application.Features.Offers.DTOs;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
@@ -149,10 +150,15 @@ public partial class ApplicationRepository : IApplicationRepository
         return _dbContext.Applications.AsNoTracking()
             .Include(application => application.Job)
                 .ThenInclude(job => job.Recruiter)
+            .Include(application => application.Job)
+                .ThenInclude(job => job.JobCandidateCriteria)
             .Include(application => application.JobRecurringShift)
             .Include(application => application.JobTimeSlot)
                 .ThenInclude(shift => shift!.Job)
                     .ThenInclude(job => job.Recruiter)
+            .Include(application => application.JobTimeSlot)
+                .ThenInclude(shift => shift!.Job)
+                    .ThenInclude(job => job.JobCandidateCriteria)
             .Include(application => application.ApplicationStatusHistories)
             .Include(application => application.ApplicationCriteriaResults)
                 .ThenInclude(result => result.Criterion)
@@ -287,6 +293,25 @@ public partial class ApplicationRepository : IApplicationRepository
             aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds,
             RecruiterCandidateSort.AiScore);
 
+    public Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId,
+        long? jobTimeSlotId,
+        ApplicationStatus? status,
+        string? keyword,
+        IReadOnlyCollection<long>? matchedCriterionIds,
+        bool matchAllCriteria,
+        AiScreeningTaskStatus? aiScreeningStatus,
+        int pageNumber,
+        int pageSize,
+        CancellationToken cancellationToken,
+        long? jobRecurringShiftId,
+        IReadOnlyCollection<long>? requiredCriterionIds,
+        RecruiterCandidateSort sort,
+        CandidateScoringSettings? scoringSettings = null) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
+            aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds,
+            sort, scoringSettings, []);
+
     public async Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
         long jobId,
         long? jobTimeSlotId,
@@ -300,7 +325,9 @@ public partial class ApplicationRepository : IApplicationRepository
         CancellationToken cancellationToken,
         long? jobRecurringShiftId,
         IReadOnlyCollection<long>? requiredCriterionIds,
-        RecruiterCandidateSort sort)
+        RecruiterCandidateSort sort,
+        CandidateScoringSettings? scoringSettings,
+        IReadOnlyCollection<long> generalCriterionIds)
     {
         var query = _dbContext.Applications.Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
@@ -343,15 +370,31 @@ public partial class ApplicationRepository : IApplicationRepository
             }
         }
 
+        var settings = scoringSettings ?? CandidateScoringSettings.Default;
+        var passThreshold = settings.GeneralCriterionPassThreshold;
+        var results = _dbContext.ApplicationCriteriaResults;
+        var classifiedResults = generalCriterionIds.Count == 0
+            ? results.Select(result => new { result.ApplicationId, result.CriterionId, result.Criterion, result.MatchStatus })
+            : results.Select(result => new
+            {
+                result.ApplicationId,
+                result.CriterionId,
+                result.Criterion,
+                MatchStatus = generalCriterionIds.Contains(result.CriterionId) &&
+                              result.MatchStatus != CriteriaMatchStatus.Unknown && result.MatchPercentage.HasValue
+                    ? result.MatchPercentage.Value >= passThreshold ? CriteriaMatchStatus.Match : CriteriaMatchStatus.NoMatch
+                    : result.MatchStatus
+            });
+        var matchedResults = classifiedResults.Where(result => result.MatchStatus == CriteriaMatchStatus.Match);
+
         // Luon ap dung AND cho danh sach tieu chi bat buoc (*) khi OnlyRequiredCriteriaMatched = true
         if (requiredCriterionIds is { Count: > 0 })
         {
             var distinctRequiredIds = requiredCriterionIds.Distinct().ToList();
             var expectedRequiredCount = distinctRequiredIds.Count;
             query = query.Where(a =>
-                a.ApplicationCriteriaResults.Count(cr =>
-                    distinctRequiredIds.Contains(cr.CriterionId) &&
-                    cr.MatchStatus == CriteriaMatchStatus.Match) == expectedRequiredCount);
+                matchedResults.Count(cr => cr.ApplicationId == a.Id &&
+                    distinctRequiredIds.Contains(cr.CriterionId)) == expectedRequiredCount);
         }
 
         // Loc theo danh sach tieu chi dat MATCH (AND hoac OR) tren bang application_criteria_results
@@ -362,32 +405,93 @@ public partial class ApplicationRepository : IApplicationRepository
             {
                 var expectedMatchCount = distinctCriterionIds.Count;
                 query = query.Where(a =>
-                    a.ApplicationCriteriaResults.Count(cr =>
-                        distinctCriterionIds.Contains(cr.CriterionId) &&
-                        cr.MatchStatus == CriteriaMatchStatus.Match) == expectedMatchCount);
+                    matchedResults.Count(cr => cr.ApplicationId == a.Id &&
+                        distinctCriterionIds.Contains(cr.CriterionId)) == expectedMatchCount);
             }
             else
             {
                 query = query.Where(a =>
-                    a.ApplicationCriteriaResults.Any(cr =>
-                        distinctCriterionIds.Contains(cr.CriterionId) &&
-                        cr.MatchStatus == CriteriaMatchStatus.Match));
+                    matchedResults.Any(cr => cr.ApplicationId == a.Id &&
+                        distinctCriterionIds.Contains(cr.CriterionId)));
             }
         }
 
         var totalCount = await query.CountAsync(cancellationToken);
+
+        HashSet<long> disputedReviewIdsForSort = [];
+        if (sort == RecruiterCandidateSort.Rating && totalCount > 0)
+        {
+            var candidateIdsForSort = await query
+                .Select(a => a.JobSeekerId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            if (candidateIdsForSort.Count > 0)
+            {
+                var eligibleReviewIds = await _dbContext.Reviews
+                    .AsNoTracking()
+                    .Where(r => candidateIdsForSort.Contains(r.JobSeekerId)
+                                && !r.IsHidden
+                                && (r.Application.Job.IsRemote || r.Application.Job.JobType == JobType.ProjectDeadline))
+                    .Select(r => r.Id)
+                    .ToListAsync(cancellationToken);
+
+                if (eligibleReviewIds.Count > 0)
+                {
+                    var targetIdStrings = eligibleReviewIds
+                        .Select(id => id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                        .ToList();
+
+                    var activeDisputedTargetIds = await _dbContext.Reports
+                        .AsNoTracking()
+                        .Where(rep => rep.TargetType == ReportTargetType.Review
+                                      && (rep.Status == ReportStatus.Pending || rep.Status == ReportStatus.InReview)
+                                      && targetIdStrings.Contains(rep.TargetId))
+                        .Select(rep => rep.TargetId)
+                        .Distinct()
+                        .ToListAsync(cancellationToken);
+
+                    foreach (var rawId in activeDisputedTargetIds)
+                    {
+                        if (long.TryParse(rawId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedId) && parsedId > 0)
+                        {
+                            disputedReviewIdsForSort.Add(parsedId);
+                        }
+                    }
+                }
+            }
+        }
+
         var sortedByPreference = sort switch
         {
             RecruiterCandidateSort.AiScore => query.OrderByDescending(a =>
-                a.AiScreeningTask != null && a.AiScreeningTask.Status == AiScreeningTaskStatus.Completed &&
-                a.Job.JobCandidateCriteria.Count == a.ApplicationCriteriaResults.Count(r => r.Criterion.JobId == jobId)
+                a.AiScreeningTask == null || a.AiScreeningTask.Status != AiScreeningTaskStatus.Completed
+                    ? null
+                : settings.EnforceRequiredCriteria && classifiedResults.Any(r => r.ApplicationId == a.Id &&
+                    r.Criterion.JobId == jobId && r.Criterion.IsRequired && r.MatchStatus == CriteriaMatchStatus.NoMatch)
+                    ? 0m
+                : a.Job.JobCandidateCriteria.Any() &&
+                    a.Job.JobCandidateCriteria.Count == a.ApplicationCriteriaResults.Count(r => r.Criterion.JobId == jobId)
                     ? a.ApplicationCriteriaResults
                         .Where(r => r.Criterion.JobId == jobId)
-                        .Average(r => (decimal?)(r.MatchPercentage ?? (r.MatchStatus == CriteriaMatchStatus.Match ? 100m : 0m)))
+                        .Sum(r => (decimal?)(r.MatchPercentage ?? (r.MatchStatus == CriteriaMatchStatus.Match ? 100m : 0m))
+                            * (r.Criterion.IsRequired ? settings.RequiredWeight : settings.PreferredWeight))
+                        / a.Job.JobCandidateCriteria.Sum(c => c.IsRequired
+                            ? settings.RequiredWeight
+                            : settings.PreferredWeight)
                     : null),
-            RecruiterCandidateSort.Rating => query.OrderByDescending(a => _dbContext.Reviews
-                .Where(r => r.JobSeekerId == a.JobSeekerId && !r.IsHidden)
-                .Average(r => (double?)r.Rating)),
+            RecruiterCandidateSort.Rating => disputedReviewIdsForSort.Count > 0
+                ? query.OrderByDescending(a => _dbContext.Reviews
+                    .Where(r => r.JobSeekerId == a.JobSeekerId
+                                && !r.IsHidden
+                                && (r.Application.Job.IsRemote || r.Application.Job.JobType == JobType.ProjectDeadline)
+                                && !disputedReviewIdsForSort.Contains(r.Id))
+                    .Average(r => (double?)r.Rating))
+                : query.OrderByDescending(a => _dbContext.Reviews
+                    .Where(r => r.JobSeekerId == a.JobSeekerId
+                                && !r.IsHidden
+                                && (r.Application.Job.IsRemote || r.Application.Job.JobType == JobType.ProjectDeadline))
+                    .Average(r => (double?)r.Rating)),
             RecruiterCandidateSort.Completed => query.OrderByDescending(a => _dbContext.Applications
                 .Count(other => other.JobSeekerId == a.JobSeekerId && other.Status == ApplicationStatus.Completed)),
             _ => null
@@ -424,9 +528,12 @@ public partial class ApplicationRepository : IApplicationRepository
             return new Dictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>();
         }
         var distinctIds = jobSeekerIds.Distinct().ToList();
+        var nowUtc = DateTime.UtcNow;
+        var noShowCutoffUtc = CandidateReviewPolicy.GetNoShowRollingCutoffUtc(nowUtc);
+
         var appStats = await _dbContext.Applications
             .AsNoTracking()
-            .Where(a => distinctIds.Contains(a.JobSeekerId) && (a.Status == ApplicationStatus.Completed || a.Status == ApplicationStatus.NoShow))
+            .Where(a => distinctIds.Contains(a.JobSeekerId) && (a.Status == ApplicationStatus.Completed || (a.Status == ApplicationStatus.NoShow && a.UpdatedAtUtc >= noShowCutoffUtc)))
             .GroupBy(a => a.JobSeekerId)
             .Select(g => new
             {
@@ -435,17 +542,51 @@ public partial class ApplicationRepository : IApplicationRepository
                 NoShowCount = g.Count(x => x.Status == ApplicationStatus.NoShow)
             })
             .ToDictionaryAsync(x => x.JobSeekerId, cancellationToken);
-        var reviewStats = await _dbContext.Reviews
+
+        var eligibleReviews = await _dbContext.Reviews
             .AsNoTracking()
-            .Where(r => distinctIds.Contains(r.JobSeekerId) && !r.IsHidden)
-            .GroupBy(r => r.JobSeekerId)
-            .Select(g => new
+            .Where(r => distinctIds.Contains(r.JobSeekerId)
+                        && !r.IsHidden
+                        && (r.Application.Job.IsRemote || r.Application.Job.JobType == JobType.ProjectDeadline))
+            .Select(r => new { r.Id, r.JobSeekerId, Rating = (double)r.Rating })
+            .ToListAsync(cancellationToken);
+
+        var disputedReviewIds = new HashSet<long>();
+        if (eligibleReviews.Count > 0)
+        {
+            var targetIdStrings = eligibleReviews
+                .Select(r => r.Id.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                .Distinct()
+                .ToList();
+
+            var activeDisputedTargetIds = await _dbContext.Reports
+                .AsNoTracking()
+                .Where(rep => rep.TargetType == ReportTargetType.Review
+                              && (rep.Status == ReportStatus.Pending || rep.Status == ReportStatus.InReview)
+                              && targetIdStrings.Contains(rep.TargetId))
+                .Select(rep => rep.TargetId)
+                .Distinct()
+                .ToListAsync(cancellationToken);
+
+            foreach (var rawId in activeDisputedTargetIds)
             {
-                JobSeekerId = g.Key,
-                AverageRating = g.Average(r => (double)r.Rating),
-                TotalReviews = g.Count()
-            })
-            .ToDictionaryAsync(x => x.JobSeekerId, cancellationToken);
+                if (long.TryParse(rawId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsedId) && parsedId > 0)
+                {
+                    disputedReviewIds.Add(parsedId);
+                }
+            }
+        }
+
+        var reviewStats = eligibleReviews
+            .Where(r => !disputedReviewIds.Contains(r.Id))
+            .GroupBy(r => r.JobSeekerId)
+            .ToDictionary(
+                g => g.Key,
+                g => new
+                {
+                    AverageRating = g.Average(r => r.Rating),
+                    TotalReviews = g.Count()
+                });
         var result = new Dictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>();
         foreach (var seekerId in distinctIds)
         {
@@ -510,6 +651,8 @@ public partial class ApplicationRepository : IApplicationRepository
         int batchSize = 50,
         CancellationToken cancellationToken = default)
     {
+        var windowStartUtc = completedBeforeUtc.AddDays(-CandidateReviewPolicy.SubmissionWindowDays);
+
         return await _dbContext.Applications
             .AsNoTracking()
             .Include(a => a.Job)
@@ -520,7 +663,8 @@ public partial class ApplicationRepository : IApplicationRepository
             .Where(a =>
                 a.Status == ApplicationStatus.Completed &&
                 a.Review == null &&
-                (!a.CompletedAtUtc.HasValue || a.CompletedAtUtc.Value <= completedBeforeUtc) &&
+                (a.Job.IsRemote || a.Job.JobType == JobType.ProjectDeadline) &&
+                (!a.CompletedAtUtc.HasValue || (a.CompletedAtUtc.Value <= completedBeforeUtc && a.CompletedAtUtc.Value >= windowStartUtc)) &&
                 !_dbContext.NotificationOutboxes.Any(o => o.ApplicationId == a.Id && o.EventType == "POST_JOB_REVIEW_REMINDER")
                 && !_dbContext.Notifications.Any(n => n.SourceEventKey == "REVIEW_REMINDER:" + a.Id))
             .OrderBy(a => a.CompletedAtUtc)

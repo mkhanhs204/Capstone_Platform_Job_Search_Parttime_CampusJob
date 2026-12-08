@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
+import { navigate } from "../routing"
 import {
   HomeStyleJobCard,
   initialsOf,
@@ -563,11 +564,11 @@ export default function Home() {
   )
 
   const tabs: Array<{ key: JobTab; label: string; icon?: IconName; href: string }> = [
-    { key: "urgent", label: "Tuyển gấp", icon: "zap", href: "#/jobs?urgent=1" },
-    { key: "featured", label: "Nổi bật", icon: "flame", href: "#/jobs" },
-    { key: "newest", label: "Mới nhất", icon: "sparkles", href: "#/jobs" },
+    { key: "urgent", label: "Tuyển gấp", icon: "zap", href: "/jobs?urgent=1" },
+    { key: "featured", label: "Nổi bật", icon: "flame", href: "/jobs" },
+    { key: "newest", label: "Mới nhất", icon: "sparkles", href: "/jobs" },
     ...(user && user.role === "seeker"
-      ? [{ key: "matching" as JobTab, label: "Phù hợp với bạn", icon: "trend" as IconName, href: "#/jobs?tab=matching" }]
+      ? [{ key: "matching" as JobTab, label: "Phù hợp với bạn", icon: "trend" as IconName, href: "/jobs?tab=matching" }]
       : []),
   ]
 
@@ -580,7 +581,7 @@ export default function Home() {
 
   const isTabLoading = loading[activeTab]
   const tabJobs = jobsByTab[activeTab]
-  const activeTabHref = tabs.find((t) => t.key === activeTab)?.href ?? "#/jobs"
+  const activeTabHref = tabs.find((t) => t.key === activeTab)?.href ?? "/jobs"
 
   const tabPages = useMemo(() => {
     const pages: HomeStyleJobItem[][] = []
@@ -672,7 +673,7 @@ export default function Home() {
     if (finalKeyword) p.set("q", finalKeyword)
     if (provinceCode) p.set("province", provinceCode)
     if (districtCode) p.set("district", districtCode)
-    window.location.hash = `#/jobs${p.toString() ? `?${p}` : ""}`
+    navigate(`/jobs${p.toString() ? `?${p}` : ""}`)
   }
 
   const scrollToSteps = () => {
@@ -690,7 +691,7 @@ export default function Home() {
               <h2 className="font-semibold text-navy">Hồ sơ nhà tuyển dụng chưa đầy đủ</h2>
               <p className="mt-0.5 text-sm text-ink-soft">Bổ sung {missingRecruiterFields.join(", ")}.</p>
             </div>
-            <a href="#/r/company" className={linkBtn("primary")}>Cập nhật hồ sơ</a>
+            <a href="/r/company" className={linkBtn("primary")}>Cập nhật hồ sơ</a>
           </div>
         </aside>
       )}
@@ -748,7 +749,7 @@ export default function Home() {
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
                 <a
-                  href="#/jobs"
+                  href="/jobs"
                   className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#1d4ed8] to-[#2563eb] px-6 py-3 text-sm font-semibold text-white shadow-[0_14px_28px_-10px_rgba(29,78,216,0.65)] transition-all hover:-translate-y-0.5 hover:from-[#1741b8] hover:to-[#1d4ed8]"
                 >
                   <Icon name="search" className="size-4" /> Tìm việc ngay <Icon name="arrow-right" className="size-4" />
@@ -871,6 +872,55 @@ export default function Home() {
           </a>
         </div>
 
+        {activeTab === "matching" &&
+          !isTabLoading &&
+          (() => {
+            const missingLoc = matchingJobs.some((m) => m.explanation?.isSeekerLocationMissing)
+            const missingSched = matchingJobs.some((m) => m.explanation?.isSeekerScheduleMissing)
+            if (!missingLoc && !missingSched) return null
+            const title =
+              missingLoc && missingSched
+                ? "📍 Bạn chưa thiết lập vị trí nơi ở và lịch mong muốn nhận việc"
+                : missingLoc
+                  ? "📍 Bạn chưa thiết lập địa chỉ & tọa độ nơi ở"
+                  : "⏰ Bạn chưa thiết lập lịch mong muốn nhận việc"
+            const desc =
+              missingLoc && missingSched
+                ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách và lịch nhận việc để không chấm lệch điểm. Hoàn thiện cả hai để gợi ý sát nhu cầu hơn."
+                : missingLoc
+                  ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách để không loại nhầm việc làm quanh bạn. Hãy cập nhật vị trí để chấm điểm khoảng cách chính xác hơn."
+                  : "Hệ thống đang tạm bỏ qua tiêu chí lịch nhận việc để không bơm điểm ảo. Hãy chọn khung giờ mong muốn nhận việc để gợi ý ca làm khớp nhất."
+            return (
+              <div
+                role="status"
+                className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950"
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold text-amber-950">{title}</p>
+                  <p className="mt-0.5 text-xs leading-relaxed text-amber-900/90">{desc}</p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {missingLoc && (
+                    <a
+                      href="/account"
+                      className="shrink-0 rounded-full bg-amber-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-700 transition"
+                    >
+                      Cập nhật vị trí ↗
+                    </a>
+                  )}
+                  {missingSched && (
+                    <a
+                      href="/schedule"
+                      className="shrink-0 rounded-full border border-amber-400 bg-white px-4 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+                    >
+                      Cập nhật lịch nhận việc ↗
+                    </a>
+                  )}
+                </div>
+              </div>
+            )
+          })()}
+
         {isTabLoading ? (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((i) => (
@@ -894,10 +944,10 @@ export default function Home() {
             {activeTab === "matching" ? (
               <>
                 <p className="font-display text-lg font-bold text-navy">Chưa có ca làm khớp với tiêu chí của bạn</p>
-                <p className="mt-1 text-sm text-ink-soft">Mở thêm khung giờ rảnh hoặc tăng bán kính di chuyển để nhận nhiều gợi ý hơn.</p>
+                <p className="mt-1 text-sm text-ink-soft">Mở thêm khung giờ mong muốn nhận việc hoặc tăng bán kính di chuyển để nhận nhiều gợi ý hơn.</p>
                 <div className="mt-4 flex flex-wrap justify-center gap-2">
-                  <a href="#/schedule" className="rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1741b8]">Cập nhật lịch rảnh</a>
-                  <a href="#/preferences" className="rounded-full border border-brand/40 bg-white px-5 py-2.5 text-xs font-bold text-brand hover:bg-sky">Chỉnh tiêu chí</a>
+                  <a href="/schedule" className="rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white hover:bg-[#1741b8]">Cập nhật lịch nhận việc</a>
+                  <a href="/preferences" className="rounded-full border border-brand/40 bg-white px-5 py-2.5 text-xs font-bold text-brand hover:bg-sky">Chỉnh tiêu chí</a>
                 </div>
               </>
             ) : (
@@ -1013,7 +1063,7 @@ export default function Home() {
               <Icon name="sparkles" className="size-4 text-brand" filled strokeWidth={0} />
               Đăng nhập để nhận gợi ý việc làm khớp lịch học, khoảng cách và mức lương mong muốn.
             </p>
-            <a href="#/login" className="shrink-0 rounded-full bg-brand px-5 py-2 text-xs font-bold text-white hover:bg-[#1741b8]">
+            <a href="/login" className="shrink-0 rounded-full bg-brand px-5 py-2 text-xs font-bold text-white hover:bg-[#1741b8]">
               Đăng nhập ngay
             </a>
           </div>
@@ -1026,7 +1076,7 @@ export default function Home() {
           subtitle="Chọn loại việc hợp kỹ năng, sở thích và thời khóa biểu của bạn."
           action={
             <a
-              href="#/jobs"
+              href="/jobs"
               className="inline-flex items-center gap-1.5 rounded-full border border-[#dfe5f3] bg-white px-4 py-2 text-xs font-bold text-brand shadow-[0_2px_8px_-4px_rgba(15,23,42,0.12)] transition-colors hover:border-brand/40 hover:bg-[#eef4ff] sm:text-sm"
             >
               Xem tất cả việc làm <Icon name="arrow-right" className="size-4" />
@@ -1040,7 +1090,7 @@ export default function Home() {
           {visibleCategories.map((c) => (
             <li key={c.id ?? c.name}>
               <a
-                href={`#/jobs?cat=${encodeURIComponent(c.queryKey)}`}
+                href={`/jobs?cat=${encodeURIComponent(c.queryKey)}`}
                 className={`group relative block h-40 overflow-hidden rounded-[20px] ${c.bg} transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_18px_36px_-22px_rgba(15,23,42,0.35)]`}
               >
                 <img

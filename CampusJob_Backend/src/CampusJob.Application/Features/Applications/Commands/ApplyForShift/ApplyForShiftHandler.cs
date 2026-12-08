@@ -109,7 +109,7 @@ public class ApplyForShiftHandler(
             if (!string.IsNullOrWhiteSpace(job.RecruiterId) && application.Id > 0)
             {
                 var applicantName = !string.IsNullOrWhiteSpace(user.FullName) ? user.FullName.Trim() : user.Username;
-                var targetUrl = $"#/r/job/{job.Id}";
+                var targetUrl = $"/r/job/{job.Id}";
                 await applicationRepository.AddNotificationWithOutboxAsync(new Notification
                 {
                     UserId = job.RecruiterId,

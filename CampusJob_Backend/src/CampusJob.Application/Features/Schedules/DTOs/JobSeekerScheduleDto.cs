@@ -24,5 +24,6 @@ public record JobSeekerScheduleOverviewDto(
     string JobSeekerId,
     IReadOnlyList<TimeSlotItemDto> AvailableGridSlots,
     IReadOnlyList<WeeklyDayScheduleDto> WeeklySchedule,
-    IReadOnlyList<SpecificBusyDateItemDto> SpecificBusyDates
+    IReadOnlyList<SpecificBusyDateItemDto> SpecificBusyDates,
+    bool HasConfiguredWeeklySchedule = true
 );

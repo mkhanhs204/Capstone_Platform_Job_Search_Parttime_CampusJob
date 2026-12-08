@@ -39,6 +39,8 @@ export default function Preferences() {
   const [alertEnabled, setAlertEnabled] = useState<boolean>(false)
   const [alertThreshold, setAlertThreshold] = useState<number>(80)
   const [currentAddress, setCurrentAddress] = useState<string | null>(null)
+  const [hasLocationCoords, setHasLocationCoords] = useState<boolean>(true)
+  const [locationLoaded, setLocationLoaded] = useState<boolean>(false)
 
   // Tính tổng số giờ nhận việc trong tuần từ Lịch cá nhân
   const availableHoursCount = useMemo(() => {
@@ -145,11 +147,16 @@ export default function Preferences() {
     jobSeekersApi
       .getMyProfile()
       .then((ws) => {
-        if (isMounted && ws?.address) {
-          setCurrentAddress(ws.address)
-        }
+        if (!isMounted) return
+        setCurrentAddress(ws?.address || null)
+        const lat = Number(ws?.location?.latitude ?? 0)
+        const lng = Number(ws?.location?.longitude ?? 0)
+        setHasLocationCoords(lat !== 0 || lng !== 0)
+        setLocationLoaded(true)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (isMounted) setLocationLoaded(true)
+      })
 
     return () => {
       isMounted = false
@@ -421,7 +428,7 @@ export default function Preferences() {
           {/* 2. Tiêu chí Lương & Bán kính di chuyển */}
           <Card title="Mức lương & Khoảng cách di chuyển" className="!p-4 sm:!p-6">
             <div className="space-y-3.5">
-              {/* Lương tối thiểu */}
+              {/* Mức lương mục tiêu theo giờ */}
               <div className="rounded-2xl border border-rule/80 bg-snow/70 p-3.5 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-navy">
@@ -431,7 +438,7 @@ export default function Preferences() {
                       onChange={(e) => setHasMinSalary(e.target.checked)}
                       className="size-4 shrink-0 cursor-pointer accent-brand"
                     />
-                    Yêu cầu mức lương tối thiểu
+                    Mức lương mục tiêu theo giờ
                   </label>
                   {hasMinSalary && (
                     <span className="rounded-lg bg-sky/65 px-2.5 py-1 text-xs font-semibold text-brand-deep tabular-nums">
@@ -439,6 +446,10 @@ export default function Preferences() {
                     </span>
                   )}
                 </div>
+
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
+                  Dùng để chấm điểm mức độ phù hợp về lương — không loại cứng việc có lương thấp hơn; lương theo ca/ngày/tháng được quy đổi ước lượng sang VNĐ/giờ.
+                </p>
 
                 {hasMinSalary && (
                   <div className="mt-2.5">
@@ -449,7 +460,7 @@ export default function Preferences() {
                       step={5000}
                       value={minSalary}
                       onChange={(e) => setMinSalary(Number(e.target.value))}
-                      aria-label="Mức lương tối thiểu"
+                      aria-label="Mức lương mục tiêu theo giờ"
                       aria-valuetext={`${minSalary.toLocaleString("vi-VN")} VNĐ/giờ`}
                       className="block h-6 w-full cursor-pointer accent-brand"
                     />
@@ -458,6 +469,12 @@ export default function Preferences() {
                       <span>100.000đ/h</span>
                     </div>
                   </div>
+                )}
+
+                {hasMinSalary && weightSalary === 0 && (
+                  <p className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
+                    Trọng số lương đang là <strong>0.0</strong> — mức lương mục tiêu này tạm thời không được tính vào điểm gợi ý.
+                  </p>
                 )}
               </div>
 
@@ -472,7 +489,7 @@ export default function Preferences() {
                         {currentAddress || "Chưa thiết lập địa chỉ nơi ở"}
                       </strong>{" "}
                       ·{" "}
-                      <a href="#/account" className="font-semibold text-brand hover:underline">
+                      <a href="/account" className="font-semibold text-brand hover:underline">
                         Đổi vị trí ↗
                       </a>
                     </p>
@@ -497,6 +514,24 @@ export default function Preferences() {
                     <span>50 km</span>
                   </div>
                 </div>
+
+                {locationLoaded && !hasLocationCoords && (
+                  <div
+                    role="status"
+                    className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900"
+                  >
+                    <p className="leading-relaxed">
+                      <strong className="font-semibold">Chưa có tọa độ vị trí nơi ở.</strong>{" "}
+                      Hệ thống hiện tạm bỏ qua tiêu chí khoảng cách và không lọc theo bán kính để tránh loại nhầm việc làm quanh bạn.
+                    </p>
+                    <a
+                      href="/account"
+                      className="shrink-0 rounded-full bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 transition"
+                    >
+                      Cập nhật vị trí ngay ↗
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
           </Card>
@@ -584,7 +619,7 @@ export default function Preferences() {
                 />
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-ink-soft">
                   <span>{availableHoursCount} giờ nhận việc/tuần</span>
-                  <a href="#/schedule" className="font-semibold text-amber-800 hover:underline">
+                  <a href="/schedule" className="font-semibold text-amber-800 hover:underline">
                     Chỉnh lịch →
                   </a>
                 </div>
@@ -625,8 +660,12 @@ export default function Preferences() {
                   aria-label="Trọng số mức lương"
                   className="mt-2 block h-6 w-full cursor-pointer accent-emerald-700"
                 />
-                <p className="mt-1 text-[11px] text-ink-soft">
-                  {hasMinSalary ? `Từ ${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Mọi mức lương"}
+                <p className={`mt-1 text-[11px] ${weightSalary === 0 ? "font-medium text-amber-800" : "text-ink-soft"}`}>
+                  {weightSalary === 0
+                    ? "Trọng số 0.0 — tiêu chí lương đang tắt, không tính vào điểm gợi ý"
+                    : hasMinSalary
+                      ? `Mục tiêu ${minSalary.toLocaleString("vi-VN")} VNĐ/giờ`
+                      : "Mọi mức lương"}
                 </p>
               </div>
 
@@ -732,7 +771,7 @@ export default function Preferences() {
           <div className="mt-4 rounded-2xl border border-rule/80 bg-snow p-3">
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <span className="text-xs text-ink-soft">Khung giờ nhận việc</span>
-              <a href="#/schedule" className="text-xs font-semibold text-brand hover:underline">
+              <a href="/schedule" className="text-xs font-semibold text-brand hover:underline">
                 Chỉnh lịch →
               </a>
             </div>
@@ -749,9 +788,14 @@ export default function Preferences() {
               </dd>
             </div>
             <div className="py-2.5">
-              <dt className="text-ink-soft">Lương tối thiểu</dt>
+              <dt className="text-ink-soft">Lương mục tiêu</dt>
               <dd className="mt-0.5 font-semibold text-navy tabular-nums">
-                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Không yêu cầu"}
+                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Không giới hạn"}
+                {hasMinSalary && weightSalary === 0 && (
+                  <span className="mt-0.5 block text-[11px] font-normal text-amber-800">
+                    Trọng số = 0 (không tính điểm)
+                  </span>
+                )}
               </dd>
             </div>
             <div className="py-2.5">
@@ -787,7 +831,7 @@ export default function Preferences() {
               {saving ? "Đang lưu cài đặt..." : "Lưu cài đặt tiêu chí"}
             </Button>
             <a
-              href="#/jobs?tab=matching"
+              href="/jobs?tab=matching"
               className="inline-flex w-full items-center justify-center rounded-xl border border-rule bg-white px-3.5 py-2.5 text-xs font-semibold text-brand-deep transition-colors hover:border-brand/40 hover:bg-snow"
             >
               Xem việc phù hợp →

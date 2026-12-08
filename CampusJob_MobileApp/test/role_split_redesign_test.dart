@@ -961,6 +961,7 @@ void main() {
                 'status': 'PENDING',
                 'appliedAtUtc': '2026-11-16T09:00:00Z',
                 'aiMatchPercentage': 0,
+                'aiScreeningRecommendation': 'REQUIRED_CRITERIA_NOT_MET',
               },
             ],
           }),
@@ -992,9 +993,13 @@ void main() {
       final lowerScore = find.text('AI phù hợp 97,77%');
       expect(higherScore, findsOneWidget);
       expect(lowerScore, findsOneWidget);
-      expect(find.text('AI phù hợp 0%'), findsOneWidget);
+      final notSuitable = find.text('Không phù hợp');
+      expect(notSuitable, findsOneWidget);
+      expect(find.text('AI phù hợp 0%'), findsNothing);
       expect(tester.getTopLeft(higherScore).dy,
           lessThan(tester.getTopLeft(lowerScore).dy));
+      expect(tester.getTopLeft(lowerScore).dy,
+          lessThan(tester.getTopLeft(notSuitable).dy));
       expect(
         find.byKey(const Key('recruiter_candidate_status_dropdown')),
         findsOneWidget,

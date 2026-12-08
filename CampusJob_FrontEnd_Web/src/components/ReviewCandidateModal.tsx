@@ -7,6 +7,7 @@ export function ReviewCandidateModal({
   open,
   title = "Đánh giá ứng viên sau khi hoàn thành",
   subtitle,
+  reviewDeadlineUtc,
   rating,
   onRatingChange,
   comment,
@@ -19,6 +20,7 @@ export function ReviewCandidateModal({
   open: boolean
   title?: string
   subtitle?: string
+  reviewDeadlineUtc?: string | null
   rating: number
   onRatingChange: (value: number) => void
   comment: string
@@ -30,10 +32,31 @@ export function ReviewCandidateModal({
 }) {
   if (!open) return null
 
+  const deadlineText = (() => {
+    if (!reviewDeadlineUtc) return null
+    const d = new Date(reviewDeadlineUtc)
+    if (Number.isNaN(d.getTime())) return null
+    const dd = String(d.getDate()).padStart(2, "0")
+    const mm = String(d.getMonth() + 1).padStart(2, "0")
+    const yyyy = d.getFullYear()
+    const daysLeft = Math.max(0, Math.ceil((d.getTime() - Date.now()) / (24 * 60 * 60 * 1000)))
+    return { formatted: `${dd}/${mm}/${yyyy}`, daysLeft }
+  })()
+
   return (
     <Modal title={title} onClose={onClose}>
       <div className="space-y-4">
         {subtitle && <p className="text-xs text-ink-soft">{subtitle}</p>}
+
+        <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/70 px-3 py-2 text-xs text-indigo-900">
+          {deadlineText ? (
+            <>
+              Hạn đánh giá: <strong>{deadlineText.formatted}</strong> (còn {deadlineText.daysLeft} ngày)
+            </>
+          ) : (
+            <>Hạn gửi đánh giá trong <strong>14 ngày</strong> sau hoàn thành.</>
+          )}
+        </div>
 
         {error && (
           <p className="rounded-xl border border-danger/30 bg-danger/10 px-3 py-2 text-xs font-semibold text-danger">

@@ -1683,8 +1683,8 @@ class RecruiterProvider extends ChangeNotifier {
         ApiEndpoints.paymentCheckout,
         data: {
           'packageId': packageId,
-          'returnUrl': '$origin/#/r/packages?status=success',
-          'cancelUrl': '$origin/#/r/packages?status=cancel',
+          'returnUrl': '$origin/r/packages',
+          'cancelUrl': '$origin/r/packages?cancel=true',
         },
       );
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {

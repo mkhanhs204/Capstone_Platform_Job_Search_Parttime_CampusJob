@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { parseAppLocation } from "../../routing"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import AdminDropdown from "../../components/AdminDropdown"
 import { JobCloseConfirmModal, JobDeleteDraftConfirmModal, JobVisibilityConfirmModal } from "../../components/JobActionModals"
@@ -26,7 +27,7 @@ import {
 
 export default function RJobs() {
   const { recruiter } = useStore()
-  const initialStatus = new URLSearchParams(window.location.hash.split("?")[1] || "").get("status") || "ALL"
+  const initialStatus = parseAppLocation(window.location).params.get("status") || "ALL"
   const [filter, setFilter] = useState<string>(initialStatus)
   const [visibilityFilter, setVisibilityFilter] = useState<"ALL" | "VISIBLE" | "HIDDEN">("ALL")
   const [modFilter, setModFilter] = useState<RecruiterJobModerationFilter | "ALL">("ALL")
@@ -381,7 +382,7 @@ export default function RJobs() {
       title="Tin tuyển dụng"
       intro="Quản lý danh sách tin đăng, theo dõi số lượng hồ sơ ứng tuyển và điều chỉnh trạng thái hiển thị."
       action={
-        <a href="#/r/new" onClick={handleOpenCreateJob} className={`${linkBtn("primary")} shrink-0`}>
+        <a href="/r/new" onClick={handleOpenCreateJob} className={`${linkBtn("primary")} shrink-0`}>
           + Đăng tin mới
         </a>
       }
@@ -401,7 +402,7 @@ export default function RJobs() {
             </p>
           </div>
           <a
-            href="#/r/company"
+            href="/r/company"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition hover:bg-amber-700"
           >
             Cập nhật hồ sơ ngay →
@@ -760,7 +761,7 @@ export default function RJobs() {
                       <div className="min-w-0 flex-1 space-y-2.5">
                         <div className="flex flex-wrap items-center gap-2">
                           <a
-                            href={`#/r/job/${p.id}`}
+                            href={`/r/job/${p.id}`}
                             className="font-display text-[17px] font-semibold text-navy hover:text-brand hover:underline transition-colors"
                           >
                             {p.title}
@@ -873,7 +874,14 @@ export default function RJobs() {
                           <span className={`size-1.5 rounded-full ${statusDotClass}`} aria-hidden="true" />
                           <span>{primaryBadge[0]}</span>
                         </span>
-                        {p.isHidden && !isChangesRequested && !isMgrPending && !isMgrRejected && (
+                        {p.isHidden &&
+                          normStatus === "Open" &&
+                          !isExpired &&
+                          !isChangesRequested &&
+                          !isMgrPending &&
+                          !isMgrRejected &&
+                          !isAiScanning &&
+                          !isAiRejected && (
                           <span className="inline-flex items-center whitespace-nowrap rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700">
                             Đang ẩn
                           </span>
@@ -944,14 +952,14 @@ export default function RJobs() {
                         {normStatus !== "Draft" && (
                           p.totalApplications > 0 ? (
                             <a
-                              href={`#/r/candidates?jobId=${p.id}`}
+                              href={`/r/candidates?jobId=${p.id}`}
                               className="rounded-full bg-navy px-3.5 py-1.5 text-xs font-bold text-white hover:bg-brand transition-colors"
                             >
                               Duyệt ứng viên ({p.totalApplications})
                             </a>
                           ) : (
                             <a
-                              href={`#/r/candidates?jobId=${p.id}`}
+                              href={`/r/candidates?jobId=${p.id}`}
                               className="rounded-full border border-rule bg-snow px-3.5 py-1.5 text-xs font-semibold text-ink-soft hover:text-navy hover:border-brand transition-colors"
                             >
                               Xem ứng viên (0)
@@ -961,7 +969,7 @@ export default function RJobs() {
 
                         {isChangesRequested && !isExpired ? (
                           <a
-                            href={`#/r/edit/${p.id}`}
+                            href={`/r/edit/${p.id}`}
                             className="rounded-full bg-amber-500 hover:bg-amber-600 text-white px-4 py-1.5 text-xs font-bold shadow-sm transition-colors"
                           >
                             Sửa tin ngay
@@ -969,7 +977,7 @@ export default function RJobs() {
                         ) : normStatus === "Draft" ? (
                           <>
                             <a
-                              href={`#/r/edit/${p.id}`}
+                              href={`/r/edit/${p.id}`}
                               className="rounded-full bg-navy hover:bg-brand text-white px-3.5 py-1.5 text-xs font-bold transition-colors"
                             >
                               Tiếp tục soạn
@@ -984,7 +992,7 @@ export default function RJobs() {
                           </>
                         ) : isEditable && !isExpired ? (
                           <a
-                            href={`#/r/edit/${p.id}`}
+                            href={`/r/edit/${p.id}`}
                             className="rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-semibold text-navy hover:border-brand hover:text-brand transition-colors"
                           >
                             Chỉnh sửa
@@ -1119,7 +1127,7 @@ export default function RJobs() {
             </p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-            <a href="#/r/new" onClick={handleOpenCreateJob} className={linkBtn("accent")}>
+            <a href="/r/new" onClick={handleOpenCreateJob} className={linkBtn("accent")}>
               + Tạo tin tuyển dụng ngay
             </a>
           </div>
@@ -1201,7 +1209,7 @@ export default function RJobs() {
                 Để sau
               </Button>
               <a
-                href="#/r/company"
+                href="/r/company"
                 onClick={() => setProfileGateModalOpen(false)}
                 className={linkBtn("primary")}
               >

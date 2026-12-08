@@ -41,19 +41,19 @@ export function CategorySticker({ categoryName }: { categoryName: string }) {
 
   return (
     <div
-      className="pointer-events-none hidden sm:flex items-center justify-end select-none transition-all duration-200"
+      className="hidden h-8 w-10 select-none items-center justify-end sm:flex"
       title={`Ngành nghề đang chọn: ${categoryName || "Chung"}`}
     >
       {theme.key === "FNB" && (
         <img
           src="/illustrations/sticker-fnb.png"
-          alt="Minh họa ngành F&B và Phục vụ"
-          className="h-14 w-auto object-contain drop-shadow-xs"
+          alt=""
+          className="size-full object-contain drop-shadow-xs"
         />
       )}
 
       {theme.key === "RETAIL" && (
-        <svg viewBox="0 0 44 36" className="h-12 w-14 shrink-0" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 44 36" className="size-full" fill="none" aria-hidden="true">
           <rect x="6" y="11" width="18" height="20" rx="4" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.8" />
           <path d="M11 11V8a4 4 0 0 1 8 0v3" stroke="#1E3A8A" strokeWidth="1.8" strokeLinecap="round" />
           <rect x="20" y="16" width="18" height="15" rx="3.5" fill="#F59E0B" stroke="#1E3A8A" strokeWidth="1.8" />
@@ -63,7 +63,7 @@ export function CategorySticker({ categoryName }: { categoryName: string }) {
       )}
 
       {theme.key === "TUTOR" && (
-        <svg viewBox="0 0 44 36" className="h-12 w-14 shrink-0" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 44 36" className="size-full" fill="none" aria-hidden="true">
           <path d="M6 12c5-2 11-2 16 1 5-3 11-3 16-1v18c-5-2-11-2-16 1-5-3-11-3-16-1V12z" fill="#DBEAFE" stroke="#1E3A8A" strokeWidth="1.8" strokeLinejoin="round" />
           <line x1="22" y1="13" x2="22" y2="31" stroke="#1E3A8A" strokeWidth="1.8" />
           <circle cx="31" cy="9" r="5" fill="#F59E0B" stroke="#1E3A8A" strokeWidth="1.6" />
@@ -72,7 +72,7 @@ export function CategorySticker({ categoryName }: { categoryName: string }) {
       )}
 
       {theme.key === "EVENT" && (
-        <svg viewBox="0 0 44 36" className="h-12 w-14 shrink-0" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 44 36" className="size-full" fill="none" aria-hidden="true">
           <path d="M8 15l15-6v16l-15-6v-4z" fill="#2563EB" stroke="#1E3A8A" strokeWidth="1.8" strokeLinejoin="round" />
           <path d="M11 21l2.5 7h4l-2-7" fill="#F59E0B" stroke="#1E3A8A" strokeWidth="1.6" strokeLinejoin="round" />
           <rect x="25" y="13" width="14" height="10" rx="2.5" fill="#FEF3C7" stroke="#1E3A8A" strokeWidth="1.6" />
@@ -81,7 +81,7 @@ export function CategorySticker({ categoryName }: { categoryName: string }) {
       )}
 
       {theme.key === "DEFAULT" && (
-        <svg viewBox="0 0 44 36" className="h-12 w-14 shrink-0" fill="none" aria-hidden="true">
+        <svg viewBox="0 0 44 36" className="size-full" fill="none" aria-hidden="true">
           <rect x="7" y="11" width="26" height="19" rx="4" fill="#DBEAFE" stroke="#1E3A8A" strokeWidth="1.8" />
           <path d="M15 11V8a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3" stroke="#1E3A8A" strokeWidth="1.8" />
           <path d="M7 18h26" stroke="#2563EB" strokeWidth="1.8" />

@@ -223,4 +223,5 @@ class ApiEndpoints {
   static const String reportEvidenceImages = '/reports/evidence-images';
   static const String myReports = '/reports/mine';
   static const String reviews = '/reviews';
+  static const String myReviews = '/job-seekers/me/reviews';
 }

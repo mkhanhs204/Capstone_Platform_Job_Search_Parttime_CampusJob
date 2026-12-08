@@ -274,7 +274,7 @@ export default function GoogleSignIn({
           {continuation.status === "LINK_REQUIRED" && <>
             <p className="text-sm text-ink-soft">Email này đã có tài khoản CampusJob. Nhập mật khẩu tài khoản để xác nhận liên kết với Google.</p>
             <PasswordField label="Mật khẩu CampusJob" required disabled={busy || disabled} autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} />
-            <a href="#/forgot" className="text-sm text-brand underline">Quên mật khẩu?</a>
+            <a href="/forgot" className="text-sm text-brand underline">Quên mật khẩu?</a>
           </>}
           {continuation.status === "VERIFY_EMAIL" && <>
             <p className="text-sm text-ink-soft">Nhập mã OTP gửi đến email để kích hoạt tài khoản.</p>

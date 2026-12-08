@@ -398,7 +398,7 @@ export default function RAccount() {
             <Button
               variant="ghost"
               onClick={() => {
-                actions.requestLogout("/#/home")
+                actions.requestLogout("/home")
               }}
             >
               Đăng xuất

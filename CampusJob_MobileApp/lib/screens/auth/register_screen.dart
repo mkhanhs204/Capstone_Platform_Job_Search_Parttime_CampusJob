@@ -44,7 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   void _openPolicyUrl(String slug) {
     final webOrigin =
         ApiEndpoints.resolveWebOrigin(ApiClient().dio.options.baseUrl);
-    final url = '$webOrigin/#/info/$slug';
+    final url = '$webOrigin/info/$slug';
     context.read<AuthProvider>().launchExternalUrl(url);
   }
 

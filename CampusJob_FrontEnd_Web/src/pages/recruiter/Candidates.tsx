@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { parseAppLocation } from "../../routing"
 import { Pill, RecruiterShell } from "../../components/recruiter"
 import AdminDropdown from "../../components/AdminDropdown"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
@@ -32,7 +33,7 @@ const CANDIDATE_SORT_LABELS: Record<JobCandidateSort, string> = {
   AI_SCORE: "Độ phù hợp AI cao → thấp",
   NEWEST: "Nộp mới nhất",
   OLDEST: "Nộp sớm nhất",
-  RATING: "Đánh giá sao cao → thấp",
+  RATING: "Đánh giá sao (Dự án/Online)",
   COMPLETED: "Số ca hoàn thành nhiều → ít",
 }
 
@@ -54,8 +55,13 @@ function getCompleteModalMeta(
   const jt = cand
     ? normalizeJobType(cand.jobType ?? effectiveJob?.jobType)
     : JobType.SpecificShift
+  const isReviewEligible = Boolean(
+    cand?.isReviewEligible ??
+      (Boolean(cand?.isRemote) || jt === JobType.ProjectDeadline)
+  )
   return {
     jobTitle: effectiveJob?.title,
+    isReviewEligible,
     title:
       jt === JobType.ProjectDeadline
         ? "Nghiệm thu & Hoàn thành dự án"
@@ -68,10 +74,9 @@ function getCompleteModalMeta(
         : jt === JobType.RecurringParttime
         ? "kỳ làm việc"
         : "ca làm việc",
-    noteText:
-      jt === JobType.ProjectDeadline
-        ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
-        : "Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này.",
+    noteText: isReviewEligible
+      ? "Sau khi xác nhận hoàn thành, bạn có thể chấm sao và gửi nhận xét cho ứng viên trong vòng 14 ngày."
+      : "Số ca hoàn thành sẽ được cộng vào hồ sơ uy tín của ứng viên. Đánh giá sao chỉ áp dụng cho công việc Dự án / Freelance / Online.",
   }
 }
 
@@ -127,7 +132,7 @@ const SECONDARY_STATUS_OPTIONS = [
 ] as const
 
 export default function Candidates() {
-  const queryParams = new URLSearchParams(window.location.hash.split("?")[1] || "")
+  const queryParams = parseAppLocation(window.location).params
   const initialJobId = Number(queryParams.get("jobId")) || 0
   const initialShiftId = Number(queryParams.get("shiftId")) || 0
   const initialRecurringShiftId = Number(queryParams.get("recurringShiftId")) || 0
@@ -445,10 +450,14 @@ export default function Candidates() {
 
     for (const item of allMatchedCandidates) {
       const key = getGroupKey(item)
-      const bestAiPercentage = groupBestAiApplication.get(key)?.aiMatchPercentage
+      const bestAiApplication = groupBestAiApplication.get(key)
+      const bestAiPercentage = bestAiApplication?.aiMatchPercentage
       if (
         item.aiMatchPercentage != null &&
-        (bestAiPercentage == null || item.aiMatchPercentage > bestAiPercentage)
+        (bestAiPercentage == null || item.aiMatchPercentage > bestAiPercentage ||
+          (item.aiMatchPercentage === bestAiPercentage &&
+            bestAiApplication?.aiScreeningRecommendation === "REQUIRED_CRITERIA_NOT_MET" &&
+            item.aiScreeningRecommendation !== "REQUIRED_CRITERIA_NOT_MET"))
       ) {
         groupBestAiApplication.set(key, item)
       }
@@ -592,10 +601,16 @@ export default function Candidates() {
         actionModal.cand.jobId || selectedJobId,
         actionModal.cand.applicationId
       )
-      // Tự động chuyển tiếp sang bước chấm sao & nhận xét ngay lập tức
-      setActionModal((prev) => (prev ? { ...prev, type: "review" } : null))
-      setRating(5)
-      setReviewComment("")
+      const meta = getCompleteModalMeta(actionModal.cand, jobs, selectedJobId)
+      if (meta.isReviewEligible) {
+        // Chỉ tự động chuyển sang bước chấm sao đối với việc Dự án / Freelance / Online
+        setActionModal((prev) => (prev ? { ...prev, type: "review" } : null))
+        setRating(5)
+        setReviewComment("")
+      } else {
+        setActionModal(null)
+        setBatchSuccessMsg(`✓ Đã xác nhận hoàn thành cho ứng viên ${actionModal.cand.fullName}.`)
+      }
       setCandidateRefreshVersion((version) => version + 1)
     } catch (e) {
       setModalError(getErrorMessage(e))
@@ -1152,7 +1167,16 @@ export default function Candidates() {
               const primaryApp = siblingApps[0] || c
               const hasMultiShifts =
                 candJobType !== JobType.ProjectDeadline && siblingApps.length > 1
-              const matchPercentage = bestAiApplication?.aiMatchPercentage
+              const applicationsInCard = hasMultiShifts ? siblingApps : [c]
+              const notSuitable = applicationsInCard.every(
+                (app) => app.aiScreeningRecommendation === "REQUIRED_CRITERIA_NOT_MET"
+              )
+              const scoredApplication = hasMultiShifts ? bestAiApplication : c
+              const matchPercentage = scoredApplication?.aiScreeningRecommendation === "REQUIRED_CRITERIA_NOT_MET"
+                ? null
+                : scoredApplication?.aiMatchPercentage
+              const needsVerification = scoredApplication?.aiScreeningRecommendation === "NEEDS_VERIFICATION" ||
+                (matchPercentage == null && applicationsInCard.some((app) => app.aiScreeningRecommendation === "NEEDS_VERIFICATION"))
               const aiStatus = normalizeAiScreeningStatus(primaryApp.aiScreeningStatus)
               const noAiScoreLabel = primaryApp.totalCriteriaCount === 0
                 ? "Không yêu cầu tiêu chí AI"
@@ -1176,7 +1200,7 @@ export default function Candidates() {
               const startTimeStr = c.startTime || ""
               const endTimeStr = c.endTime || ""
               const completedCount = c.completedShiftsCount ?? 0
-              const detailHref = `#/r/candidate/${effectiveJobId}/${primaryApp.applicationId}`
+              const detailHref = `/r/candidate/${effectiveJobId}/${primaryApp.applicationId}`
               const candidateJobTitle =
                 selectedJobId === 0 ? jobs.find((j) => j.id === effectiveJobId)?.title : undefined
 
@@ -1249,23 +1273,72 @@ export default function Candidates() {
                             )}
                           </p>
 
-                          <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-ink-soft">
-                            <span className="font-semibold text-amber-600">
-                              ★ {c.averageRating ? c.averageRating.toFixed(1) : "—"}
-                            </span>
-                            <span className="text-rule">·</span>
-                            <span className="font-medium text-navy">
-                              {completedCount} ca hoàn thành
-                            </span>
-                            {c.noShowCount > 0 && (
-                              <>
-                                <span className="text-rule">·</span>
-                                <span className="font-medium text-danger">
-                                  {c.noShowCount} vắng / bỏ việc
-                                </span>
-                              </>
-                            )}
-                          </div>
+                          {(() => {
+                            const isOnlineOrProject = Boolean(
+                              c.isReviewEligible ??
+                                (c.isRemote || candJobType === JobType.ProjectDeadline)
+                            )
+                            const noShowCount = c.noShowCount ?? 0
+                            const ratingNode = (
+                              <span
+                                className={
+                                  isOnlineOrProject
+                                    ? "font-semibold text-amber-600"
+                                    : "font-medium text-amber-600/85"
+                                }
+                                title="Đánh giá từ công việc Online / Dự án"
+                              >
+                                ★ {c.averageRating ? `${c.averageRating.toFixed(1)} (${c.totalReviewsCount})` : "—"}
+                              </span>
+                            )
+                            const completedNode = (
+                              <span className="font-semibold text-emerald-700">
+                                {completedCount} hoàn thành
+                              </span>
+                            )
+                            const noShowNode = (
+                              <span
+                                className={
+                                  noShowCount > 0
+                                    ? "font-semibold text-danger"
+                                    : "text-ink-soft"
+                                }
+                                title="Số lần vắng mặt trong 12 tháng gần nhất"
+                              >
+                                {noShowCount} vắng (12t)
+                              </span>
+                            )
+
+                            return (
+                              <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums text-ink-soft">
+                                {isOnlineOrProject ? (
+                                  <>
+                                    {ratingNode}
+                                    <span className="text-rule">·</span>
+                                    {completedNode}
+                                    {noShowCount > 0 && (
+                                      <>
+                                        <span className="text-rule">·</span>
+                                        {noShowNode}
+                                      </>
+                                    )}
+                                  </>
+                                ) : (
+                                  <>
+                                    {completedNode}
+                                    <span className="text-rule">·</span>
+                                    {noShowNode}
+                                    {c.averageRating != null && (
+                                      <>
+                                        <span className="text-rule">·</span>
+                                        {ratingNode}
+                                      </>
+                                    )}
+                                  </>
+                                )}
+                              </div>
+                            )
+                          })()}
                         </div>
                       </div>
 
@@ -1329,7 +1402,7 @@ export default function Candidates() {
                                 return (
                                   <a
                                     key={appItem.applicationId}
-                                    href={`#/r/candidate/${effectiveJobId}/${appItem.applicationId}`}
+                                    href={`/r/candidate/${effectiveJobId}/${appItem.applicationId}`}
                                     className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs transition ${badgeCls}`}
                                     title={`Mở hồ sơ ca ${shiftPrimary}${shiftSub ? ` (${shiftSub})` : ""} (${itemPill[0]})`}
                                   >
@@ -1409,7 +1482,13 @@ export default function Candidates() {
                           </div>
                         )}
 
-                        {matchPercentage != null ? (
+                        {notSuitable ? (
+                          <span className="text-sm font-semibold text-danger" title={aiCriteriaTooltip}>
+                            Không phù hợp
+                          </span>
+                        ) : needsVerification ? (
+                          <span className="text-sm font-semibold text-amber-800">Cần xác minh tiêu chí bắt buộc</span>
+                        ) : matchPercentage != null ? (
                           <div className="space-y-1" title={aiCriteriaTooltip}>
                             <div className="flex items-center justify-between gap-2 text-xs">
                               <span className="font-medium text-ink-soft">
@@ -1483,7 +1562,7 @@ export default function Candidates() {
                               >
                                 <span>✓</span> Đã đánh giá
                               </span>
-                            ) : (
+                            ) : (c.canSubmitReview ?? (Boolean(c.isRemote) || normalizeJobType(c.jobType) === JobType.ProjectDeadline)) ? (
                               <button
                                 type="button"
                                 onClick={() => {
@@ -1493,11 +1572,18 @@ export default function Candidates() {
                                   setActionModal({ type: "review", cand: c })
                                 }}
                                 className="rounded-full bg-[#5b34c9] px-3 py-1 text-xs font-bold text-white hover:bg-[#4828a1] shadow-sm transition-all whitespace-nowrap cursor-pointer flex items-center gap-1"
-                                title="Bấm để chấm sao và gửi nhận xét đánh giá trực tiếp"
+                                title="Bấm để chấm sao và gửi nhận xét đánh giá trực tiếp (hạn 14 ngày)"
                               >
                                 <span>★</span> Đánh giá & nhận xét
                               </button>
-                            )}
+                            ) : (c.isReviewEligible ?? (Boolean(c.isRemote) || normalizeJobType(c.jobType) === JobType.ProjectDeadline)) ? (
+                              <span
+                                className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-medium text-slate-600"
+                                title="Đã quá thời hạn 14 ngày để gửi đánh giá"
+                              >
+                                Hết hạn đánh giá
+                              </span>
+                            ) : null}
                             <a
                               href={detailHref}
                               className="text-[11px] font-semibold text-ink-soft hover:text-brand transition-colors"
@@ -1574,7 +1660,7 @@ export default function Candidates() {
               </button>
             )}
             <a
-              href="#/r/jobs"
+              href="/r/jobs"
               className="inline-flex items-center gap-1.5 rounded-full bg-brand px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-brand-hover transition"
             >
               Quay lại danh sách tin tuyển dụng
@@ -1586,6 +1672,7 @@ export default function Candidates() {
       <ReviewCandidateModal
         open={actionModal?.type === "review"}
         subtitle={actionModal?.cand.fullName}
+        reviewDeadlineUtc={actionModal?.cand.reviewDeadlineUtc}
         rating={rating}
         onRatingChange={setRating}
         comment={reviewComment}

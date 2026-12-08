@@ -372,7 +372,7 @@ export default function JobDetail({ id }: { id: number }) {
         </div>
         <h1 className="mt-4 font-display text-2xl font-bold text-navy">Không tìm thấy tin tuyển dụng</h1>
         <p className="mt-2 text-sm text-ink-soft">Tin này có thể đã hết hạn hoặc bị gỡ bỏ khỏi hệ thống.</p>
-        <a href="#/jobs" className={`${linkBtn()} mt-6 inline-block`}>
+        <a href="/jobs" className={`${linkBtn()} mt-6 inline-block`}>
           Quay lại danh sách việc làm
         </a>
       </div>
@@ -390,7 +390,7 @@ export default function JobDetail({ id }: { id: number }) {
           <Button type="button" onClick={() => void loadJobDetail()}>
             Thử lại tải dữ liệu
           </Button>
-          <a href="#/jobs" className={linkBtn("ghost")}>
+          <a href="/jobs" className={linkBtn("ghost")}>
             Quay lại danh sách
           </a>
         </div>
@@ -402,7 +402,7 @@ export default function JobDetail({ id }: { id: number }) {
 
   const jobTitle = jobDetail.title || `Tin tuyển dụng #${jobDetail.id}`
   const companyName = jobDetail.recruiter.companyName || "Nhà tuyển dụng CampusJob"
-  const recruiterProfileHref = `#/recruiters/${encodeURIComponent(jobDetail.recruiter.id)}`
+  const recruiterProfileHref = `/recruiters/${encodeURIComponent(jobDetail.recruiter.id)}`
   const isRecruiterVerified = Boolean(jobDetail.recruiter.isVerified)
   const verificationBadgeLabel =
     jobDetail.recruiter.verificationBadgeLabel || "Đã xác minh"
@@ -454,7 +454,7 @@ export default function JobDetail({ id }: { id: number }) {
     setTimeout(() => setCopied(false), 1800)
   }
 
-  const gate = `#/login?next=job/${jobDetail.id}`
+  const gate = `/login?next=job/${jobDetail.id}`
   const isSaved = Boolean(
     user && (
       saved?.includes(jobDetail.id) ||
@@ -634,14 +634,14 @@ export default function JobDetail({ id }: { id: number }) {
         {/* 1. Breadcrumb navigation */}
         <nav className="flex flex-wrap items-center gap-2 min-w-0 text-xs sm:text-sm text-gray-500 py-2">
           <a
-            href="#/jobs"
+            href="/jobs"
             className="font-medium hover:text-brand transition"
           >
             Tìm việc
           </a>
           <span>&gt;</span>
           <a
-            href={`#/jobs?category=${jobDetail.categoryId}&cat=${encodeURIComponent(jobDetail.categoryName || "")}`}
+            href={`/jobs?category=${jobDetail.categoryId}&cat=${encodeURIComponent(jobDetail.categoryName || "")}`}
             className="hover:text-brand font-medium transition cursor-pointer"
           >
             {jobDetail.categoryName}
@@ -752,7 +752,7 @@ export default function JobDetail({ id }: { id: number }) {
                     </span>
                   )}
                   <a
-                    href={`#/jobs?category=${jobDetail.categoryId}&cat=${encodeURIComponent(jobDetail.categoryName || "")}`}
+                    href={`/jobs?category=${jobDetail.categoryId}&cat=${encodeURIComponent(jobDetail.categoryName || "")}`}
                     className="inline-flex items-center rounded-full bg-[#eff6ff] border border-[#dbeafe] px-3 py-1 text-xs font-semibold text-[#2563eb] hover:bg-[#dbeafe] hover:border-[#bfdbfe] transition cursor-pointer"
                     title={`Lọc tất cả việc làm ngành ${jobDetail.categoryName}`}
                   >
@@ -937,54 +937,6 @@ export default function JobDetail({ id }: { id: number }) {
                 )}
               </section>
 
-              {jobDetail.candidateCriteria.length > 0 && (
-                <section
-                  id="section-criteria"
-                  aria-labelledby="criteria-heading"
-                  className="mt-8 scroll-mt-24 border-t border-gray-100 pt-6"
-                >
-                  <div className="rounded-3xl border border-rule bg-linear-to-br from-snow via-snow to-sky/50 p-3.5 sm:p-5">
-                    <h2
-                      id="criteria-heading"
-                      className="mb-4 border-l-[3px] border-brand pl-3 font-display text-lg leading-snug font-bold tracking-tight text-navy sm:mb-5 sm:text-xl"
-                    >
-                      Tiêu chí tuyển dụng từ nhà tuyển dụng
-                    </h2>
-
-                    <ul
-                      role="list"
-                      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,16.5rem),1fr))] gap-3"
-                    >
-                      {jobDetail.candidateCriteria.map((criterion) => (
-                        <li
-                          key={criterion.id}
-                          className="min-w-0 rounded-2xl border border-rule/80 bg-white p-4 shadow-xs"
-                        >
-                          <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-                            <h3 className="min-w-0 flex-1 basis-36 text-sm leading-snug font-semibold wrap-anywhere text-navy">
-                              {criterion.criterionName}
-                            </h3>
-                            <span
-                              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs leading-5 font-semibold whitespace-nowrap ring-1 ring-inset ${
-                                criterion.isRequired
-                                  ? "bg-rose-50 text-rose-700 ring-rose-200"
-                                  : "bg-blue-50 text-brand-deep ring-blue-200"
-                              }`}
-                            >
-                              <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
-                              {criterion.isRequired ? "Bắt buộc" : "Ưu tiên"}
-                            </span>
-                          </div>
-                          <p className="mt-2.5 text-sm leading-relaxed whitespace-pre-line wrap-anywhere text-ink-soft">
-                            {criterion.criterionValue}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </section>
-              )}
-
               {/* Section 4: Lịch làm việc định kỳ / Danh sách ca làm việc thực tế / Chỉ tiêu dự án */}
               <section id="section-shifts" className="mt-8 pt-6 border-t border-gray-100 scroll-mt-24">
                 <div className="flex items-center justify-between gap-2 mb-4">
@@ -1050,7 +1002,7 @@ export default function JobDetail({ id }: { id: number }) {
                           const app = myApps.find((a) => a.jobId === id)!
                           return (
                             <a
-                              href="#/applications"
+                              href="/applications"
                               className={`inline-block rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs ${APPLICATION_STATUS_META[app.status]?.badgeClass || "bg-blue-50 border border-blue-200 text-brand"}`}
                             >
                               Đã nộp · {APPLICATION_STATUS_META[app.status]?.shortLabel || "Đang xử lý"}
@@ -1181,7 +1133,7 @@ export default function JobDetail({ id }: { id: number }) {
                           <div className="shrink-0 self-end sm:self-center">
                             {existingApp ? (
                               <a
-                                href="#/applications"
+                                href="/applications"
                                 className={`inline-block rounded-full px-3.5 py-1.5 text-xs font-bold shadow-2xs ${APPLICATION_STATUS_META[existingApp.status].badgeClass}`}
                               >
                                 Đã nộp · {APPLICATION_STATUS_META[existingApp.status].shortLabel}
@@ -1273,7 +1225,7 @@ export default function JobDetail({ id }: { id: number }) {
               <div className="mt-5">
                 {allShiftsApplied ? (
                   <a
-                    href="#/applications"
+                    href="/applications"
                     className="block w-full rounded-full bg-amber-400 hover:bg-amber-300 text-gray-950 font-extrabold text-center py-3.5 px-6 shadow-md transition text-sm sm:text-base"
                   >
                     Đã nộp tất cả ca · Xem đơn
@@ -1344,7 +1296,7 @@ export default function JobDetail({ id }: { id: number }) {
                 >
                   <p>{done}</p>
                   {doneKind === "apply" && (
-                    <a href="#/applications" className="mt-1 inline-block text-amber-300 underline font-bold">
+                    <a href="/applications" className="mt-1 inline-block text-amber-300 underline font-bold">
                       Xem danh sách đơn ứng tuyển →
                     </a>
                   )}
@@ -1477,7 +1429,7 @@ export default function JobDetail({ id }: { id: number }) {
           <section className="mt-14">
             <div className="mb-5 flex flex-wrap items-end justify-between gap-2">
               <h2 className="font-display text-2xl font-bold text-navy">Việc làm tương tự</h2>
-              <a href="#/jobs" className="text-sm font-semibold text-brand hover:underline">
+              <a href="/jobs" className="text-sm font-semibold text-brand hover:underline">
                 Xem thêm việc làm khác →
               </a>
             </div>
@@ -1662,7 +1614,7 @@ export default function JobDetail({ id }: { id: number }) {
                 <div className="mt-2 rounded-2xl border border-dashed border-rule bg-snow px-4 py-3 text-xs leading-relaxed text-ink-soft">
                   Bạn chưa tải CV lên hồ sơ. Bạn vẫn có thể gửi đơn ứng tuyển{" "}
                   <strong className="text-navy">không kèm CV</strong>, hoặc{" "}
-                  <a href="#/me" className="font-semibold text-brand underline">
+                  <a href="/me" className="font-semibold text-brand underline">
                     mở Hồ sơ của tôi
                   </a>{" "}
                   để tải CV PDF trước khi nộp.

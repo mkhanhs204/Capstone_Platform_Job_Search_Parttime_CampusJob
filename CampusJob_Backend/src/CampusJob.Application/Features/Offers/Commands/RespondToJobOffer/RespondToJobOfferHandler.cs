@@ -7,6 +7,7 @@ using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Features.Offers.DTOs;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using Microsoft.Extensions.Logging;
 using JobApplication = CampusJob.Domain.Entities.Application;
 
@@ -50,7 +51,7 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
             var impact = OfferImpactCalculator.Calculate(selected, snapshot.Applications, now);
             if (confirm)
             {
-                if (selected.Job.Status != JobStatus.Open)
+                if (!JobPublicationRules.CanConfirmOffer(selected.Job, now))
                     throw new AppException(ErrorCode.JobNoLongerAcceptingOffers);
                 if (version is null || version.Length != 64 || !version.All(Uri.IsHexDigit))
                     throw new AppException(ErrorCode.OfferImpactVersionRequired);

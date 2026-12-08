@@ -95,6 +95,9 @@ class ScoreExplanationDto {
   final bool isDistanceApplicable;
   final bool isScheduleApplicable;
   final bool isSalaryApplicable;
+  final bool isCategoryApplicable;
+  final bool isSeekerLocationMissing;
+  final bool isSeekerScheduleMissing;
 
   const ScoreExplanationDto({
     required this.totalScore,
@@ -106,6 +109,9 @@ class ScoreExplanationDto {
     this.isDistanceApplicable = true,
     this.isScheduleApplicable = true,
     this.isSalaryApplicable = true,
+    this.isCategoryApplicable = true,
+    this.isSeekerLocationMissing = false,
+    this.isSeekerScheduleMissing = false,
   });
 
   factory ScoreExplanationDto.fromJson(Map<String, dynamic> json) {
@@ -123,6 +129,11 @@ class ScoreExplanationDto {
       isDistanceApplicable: json['isDistanceApplicable'] as bool? ?? true,
       isScheduleApplicable: json['isScheduleApplicable'] as bool? ?? true,
       isSalaryApplicable: json['isSalaryApplicable'] as bool? ?? true,
+      isCategoryApplicable: json['isCategoryApplicable'] as bool? ?? true,
+      isSeekerLocationMissing:
+          json['isSeekerLocationMissing'] as bool? ?? false,
+      isSeekerScheduleMissing:
+          json['isSeekerScheduleMissing'] as bool? ?? false,
     );
   }
 }
@@ -161,7 +172,25 @@ class JobSummaryDto {
   final String? createdAtUtc;
   final String? jobStatus;
   final bool isExpired;
+  final bool isHidden;
+  final bool? isAvailable;
   final String? savedAtUtc;
+
+  bool get isUnavailableSavedJob {
+    final normalizedStatus = jobStatus?.trim().toUpperCase();
+    final isNonOpen =
+        normalizedStatus != null && normalizedStatus.isNotEmpty && normalizedStatus != 'OPEN';
+    return isExpired || isNonOpen || isHidden || isAvailable == false;
+  }
+
+  String get unavailableSavedJobLabel {
+    final normalizedStatus = jobStatus?.trim().toUpperCase();
+    if (isExpired || normalizedStatus == 'EXPIRED') return 'Đã hết hạn';
+    if (normalizedStatus != null && normalizedStatus.isNotEmpty && normalizedStatus != 'OPEN') {
+      return 'Đã đóng tuyển';
+    }
+    return 'Đang tạm ẩn';
+  }
 
   JobSummaryDto({
     required this.id,
@@ -197,6 +226,8 @@ class JobSummaryDto {
     this.createdAtUtc,
     this.jobStatus,
     this.isExpired = false,
+    this.isHidden = false,
+    this.isAvailable,
     this.savedAtUtc,
   });
 
@@ -240,6 +271,8 @@ class JobSummaryDto {
       createdAtUtc: createdAtUtc,
       jobStatus: jobStatus,
       isExpired: isExpired,
+      isHidden: isHidden,
+      isAvailable: isAvailable,
       savedAtUtc: savedAtUtc,
     );
   }
@@ -282,6 +315,8 @@ class JobSummaryDto {
       createdAtUtc: json['createdAtUtc'] as String?,
       jobStatus: json['jobStatus'] as String? ?? json['status'] as String?,
       isExpired: json['isExpired'] as bool? ?? false,
+      isHidden: json['isHidden'] as bool? ?? false,
+      isAvailable: json['isAvailable'] as bool?,
       savedAtUtc: json['savedAtUtc'] as String?,
     );
   }

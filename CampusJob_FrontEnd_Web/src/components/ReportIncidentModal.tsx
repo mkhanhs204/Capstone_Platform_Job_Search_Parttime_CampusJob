@@ -7,7 +7,7 @@ import ReportEvidenceUploader from "./ReportEvidenceUploader"
 export interface ReportIncidentModalProps {
   isOpen: boolean
   onClose: () => void
-  targetType: "JOB" | "APPLICATION" | "USER"
+  targetType: "JOB" | "APPLICATION" | "USER" | "REVIEW"
   targetId: string | number
   targetTitle: string
   targetSubtitle?: string
@@ -95,6 +95,29 @@ const CANDIDATE_POST_WORK_REASONS: readonly ReportReasonOption[] = [
   },
 ]
 
+const REVIEW_REASONS: readonly ReportReasonOption[] = [
+  {
+    id: "Đánh giá sai sự thật về kết quả / tiến độ",
+    label: "Đánh giá sai sự thật về kết quả / tiến độ",
+    desc: "Nội dung hoặc số sao không đúng thực tế bàn giao.",
+  },
+  {
+    id: "Ngôn từ xúc phạm / Công kích cá nhân",
+    label: "Ngôn từ xúc phạm / Công kích cá nhân",
+    desc: "Lời lẽ thiếu tôn trọng, miệt thị hoặc công kích.",
+  },
+  {
+    id: "Đánh giá ác ý / Trả đũa ngoài công việc",
+    label: "Đánh giá ác ý / Trả đũa ngoài công việc",
+    desc: "Đánh giá tiêu cực ngoài phạm vi công việc đã thỏa thuận.",
+  },
+  {
+    id: "Lý do khác",
+    label: "Lý do khác",
+    desc: "Nhập lý do cụ thể khác.",
+  },
+]
+
 export default function ReportIncidentModal({
   isOpen,
   onClose,
@@ -108,9 +131,11 @@ export default function ReportIncidentModal({
   const reasonList =
     targetType === "JOB"
       ? JOB_REASONS
-      : isCandidateHired
-        ? CANDIDATE_POST_WORK_REASONS
-        : CANDIDATE_PRE_WORK_REASONS
+      : targetType === "REVIEW"
+        ? REVIEW_REASONS
+        : isCandidateHired
+          ? CANDIDATE_POST_WORK_REASONS
+          : CANDIDATE_PRE_WORK_REASONS
   const [selectedReason, setSelectedReason] = useState<string>(reasonList[0].id)
   const [otherDetail, setOtherDetail] = useState("")
   const [evidenceUrls, setEvidenceUrls] = useState<string[]>([])
@@ -203,13 +228,19 @@ export default function ReportIncidentModal({
   }
 
   const modalHeading =
-    targetType === "JOB" ? "Báo cáo sự cố tin tuyển dụng" : "Báo cáo ứng viên vi phạm"
+    targetType === "JOB"
+      ? "Báo cáo sự cố tin tuyển dụng"
+      : targetType === "REVIEW"
+        ? "Khiếu nại đánh giá từ Nhà tuyển dụng"
+        : "Báo cáo ứng viên vi phạm"
   const targetTypeBadge =
     targetType === "JOB"
       ? "Tin tuyển dụng"
-      : targetType === "APPLICATION"
-        ? "Đơn ứng tuyển"
-        : "Ứng viên"
+      : targetType === "REVIEW"
+        ? "Đánh giá"
+        : targetType === "APPLICATION"
+          ? "Đơn ứng tuyển"
+          : "Ứng viên"
 
   return (
     <div
@@ -241,9 +272,11 @@ export default function ReportIncidentModal({
               >
                 {modalHeading}
               </h2>
-              <p className="text-xs text-[#64748B] mt-0.5">
-                Ban quản lý sẽ xem xét báo cáo của bạn.
-              </p>
+              {targetType !== "REVIEW" && (
+                <p className="text-xs text-[#64748B] mt-0.5">
+                  Ban quản lý sẽ xem xét báo cáo của bạn.
+                </p>
+              )}
             </div>
           </div>
           <button
@@ -387,7 +420,7 @@ export default function ReportIncidentModal({
             </div>
           </div>
 
-          {/* Evidence Image Upload (Required — 1 image) */}
+          {/* Evidence Image Upload (Optional — max 1 image) */}
           <div className="pt-1">
             <ReportEvidenceUploader
               urls={evidenceUrls}
@@ -399,6 +432,12 @@ export default function ReportIncidentModal({
               disabled={loading || Boolean(successMsg)}
             />
           </div>
+
+          {targetType === "REVIEW" && (
+            <p className="rounded-xl border border-amber-200/90 bg-amber-50/70 px-3 py-2 text-[11.5px] text-amber-900">
+              Mỗi đánh giá chỉ khiếu nại <strong>1 lần</strong> · Tạm ẩn trong lúc Quản trị viên xác minh.
+            </p>
+          )}
 
           {/* Alert Messages */}
           {errorMsg && (

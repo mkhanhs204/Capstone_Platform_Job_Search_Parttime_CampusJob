@@ -21,6 +21,7 @@ import {
   evaluateLiveOfferWindow,
   isConflictImpactAcknowledged,
   isOfferImpactChangedError,
+  normalizeJobType,
   offersApi,
   type ApplicationDetailDto,
   type ApplicationStatus,
@@ -35,6 +36,7 @@ import SearchClearButton from "../../components/SearchClearButton"
 import { Card, Empty, Modal, SeekerShell, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import { actions, useStore } from "../../store"
+import { navigate } from "../../routing"
 
 const PAGE_SIZE = 10
 const SAVED_PAGE_SIZE = 6
@@ -910,7 +912,7 @@ export default function Applications({
                         <div className="flex flex-wrap items-start gap-4">
                           {/* Company Logo / Avatar */}
                           <a
-                            href={`#/job/${item.jobId}`}
+                            href={`/job/${item.jobId}`}
                             className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
                             {logoUrl ? (
@@ -931,7 +933,7 @@ export default function Applications({
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <a
-                                  href={`#/job/${item.jobId}`}
+                                  href={`/job/${item.jobId}`}
                                   className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
                                 >
                                   {item.jobTitle || `Tin tuyển dụng #${item.jobId}`}
@@ -1071,7 +1073,7 @@ export default function Applications({
             <Empty
               title="Bạn chưa ứng tuyển vị trí nào"
               text="Tìm một ca làm khớp lịch và gửi hồ sơ chỉ với vài thao tác."
-              href="#/jobs"
+              href="/jobs"
               cta="Khám phá việc làm →"
             />
           )}
@@ -1154,7 +1156,7 @@ export default function Applications({
                         <div className="flex flex-wrap items-start gap-4">
                           {/* Company Logo / Avatar */}
                           <a
-                            href={`#/job/${offer.jobId}`}
+                            href={`/job/${offer.jobId}`}
                             className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-snow transition hover:opacity-90"
                           >
                             {logoUrl ? (
@@ -1175,7 +1177,7 @@ export default function Applications({
                             <div className="flex flex-wrap items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <a
-                                  href={`#/job/${offer.jobId}`}
+                                  href={`/job/${offer.jobId}`}
                                   className="block truncate font-display text-lg font-bold text-navy transition hover:text-brand"
                                 >
                                   {offer.jobTitle || `Tin tuyển dụng #${offer.jobId}`}
@@ -1325,7 +1327,7 @@ export default function Applications({
             <Empty
               title="Chưa có lời mời nhận ca nào"
               text="Khi nhà tuyển dụng gửi lời mời nhận ca cho đơn ứng tuyển của bạn, lời mời sẽ xuất hiện tại đây."
-              href="#/jobs"
+              href="/jobs"
               cta="Khám phá việc làm →"
             />
           )}
@@ -1348,7 +1350,7 @@ export default function Applications({
             <Empty
               title="Chưa có tin nào được lưu"
               text="Nhấn biểu tượng bookmark “Lưu tin” trên trang việc làm hoặc chi tiết để xem lại sau."
-              href="#/jobs"
+              href="/jobs"
               cta="Khám phá việc làm ngay →"
             />
           ) : (
@@ -1466,26 +1468,46 @@ export default function Applications({
                 </div>
               ) : (
                 <ul aria-label="Danh sách việc làm đã lưu" className="grid gap-4 md:grid-cols-2">
-                  {paginatedJobs.map((j) => (
-                    <li key={j.jobId} className="relative flex flex-col justify-between">
-                      <JobCard j={{ ...j, salaryDisplay: formatSavedSalary(j) }} />
-                      <div className="mt-2 flex items-center justify-between px-3">
-                        <button
-                          type="button"
-                          onClick={() => actions.toggleSave(Number(j.jobId), true)}
-                          className="text-xs font-semibold text-danger hover:underline"
-                        >
-                          ✕ Bỏ lưu việc này
-                        </button>
-                        <a
-                          href={`#/job/${j.jobId}`}
-                          className="text-xs font-semibold text-brand hover:underline"
-                        >
-                          Ứng tuyển ngay →
-                        </a>
-                      </div>
-                    </li>
-                  ))}
+                  {paginatedJobs.map((j) => {
+                    const savedStatus = (j.jobStatus || "").toUpperCase()
+                    const isSavedUnavailable =
+                      j.isExpired ||
+                      savedStatus !== "OPEN" ||
+                      Boolean(j.isHidden) ||
+                      j.isAvailable === false
+                    const unavailableText =
+                      j.isExpired || savedStatus === "EXPIRED"
+                        ? "Tin đã hết hạn"
+                        : savedStatus !== "OPEN"
+                          ? "Tin đã đóng tuyển"
+                          : "Tin đang tạm ẩn / ngừng hiển thị"
+                    return (
+                      <li key={j.jobId} className="relative flex flex-col justify-between">
+                        <JobCard j={{ ...j, salaryDisplay: formatSavedSalary(j) }} />
+                        <div className="mt-2 flex items-center justify-between px-3">
+                          <button
+                            type="button"
+                            onClick={() => actions.toggleSave(Number(j.jobId), true)}
+                            className="text-xs font-semibold text-danger hover:underline"
+                          >
+                            ✕ Bỏ lưu việc này
+                          </button>
+                          {isSavedUnavailable ? (
+                            <span className="text-xs font-medium text-ink-soft">
+                              {unavailableText}
+                            </span>
+                          ) : (
+                            <a
+                              href={`/job/${j.jobId}`}
+                              className="text-xs font-semibold text-brand hover:underline"
+                            >
+                              Ứng tuyển ngay →
+                            </a>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}
                 </ul>
               )}
 
@@ -1582,7 +1604,7 @@ export default function Applications({
                   )}
                   <div className="min-w-0">
                     <a
-                      href={`#/job/${detail.jobId}`}
+                      href={`/job/${detail.jobId}`}
                       onClick={closeDetailModal}
                       className="block [overflow-wrap:anywhere] font-display text-lg leading-snug font-bold text-navy hover:text-brand"
                     >
@@ -1685,6 +1707,24 @@ export default function Applications({
                     </div>
                   )}
                 </dl>
+                {detail.status === "COMPLETED" &&
+                  (detail.isRemote || normalizeJobType(detail.jobType) === 3) && (
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-amber-50/70 px-3.5 py-2.5 text-xs">
+                      <span className="text-amber-950/90">
+                        Công việc Dự án / Freelance / Online áp dụng đánh giá sao từ nhà tuyển dụng.
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAppId(null)
+                          navigate("/me?tab=reviews")
+                        }}
+                        className="font-semibold text-brand hover:underline cursor-pointer"
+                      >
+                        Xem đánh giá &amp; Uy tín →
+                      </button>
+                    </div>
+                  )}
               </section>
 
               {/* Cover Note */}
@@ -1813,7 +1853,7 @@ export default function Applications({
               {/* Modal Footer Actions */}
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-4">
                 <a
-                  href={`#/job/${detail.jobId}`}
+                  href={`/job/${detail.jobId}`}
                   onClick={closeDetailModal}
                   className="text-sm font-semibold text-brand hover:underline"
                 >
@@ -1885,7 +1925,7 @@ export default function Applications({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <a
-                    href={`#/job/${offerDetail.jobId}`}
+                    href={`/job/${offerDetail.jobId}`}
                     onClick={closeOfferModal}
                     className="block font-display text-lg font-bold text-navy hover:text-brand"
                   >

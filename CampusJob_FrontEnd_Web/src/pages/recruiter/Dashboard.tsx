@@ -482,7 +482,7 @@ export default function Dashboard() {
         ))}
       </div>
       <a
-        href="#/r/new"
+        href="/r/new"
         className="rounded-full bg-brand px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition hover:bg-blue-700"
       >
         + Đăng tin mới
@@ -516,7 +516,7 @@ export default function Dashboard() {
       {/* 4 Modern KPI Cards */}
       <div className={`grid gap-4 sm:grid-cols-2 lg:grid-cols-4 transition-opacity duration-200 ${loading ? "opacity-70" : "opacity-100"}`}>
         <Kpi
-          href="#/r/jobs?status=Open"
+          href="/r/jobs?status=Open"
           title="Tin đang tuyển"
           value={openJobsCount}
           tone="bg-sky"
@@ -547,7 +547,7 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
-          href="#/r/candidates?status=Pending"
+          href="/r/candidates?status=Pending"
           title="Hồ sơ chờ xử lý"
           value={pendingCandsCount}
           tone="bg-butter"
@@ -580,7 +580,7 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
-          href="#/r/candidates?status=Confirmed"
+          href="/r/candidates?status=Confirmed"
           title="Đã chốt ca / Nhận việc"
           value={cAccepted}
           sub={`${cConfirmedOnly} đang chốt · ${cCompleted} hoàn thành`}
@@ -607,7 +607,7 @@ export default function Dashboard() {
         </Kpi>
 
         <Kpi
-          href="#/r/candidates"
+          href="/r/candidates"
           title="Tổng hồ sơ đã nhận"
           value={dashboardData?.totalApplicationsCount ?? 0}
           tone="bg-peach"
@@ -641,7 +641,7 @@ export default function Dashboard() {
             </span>
           </div>
           <a
-            href="#/r/packages"
+            href="/r/packages"
             className="rounded-xl bg-navy px-4 py-2 text-xs font-bold text-white transition hover:bg-brand"
           >
             Mua thêm gói đăng tin →
@@ -687,7 +687,7 @@ export default function Dashboard() {
           <PanelHead
             title="Trạng thái ứng viên"
             intro={`Phân bổ trong ${rangeLabel.toLowerCase()}`}
-            aside={<MoreLink href="#/r/candidates">Chi tiết</MoreLink>}
+            aside={<MoreLink href="/r/candidates">Chi tiết</MoreLink>}
           />
           <div className="relative mx-auto my-6 size-44" onMouseLeave={() => setHoveredStatIdx(null)}>
             <svg viewBox="0 0 120 120" className="-rotate-90" role="img" aria-label="Biểu đồ tỷ lệ trạng thái ứng viên">
@@ -776,7 +776,7 @@ export default function Dashboard() {
           <PanelHead
             title="Hồ sơ ứng viên cần xử lý"
             intro="Các hồ sơ mới nộp đang chờ bạn xem xét và gửi lời mời"
-            aside={<MoreLink href="#/r/candidates">Xem tất cả</MoreLink>}
+            aside={<MoreLink href="/r/candidates">Xem tất cả</MoreLink>}
           />
 
           {loading && !dashboardData ? (
@@ -791,7 +791,7 @@ export default function Dashboard() {
                 {serverPendingCands.map((c) => (
                   <li key={c.applicationId}>
                     <a
-                      href={`#/r/candidate/${c.jobId}/${c.applicationId}`}
+                      href={`/r/candidate/${c.jobId}/${c.applicationId}`}
                       className="flex w-full items-center justify-between gap-3 py-3 text-left transition hover:text-brand"
                     >
                       <div className="flex items-center gap-3 min-w-0">
@@ -843,7 +843,7 @@ export default function Dashboard() {
           <PanelHead
             title="Tin tuyển dụng đang mở"
             intro="Các vị trí đang hoạt động trên cổng tìm việc"
-            aside={<MoreLink href="#/r/jobs">Quản lý tin</MoreLink>}
+            aside={<MoreLink href="/r/jobs">Quản lý tin</MoreLink>}
           />
           {hasServerData ? (
             (dashboardData?.recentJobs ?? []).filter((j) => isJobOpen(j.status, j.statusName)).length ? (
@@ -853,7 +853,7 @@ export default function Dashboard() {
                   .slice(0, 5)
                   .map((p) => (
                     <li key={p.id} className="flex items-center justify-between gap-3 py-3.5">
-                      <a href={`#/r/job/${p.id}`} className="min-w-0 hover:text-brand">
+                      <a href={`/r/job/${p.id}`} className="min-w-0 hover:text-brand">
                         <p className="truncate font-display text-sm font-bold text-navy">
                           {p.title}
                         </p>
@@ -870,7 +870,7 @@ export default function Dashboard() {
                 <Empty
                   title="Chưa có tin tuyển dụng nào đang mở"
                   text="Tạo tin tuyển dụng đầu tiên để tiếp cận hàng nghìn ứng viên phù hợp."
-                  href="#/r/new"
+                  href="/r/new"
                   cta="Đăng tin ngay →"
                 />
               </div>

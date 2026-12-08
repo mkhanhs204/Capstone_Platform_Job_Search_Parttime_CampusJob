@@ -118,6 +118,18 @@ public class ScheduleAndPreferencesPersistenceTests
 
         Assert.Equal([2L, 3L, 4L], mondaySlots);
         Assert.Empty(tuesdaySlots);
+
+        // Lưu lịch trống toàn tuần (bật nhận việc cả tuần) vẫn phải tạo bản ghi JobSeekerSchedule để phân biệt với user chưa từng cấu hình
+        const string allWeekSeekerId = "seeker-all-week";
+        await repo.ReplaceWeeklyScheduleAsync(allWeekSeekerId, new Dictionary<ScheduleDay, IReadOnlyList<long>>());
+        await db.SaveChangesAsync();
+
+        var allWeekSchedules = await db.JobSeekerSchedules
+            .Include(s => s.JobSeekerBusySlots)
+            .Where(s => s.JobSeekerId == allWeekSeekerId)
+            .ToListAsync();
+        Assert.Equal(7, allWeekSchedules.Count);
+        Assert.All(allWeekSchedules, s => Assert.Empty(s.JobSeekerBusySlots));
     }
 
     [Theory]

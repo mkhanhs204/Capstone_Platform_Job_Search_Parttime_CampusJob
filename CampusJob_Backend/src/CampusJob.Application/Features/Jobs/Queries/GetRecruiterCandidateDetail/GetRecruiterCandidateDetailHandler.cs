@@ -4,9 +4,12 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Common.Time;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Rules;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,15 +22,18 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IApplicationRepository _applicationRepository;
+        private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
 
         public GetRecruiterCandidateDetailHandler(
             ICurrentUser currentUser,
             IJobRepository jobRepository,
-            IApplicationRepository applicationRepository)
+            IApplicationRepository applicationRepository,
+            ICandidateScoringSettingsRepository scoringSettingsRepository)
         {
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _applicationRepository = applicationRepository;
+            _scoringSettingsRepository = scoringSettingsRepository;
         }
 
         public async Task<Result<RecruiterCandidateDetailDto>> HandleAsync(GetRecruiterCandidateDetailQuery query, CancellationToken cancellationToken = default)
@@ -75,6 +81,17 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     g => g.Key,
                     g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
             var jobCriteria = app.Job?.JobCandidateCriteria.OrderBy(c => c.Id).ToList() ?? new();
+            var scoringSettings = jobCriteria.Count == 0
+                ? CandidateScoringSettings.Default
+                : await _scoringSettingsRepository.GetAsync(cancellationToken);
+            var generalCriterionIds = app.Job is null
+                ? Array.Empty<long>()
+                : CandidateScoringRules.GetGeneralCriterionIds(app.Job.Title is null
+                    ? new Job { Title = job.Title, JobCandidateCriteria = app.Job.JobCandidateCriteria }
+                    : app.Job);
+            var totalCriteriaWeight = jobCriteria.Sum(c => scoringSettings.GetWeight(c.IsRequired));
+            var matchPercentage = CandidateMatchPercentage.Calculate(
+                app.AiScreeningTask?.Status, jobCriteria, criteriaById, scoringSettings, generalCriterionIds);
 
             var evaluations = jobCriteria.Select(c =>
             {
@@ -84,9 +101,13 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     c.CriterionName,
                     c.CriterionValue,
                     c.IsRequired,
-                    eval?.MatchStatus,
+                    eval is null ? null : CandidateScoringRules.GetCriterionMatchStatus(
+                        eval, generalCriterionIds.Contains(c.Id), scoringSettings.GeneralCriterionPassThreshold),
                     eval?.AiReason,
-                    eval?.EvaluatedAtUtc);
+                    eval?.EvaluatedAtUtc,
+                    eval is null ? null : CandidateMatchPercentage.GetCriterionPercentage(eval),
+                    Math.Round(100m * scoringSettings.GetWeight(c.IsRequired) / totalCriteriaWeight, 2,
+                        MidpointRounding.AwayFromZero));
             }).ToList();
 
             var aiScreeningStatus = jobCriteria.Count == 0 ? "NOT_REQUIRED" : app.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
@@ -112,11 +133,14 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 ? new CandidateApplicationReviewDto(app.Review.Id, app.Review.Rating, app.Review.Comment, app.Review.CreatedAtUtc, app.Review.IsHidden)
                 : null;
 
+            var targetJob = app.Job ?? job;
             var detailDto = new RecruiterCandidateDetailDto
             {
                 ApplicationId = app.Id,
                 JobId = app.JobId,
                 JobTitle = app.Job?.Title ?? job.Title,
+                JobStatus = targetJob.Status,
+                CanSendOffer = JobPublicationRules.CanSendOffer(targetJob, nowUtc),
                 JobTimeSlotId = app.JobTimeSlotId,
                 JobRecurringShiftId = app.JobRecurringShiftId,
                 RecurringShiftName = app.JobRecurringShift?.ShiftName,
@@ -175,10 +199,24 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     .Select(CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto.From).ToList()
                     ?? new List<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>(),
                 AiScreeningStatus = aiScreeningStatus,
-                AiMatchPercentage = CandidateMatchPercentage.Calculate(app.AiScreeningTask?.Status, jobCriteria, criteriaById),
+                AiMatchPercentage = matchPercentage,
+                AiScreeningRecommendation = CandidateMatchPercentage.GetRecommendation(
+                    app.AiScreeningTask?.Status, matchPercentage, jobCriteria, criteriaById, scoringSettings,
+                    generalCriterionIds),
                 CriteriaEvaluations = evaluations,
                 StatusHistory = history,
-                Review = reviewDto
+                Review = reviewDto,
+                IsReviewEligible = CandidateReviewPolicy.IsReviewEligible((app.Job ?? job).JobType, (app.Job ?? job).IsRemote),
+                ReviewDeadlineUtc = CandidateReviewPolicy.IsReviewEligible((app.Job ?? job).JobType, (app.Job ?? job).IsRemote)
+                    ? CandidateReviewPolicy.GetSubmissionDeadlineUtc(app.CompletedAtUtc)
+                    : null,
+                CanSubmitReview = CandidateReviewPolicy.CanSubmitReview(
+                    (app.Job ?? job).JobType,
+                    (app.Job ?? job).IsRemote,
+                    app.Status,
+                    app.Review is not null,
+                    app.CompletedAtUtc,
+                    nowUtc)
             };
 
             return Result<RecruiterCandidateDetailDto>.Success(detailDto);

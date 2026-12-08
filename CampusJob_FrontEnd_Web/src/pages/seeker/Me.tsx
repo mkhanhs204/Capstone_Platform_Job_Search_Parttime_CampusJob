@@ -8,6 +8,7 @@ import useWorkExperiences from "./useWorkExperiences"
 import SkillSelect from "./SkillSelect"
 import WorkExperienceCard from "./WorkExperienceCard"
 import WorkExperienceDetails from "../../components/WorkExperienceDetails"
+import SeekerReviewsTab from "./SeekerReviewsTab"
 import {
   formatUtcDateTimeVi,
   getErrorMessage,
@@ -21,7 +22,7 @@ import {
   type SkillOptionDto,
 } from "../../api"
 
-const tabs = ["Giới thiệu & Kỹ năng", "Kinh nghiệm & Minh chứng", "CV ứng tuyển"] as const
+const tabs = ["Hồ sơ & Kỹ năng", "Kinh nghiệm", "CV ứng tuyển", "Uy tín & Đánh giá"] as const
 
 const MAX_INTRO_LENGTH = 1000
 const MAX_CAPTION_LENGTH = 500
@@ -154,8 +155,48 @@ export default function Me() {
   const cvReadRequest = useRef(0)
   const portfolioReadRequest = useRef(0)
   const previewRequest = useRef(0)
-  const [tab, setTab] = useState<(typeof tabs)[number]>("Giới thiệu & Kỹ năng")
+  const [tab, setTab] = useState<(typeof tabs)[number]>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search)
+      if (params.get("tab") === "reviews") return "Uy tín & Đánh giá"
+    }
+    return "Hồ sơ & Kỹ năng"
+  })
+  const [highlightReviewId] = useState<number | null>(() => {
+    if (typeof window !== "undefined") {
+      const raw = new URLSearchParams(window.location.search).get("highlight")
+      const num = raw ? Number(raw) : NaN
+      return Number.isFinite(num) && num > 0 ? num : null
+    }
+    return null
+  })
   const [previewMode, setPreviewMode] = useState(false)
+  const [reputationBadge, setReputationBadge] = useState<{
+    completed: number
+    noShow: number
+    avgRating: number | null
+    totalReviews: number
+  } | null>(null)
+
+  useEffect(() => {
+    if (!userId) return
+    let active = true
+    jobSeekersApi
+      .getMyReviews({ page: 1, pageSize: 1 })
+      .then((res) => {
+        if (!active || !res?.summary) return
+        setReputationBadge({
+          completed: res.summary.completedCountAllTime ?? 0,
+          noShow: res.summary.noShowCountLast12Months ?? 0,
+          avgRating: res.summary.averageRating ?? null,
+          totalReviews: res.summary.totalReviewsCount ?? 0,
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [userId])
 
   // Workspace loading & global feedback
   const [loadingWorkspace, setLoadingWorkspace] = useState(true)
@@ -1126,13 +1167,13 @@ export default function Me() {
 
   const jumpToCheckTarget = (label: string) => {
     if (label === "Giới thiệu bản thân" || label === "Ít nhất 3 kỹ năng") {
-      setTab("Giới thiệu & Kỹ năng")
+      setTab("Hồ sơ & Kỹ năng")
     } else if (label === "Hình ảnh, Video hoặc kinh nghiệm") {
-      setTab("Kinh nghiệm & Minh chứng")
+      setTab("Kinh nghiệm")
     } else if (label === "Tải lên CV PDF") {
       setTab("CV ứng tuyển")
     } else if (label === "Thông tin liên hệ") {
-      navigate("#/account")
+      navigate("/account")
     }
   }
 
@@ -1855,7 +1896,7 @@ export default function Me() {
                   Hồ sơ nghề nghiệp
                 </span>
                 <a
-                  href="#/account"
+                  href="/account"
                   className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3.5 py-1 text-xs font-semibold text-white backdrop-blur-sm transition hover:bg-white/30"
                 >
                   <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" className="size-3.5">
@@ -1868,7 +1909,7 @@ export default function Me() {
             <div className="flex flex-wrap items-end justify-between gap-5 px-6 pb-6">
               <div className="flex min-w-0 flex-1 flex-wrap items-end gap-4">
                 <a
-                  href="#/account"
+                  href="/account"
                   title="Nhấn để đổi ảnh đại diện"
                   className="group relative -mt-10 shrink-0 rounded-3xl"
                 >
@@ -1902,6 +1943,24 @@ export default function Me() {
                     >
                       {pct === 100 ? "✓ Hồ sơ đầy đủ" : `${pct}% hoàn thiện`}
                     </span>
+                    {reputationBadge && (
+                      <button
+                        type="button"
+                        onClick={() => setTab("Uy tín & Đánh giá")}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-amber-200/90 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900 hover:bg-amber-100/80 transition cursor-pointer"
+                        title="Xem chi tiết uy tín và đánh giá từ nhà tuyển dụng"
+                      >
+                        <span className="text-[#12793a]">{reputationBadge.completed} hoàn thành</span>
+                        {reputationBadge.avgRating != null && (
+                          <>
+                            <span className="text-amber-400">·</span>
+                            <span className="text-[#b88700]">
+                              ★ {reputationBadge.avgRating.toFixed(1)} ({reputationBadge.totalReviews})
+                            </span>
+                          </>
+                        )}
+                      </button>
+                    )}
                     {loadingWorkspace && (
                       <span className="text-xs font-medium text-ink-soft">Đang đồng bộ...</span>
                     )}
@@ -1943,14 +2002,14 @@ export default function Me() {
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="min-w-0 space-y-6">
               {/* Navigation Tabs */}
-              <div role="tablist" className="flex gap-2 overflow-x-auto pb-1">
+              <div role="tablist" className="flex flex-wrap gap-2 pb-1">
                 {tabs.map((t) => (
                   <button
                     key={t}
                     role="tab"
                     aria-selected={tab === t}
                     onClick={() => setTab(t)}
-                    className={`shrink-0 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold transition-all ${
+                    className={`shrink-0 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-semibold transition-all cursor-pointer ${
                       tab === t
                         ? "bg-navy text-white shadow-sm"
                         : "border border-rule bg-white text-ink-soft hover:border-brand/40 hover:text-brand"
@@ -1961,8 +2020,8 @@ export default function Me() {
                 ))}
               </div>
 
-              {/* TAB 1: GIỚI THIỆU & KỸ NĂNG (04.02, 04.04) */}
-              {tab === "Giới thiệu & Kỹ năng" && (
+              {/* TAB 1: HỒ SƠ & KỸ NĂNG (04.02, 04.04) */}
+              {tab === "Hồ sơ & Kỹ năng" && (
                 <div className="space-y-6">
                   {/* 04.02 — Manage Self-Introduction */}
             <Card
@@ -2018,7 +2077,7 @@ export default function Me() {
               )}
 
               {/* TAB 2: KINH NGHIỆM & MINH CHỨNG (04.05 & 04.03) */}
-              {tab === "Kinh nghiệm & Minh chứng" && (
+              {tab === "Kinh nghiệm" && (
                 <div className="space-y-6">
                   <WorkExperienceCard key={userId} model={experience} />
                   {renderPortfolioCard()}
@@ -2238,6 +2297,21 @@ export default function Me() {
           )}
         </Card>
               )}
+
+              {/* TAB 4: UY TÍN & ĐÁNH GIÁ TỪ NHÀ TUYỂN DỤNG */}
+              {tab === "Uy tín & Đánh giá" && (
+                <SeekerReviewsTab
+                  highlightReviewId={highlightReviewId}
+                  onSummaryChange={(summary) =>
+                    setReputationBadge({
+                      completed: summary.completedCountAllTime ?? 0,
+                      noShow: summary.noShowCountLast12Months ?? 0,
+                      avgRating: summary.averageRating ?? null,
+                      totalReviews: summary.totalReviewsCount ?? 0,
+                    })
+                  }
+                />
+              )}
             </div>
 
             {renderSidebarCards()}
@@ -2300,6 +2374,42 @@ export default function Me() {
                 </p>
               </div>
             </div>
+
+            {/* Dải 3 chỉ số uy tín giống Nhà tuyển dụng nhìn thấy */}
+            {reputationBadge && (
+              <div className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 px-4 py-3">
+                  <span className="block text-xs font-semibold text-emerald-900/80">Công việc hoàn thành</span>
+                  <p className="mt-1 font-display text-xl font-extrabold tabular-nums text-[#12793a]">
+                    {reputationBadge.completed} <span className="text-xs font-semibold">việc</span>
+                  </p>
+                  <p className="text-[11px] text-emerald-900/65">Toàn thời gian</p>
+                </div>
+                <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 px-4 py-3">
+                  <span className="block text-xs font-semibold text-rose-900/80">Vắng mặt (12 tháng)</span>
+                  <p className="mt-1 font-display text-xl font-extrabold tabular-nums text-[#b4235a]">
+                    {reputationBadge.noShow} <span className="text-xs font-semibold">lần</span>
+                  </p>
+                  <p className="text-[11px] text-rose-900/65">12 tháng gần nhất</p>
+                </div>
+                <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 px-4 py-3">
+                  <span className="block text-xs font-semibold text-amber-900/80">Đánh giá (Online / Dự án)</span>
+                  <p className="mt-1 font-display text-xl font-extrabold tabular-nums text-[#b88700]">
+                    {reputationBadge.avgRating != null ? (
+                      <>
+                        ★ {reputationBadge.avgRating.toFixed(1)}{" "}
+                        <span className="text-xs font-semibold text-amber-900/70">
+                          ({reputationBadge.totalReviews} lượt)
+                        </span>
+                      </>
+                    ) : (
+                      <span className="text-sm font-bold text-ink-soft">Chưa có</span>
+                    )}
+                  </p>
+                  <p className="text-[11px] text-amber-900/65">Toàn thời gian</p>
+                </div>
+              </div>
+            )}
 
             <h3 className="mt-6 text-xs font-bold uppercase tracking-[0.16em] text-ink-soft">
               Giới thiệu bản thân

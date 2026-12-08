@@ -1,4 +1,5 @@
 import { normalizeJobType, getJobTypeBadge } from "../api/recruiters"
+import { navigate } from "../routing"
 import { payText, type Job } from "../data"
 import type { JobSummaryDto, MatchingJobDto, ScoreExplanationDto } from "../api/jobs"
 import type { SavedJobDto } from "../api/savedJobs"
@@ -161,30 +162,40 @@ export function JobCard({ j }: { j: JobCardInput }) {
           ? j.posted
           : ""
 
-  const closed =
-    savedDto && (j.isExpired || j.jobStatus.toUpperCase() !== "OPEN")
+  const normalizedSavedStatus = savedDto ? j.jobStatus.toUpperCase() : "OPEN"
+  const isExpiredSaved = savedDto && (j.isExpired || normalizedSavedStatus === "EXPIRED")
+  const isClosedSaved = savedDto && !isExpiredSaved && normalizedSavedStatus !== "OPEN"
+  const isHiddenSaved =
+    savedDto && !isExpiredSaved && !isClosedSaved && Boolean(j.isHidden || j.isAvailable === false)
+  const closed = isExpiredSaved || isClosedSaved || isHiddenSaved
+  const unavailableLabel = isExpiredSaved
+    ? "Đã hết hạn"
+    : isClosedSaved
+      ? "Đã đóng"
+      : "Đang tạm ẩn"
 
   const handleToggleSave = (e: React.MouseEvent) => {
     e.preventDefault()
     e.stopPropagation()
     if (!user) {
-      window.location.hash = `#/login?next=job/${id}`
+      navigate(`/login?next=job/${id}`)
       return
     }
     actions.toggleSave(id, isSaved)
   }
 
-  return (
-    <a
-      href={`#/job/${id}`}
-      className={`group relative flex h-full flex-col justify-between rounded-[24px] border p-5 transition-all duration-200 hover:-translate-y-0.5 ${
-        isUrgent
-          ? "border-[#f6c8c6] bg-gradient-to-br from-white via-white to-[#fff6f5] shadow-[0_10px_28px_-18px_rgba(229,50,45,0.16)] hover:border-[#f05248]/60 hover:shadow-[0_18px_36px_-18px_rgba(229,50,45,0.22)]"
-          : matchPercent != null && matchPercent >= 80
-            ? "border-emerald-200/90 bg-white shadow-[0_10px_28px_-18px_rgba(15,23,42,0.14)] hover:border-emerald-400 hover:shadow-[0_18px_36px_-18px_rgba(16,185,129,0.2)]"
-            : "border-[#dce5f5] bg-white shadow-[0_10px_28px_-18px_rgba(15,23,42,0.14)] hover:border-brand/40 hover:shadow-[0_18px_36px_-18px_rgba(29,78,216,0.22)]"
-      }`}
-    >
+  const cardClassName = `group relative flex h-full flex-col justify-between rounded-[24px] border p-5 transition-all duration-200 ${
+    closed
+      ? "border-slate-200 bg-slate-50/70 opacity-85"
+      : isUrgent
+        ? "hover:-translate-y-0.5 border-[#f6c8c6] bg-gradient-to-br from-white via-white to-[#fff6f5] shadow-[0_10px_28px_-18px_rgba(229,50,45,0.16)] hover:border-[#f05248]/60 hover:shadow-[0_18px_36px_-18px_rgba(229,50,45,0.22)]"
+        : matchPercent != null && matchPercent >= 80
+          ? "hover:-translate-y-0.5 border-emerald-200/90 bg-white shadow-[0_10px_28px_-18px_rgba(15,23,42,0.14)] hover:border-emerald-400 hover:shadow-[0_18px_36px_-18px_rgba(16,185,129,0.2)]"
+          : "hover:-translate-y-0.5 border-[#dce5f5] bg-white shadow-[0_10px_28px_-18px_rgba(15,23,42,0.14)] hover:border-brand/40 hover:shadow-[0_18px_36px_-18px_rgba(29,78,216,0.22)]"
+  }`
+
+  const cardInner = (
+    <>
       <div>
         <div className="flex items-start gap-3.5">
           {avatar ? (
@@ -258,21 +269,21 @@ export function JobCard({ j }: { j: JobCardInput }) {
                 {payDisplay}
               </span>
 
-              {isUrgent ? (
+              {closed ? (
+                <span className="rounded-full bg-mist px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft">
+                  {unavailableLabel}
+                </span>
+              ) : isUrgent ? (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#ffd0ce] bg-[#fff1f0] px-2.5 py-0.5 text-[11px] font-bold text-[#d92d20]">
                   <svg viewBox="0 0 20 20" className="size-3" fill="currentColor" aria-hidden="true">
                     <path d="M11.3 2.3a.75.75 0 0 1 .7.95L10.6 8h3.65a.75.75 0 0 1 .58 1.22l-6.3 7.7a.75.75 0 0 1-1.3-.68L8.65 11.5H5a.75.75 0 0 1-.58-1.22l6.3-7.7a.75.75 0 0 1 .58-.28Z" />
                   </svg>
                   Tuyển gấp
                 </span>
-              ) : !closed ? (
+              ) : (
                 <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
                   <span className="size-1.5 rounded-full bg-emerald-500" />
                   Đang tuyển
-                </span>
-              ) : (
-                <span className="rounded-full bg-mist px-2.5 py-0.5 text-[11px] font-semibold text-ink-soft">
-                  {j.isExpired ? "Đã hết hạn" : "Đã đóng"}
                 </span>
               )}
 
@@ -317,7 +328,9 @@ export function JobCard({ j }: { j: JobCardInput }) {
               {shiftBadge}
             </span>
           )}
-          {distanceKm != null && !("isRemote" in j && j.isRemote) && (
+          {distanceKm != null &&
+            !("isRemote" in j && j.isRemote) &&
+            (explanation ? explanation.isDistanceApplicable !== false : true) && (
             <span className="inline-flex items-center gap-1 rounded-full border border-[#e5ecf8] bg-[#f7f9fd] px-3 py-1 text-ink-soft">
               Cách {formatDistanceVi(distanceKm)}
             </span>
@@ -329,6 +342,8 @@ export function JobCard({ j }: { j: JobCardInput }) {
           const isDistApplicable = explanation.isDistanceApplicable !== false && !isRemoteJob
           const isSchedApplicable = explanation.isScheduleApplicable !== false && !isProject
           const isSalApplicable = explanation.isSalaryApplicable !== false
+          const isCatApplicable = explanation.isCategoryApplicable !== false
+          const isSchedMissing = Boolean(explanation.isSeekerScheduleMissing) && !isProject
           const activeCls = "rounded-md bg-slate-100 px-2 py-0.5"
           const mutedCls = "rounded-md border border-dashed border-slate-200 bg-slate-50 px-2 py-0.5 font-medium text-slate-400"
           return (
@@ -347,12 +362,25 @@ export function JobCard({ j }: { j: JobCardInput }) {
                   💰 Lương linh hoạt
                 </span>
               )}
-              <span className={activeCls}>🏷️ Ngành {Math.round((explanation.categoryScore ?? 0) * 100)}%</span>
+              {isCatApplicable ? (
+                <span className={activeCls}>🏷️ Ngành {Math.round((explanation.categoryScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Chưa chọn ngành ưu tiên — không tính vào trọng số điểm tổng">
+                  🏷️ Mọi ngành
+                </span>
+              )}
               {isSchedApplicable ? (
                 <span className={activeCls}>⏰ Lịch {Math.round((explanation.scheduleScore ?? 0) * 100)}%</span>
               ) : (
-                <span className={mutedCls} title="Dự án theo hạn chót — không tính lịch cố định vào trọng số">
-                  ⏰ Linh hoạt
+                <span
+                  className={mutedCls}
+                  title={
+                    isSchedMissing
+                      ? "Chưa thiết lập lịch mong muốn nhận việc — không tính vào trọng số điểm tổng"
+                      : "Dự án theo hạn chót — không tính lịch cố định vào trọng số"
+                  }
+                >
+                  ⏰ {isSchedMissing ? "Chưa đặt lịch" : "Linh hoạt"}
                 </span>
               )}
             </div>
@@ -375,10 +403,24 @@ export function JobCard({ j }: { j: JobCardInput }) {
 
       <div className="mt-4 flex items-center justify-between border-t border-[#eef3fb] pt-3 text-xs">
         <span className="font-medium text-ink-soft">{postedText}</span>
-        <span className="inline-flex items-center gap-1 font-bold text-brand transition-transform group-hover:translate-x-0.5">
-          Xem chi tiết <span aria-hidden="true">→</span>
-        </span>
+        {closed ? (
+          <span className="font-semibold text-ink-soft">{unavailableLabel}</span>
+        ) : (
+          <span className="inline-flex items-center gap-1 font-bold text-brand transition-transform group-hover:translate-x-0.5">
+            Xem chi tiết <span aria-hidden="true">→</span>
+          </span>
+        )}
       </div>
+    </>
+  )
+
+  if (closed) {
+    return <div className={cardClassName}>{cardInner}</div>
+  }
+
+  return (
+    <a href={`/job/${id}`} className={cardClassName}>
+      {cardInner}
     </a>
   )
 }
