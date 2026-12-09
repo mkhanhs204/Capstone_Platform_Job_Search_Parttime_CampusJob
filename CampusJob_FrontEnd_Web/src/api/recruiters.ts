@@ -565,7 +565,6 @@ export interface JobCandidateItemDto {
   totalCriteriaCount: number
   criteriaResults: CandidateCriterionBadgeDto[]
   hasReview: boolean
-  isRemote?: boolean
   isReviewEligible?: boolean
   reviewDeadlineUtc?: string | null
   canSubmitReview?: boolean
