@@ -228,12 +228,17 @@ void main() {
         expect(find.text('Hoàn tất đăng ký CampusJob'), findsOneWidget);
         expect(find.text('newstudent@gmail.com'), findsOneWidget);
 
+        await tester.enterText(
+          find.widgetWithText(TextField, 'Số điện thoại *'),
+          '0912345678',
+        );
         await tester.tap(find.text('Hoàn tất đăng ký'));
         await tester.pumpAndSettle();
 
         expect(completeBody?['ticket'], 'a' * 64);
         expect(completeBody?['bindingToken'], 'b' * 64);
         expect(completeBody?['fullName'], 'Nguyen Moi');
+        expect(completeBody?['phoneNumber'], '0912345678');
         expect(completeBody?['agreeTerms'], isTrue);
         expect(auth.isAuthenticated, isTrue);
       },

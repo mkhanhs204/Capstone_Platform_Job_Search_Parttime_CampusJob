@@ -1338,6 +1338,9 @@ void main() {
         );
       });
 
+      await tester.binding.setSurfaceSize(const Size(800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
       final rec = RecruiterProvider(dio: dio);
       await tester.pumpWidget(
         ChangeNotifierProvider<RecruiterProvider>.value(
@@ -1352,6 +1355,7 @@ void main() {
       expect(find.text('Sửa & Gửi duyệt lại'), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const Key('edit_job_button_50')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('edit_job_button_50')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -1371,6 +1375,7 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('submit_job_form_button')),
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('submit_job_form_button')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
