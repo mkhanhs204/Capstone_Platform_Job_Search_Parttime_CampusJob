@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react"
 import { Pill, RecruiterShell, Stars } from "../../components/recruiter"
 import { ReviewCandidateModal } from "../../components/ReviewCandidateModal"
 import { CandidateCompleteConfirmModal, CandidateNoShowModal } from "../../components/CandidateActionModals"
-import { useAutoDismiss } from "../../utils/recruiterHelpers"
+import { formatAiMatchPercentage, useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, Modal, SafeAvatar, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import ReportIncidentModal from "../../components/ReportIncidentModal"
@@ -204,7 +204,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const [reviewsLoadingMore, setReviewsLoadingMore] = useState(false)
   const [reviewsError, setReviewsError] = useState("")
   const [reEvaluatingAi, setReEvaluatingAi] = useState(false)
-  const [leftTab, setLeftTab] = useState<"OVERVIEW" | "AI" | "EXPERIENCE" | "ALL">("OVERVIEW")
+  const [leftTab, setLeftTab] = useState<"OVERVIEW" | "AI" | "EXPERIENCE">("OVERVIEW")
 
   const isAiInProgressStatus = (status: unknown): boolean => {
     const upper = String(status ?? "").trim().toUpperCase()
@@ -323,7 +323,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
       // Tải danh sách các ca khác mà ứng viên này đã đăng ký trong cùng tin tuyển dụng
       recruitersApi
-        .getJobCandidates(jobId, { pageNumber: 1, pageSize: 100 })
+        .getJobCandidates(jobId, { pageNumber: 1, pageSize: 100, sortBy: "NEWEST" })
         .then((res) => {
           const sameSeeker = (res.items || [])
             .filter((item) => item.jobSeekerId === data.jobSeekerId)
@@ -440,10 +440,15 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     try {
       await recruitersApi.confirmJobCompletion(jobId, applicationId)
       setActionPrompt("")
-      setActionSuccess("Đã xác nhận hoàn thành ca làm việc thành công.")
+      setActionSuccess("Đã xác nhận hoàn thành công việc thành công.")
       await fetchDetail()
-      // Tự động mở Modal Đánh giá & Chấm sao ngay sau khi hoàn thành ca
-      setShowReviewModal(true)
+      // Chỉ tự động mở Modal Đánh giá đối với công việc Online / Dự án
+      const reviewEligible = detail
+        ? (detail.isReviewEligible ?? (Boolean(detail.isRemote) || normalizeJobType(detail.jobType) === JobType.ProjectDeadline))
+        : false
+      if (reviewEligible) {
+        setShowReviewModal(true)
+      }
     } catch (e) {
       setActionError(getErrorMessage(e))
     } finally {
@@ -525,7 +530,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             {errorMsg || "Hồ sơ ứng tuyển không tồn tại hoặc bạn không có quyền truy cập."}
           </p>
           <a
-            href={jobId ? `#/r/candidates?jobId=${jobId}` : "#/r/candidates"}
+            href={jobId ? `/r/candidates?jobId=${jobId}` : "/r/candidates"}
             className="text-sm font-bold text-brand hover:underline"
           >
             ← Quay lại danh sách ứng viên
@@ -601,6 +606,20 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "MATCH"
   ).length
   const totalCriteria = detail.criteriaEvaluations?.length || 0
+  const matchPercentage = detail.aiMatchPercentage
+  const screeningRecommendation = detail.aiScreeningRecommendation
+  const notSuitable = screeningRecommendation === "REQUIRED_CRITERIA_NOT_MET"
+  const needsVerification = screeningRecommendation === "NEEDS_VERIFICATION"
+  const screeningOutcome = notSuitable ? "Không phù hợp" : needsVerification ? "Cần xác minh" : null
+  const matchPercentageLabel = matchPercentage == null ? null : formatAiMatchPercentage(matchPercentage)
+  const suitabilityLabel = screeningOutcome ?? (matchPercentageLabel ? `${matchPercentageLabel} phù hợp` : null)
+  const suitabilityColor = notSuitable ? "text-danger" : needsVerification ? "text-amber-800" : "text-brand"
+  const screeningRecommendationLabel = screeningRecommendation ? {
+    PRIORITY_REVIEW: "Ưu tiên xem",
+    REVIEW: "Xem xét thêm",
+    NEEDS_VERIFICATION: "Cần xác minh tiêu chí bắt buộc",
+    REQUIRED_CRITERIA_NOT_MET: "Chưa đạt tiêu chí bắt buộc",
+  }[screeningRecommendation] : null
 
   const birthYearAndAge = (() => {
     if (!detail.dateOfBirth) return null
@@ -663,10 +682,10 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
     const repText = `Lịch sử uy tín trên CampusJob: hoàn thành ${
       detail.completedShiftsCount ?? 0
-    } ca, vắng mặt ${detail.noShowCount ?? 0} lần${
-      detail.averageRating
-        ? `, điểm đánh giá ★ ${detail.averageRating.toFixed(1)}/5.0 (${
-            detail.totalReviewsCount ?? 0
+    } công việc, vắng mặt ${detail.noShowCount ?? 0} lần (12 tháng gần nhất)${
+      detail.averageRating && (detail.totalReviewsCount ?? 0) >= 3
+        ? `, điểm đánh giá công việc Dự án / Freelance / Online ★ ${detail.averageRating.toFixed(1)}/5.0 (${
+            detail.totalReviewsCount
           } lượt)`
         : ""
     }.`
@@ -689,7 +708,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   })()
 
 
-  const backToCandidatesHref = `#/r/candidates?jobId=${detail.jobId}${
+  const backToCandidatesHref = `/r/candidates?jobId=${detail.jobId}${
     detail.jobRecurringShiftId
       ? `&recurringShiftId=${detail.jobRecurringShiftId}`
       : detail.jobTimeSlotId
@@ -713,7 +732,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             ← Danh sách ứng viên
           </a>
           <a
-            href={`#/r/job/${detail.jobId}`}
+            href={`/r/job/${detail.jobId}`}
             className="rounded-full bg-sky px-4 py-2 text-sm font-bold text-brand hover:bg-brand hover:text-white transition-colors"
           >
             Chi tiết tin tuyển dụng
@@ -750,10 +769,13 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       {/* BỐ CỤC 2 CỘT RÕ RÀNG, THOÁNG ĐÃNG */}
       <div className="grid gap-6 lg:grid-cols-[1fr_340px] xl:grid-cols-[1fr_370px] items-start">
         {/* CỘT TRÁI (2/3): Hồ sơ, Phân tích AI, Kỹ năng & CV */}
-        <div className="space-y-6">
-          {/* Thanh 4 Tab nổi bật, cân đối 2 đầu */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-white px-3 pt-2 pb-0 shadow-2xs">
-            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5" role="tablist">
+        <div className="min-w-0 space-y-6">
+          <div className="@container rounded-2xl border border-rule bg-white p-2 shadow-2xs">
+            <div
+              className="grid grid-cols-3 gap-1 rounded-xl bg-mist/50 p-1"
+              role="tablist"
+              aria-label="Các mục hồ sơ ứng viên"
+            >
               {[
                 {
                   key: "OVERVIEW" as const,
@@ -769,7 +791,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 {
                   key: "AI" as const,
                   label: "Đánh giá AI",
-                  badge: totalCriteria > 0 ? `${matchedCount}/${totalCriteria}` : null,
+                  badge: screeningOutcome ?? matchPercentageLabel,
                   icon: (
                     <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
                       <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
@@ -787,64 +809,76 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </svg>
                   ),
                 },
-                {
-                  key: "ALL" as const,
-                  label: "Xem tất cả",
-                  badge: null as string | null,
-                  icon: (
-                    <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                      <rect x="3" y="3" width="7" height="7" rx="1" />
-                      <rect x="14" y="3" width="7" height="7" rx="1" />
-                      <rect x="3" y="14" width="7" height="7" rx="1" />
-                      <rect x="14" y="14" width="7" height="7" rx="1" />
-                    </svg>
-                  ),
-                },
-              ].map((tab) => {
+              ].map((tab, index, tabs) => {
                 const isActive = leftTab === tab.key
                 return (
                   <button
                     key={tab.key}
+                    id={`candidate-profile-tab-${tab.key}`}
                     type="button"
                     role="tab"
                     aria-selected={isActive}
+                    aria-controls="candidate-profile-panel"
+                    tabIndex={isActive ? 0 : -1}
                     onClick={() => setLeftTab(tab.key)}
-                    className={`relative inline-flex items-center gap-2 rounded-t-xl px-3.5 py-2.5 text-[13px] font-bold transition-all cursor-pointer border-b-2 ${
+                    onKeyDown={(event) => {
+                      let nextIndex
+                      switch (event.key) {
+                        case "ArrowLeft":
+                          nextIndex = (index + tabs.length - 1) % tabs.length
+                          break
+                        case "ArrowRight":
+                          nextIndex = (index + 1) % tabs.length
+                          break
+                        case "Home":
+                          nextIndex = 0
+                          break
+                        case "End":
+                          nextIndex = tabs.length - 1
+                          break
+                        default:
+                          return
+                      }
+                      event.preventDefault()
+                      const nextTab = tabs[nextIndex]
+                      setLeftTab(nextTab.key)
+                      document.getElementById(`candidate-profile-tab-${nextTab.key}`)?.focus()
+                    }}
+                    className={`relative flex min-h-12 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-2 py-2 text-center text-xs font-semibold leading-tight transition-colors focus-visible:z-10 ${
                       isActive
-                        ? "border-brand bg-sky/60 text-brand"
-                        : "border-transparent text-ink-soft hover:bg-snow hover:text-navy"
+                        ? "border-brand/20 bg-white text-brand shadow-2xs"
+                        : "border-transparent text-ink-soft hover:bg-white/80 hover:text-navy"
                     }`}
                   >
-                    {tab.icon}
-                    <span>{tab.label}</span>
-                    {tab.badge && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
-                          isActive
-                            ? "bg-brand text-white"
-                            : "bg-sky/70 text-brand border border-brand/20"
-                        }`}
-                      >
-                        {tab.badge}
-                      </span>
-                    )}
+                    <span className="hidden shrink-0 @min-[26rem]:block">{tab.icon}</span>
+                    <span className="flex min-w-0 flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5">
+                      <span>{tab.label}</span>
+                      {tab.badge && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
+                            isActive ? "bg-brand text-white" : "bg-sky text-brand-deep"
+                          }`}
+                        >
+                          {tab.badge}
+                        </span>
+                      )}
+                    </span>
                   </button>
                 )
               })}
             </div>
-
-            {detail.cvSnapshotUrl && (
-              <div className="hidden sm:flex items-center gap-2 pb-2">
-                <span className="rounded-full bg-sky/50 border border-brand/20 px-2.5 py-1 text-xs font-semibold text-brand">
-                  Có CV
-                </span>
-              </div>
-            )}
           </div>
 
+          <div
+            id="candidate-profile-panel"
+            role="tabpanel"
+            aria-labelledby={`candidate-profile-tab-${leftTab}`}
+            tabIndex={0}
+            className="space-y-6 rounded-2xl"
+          >
           {/* 1. Thông tin ứng viên & Uy tín */}
-          {(leftTab === "OVERVIEW" || leftTab === "ALL") && (
-          <div className="space-y-6 animate-in fade-in duration-200">
+          {leftTab === "OVERVIEW" && (
+          <div className="animate-in fade-in duration-200">
           <Card title="Thông tin cá nhân & Chỉ số uy tín">
             <div className="flex flex-col sm:flex-row items-start gap-5 border-b border-rule pb-6">
               <SafeAvatar
@@ -942,9 +976,25 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
             {/* 3 Thẻ thống kê uy tín */}
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4">
+                <span className="block text-xs font-semibold text-emerald-900/80">Công việc hoàn thành</span>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#12793a]">
+                  {detail.completedShiftsCount ?? 0} <span className="text-sm font-semibold">việc</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-emerald-900/65">Toàn thời gian</p>
+              </div>
+
+              <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-4">
+                <span className="block text-xs font-semibold text-rose-900/80">Vắng mặt (12 tháng)</span>
+                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#b4235a]">
+                  {detail.noShowCount ?? 0} <span className="text-sm font-semibold">lần</span>
+                </p>
+                <p className="mt-0.5 text-[11px] text-rose-900/65">12 tháng gần nhất</p>
+              </div>
+
               <div className="flex flex-col justify-between rounded-2xl border border-amber-200/80 bg-amber-50/60 p-4">
                 <div>
-                  <span className="block text-xs font-semibold text-amber-900/80">Điểm đánh giá</span>
+                  <span className="block text-xs font-semibold text-amber-900/80">Đánh giá (Online / Dự án)</span>
                   <div className="mt-1.5 flex items-baseline gap-2">
                     <span className="font-display text-2xl font-extrabold text-[#b88700]">
                       ★ {detail.averageRating ? detail.averageRating.toFixed(1) : "—"}
@@ -954,31 +1004,16 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     </span>
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleOpenReviewsModal()}
-                  className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-brand hover:underline focus:outline-none cursor-pointer"
-                >
-                  <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-                  </svg>
-                  <span>Xem lịch sử nhận xét</span>
-                  <span aria-hidden="true">&rarr;</span>
-                </button>
-              </div>
-
-              <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-4">
-                <span className="block text-xs font-semibold text-emerald-900/80">Ca đã hoàn thành</span>
-                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#12793a]">
-                  {detail.completedShiftsCount ?? 0} <span className="text-sm font-semibold">ca</span>
-                </p>
-              </div>
-
-              <div className="rounded-2xl border border-rose-200/80 bg-rose-50/60 p-4">
-                <span className="block text-xs font-semibold text-rose-900/80">Vắng mặt / Bỏ việc</span>
-                <p className="mt-1.5 font-display text-2xl font-extrabold text-[#b4235a]">
-                  {detail.noShowCount ?? 0} <span className="text-sm font-semibold">lần</span>
-                </p>
+                {(detail.totalReviewsCount ?? 0) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenReviewsModal()}
+                    className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline focus:outline-none cursor-pointer"
+                  >
+                    <span>Xem nhận xét</span>
+                    <span aria-hidden="true">&rarr;</span>
+                  </button>
+                )}
               </div>
             </div>
 
@@ -994,50 +1029,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
             )}
           </Card>
 
-          {/* Tóm tắt nhanh từ AI ngay trong Tổng quan */}
-          {leftTab === "OVERVIEW" && (
-          <div className="rounded-2xl border border-brand/25 bg-gradient-to-br from-sky/40 via-white to-indigo-50/50 p-4 shadow-2xs space-y-2.5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2">
-                <span className="grid size-6 place-items-center rounded-lg bg-brand text-[11px] font-bold text-white">
-                  AI
-                </span>
-                <span className="font-display text-sm font-bold text-navy">
-                  Điểm nổi bật hồ sơ
-                </span>
-              </div>
-              {totalCriteria > 0 ? (
-                <span className="rounded-full bg-sky px-2.5 py-0.5 text-[11px] font-bold text-brand">
-                  Đạt {matchedCount}/{totalCriteria} tiêu chí
-                </span>
-              ) : (
-                <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-semibold text-indigo-700">
-                  Tóm tắt tự động
-                </span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50/80 px-2.5 py-1 font-semibold text-[#12793a]">
-                ★ {detail.averageRating ? `${detail.averageRating.toFixed(1)}/5` : "Chưa có đánh giá"} · {detail.completedShiftsCount ?? 0} ca · {detail.noShowCount ?? 0} vắng
-              </span>
-              <span className="inline-flex items-center gap-1 rounded-lg border border-brand/20 bg-sky/60 px-2.5 py-1 font-semibold text-brand">
-                {skillsSummaryList.length} kỹ năng · {workExperiencesSummaryList.length} kinh nghiệm
-              </span>
-              {(detail.cvSnapshotUrl || (detail.portfolioMedia?.length || 0) > 0) && (
-                <span className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50/80 px-2.5 py-1 font-semibold text-indigo-700">
-                  {detail.cvSnapshotUrl ? "Có CV" : ""}
-                  {detail.cvSnapshotUrl && (detail.portfolioMedia?.length || 0) > 0 ? " · " : ""}
-                  {(detail.portfolioMedia?.length || 0) > 0 ? `${detail.portfolioMedia.length} minh chứng` : ""}
-                </span>
-              )}
-            </div>
-          </div>
-          )}
           </div>
           )}
 
           {/* 2. Kết quả Sàng lọc & Đánh giá bằng AI */}
-          {(leftTab === "AI" || leftTab === "ALL") && (
+          {(leftTab === "AI" || leftTab === "OVERVIEW") && (
           <div className="animate-in fade-in duration-200">
           <Card
             title="Đánh giá mức độ phù hợp (AI)"
@@ -1071,7 +1067,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "NO_MATCH"
                 ).length
                 const unknownCount = Math.max(0, totalCriteria - matchedCount - noMatchCount)
-                const matchPct = totalCriteria > 0 ? Math.round((matchedCount / totalCriteria) * 100) : 0
                 return (
                   <div className="mb-4 rounded-2xl border border-brand/20 bg-gradient-to-br from-sky/35 via-white to-indigo-50/40 p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1090,20 +1085,20 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                           </span>
                         )}
                       </div>
-                      <span className="font-bold text-navy">{matchPct}% phù hợp</span>
+                      {suitabilityLabel ? (
+                        <span className={`text-sm font-bold tabular-nums ${suitabilityColor}`}>{suitabilityLabel}</span>
+                      ) : (
+                        <span className="font-medium text-ink-soft">Chưa có điểm phù hợp AI</span>
+                      )}
                     </div>
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-snow border border-rule/60">
-                      <div
-                        className={`h-full rounded-full transition-all duration-500 ${
-                          matchedCount === totalCriteria
-                            ? "bg-[#12793a]"
-                            : matchedCount > 0
-                            ? "bg-brand"
-                            : "bg-rose-400"
-                        }`}
-                        style={{ width: `${Math.max(matchPct, matchedCount > 0 ? 10 : 4)}%` }}
-                      />
-                    </div>
+                    {matchPercentage != null && screeningOutcome == null && (
+                      <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full border border-rule/60 bg-snow">
+                        <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${matchPercentage}%` }} />
+                      </div>
+                    )}
+                    {screeningRecommendationLabel && (
+                      <p className="text-xs font-semibold text-navy">{screeningRecommendationLabel}</p>
+                    )}
                   </div>
                 )
               })()
@@ -1219,6 +1214,17 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         </span>
                       </div>
 
+                      {(cr.weightPercentage != null || (matchPercentage != null && cr.matchPercentage != null)) && (
+                        <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-soft">
+                          {matchPercentage != null && cr.matchPercentage != null && (
+                            <span>Điểm tiêu chí {formatAiMatchPercentage(cr.matchPercentage)}</span>
+                          )}
+                          {cr.weightPercentage != null && (
+                            <span>Trọng số {formatAiMatchPercentage(cr.weightPercentage)}</span>
+                          )}
+                        </div>
+                      )}
+
                       {cr.criterionValue && (
                         <p className="text-xs text-ink-soft leading-relaxed">
                           <b className="text-navy">Yêu cầu:</b> {cr.criterionValue}
@@ -1240,7 +1246,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           )}
 
           {/* 3. Kỹ năng, Kinh nghiệm làm việc & Hồ sơ CV / Portfolio */}
-          {(leftTab === "EXPERIENCE" || leftTab === "ALL") && (
+          {(leftTab === "EXPERIENCE" || leftTab === "OVERVIEW") && (
           <div className="space-y-6 animate-in fade-in duration-200">
           <Card title="Kỹ năng & Hồ sơ Đính kèm">
             <div className="space-y-6">
@@ -1299,15 +1305,15 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
 
               <div className="border-t border-rule pt-5">
-                <span className="mb-2.5 block text-xs font-bold uppercase tracking-wider text-ink-soft">
-                  Tệp CV lúc nộp đơn
-                </span>
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand/20 bg-gradient-to-r from-sky/30 via-white to-snow p-4">
-                  <div>
-                    <p className="text-sm font-bold text-navy">CV đính kèm khi nộp hồ sơ</p>
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rule bg-snow/60 p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-semibold text-navy">CV ứng tuyển</p>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${detail.cvSnapshotUrl ? "bg-mint text-emerald-800" : "bg-mist text-ink-soft"}`}>
+                      {detail.cvSnapshotUrl ? "Đã đính kèm" : "Chưa đính kèm"}
+                    </span>
                   </div>
 
-                  {detail.cvSnapshotUrl ? (
+                  {detail.cvSnapshotUrl && (
                     <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
@@ -1315,7 +1321,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         disabled={cvAccess.loading}
                         className="rounded-full border border-brand/30 bg-white px-4 py-2 text-xs font-bold text-brand hover:bg-sky/60 transition-colors cursor-pointer disabled:opacity-50"
                       >
-                        {cvAccess.loading ? "Đang tải..." : cvAccess.isOpen ? "Đóng khung xem CV" : "Xem trực tiếp"}
+                        {cvAccess.loading ? "Đang tải..." : cvAccess.isOpen ? "Đóng CV" : "Xem CV"}
                       </button>
                       <button
                         type="button"
@@ -1326,8 +1332,6 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                         Mở tab mới ↗
                       </button>
                     </div>
-                  ) : (
-                    <span className="text-xs text-ink-soft">Không đính kèm file CV</span>
                   )}
                 </div>
 
@@ -1465,6 +1469,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           )}
           </div>
           )}
+          </div>
         </div>
 
         {/* CỘT PHẢI (1/3): Quyết định tuyển dụng, Ca làm việc & Lịch sử */}
@@ -1643,7 +1648,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                       return (
                         <a
                           key={sib.applicationId}
-                          href={`#/r/candidate/${jobId}/${sib.applicationId}`}
+                          href={`/r/candidate/${jobId}/${sib.applicationId}`}
                           className={`rounded-md border px-2 py-0.5 text-[11px] transition ${badgeCls}`}
                           title={`${baseLabel}${timeRange ? ` (${timeRange})` : ""}: ${sibStatusLabel}`}
                         >
@@ -1676,16 +1681,23 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               {/* Hành động khi Pending */}
               {isPending && (
                 <div className="space-y-3">
+                  {detail.canSendOffer === false && (
+                    <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3 text-xs leading-relaxed text-amber-900">
+                      Tin tuyển dụng đã đóng, hết hạn hoặc không còn mở tuyển nên không thể gửi thêm lời mời nhận việc.
+                    </div>
+                  )}
                   {actionPrompt === "" && (
                     <div className="grid gap-2.5">
                       <Button
                         onClick={() => {
                           setActionPrompt("offer")
                         }}
-                        disabled={isShiftFull}
+                        disabled={isShiftFull || detail.canSendOffer === false}
                         className="w-full justify-center"
                       >
-                        {isShiftFull
+                        {detail.canSendOffer === false
+                          ? "Tin đã đóng / không thể gửi lời mời"
+                          : isShiftFull
                           ? shiftConfirmed < shiftVacancies
                             ? "Đang giữ đủ chỗ (Chờ phản hồi)"
                             : isProject
@@ -1889,35 +1901,54 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     )}
                   </div>
 
-                  {/* Khối Đánh giá: Nút mở Popup hoặc Thẻ đánh giá đã gửi */}
-                  {!detail.review ? (
-                    <div className="rounded-2xl border-2 border-dashed border-[#5b34c9]/30 bg-lilac/10 p-5 text-center space-y-3">
-                      <div className="mx-auto grid size-11 place-items-center rounded-2xl bg-white text-xl text-[#b88700] shadow-sm">
-                        ★
-                      </div>
-                      <div className="space-y-1">
-                        <h5 className="font-display text-sm font-bold text-navy">
-                          Chưa đánh giá ứng viên
-                        </h5>
-                        <p className="mx-auto max-w-xs text-xs text-ink-soft leading-relaxed">
-                          Hãy dành 1 phút để chấm sao và nhận xét. Điểm số sẽ được ghi nhận vào hồ sơ
-                          uy tín của ứng viên.
+                  {/* Khối Đánh giá: Chỉ áp dụng cho việc Online / Dự án & trong hạn 14 ngày */}
+                  {!detail.review ? (() => {
+                    const reviewEligible =
+                      detail.isReviewEligible ??
+                      (Boolean(detail.isRemote) || normalizeJobType(detail.jobType) === JobType.ProjectDeadline)
+                    if (!reviewEligible) {
+                      return (
+                        <p className="flex items-start gap-1.5 px-1 text-[11.5px] leading-relaxed text-ink-soft">
+                          <span aria-hidden="true">ⓘ</span>
+                          <span>Đánh giá sao chỉ áp dụng cho công việc Dự án / Freelance / Online. Số ca hoàn thành đã được cộng vào hồ sơ uy tín.</span>
                         </p>
+                      )
+                    }
+                    const canSubmit = detail.canSubmitReview ?? true
+                    if (!canSubmit) {
+                      return (
+                        <p className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900">
+                          Đã quá hạn <strong>14 ngày</strong> gửi đánh giá cho công việc này.
+                        </p>
+                      )
+                    }
+                    return (
+                      <div className="rounded-2xl border border-[#5b34c9]/25 bg-lilac/10 p-4 text-center space-y-2.5">
+                        <div className="space-y-0.5">
+                          <h5 className="font-display text-sm font-bold text-navy">
+                            Đánh giá ứng viên
+                          </h5>
+                          {detail.reviewDeadlineUtc && (
+                            <p className="text-xs text-[#5b34c9] font-medium">
+                              Hạn gửi: {formatDateVi(detail.reviewDeadlineUtc)}
+                            </p>
+                          )}
+                        </div>
+                        <Button
+                          type="button"
+                          onClick={() => {
+                            setActionError("")
+                            setRating(5)
+                            setReviewComment("")
+                            setShowReviewModal(true)
+                          }}
+                          className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-sm font-bold"
+                        >
+                          ★ Viết đánh giá
+                        </Button>
                       </div>
-                      <Button
-                        type="button"
-                        onClick={() => {
-                          setActionError("")
-                          setRating(5)
-                          setReviewComment("")
-                          setShowReviewModal(true)
-                        }}
-                        className="w-full justify-center !bg-[#5b34c9] hover:!bg-[#4828a1] shadow-md shadow-[#5b34c9]/20 font-bold"
-                      >
-                        ★ Viết đánh giá & Chấm sao
-                      </Button>
-                    </div>
-                  ) : (
+                    )
+                  })() : (
                     <div className="rounded-2xl border border-lilac bg-white p-4 shadow-sm space-y-2.5">
                       <div className="flex items-center justify-between border-b border-rule pb-2">
                         <div className="flex items-center gap-1.5 text-xs font-bold text-[#5b34c9]">
@@ -2018,6 +2049,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
       <ReviewCandidateModal
         open={showReviewModal}
         title="Đánh giá ứng viên"
+        reviewDeadlineUtc={detail?.reviewDeadlineUtc}
         rating={rating}
         onRatingChange={setRating}
         comment={reviewComment}
@@ -2056,6 +2088,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 />
                 <div>
                   <h3 className="font-display text-base font-bold text-navy">{detail.fullName}</h3>
+                  <p className="mt-0.5 text-[11.5px] text-ink-soft">
+                    Chỉ gồm đánh giá từ công việc Dự án / Freelance / Online
+                  </p>
                 </div>
               </div>
 
@@ -2129,7 +2164,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   Chưa có đánh giá nào
                 </h4>
                 <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-ink-soft">
-                  Ứng viên này hiện chưa có phản hồi hay đánh giá nào từ các nhà tuyển dụng trên hệ thống.
+                  Ứng viên hiện chưa có đánh giá nào từ các công việc Dự án / Freelance / Online.
                 </p>
               </div>
             )}
@@ -2175,9 +2210,11 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                               </span>
                             )}
                           </div>
-                          <p className="mt-0.5 text-[11px] text-ink-soft">
-                            {rev.jobTitle}
-                          </p>
+                          {rev.isCurrentRecruiter && rev.jobTitle && (
+                            <p className="mt-0.5 text-[11px] text-ink-soft">
+                              {rev.jobTitle}
+                            </p>
+                          )}
                         </div>
                       </div>
 
@@ -2246,9 +2283,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
           jobTitle={detail.jobTitle}
           workLabel={isProject ? "dự án" : isRecurring ? "kỳ làm việc" : "ca làm việc"}
           noteText={
-            isProject
-              ? "Sau khi nghiệm thu và hoàn thành dự án, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
-              : "Sau khi xác nhận hoàn thành, bạn có thể ngay lập tức chấm điểm sao và gửi nhận xét đánh giá uy tín cho ứng viên này."
+            (detail.isReviewEligible ?? (Boolean(detail.isRemote) || isProject))
+              ? "Sau khi xác nhận hoàn thành, bạn có thể chấm sao và gửi nhận xét cho ứng viên trong vòng 14 ngày."
+              : "Số ca hoàn thành sẽ được cộng vào hồ sơ uy tín của ứng viên. Đánh giá sao chỉ áp dụng cho công việc Dự án / Freelance / Online."
           }
           submitting={submitting}
           error={actionError}

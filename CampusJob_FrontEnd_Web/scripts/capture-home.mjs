@@ -17,7 +17,7 @@ async function capture() {
     console.log('Capturing Desktop...');
     const page = await browser.newPage();
     await page.setViewport({ width: 1440, height: 900 });
-    await page.goto(`${FRONTEND_URL}/#/`, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await page.goto(`${FRONTEND_URL}/home`, { waitUntil: 'domcontentloaded', timeout: 15000 });
     await new Promise(r => setTimeout(r, 2000));
     await page.screenshot({
       path: 'C:/Users/ASUS/.gemini/antigravity/brain/cf35138f-3ffa-45d5-841e-0016c8875cf9/screenshots/home_desktop_full.png',
@@ -29,7 +29,7 @@ async function capture() {
     console.log('Capturing Mobile...');
     const mobilePage = await browser.newPage();
     await mobilePage.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
-    await mobilePage.goto(`${FRONTEND_URL}/#/`, { waitUntil: 'domcontentloaded', timeout: 15000 });
+    await mobilePage.goto(`${FRONTEND_URL}/home`, { waitUntil: 'domcontentloaded', timeout: 15000 });
     await new Promise(r => setTimeout(r, 2000));
     await mobilePage.screenshot({
       path: 'C:/Users/ASUS/.gemini/antigravity/brain/cf35138f-3ffa-45d5-841e-0016c8875cf9/screenshots/home_mobile_full.png',

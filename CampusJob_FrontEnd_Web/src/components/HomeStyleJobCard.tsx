@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { navigate } from "../routing"
 import { createPortal } from "react-dom"
 import { formatShiftSalaryVi } from "../api/applications"
 import { extractNameInitials } from "../utils/nameInitials"
@@ -160,7 +161,7 @@ export function HomeStyleJobCard({
     e.preventDefault()
     e.stopPropagation()
     if (!user) {
-      window.location.hash = `#/login?next=job/${job.id}`
+      navigate(`/login?next=job/${job.id}`)
       return
     }
     actions.toggleSave(job.id, isSaved)
@@ -169,7 +170,7 @@ export function HomeStyleJobCard({
   return (
     <a
       ref={cardRef}
-      href={`#/job/${job.id}`}
+      href={`/job/${job.id}`}
       className={`group relative flex h-full gap-4 rounded-[20px] border bg-white p-4 shadow-[0_10px_30px_-22px_rgba(15,23,42,0.25)] transition-all duration-200 hover:-translate-y-0.5 hover:border-brand/35 hover:shadow-[0_18px_36px_-20px_rgba(29,78,216,0.3)] ${
         isPreviewActive ? "border-brand/45 ring-2 ring-brand/15" : "border-[#e3e9f6]"
       }`}
@@ -230,9 +231,12 @@ export function HomeStyleJobCard({
         )}
 
         {job.explanation && (() => {
+          const isProject = normalizeJobType(job.jobType) === 3
           const isDistApplicable = job.explanation.isDistanceApplicable !== false && !job.isRemote
-          const isSchedApplicable = job.explanation.isScheduleApplicable !== false && normalizeJobType(job.jobType) !== 3
+          const isSchedApplicable = job.explanation.isScheduleApplicable !== false && !isProject
           const isSalApplicable = job.explanation.isSalaryApplicable !== false
+          const isCatApplicable = job.explanation.isCategoryApplicable !== false
+          const isSchedMissing = Boolean(job.explanation.isSeekerScheduleMissing) && !isProject
           const mutedCls = "rounded border border-dashed border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-medium text-slate-400"
           const activeCls = "rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600"
           return (
@@ -251,12 +255,25 @@ export function HomeStyleJobCard({
                   💰 Linh hoạt
                 </span>
               )}
-              <span className={activeCls}>🏷️ {Math.round((job.explanation.categoryScore ?? 0) * 100)}%</span>
+              {isCatApplicable ? (
+                <span className={activeCls}>🏷️ {Math.round((job.explanation.categoryScore ?? 0) * 100)}%</span>
+              ) : (
+                <span className={mutedCls} title="Chưa chọn ngành ưu tiên — không tính vào trọng số điểm tổng">
+                  🏷️ Mọi ngành
+                </span>
+              )}
               {isSchedApplicable ? (
                 <span className={activeCls}>⏰ {Math.round((job.explanation.scheduleScore ?? 0) * 100)}%</span>
               ) : (
-                <span className={mutedCls} title="Dự án theo hạn chót — không tính lịch cố định vào trọng số">
-                  ⏰ Linh hoạt
+                <span
+                  className={mutedCls}
+                  title={
+                    isSchedMissing
+                      ? "Chưa thiết lập lịch mong muốn nhận việc — không tính vào trọng số điểm tổng"
+                      : "Dự án theo hạn chót — không tính lịch cố định vào trọng số"
+                  }
+                >
+                  ⏰ {isSchedMissing ? "Chưa đặt lịch" : "Linh hoạt"}
                 </span>
               )}
             </div>
@@ -340,7 +357,7 @@ export function JobQuickPreviewPopover({
 
   const toggleSave = () => {
     if (!user) {
-      window.location.hash = `#/login?next=job/${job.id}`
+      navigate(`/login?next=job/${job.id}`)
       return
     }
     actions.toggleSave(job.id, isSaved)
@@ -488,13 +505,13 @@ export function JobQuickPreviewPopover({
       {/* Footer CTAs */}
       <div className="flex items-center gap-2.5 border-t border-[#edf1f8] bg-[#f9fbff] px-5 py-3">
         <a
-          href={`#/job/${job.id}`}
+          href={`/job/${job.id}`}
           className="inline-flex flex-1 items-center justify-center rounded-xl bg-brand px-4 py-2 text-[13px] font-bold text-white transition hover:bg-[#1741b8]"
         >
           {detail?.hasApplied ? "Đã ứng tuyển" : "Ứng tuyển ngay"}
         </a>
         <a
-          href={`#/job/${job.id}`}
+          href={`/job/${job.id}`}
           className="inline-flex items-center justify-center rounded-xl border border-brand/35 bg-white px-4 py-2 text-[13px] font-bold text-brand transition hover:bg-[#eef4ff]"
         >
           Xem chi tiết

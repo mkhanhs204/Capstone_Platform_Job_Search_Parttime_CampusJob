@@ -4,6 +4,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Application.Features.CandidateEvaluations.Services.Scoring;
 using CampusJob.Application.Features.Jobs;
 using CampusJob.Application.Features.Jobs.Commands.UpdateJobCriteria;
 using CampusJob.Application.Features.Jobs.DTOs;
@@ -226,7 +227,9 @@ public class MediumLowBackendFixesTests
             new FakeAppRepo([activeLeaseApp, withdrawnApp]),
             new CandidateEvaluationInputBuilder(null!),
             evalClient,
-            new FakeUnitOfWork());
+            new FakeUnitOfWork(),
+            new CandidateCriterionScorer([new GeneralCriterionScoringStrategy()]),
+            new CandidateScoringSettingsRepositoryStub());
 
         var leaseRes = await handler.ReEvaluateApplicationAsync(901);
         var obsoleteRes = await handler.ReEvaluateApplicationAsync(902);

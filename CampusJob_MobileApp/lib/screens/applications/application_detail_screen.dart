@@ -6,6 +6,7 @@ import '../../core/utils/external_url_opener.dart';
 import '../../models/application_model.dart';
 import '../../providers/application_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/report_dialog.dart';
 import '../../widgets/status_badge.dart';
 
@@ -279,6 +280,10 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                           color: AppColors.textSecondary,
                         ),
                       ),
+                      if (app.recruiterContact != null) ...[
+                        const SizedBox(height: 12),
+                        RecruiterContactActions(contact: app.recruiterContact!),
+                      ],
                       const Divider(height: 24),
                       if (isProject) ...[
                         Row(

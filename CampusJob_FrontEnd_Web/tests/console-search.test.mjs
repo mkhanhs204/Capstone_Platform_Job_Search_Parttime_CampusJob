@@ -46,7 +46,7 @@ const sampleItems = [
   {
     key: "portal-jobs",
     label: "Tìm việc",
-    href: "#/jobs",
+    href: "/jobs",
     description: "Danh sách việc làm bán thời gian công khai",
     keywords: ["viec lam", "tuyen dung"],
     group: "portal",

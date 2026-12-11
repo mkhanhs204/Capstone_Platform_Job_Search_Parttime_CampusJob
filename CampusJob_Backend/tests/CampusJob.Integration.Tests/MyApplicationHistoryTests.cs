@@ -19,6 +19,7 @@ using CampusJob.Application.Features.Applications.Commands.WithdrawApplication;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 using CampusJob.Application.Features.Applications.Queries.GetApplicationCvAccess;
 using CampusJob.Application.Features.Applications.Queries.GetMyApplications;
+using CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfile;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
@@ -65,6 +66,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
         var databaseName = $"application-history-{Guid.NewGuid():N}";
         builder.Services.AddDbContext<CampusJobDbContext>(options => options.UseInMemoryDatabase(databaseName));
         builder.Services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        builder.Services.AddScoped<ICandidateScoringSettingsRepository, CandidateScoringSettingsRepository>();
         builder.Services.AddScoped<IUserRepository, UserRepository>();
         builder.Services.AddScoped<IJobSeekerCvRepository, JobSeekerCvRepository>();
         builder.Services.AddSingleton<IClock>(new FixedClock());
@@ -125,6 +127,55 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
         Authenticate("seeker-b");
         using var otherPage = await GetPageAsync("?jobSeekerId=seeker-a");
         Assert.Equal(new long[] { 4 }, Ids(otherPage));
+    }
+
+    [Fact]
+    public async Task RecruiterContact_IsHiddenUntilTheApplicationIsConfirmedAndScopedToItsOwner()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+        var updateProfile = new UpdateMyRecruiterProfileHandler(
+            new RecruiterRepository(context), new EfUnitOfWork(context), new TestCurrentUser(true, "recruiter"));
+        var profile = new UpdateMyRecruiterProfileCommand("Company", "Hanoi", null, null);
+        var invalid = await Assert.ThrowsAsync<ValidationException>(() => updateProfile.HandleAsync(
+            profile with { ContactPhone = "---", ContactEmail = "invalid" }));
+        Assert.Contains(nameof(profile.ContactPhone), invalid.Errors.Keys);
+        Assert.Contains(nameof(profile.ContactEmail), invalid.Errors.Keys);
+
+        var saved = (await updateProfile.HandleAsync(
+            profile with { ContactPhone = "0912 345 678", ContactEmail = " recruiting@example.test " })).Value;
+        Assert.True(saved.HasContactMethod);
+        Assert.Equal("0912345678", saved.ContactPhone);
+        var olderClientUpdate = (await updateProfile.HandleAsync(profile)).Value;
+        Assert.Equal(saved.ContactEmail, olderClientUpdate.ContactEmail);
+
+        Authenticate("seeker-a");
+        using var before = await GetPageAsync();
+        Assert.All(before.RootElement.GetProperty("items").EnumerateArray(),
+            item => Assert.False(item.TryGetProperty("recruiterContact", out _)));
+        using var offeredResponse = await _client.GetAsync("/api/applications/5");
+        offeredResponse.EnsureSuccessStatusCode();
+        using var offered = JsonDocument.Parse(await offeredResponse.Content.ReadAsStringAsync());
+        Assert.False(offered.RootElement.TryGetProperty("recruiterContact", out _));
+
+        var application = (await context.Applications.FindAsync(5L))!;
+        application.MoveToTestStatus(ApplicationStatus.Confirmed);
+        await context.SaveChangesAsync();
+
+        using var after = await GetPageAsync();
+        var item = after.RootElement.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetInt64() == 5);
+        Assert.Equal("0912345678", item.GetProperty("recruiterContact").GetProperty("phoneNumber").GetString());
+
+        using var confirmedResponse = await _client.GetAsync("/api/applications/5");
+        confirmedResponse.EnsureSuccessStatusCode();
+        using var confirmed = JsonDocument.Parse(await confirmedResponse.Content.ReadAsStringAsync());
+        Assert.Equal("recruiting@example.test", confirmed.RootElement.GetProperty("recruiterContact").GetProperty("email").GetString());
+        Assert.True(confirmedResponse.Headers.CacheControl?.NoStore);
+
+        Authenticate("seeker-b");
+        using var otherResponse = await _client.GetAsync("/api/applications/5");
+        Assert.Equal(HttpStatusCode.NotFound, otherResponse.StatusCode);
     }
 
     [Fact]

@@ -34,10 +34,7 @@ class JobCard extends StatelessWidget {
             ? 'Hạn: ${DateFormatter.formatDate(job.deadline)}'
             : 'Giờ linh hoạt')
         : rawShiftLabel;
-    final isClosedOrExpired = job.isExpired ||
-        (job.jobStatus != null &&
-            job.jobStatus!.trim().isNotEmpty &&
-            job.jobStatus!.trim().toUpperCase() != 'OPEN');
+    final isUnavailable = job.isUnavailableSavedJob;
 
     return Card(
       elevation: 0,
@@ -236,7 +233,7 @@ class JobCard extends StatelessWidget {
                         ),
                       ),
                     ),
-                  if (isClosedOrExpired)
+                  if (isUnavailable)
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 3.5),
@@ -245,7 +242,7 @@ class JobCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        job.isExpired ? 'Đã hết hạn' : 'Đã đóng tuyển',
+                        job.unavailableSavedJobLabel,
                         style: const TextStyle(
                           color: AppColors.error,
                           fontSize: 11,
@@ -303,6 +300,7 @@ class JobCard extends StatelessWidget {
                     final isSchedApplicable =
                         exp.isScheduleApplicable && job.jobType != 3;
                     final isSalApplicable = exp.isSalaryApplicable;
+                    final isCatApplicable = exp.isCategoryApplicable;
                     final items = <(String, bool)>[
                       (
                         isDistApplicable
@@ -317,13 +315,17 @@ class JobCard extends StatelessWidget {
                         isSalApplicable,
                       ),
                       (
-                        '🏷️ Ngành ${(exp.categoryScore * 100).round()}%',
-                        true,
+                        isCatApplicable
+                            ? '🏷️ Ngành ${(exp.categoryScore * 100).round()}%'
+                            : '🏷️ Mọi ngành',
+                        isCatApplicable,
                       ),
                       (
                         isSchedApplicable
                             ? '⏰ Lịch ${(exp.scheduleScore * 100).round()}%'
-                            : '⏰ Linh hoạt',
+                            : (exp.isSeekerScheduleMissing && job.jobType != 3
+                                ? '⏰ Chưa đặt lịch'
+                                : '⏰ Linh hoạt'),
                         isSchedApplicable,
                       ),
                     ];
@@ -443,7 +445,10 @@ class JobCard extends StatelessWidget {
                           child: Text(
                             job.isRemote
                                 ? 'Online / Từ xa'
-                                : job.distanceKm != null
+                                : (job.distanceKm != null &&
+                                        (job.scoreExplanation
+                                                ?.isDistanceApplicable ??
+                                            true))
                                     ? LocationService.formatDistance(
                                         job.distanceKm)
                                     : job.address.isNotEmpty

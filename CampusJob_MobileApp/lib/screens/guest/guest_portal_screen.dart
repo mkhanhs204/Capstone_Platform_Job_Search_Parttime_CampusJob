@@ -11,7 +11,7 @@ import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/campusjob_logo.dart';
 import '../auth/register_screen.dart';
 
-/// Màn hình Dành cho Khách & Giới thiệu Giải pháp Nhà tuyển dụng (đồng bộ trang #/for-recruiters trên Web App)
+/// Màn hình Dành cho Khách & Giới thiệu Giải pháp Nhà tuyển dụng (đồng bộ trang /for-recruiters trên Web App)
 class GuestPortalScreen extends StatefulWidget {
   final Dio? dio;
 

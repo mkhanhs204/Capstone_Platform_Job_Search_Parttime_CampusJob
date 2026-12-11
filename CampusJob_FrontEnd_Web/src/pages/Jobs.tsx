@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
+import { navigate } from "../routing"
 import {
   HomeStyleJobCard,
   JobQuickPreviewPopover,
@@ -792,10 +793,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       if (sort === "match") setSort("new")
     }
 
-    const rawHash = window.location.hash || "#/jobs"
-    const qIdx = rawHash.indexOf("?")
-    const baseHash = qIdx >= 0 ? rawHash.slice(0, qIdx) : rawHash
-    const nextParams = new URLSearchParams(qIdx >= 0 ? rawHash.slice(qIdx + 1) : "")
+    const url = new URL(window.location.href)
+    const nextParams = url.searchParams
     if (nextTab === "all") {
       nextParams.delete("tab")
       nextParams.delete("urgent")
@@ -803,10 +802,8 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
       nextParams.set("tab", nextTab)
       if (nextTab !== "urgent") nextParams.delete("urgent")
     }
-    const qs = nextParams.toString()
-    const nextHash = `${baseHash}${qs ? `?${qs}` : ""}`
-    if (window.location.hash !== nextHash) {
-      window.history.replaceState(null, "", nextHash)
+    if (url.href !== window.location.href) {
+      window.history.replaceState(window.history.state, "", url)
     }
   }
 
@@ -858,7 +855,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     e.preventDefault()
     e.stopPropagation()
     if (!user) {
-      window.location.hash = `#/login?next=job/${id}`
+      navigate(`/login?next=job/${id}`)
       return
     }
     actions.toggleSave(id)
@@ -1733,6 +1730,55 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
               </button>
             </div>
 
+            {/* NHẮC NHỞ HOÀN THIỆN VỊ TRÍ / LỊCH NHẬN VIỆC CHO MATCHING */}
+            {activeTab === "matching" &&
+              (() => {
+                const missingLoc = matchingJobs.some((m) => m.explanation?.isSeekerLocationMissing)
+                const missingSched = matchingJobs.some((m) => m.explanation?.isSeekerScheduleMissing)
+                if (!missingLoc && !missingSched) return null
+                const title =
+                  missingLoc && missingSched
+                    ? "📍 Bạn chưa thiết lập vị trí nơi ở và lịch mong muốn nhận việc"
+                    : missingLoc
+                      ? "📍 Bạn chưa thiết lập địa chỉ & tọa độ nơi ở"
+                      : "⏰ Bạn chưa thiết lập lịch mong muốn nhận việc"
+                const desc =
+                  missingLoc && missingSched
+                    ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách và lịch nhận việc để không chấm lệch điểm. Hoàn thiện cả hai để nhận gợi ý sát nhu cầu hơn."
+                    : missingLoc
+                      ? "Hệ thống đang tạm bỏ qua tiêu chí khoảng cách để không loại nhầm việc làm quanh bạn. Cập nhật vị trí để nhận gợi ý gần bạn và lọc bán kính chính xác hơn."
+                      : "Hệ thống đang tạm bỏ qua tiêu chí lịch nhận việc để không bơm điểm ảo. Chọn khung giờ mong muốn nhận việc để gợi ý ca làm khớp nhất."
+                return (
+                  <div
+                    role="status"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-sm text-amber-950 shadow-2xs"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-amber-950">{title}</p>
+                      <p className="mt-0.5 text-xs leading-relaxed text-amber-900/90">{desc}</p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {missingLoc && (
+                        <a
+                          href="/account"
+                          className="shrink-0 rounded-full bg-amber-600 px-4 py-1.5 text-xs font-bold text-white hover:bg-amber-700 transition"
+                        >
+                          Cập nhật vị trí ↗
+                        </a>
+                      )}
+                      {missingSched && (
+                        <a
+                          href="/schedule"
+                          className="shrink-0 rounded-full border border-amber-400 bg-white px-4 py-1.5 text-xs font-bold text-amber-900 hover:bg-amber-100 transition"
+                        >
+                          Cập nhật lịch nhận việc ↗
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )
+              })()}
+
             {/* BANNER LỌC TỪ THÔNG BÁO VIỆC LÀM PHÙ HỢP CAO */}
             {activeTab === "matching" && minMatchScore != null && (
               <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-gradient-to-r from-orange-50 via-amber-50/70 to-purple-50/60 px-4 py-3 text-sm shadow-2xs">
@@ -1753,7 +1799,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
                 <div className="flex items-center gap-2">
                   <a
-                    href="#/preferences"
+                    href="/preferences"
                     className="rounded-full border border-orange-300 bg-white px-3 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-50 transition"
                   >
                     Chỉnh ngưỡng
@@ -1764,7 +1810,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       setMinMatchScore(null)
                       setAlertJobIds([])
                       setPage(1)
-                      window.location.hash = "#/jobs?tab=matching"
+                      navigate("/jobs?tab=matching")
                     }}
                     className="rounded-full bg-navy px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800 transition cursor-pointer"
                   >
@@ -1836,13 +1882,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 {user && (
                   <div className="flex items-center gap-2 shrink-0">
                     <a
-                      href="#/schedule"
+                      href="/schedule"
                       className="rounded-xl bg-emerald-600 px-3.5 py-1.5 font-bold text-white shadow-2xs hover:bg-emerald-700 transition"
                     >
                       Lịch rảnh
                     </a>
                     <a
-                      href="#/preferences"
+                      href="/preferences"
                       className="rounded-xl border border-purple-300 bg-white px-3.5 py-1.5 font-bold text-purple-700 shadow-2xs hover:bg-purple-50 transition"
                     >
                       Trọng số gợi ý
@@ -1955,7 +2001,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       {(featuredJobs.length > 0 ? featuredJobs.slice(0, 3) : enrichedJobItems.slice(0, 3)).map((job) => (
                         <a
                           key={job.id}
-                          href={`#/job/${job.id}`}
+                          href={`/job/${job.id}`}
                           className="group flex items-center justify-between gap-3 py-3.5 hover:bg-slate-50/70 rounded-xl px-2 transition-colors cursor-pointer"
                         >
                           <div className="flex items-center gap-3 min-w-0">
@@ -2040,7 +2086,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                         return (
                           <a
                             key={id}
-                            href={`#/job/${id}`}
+                            href={`/job/${id}`}
                             className="group flex items-center justify-between gap-3 py-3.5 hover:bg-slate-50/70 rounded-xl px-2 transition-colors cursor-pointer"
                           >
                             <div className="flex items-center gap-3 min-w-0">
@@ -2330,7 +2376,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     Hệ thống cần biết lịch rảnh học tập và tiêu chí công việc của bạn để đưa ra những gợi ý chính xác nhất.
                   </p>
                   <a
-                    href="#/login?next=jobs?tab=matching"
+                    href="/login?next=jobs?tab=matching"
                     className="mt-5 inline-flex items-center gap-2 rounded-xl bg-purple-600 px-6 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-purple-700 transition"
                   >
                     <span>Đăng nhập ngay</span>
@@ -2351,7 +2397,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                     Đăng nhập giúp bạn đồng bộ danh sách việc làm đã thả tim trên mọi thiết bị.
                   </p>
                   <a
-                    href="#/login?next=jobs?tab=saved"
+                    href="/login?next=jobs?tab=saved"
                     className="mt-5 inline-flex items-center gap-2 rounded-xl bg-rose-600 px-6 py-2.5 text-sm font-bold text-white shadow-xs hover:bg-rose-700 transition"
                   >
                     <span>Đăng nhập ngay</span>
@@ -2418,13 +2464,13 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   </p>
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                     <a
-                      href="#/schedule"
+                      href="/schedule"
                       className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-700 transition"
                     >
                       <span>Cập nhật khung giờ rảnh</span>
                     </a>
                     <a
-                      href="#/preferences"
+                      href="/preferences"
                       className="inline-flex items-center gap-1.5 rounded-xl border border-purple-300 bg-white px-5 py-2.5 text-xs font-bold text-purple-700 hover:bg-purple-50 transition"
                     >
                       <span>Chỉnh tiêu chí</span>

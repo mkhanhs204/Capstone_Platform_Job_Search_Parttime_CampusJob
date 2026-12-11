@@ -86,7 +86,10 @@ public class MatchingCoordinator : IMatchingCoordinator
             }
         }
 
-        seekerLocation ??= new GeoLocation(21.0285, 105.8542);
+        // Không gán tọa độ giả mặc định (ví dụ Hồ Gươm) khi ứng viên chưa cập nhật vị trí;
+        // giữ trạng thái thiếu tọa độ để bỏ qua lọc cứng bán kính và re-normalize W_distance = 0.
+        var isSeekerLocationMissing = seekerLocation == null;
+        var effectiveSeekerLocation = seekerLocation ?? new GeoLocation(0, 0);
 
         // Chuẩn bị thông số trọng số
         var maxDistanceKm = (double)(prefs?.MaxDistanceKm ?? 10.0m);
@@ -96,12 +99,17 @@ public class MatchingCoordinator : IMatchingCoordinator
         var weightCat = (double)(prefs?.WeightCategory ?? 1.0m);
         var weightSched = (double)(prefs?.WeightSchedule ?? 1.0m);
         var expectedSalary = prefs?.ExpectedSalaryMin ?? query.PreferredSalary;
+        var hasPreferredCategories = preferredCatIds.Count > 0 || !string.IsNullOrWhiteSpace(query.PreferredCategory);
+        // Phân biệt tài khoản mới chưa từng lưu lịch mong muốn nhận việc (0 bản ghi trong JobSeekerSchedules)
+        // với tài khoản đã chủ động thiết lập lịch nhận việc (hoặc có ngày nghỉ đột xuất / ca đã chốt).
+        var isSeekerScheduleMissing = weeklySchedules.Count == 0 && specificBusyDates.Count == 0;
+        var hasConfiguredSchedule = !isSeekerScheduleMissing || confirmedShifts.Count > 0;
 
-        // 2. Tải danh sách công việc ứng viên (đã lọc không gian & giới hạn ứng viên ngay từ SQL trước khi Include graph)
+        // 2. Tải danh sách công việc ứng viên (nếu chưa có tọa độ seeker thì truyền 0,0 để SQL không cắt theo bán kính giả)
         var candidateLimit = Math.Clamp(query.Limit * 20, 200, 500);
         var activeJobs = await _jobRepository.GetCandidateJobsForMatchingAsync(
-            seekerLocation.Latitude,
-            seekerLocation.Longitude,
+            effectiveSeekerLocation.Latitude,
+            effectiveSeekerLocation.Longitude,
             maxDistanceKm,
             candidateLimit,
             cancellationToken);
@@ -135,18 +143,19 @@ public class MatchingCoordinator : IMatchingCoordinator
 
             var isRemote = job.IsRemote;
             var jobLocation = job.Location != null ? new GeoLocation(job.Location.Y, job.Location.X) : new GeoLocation(0, 0);
-            var hasLocationInfo = (seekerLocation.Latitude != 0 || seekerLocation.Longitude != 0) &&
+            var hasLocationInfo = !isSeekerLocationMissing &&
                                   (jobLocation.Latitude != 0 || jobLocation.Longitude != 0);
 
             // Bỏ qua tính khoảng cách địa lý nếu công việc là Remote / Làm việc từ xa hoặc thiếu tọa độ
-            var distanceKm = (isRemote || !hasLocationInfo) ? 0.0 : seekerLocation.CalculateDistanceKm(jobLocation);
+            var distanceKm = (isRemote || !hasLocationInfo) ? 0.0 : effectiveSeekerLocation.CalculateDistanceKm(jobLocation);
 
-            // Hard filter 1: Nếu không phải việc từ xa và xa hơn bán kính tối đa cho phép thì loại bỏ ngay
+            // Hard filter 1: Nếu không phải việc từ xa và có đủ tọa độ mà xa hơn bán kính tối đa cho phép thì loại bỏ ngay
             if (!isRemote && hasLocationInfo && distanceKm > maxDistanceKm) continue;
 
-            // Kiểm tra trùng ngành nghề
-            var isCatMatch = preferredCatIds.Contains(job.CategoryId) ||
-                             (query.PreferredCategory != null && string.Equals(job.Category?.Name, query.PreferredCategory, StringComparison.OrdinalIgnoreCase));
+            // Kiểm tra trùng ngành nghề (chỉ áp dụng khi ứng viên có chọn ít nhất 1 ngành ưu tiên)
+            var isCatMatch = hasPreferredCategories && (
+                preferredCatIds.Contains(job.CategoryId) ||
+                (query.PreferredCategory != null && string.Equals(job.Category?.Name, query.PreferredCategory, StringComparison.OrdinalIgnoreCase)));
 
             // Tính tỷ lệ rảnh lịch (Availability Ratio) phân nhánh theo 3 loại hình công việc (JobType):
             double availabilityRatio;
@@ -220,16 +229,18 @@ public class MatchingCoordinator : IMatchingCoordinator
                 }
             }
 
-            var effectiveJobLocation = (isRemote || !hasLocationInfo) ? seekerLocation : jobLocation;
+            var effectiveJobLocation = (isRemote || !hasLocationInfo) ? effectiveSeekerLocation : jobLocation;
             var isFlexibleSchedule = job.JobType == JobType.ProjectDeadline;
 
             // Dynamic Weight Re-normalization: loại bỏ tiêu chí không áp dụng khỏi thuật toán chấm điểm
-            // (Remote hoặc thiếu tọa độ -> W_distance = 0; ProjectDeadline -> W_schedule = 0)
+            // (Remote hoặc thiếu tọa độ -> W_distance = 0; ProjectDeadline hoặc chưa thiết lập lịch nhận việc -> W_schedule = 0;
+            //  chưa chọn ngành yêu thích -> W_category = 0)
             var effectiveWeightDistance = (isRemote || !hasLocationInfo) ? 0.0 : weightDist;
-            var effectiveWeightSchedule = isFlexibleSchedule ? 0.0 : weightSched;
+            var effectiveWeightSchedule = (isFlexibleSchedule || !hasConfiguredSchedule) ? 0.0 : weightSched;
+            var effectiveWeightCategory = hasPreferredCategories ? weightCat : 0.0;
 
             var scoreExp = _calculator.Calculate(
-                seekerLocation,
+                effectiveSeekerLocation,
                 effectiveJobLocation,
                 actualSalaryPerHour: equivalentHourlyRate,
                 expectedSalaryMin: expectedSalary,
@@ -237,14 +248,18 @@ public class MatchingCoordinator : IMatchingCoordinator
                 availabilityRatio: availabilityRatio,
                 weightDistance: effectiveWeightDistance,
                 weightSalary: weightSal,
-                weightCategory: weightCat,
+                weightCategory: effectiveWeightCategory,
                 weightSchedule: effectiveWeightSchedule,
                 maxDistanceKm: maxDistanceKm,
                 salaryType: job.SalaryType,
                 originalSalary: job.Salary,
                 isRemote: isRemote,
                 isFlexibleSchedule: isFlexibleSchedule,
-                hasLocationInfo: hasLocationInfo);
+                hasLocationInfo: hasLocationInfo,
+                hasPreferredCategories: hasPreferredCategories,
+                isSeekerLocationMissing: isSeekerLocationMissing,
+                hasConfiguredSchedule: hasConfiguredSchedule,
+                isSeekerScheduleMissing: isSeekerScheduleMissing);
 
             // Bổ sung highlight nếu là công việc Online / Từ xa
             if (isRemote)

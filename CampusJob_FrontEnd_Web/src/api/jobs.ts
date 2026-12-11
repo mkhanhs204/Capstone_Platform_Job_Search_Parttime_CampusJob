@@ -88,6 +88,9 @@ export interface ScoreExplanationDto {
   isDistanceApplicable?: boolean
   isScheduleApplicable?: boolean
   isSalaryApplicable?: boolean
+  isCategoryApplicable?: boolean
+  isSeekerLocationMissing?: boolean
+  isSeekerScheduleMissing?: boolean
 }
 
 export interface MatchingJobDto {

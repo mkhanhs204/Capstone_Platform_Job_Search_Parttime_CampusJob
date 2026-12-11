@@ -37,12 +37,13 @@ globalThis.localStorage = {
   setItem: (key, value) => storageMap.set(key, String(value)),
   removeItem: (key) => storageMap.delete(key),
 }
-globalThis.window = Object.assign(new EventTarget(), { location: { hash: "#/jobs" } })
+globalThis.window = Object.assign(new EventTarget(), { location: { pathname: "/jobs" } })
 
 const { update } = await import("../src/store.ts")
 const { apiClient } = await import("../src/api/client.ts")
 const { localizeErrorCode } = await import("../src/api/errorMessages.ts")
 const { validateUserForm } = await import("../src/utils/userValidation.ts")
+const { cleanRegistrationPhone, validateRegistrationField } = await import("../src/utils/registration.ts")
 
 const readSrc = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), "utf8")
 const snapshot = () => {
@@ -151,8 +152,9 @@ test("UTC127: Forgot.tsx clamps 12+ char strength & uses 5-min OTP; Register.tsx
   assert.match(registerSrc, /setUserModifiedUsername\(true\)/)
   assert.match(registerSrc, /setOtp\(""\)/)
   assert.match(registerSrc, /setResendCooldown\(60\)/)
-  assert.match(registerSrc, /replace\(\/\[\\s-\]\/g,\s*""\)/)
-  assert.match(registerSrc, /u\.length < 4 \|\| u\.length > 30/)
+  assert.equal(cleanRegistrationPhone("091 234-5678"), "0912345678")
+  for (const length of [3, 31]) assert.ok(validateRegistrationField("username", "a".repeat(length), "seeker"))
+  for (const length of [4, 30]) assert.equal(validateRegistrationField("username", "a".repeat(length), "seeker"), undefined)
 
   const shortAdminErr = validateUserForm({ username: "ab", fullName: "Nguyen Van A", email: "a@b.com", phoneNumber: "", role: "JOBSEEKER", password: "Password@1" }, true)
   assert.ok(shortAdminErr.username, "2-char admin username must fail validation")

@@ -701,11 +701,13 @@ class RecruiterProvider extends ChangeNotifier {
   String? _lastCandStatus;
   String? _lastCandKeyword;
   String? _lastCandAiStatus;
+  String _lastCandSortBy = 'AI_SCORE';
   List<int> _lastCandMatchedCriterionIds = const [];
   String _lastCandMatchMode = 'AND';
   bool _lastCandOnlyRequired = false;
   int _candidatesPage = 1;
   int _candidatesTotalCount = 0;
+  int _candidateRequestVersion = 0;
   bool _isLoadingMoreCandidates = false;
 
   int get candidatesTotalCount => _candidatesTotalCount;
@@ -721,6 +723,7 @@ class RecruiterProvider extends ChangeNotifier {
     String? status,
     String? keyword,
     String? aiScreeningStatus,
+    required String sortBy,
     List<int> matchedCriterionIds = const [],
     String matchMode = 'AND',
     bool onlyRequiredCriteriaMatched = false,
@@ -728,6 +731,7 @@ class RecruiterProvider extends ChangeNotifier {
     final params = <String, dynamic>{
       'pageNumber': pageNumber,
       'pageSize': pageSize,
+      'sortBy': sortBy,
     };
     if (shiftId != null) {
       params['jobTimeSlotId'] = shiftId;
@@ -771,23 +775,27 @@ class RecruiterProvider extends ChangeNotifier {
     String? status,
     String? keyword,
     String? aiScreeningStatus,
+    String sortBy = 'AI_SCORE',
     List<int> matchedCriterionIds = const [],
     String matchMode = 'AND',
     bool onlyRequiredCriteriaMatched = false,
     int pageNumber = 1,
   }) async {
+    final requestVersion = ++_candidateRequestVersion;
     _lastCandJobId = jobId;
     _lastCandShiftId = shiftId;
     _lastCandRecurringShiftId = recurringShiftId;
     _lastCandStatus = status;
     _lastCandKeyword = keyword;
     _lastCandAiStatus = aiScreeningStatus;
+    _lastCandSortBy = sortBy;
     _lastCandMatchedCriterionIds = List<int>.from(matchedCriterionIds);
     _lastCandMatchMode = matchMode;
     _lastCandOnlyRequired = onlyRequiredCriteriaMatched;
     _candidatesPage = pageNumber;
 
     _isLoadingCandidates = true;
+    _isLoadingMoreCandidates = false;
     _candidatesError = null;
     _errorMessage = null;
     notifyListeners();
@@ -804,12 +812,14 @@ class RecruiterProvider extends ChangeNotifier {
             status: status,
             keyword: keyword,
             aiScreeningStatus: aiScreeningStatus,
+            sortBy: sortBy,
             matchedCriterionIds: matchedCriterionIds,
             matchMode: matchMode,
             onlyRequiredCriteriaMatched: onlyRequiredCriteriaMatched,
           ),
           options: Options(listFormat: ListFormat.multi),
         );
+        if (requestVersion != _candidateRequestVersion) return;
         final items = (res.data is Map<String, dynamic>
                 ? (res.data['items'] ?? const [])
                 : res.data) as List<dynamic>;
@@ -831,6 +841,7 @@ class RecruiterProvider extends ChangeNotifier {
         if (_myJobs.isEmpty || _myJobs.every((j) => j.totalApplications == 0)) {
           await fetchMyJobs();
         }
+        if (requestVersion != _candidateRequestVersion) return;
         final activeJobs = _myJobs
             .where((j) => j.status != 'DRAFT' && j.totalApplications > 0)
             .toList();
@@ -842,6 +853,7 @@ class RecruiterProvider extends ChangeNotifier {
           status: status,
           keyword: keyword,
           aiScreeningStatus: aiScreeningStatus,
+          sortBy: sortBy,
           matchedCriterionIds: matchedCriterionIds,
           matchMode: matchMode,
           onlyRequiredCriteriaMatched: onlyRequiredCriteriaMatched,
@@ -867,18 +879,22 @@ class RecruiterProvider extends ChangeNotifier {
             }
           }),
         );
+        if (requestVersion != _candidateRequestVersion) return;
         _candidates = results.expand((list) => list).toList();
         _candidatesTotalCount = _candidates.length;
       }
     } catch (e) {
+      if (requestVersion != _candidateRequestVersion) return;
       final msg = ApiClient.extractErrorMessage(e);
       _errorMessage = msg;
       _candidatesError = msg;
       _candidates = [];
       _candidatesTotalCount = 0;
     } finally {
-      _isLoadingCandidates = false;
-      notifyListeners();
+      if (requestVersion == _candidateRequestVersion) {
+        _isLoadingCandidates = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -892,6 +908,7 @@ class RecruiterProvider extends ChangeNotifier {
       status: _lastCandStatus,
       keyword: _lastCandKeyword,
       aiScreeningStatus: _lastCandAiStatus,
+      sortBy: _lastCandSortBy,
       matchedCriterionIds: _lastCandMatchedCriterionIds,
       matchMode: _lastCandMatchMode,
       onlyRequiredCriteriaMatched: _lastCandOnlyRequired,
@@ -908,6 +925,7 @@ class RecruiterProvider extends ChangeNotifier {
         !hasMoreCandidates) {
       return;
     }
+    final requestVersion = _candidateRequestVersion;
     _isLoadingMoreCandidates = true;
     notifyListeners();
 
@@ -923,12 +941,14 @@ class RecruiterProvider extends ChangeNotifier {
           status: _lastCandStatus,
           keyword: _lastCandKeyword,
           aiScreeningStatus: _lastCandAiStatus,
+          sortBy: _lastCandSortBy,
           matchedCriterionIds: _lastCandMatchedCriterionIds,
           matchMode: _lastCandMatchMode,
           onlyRequiredCriteriaMatched: _lastCandOnlyRequired,
         ),
         options: Options(listFormat: ListFormat.multi),
       );
+      if (requestVersion != _candidateRequestVersion) return;
       final items = (res.data is Map<String, dynamic>
               ? (res.data['items'] ?? const [])
               : res.data) as List<dynamic>;
@@ -953,10 +973,14 @@ class RecruiterProvider extends ChangeNotifier {
         _candidatesTotalCount = (res.data['totalCount'] as num).toInt();
       }
     } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      if (requestVersion == _candidateRequestVersion) {
+        _errorMessage = ApiClient.extractErrorMessage(e);
+      }
     } finally {
-      _isLoadingMoreCandidates = false;
-      notifyListeners();
+      if (requestVersion == _candidateRequestVersion) {
+        _isLoadingMoreCandidates = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -980,6 +1004,7 @@ class RecruiterProvider extends ChangeNotifier {
     String? status,
     String? keyword,
     String? aiScreeningStatus,
+    String sortBy = 'AI_SCORE',
     List<int> matchedCriterionIds = const [],
     String matchMode = 'AND',
     bool onlyRequiredCriteriaMatched = false,
@@ -997,6 +1022,7 @@ class RecruiterProvider extends ChangeNotifier {
           status: status,
           keyword: keyword,
           aiScreeningStatus: aiScreeningStatus,
+          sortBy: sortBy,
           matchedCriterionIds: matchedCriterionIds,
           matchMode: matchMode,
           onlyRequiredCriteriaMatched: onlyRequiredCriteriaMatched,
@@ -1245,6 +1271,8 @@ class RecruiterProvider extends ChangeNotifier {
     String? description,
     String? websiteUrl,
     String? employerType,
+    String? contactPhone,
+    String? contactEmail,
   }) async {
     _isSubmitting = true;
     _errorMessage = null;
@@ -1263,6 +1291,8 @@ class RecruiterProvider extends ChangeNotifier {
           'websiteUrl':
               websiteUrl?.trim().isEmpty == true ? null : websiteUrl?.trim(),
           'logoUrl': _profile?.logoUrl,
+          if (contactPhone != null) 'contactPhone': contactPhone.trim(),
+          if (contactEmail != null) 'contactEmail': contactEmail.trim(),
           if (employerType != null && employerType.trim().isNotEmpty)
             'employerType': employerType.trim(),
         },
@@ -1638,7 +1668,7 @@ class RecruiterProvider extends ChangeNotifier {
     if (kIsWeb && Uri.base.hasScheme && Uri.base.host.isNotEmpty) {
       return Uri.base.origin;
     }
-    return 'https://campusjob.vn';
+    return ApiEndpoints.productionWebOrigin;
   }
 
   /// Tạo phiên thanh toán PayOS (POST /api/payments/create-checkout)
@@ -1653,8 +1683,8 @@ class RecruiterProvider extends ChangeNotifier {
         ApiEndpoints.paymentCheckout,
         data: {
           'packageId': packageId,
-          'returnUrl': '$origin/#/recruiter/packages?status=success',
-          'cancelUrl': '$origin/#/recruiter/packages?status=cancel',
+          'returnUrl': '$origin/r/packages',
+          'cancelUrl': '$origin/r/packages?cancel=true',
         },
       );
       if (res.statusCode == 200 && res.data is Map<String, dynamic>) {

@@ -103,7 +103,7 @@ apiClient.interceptors.response.use(
         : typeof authorization === "string" && authorization.startsWith("Bearer ") ? authorization.slice(7) : null
 
       // Anonymous guest requests (no access token sent and none stored) must NOT trigger
-      // /api/Auth/refresh-token or force-redirect the guest to /#/login.
+      // /api/Auth/refresh-token or force-redirect the guest to /login.
       if (!expectedToken) {
         return Promise.reject(error)
       }

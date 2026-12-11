@@ -300,9 +300,11 @@ public class HighMatchAlertScannerWorker : BackgroundService
             var salaryText = FormatSalary(top);
             var locationText = top.IsRemote
                 ? "Làm từ xa"
-                : $"Cách {top.DistanceKm.ToString("0.0", CultureInfo.InvariantCulture)} km";
+                : (top.Explanation?.IsDistanceApplicable ?? true)
+                    ? $"Cách {top.DistanceKm.ToString("0.0", CultureInfo.InvariantCulture)} km"
+                    : (!string.IsNullOrWhiteSpace(top.Address) ? top.Address : "Chưa rõ khoảng cách");
             var content = $"{top.CompanyName} • {salaryText} • {locationText}";
-            var targetUrl = $"#/job/{top.JobId}";
+            var targetUrl = $"/job/{top.JobId}";
 
             var payloadJson = JsonSerializer.Serialize(new
             {
@@ -329,7 +331,7 @@ public class HighMatchAlertScannerWorker : BackgroundService
             ? $"Nổi bật: {string.Join(", ", previewItems)} và {jobs.Count - 2} việc khác. Chạm để xem danh sách."
             : $"Nổi bật: {string.Join(", ", previewItems)}. Chạm để xem danh sách.";
 
-        var digestTargetUrl = $"#/jobs?tab=matching&minScore={threshold}&alertJobs={string.Join(",", jobIds)}";
+        var digestTargetUrl = $"/jobs?tab=matching&minScore={threshold}&alertJobs={string.Join(",", jobIds)}";
         var digestPayloadJson = JsonSerializer.Serialize(new
         {
             alertMode = HighMatchAlertConstants.AlertModeDigest,

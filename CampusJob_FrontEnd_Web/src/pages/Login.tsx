@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import axios from "axios"
-import { actions } from "../store"
+import { actions, type LoginMethod } from "../store"
 import { authApi, mapBackendRoleToFrontend, getErrorMessage } from "../api"
 import {
   AuthLayout,
@@ -12,6 +12,11 @@ import {
 import GoogleSignIn from "../components/GoogleSignIn"
 import type { AuthTokensResultDto } from "../api"
 import { adminLoginDestination, managerLoginDestination, navigate } from "../routing"
+import type { RegistrationKind } from "../utils/registration"
+
+const loginDestinations = new Set([
+  "home", "jobs", "community", "schedule", "applications", "preferences", "notifications", "account", "me",
+])
 
 function isAccountNotVerifiedError(err: unknown): boolean {
   if (!axios.isAxiosError(err)) return false
@@ -20,7 +25,7 @@ function isAccountNotVerifiedError(err: unknown): boolean {
   return code === 1005
 }
 
-export default function Login({ next }: { next: string | null }) {
+export default function Login({ next, initialKind }: { next: string | null; initialKind: RegistrationKind | null }) {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [remember, setRemember] = useState(false)
@@ -34,6 +39,11 @@ export default function Login({ next }: { next: string | null }) {
 
   const [pending, setPending] = useState(false)
   const [done, setDone] = useState(false)
+  const [googleContinuation, setGoogleContinuation] = useState(false)
+  const nextTarget = next?.replace(/^\//, "") ?? ""
+  const [nextPath] = nextTarget.split("?", 1)
+  const isRecruiterDeepLink = nextPath === "r" || nextPath.startsWith("r/") || Boolean(next && next.startsWith("r-"))
+  const registrationKind = initialKind ?? (isRecruiterDeepLink ? "recruiter" : "seeker")
 
   // Inline email OTP activation flow when logging into a PENDING_VERIFICATION account
   const [verifyRequired, setVerifyRequired] = useState(false)
@@ -53,40 +63,36 @@ export default function Login({ next }: { next: string | null }) {
     return () => window.clearInterval(timer)
   }, [resendCooldown])
 
-  function completeLogin(authResult: AuthTokensResultDto) {
-    actions.setAuthSession(authResult)
+  function completeLogin(authResult: AuthTokensResultDto, loginMethod: LoginMethod = "password") {
+    actions.setAuthSession(authResult, loginMethod)
     setDone(true)
 
     const userRole = mapBackendRoleToFrontend(authResult.user?.role)
-    const destinations: Record<string, string> = {
-      home: "#/home",
-      schedule: "#/schedule",
-      applications: "#/applications",
-      saved: "#/applications?tab=saved",
-      preferences: "#/preferences",
-      notifications: "#/notifications",
-      account: "#/account",
-      me: "#/me",
+    if (userRole === "recruiter" && loginMethod === "google") {
+      navigate("/home")
+      return
     }
 
-    const isRecruiterDeepLink = Boolean(next && (next === "r" || next.startsWith("r-") || next.startsWith("r/")))
+    const destination = nextPath === "saved"
+      ? "/applications?tab=saved"
+      : loginDestinations.has(nextPath) || /^jobs?\/\d+$/.test(nextPath)
+        ? `/${nextTarget}`
+        : null
     const target =
       userRole === "recruiter"
-        ? (isRecruiterDeepLink ? `#/${next}` : (next && destinations[next]) || "#/")
+        ? (isRecruiterDeepLink ? `/${nextTarget}` : destination ?? "/home")
         : userRole === "admin"
           ? adminLoginDestination(next)
           : userRole === "manager"
-            ? (next && destinations[next]) || managerLoginDestination(next)
-            : next?.startsWith("job/")
-              ? `#/${next}`
-              : (next && destinations[next]) || "#/home"
+            ? destination ?? managerLoginDestination(next)
+            : destination ?? "/home"
 
     navigate(target)
   }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (pending) return
+    if (pending || googleContinuation) return
 
     const n: typeof errors = {}
     const trimmedInput = email.trim()
@@ -253,16 +259,15 @@ export default function Login({ next }: { next: string | null }) {
         </>
       }
     >
-      <h2 className="font-display text-3xl font-bold tracking-tight">
-        Đăng nhập
-      </h2>
-      <p className="mt-1.5 text-sm text-ink-soft">
-        Nhập thông tin tài khoản để tiếp tục.
-      </p>
-      {next && !done && (
-        <p className="mt-4 rounded-2xl bg-sky px-4 py-2.5 text-sm">
-          Bạn cần đăng nhập để sử dụng chức năng này.
-        </p>
+      {(!googleContinuation || done) && (
+        <>
+          <h2 className="font-display text-3xl font-bold tracking-tight">Đăng nhập</h2>
+          {next && !done && (
+            <p className="mt-4 rounded-2xl bg-sky px-4 py-2.5 text-sm">
+              Bạn cần đăng nhập để sử dụng chức năng này.
+            </p>
+          )}
+        </>
       )}
 
       {done ? (
@@ -343,7 +348,7 @@ export default function Login({ next }: { next: string | null }) {
         </form>
       ) : (
         <>
-          <form onSubmit={submit} noValidate className="mt-7 space-y-5">
+          <form onSubmit={submit} noValidate hidden={googleContinuation} className="mt-7 space-y-5">
             {authNotice && (
               <p
                 role="status"
@@ -388,7 +393,7 @@ export default function Login({ next }: { next: string | null }) {
                 Ghi nhớ đăng nhập
               </label>
               <a
-                href="#/forgot"
+                href="/forgot"
                 className="font-medium underline-offset-4 hover:text-brand hover:underline"
               >
                 Quên mật khẩu?
@@ -398,23 +403,23 @@ export default function Login({ next }: { next: string | null }) {
               {pending ? "Đang đăng nhập…" : "Đăng nhập →"}
             </Button>
           </form>
-          <GoogleSignIn onSuccess={completeLogin} disabled={pending} />
+          <GoogleSignIn
+            onSuccess={(session) => completeLogin(session, "google")}
+            onContinuationChange={setGoogleContinuation}
+            initialKind={registrationKind}
+            disabled={pending}
+            showDivider
+          />
+          {!googleContinuation && (
+            <p className="mt-6 text-center text-sm text-ink-soft">
+              Chưa có tài khoản?{" "}
+              <a href={`/register?as=${registrationKind}`} className="font-semibold text-brand underline underline-offset-4">
+                Đăng ký ngay
+              </a>
+            </p>
+          )}
         </>
       )}
-
-      <p className="mt-6 text-center text-sm text-ink-soft">
-        Chưa có tài khoản?{" "}
-        <a
-          href="#/register"
-          className="font-semibold text-brand underline underline-offset-4"
-        >
-          Đăng ký ngay
-        </a>
-      </p>
-      <p className="mt-5 text-center text-xs leading-relaxed text-ink-soft">
-        Hệ thống tự động nhận diện quyền hạn sinh viên, giảng viên hoặc đơn vị
-        tuyển dụng tương ứng với tài khoản.
-      </p>
     </AuthLayout>
   )
 }

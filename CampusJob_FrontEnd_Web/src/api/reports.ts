@@ -65,6 +65,24 @@ export interface ReportApplicationDetailDto {
   statusHistories: ReportApplicationHistoryDto[]
 }
 
+export interface ReportReviewDetailDto {
+  reviewId: number
+  applicationId: number
+  jobId: number
+  jobTitle: string
+  jobType: number | string
+  isRemote: boolean
+  rating: number
+  comment?: string | null
+  isHidden: boolean
+  createdAtUtc: string
+  recruiterId: string
+  recruiterName?: string | null
+  companyName?: string | null
+  jobSeekerId: string
+  jobSeekerName?: string | null
+}
+
 export interface ReportItemDto {
   id: number
   reporterId: string
@@ -82,6 +100,7 @@ export interface ReportItemDto {
   resolvedBy?: string | null
   resolvedAtUtc?: string | null
   applicationDetail?: ReportApplicationDetailDto | null
+  reviewDetail?: ReportReviewDetailDto | null
 }
 
 export interface ReportsListResponse {

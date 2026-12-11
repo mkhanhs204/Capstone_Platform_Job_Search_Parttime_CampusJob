@@ -17,4 +17,6 @@ public record SavedJobDto(
     public bool IsCompanyVerified { get; init; }
     public string? VerifiedEmployerType { get; init; }
     public string? VerificationBadgeLabel { get; init; }
+    public bool IsHidden { get; init; }
+    public bool IsAvailable { get; init; }
 }

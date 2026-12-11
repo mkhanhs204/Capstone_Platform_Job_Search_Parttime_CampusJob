@@ -9,6 +9,7 @@ public class ApplicationCriteriaResult : BaseEntity<long>
     public long ApplicationId { get; set; }
     public long CriterionId { get; set; }
     public CriteriaMatchStatus MatchStatus { get; set; }
+    public decimal? MatchPercentage { get; set; }
     public string? AiReason { get; set; }
     public DateTime EvaluatedAtUtc { get; set; } = DateTime.UtcNow;
     public Application Application { get; set; } = null!;

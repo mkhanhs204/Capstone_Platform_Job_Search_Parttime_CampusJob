@@ -98,10 +98,24 @@ public class CreateJobPostingHandlerTests
         public readonly Dictionary<string, RecruiterQuota> Quotas = new();
         public readonly List<RecruiterQuotaLedger> Ledgers = new();
         public Point? Location { get; set; }
+        public string? ContactPhone { get; set; } = "0912345678";
+        public string CompanyName { get; set; } = "Campus Test Store";
+        public string? CompanyAddress { get; set; } = "144 Xuân Thủy, Cầu Giấy, Hà Nội";
+        public string? Description { get; set; } = "Cửa hàng tuyển sinh viên bán thời gian.";
 
         public Task<Recruiter?> GetByIdAsync(string id, CancellationToken cancellationToken = default)
         {
-            return Task.FromResult(ExistingRecruiterIds.Contains(id) ? new Recruiter { Id = id, Location = Location } : null);
+            return Task.FromResult(ExistingRecruiterIds.Contains(id)
+                ? new Recruiter
+                {
+                    Id = id,
+                    Location = Location,
+                    ContactPhone = ContactPhone,
+                    CompanyName = CompanyName,
+                    CompanyAddress = CompanyAddress,
+                    Description = Description,
+                }
+                : null);
         }
 
         public Task<bool> ExistsAsync(string id, CancellationToken cancellationToken = default)
@@ -402,6 +416,22 @@ public class CreateJobPostingHandlerTests
 
         var ex = await Assert.ThrowsAsync<AppException>(() => handler.HandleAsync(command));
         Assert.Equal(ErrorCode.RecruiterProfileNotFound.Code, ex.ErrorCode.Code);
+    }
+
+    [Fact]
+    public async Task CreatingJobWithoutRecruiterContact_AllowsDraftAndRejectsPublication()
+    {
+        _recruiterRepo.ContactPhone = null;
+        var command = CreateValidCommand();
+
+        var error = await Assert.ThrowsAsync<AppException>(() =>
+            CreateHandler().HandleAsync(command with { PublishNow = true }));
+        Assert.Same(ErrorCode.RecruiterContactMethodRequired, error.ErrorCode);
+        Assert.Empty(_recruiterRepo.Ledgers);
+
+        var draft = await CreateHandler().HandleAsync(command with { PublishNow = false });
+        Assert.True(draft.IsSuccess);
+        Assert.False(draft.Value.QuotaConsumed);
     }
 
     [Fact]

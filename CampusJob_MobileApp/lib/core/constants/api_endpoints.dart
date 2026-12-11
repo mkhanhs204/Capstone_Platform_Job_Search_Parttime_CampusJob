@@ -1,11 +1,24 @@
 import 'dart:io' show Platform;
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 class ApiEndpoints {
-  // Tự động nhận diện nền tảng với Port 5042 của Backend ASP.NET Core:
-  // - Android Emulator: http://10.0.2.2:5042/api
-  // - Windows Desktop / Web / Linux / macOS: http://localhost:5042/api
+  static const String productionBaseUrl = 'https://api.campusjob.io.vn/api';
+  static const String productionWebOrigin = 'https://campusjob.io.vn';
+
+  static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
+  static const String _envWebOrigin = String.fromEnvironment('WEB_BASE_URL');
+
+  // Tự động nhận diện nền tảng:
+  // - Ưu tiên --dart-define=API_BASE_URL=... nếu được truyền khi build/run
+  // - Bản Release (APK/IPA/Desktop release): mặc định https://api.campusjob.io.vn/api
+  // - Bản Debug local: Android Emulator -> http://10.0.2.2:5042/api, còn lại -> http://localhost:5042/api
   static String get defaultBaseUrl {
+    if (_envBaseUrl.trim().isNotEmpty) {
+      return _envBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
+    }
+    if (kReleaseMode) {
+      return productionBaseUrl;
+    }
     if (kIsWeb) return 'http://localhost:5042/api';
     try {
       if (Platform.isAndroid) {
@@ -15,6 +28,22 @@ class ApiEndpoints {
     } catch (_) {
       return 'http://localhost:5042/api';
     }
+  }
+
+  static String resolveWebOrigin(String apiBaseUrl) {
+    if (_envWebOrigin.trim().isNotEmpty) {
+      return _envWebOrigin.trim().replaceAll(RegExp(r'/+$'), '');
+    }
+    final apiUri = Uri.tryParse(apiBaseUrl);
+    if (apiUri != null && apiUri.scheme == 'https') {
+      return productionWebOrigin;
+    }
+    if (kReleaseMode) {
+      return productionWebOrigin;
+    }
+    final host =
+        (apiUri != null && apiUri.host.isNotEmpty) ? apiUri.host : 'localhost';
+    return 'http://$host:8443';
   }
 
   // --- Auth ---
@@ -194,4 +223,5 @@ class ApiEndpoints {
   static const String reportEvidenceImages = '/reports/evidence-images';
   static const String myReports = '/reports/mine';
   static const String reviews = '/reviews';
+  static const String myReviews = '/job-seekers/me/reviews';
 }

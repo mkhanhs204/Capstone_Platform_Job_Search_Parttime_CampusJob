@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { Card, Chip, SeekerShell, Toggle } from "../../components/seeker"
+import { Button } from "../../components/ui"
 import { ConfirmDialog } from "../../components/ConfirmDialog"
 import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 import { actions, useStore } from "../../store"
@@ -38,6 +39,8 @@ export default function Preferences() {
   const [alertEnabled, setAlertEnabled] = useState<boolean>(false)
   const [alertThreshold, setAlertThreshold] = useState<number>(80)
   const [currentAddress, setCurrentAddress] = useState<string | null>(null)
+  const [hasLocationCoords, setHasLocationCoords] = useState<boolean>(true)
+  const [locationLoaded, setLocationLoaded] = useState<boolean>(false)
 
   // Tính tổng số giờ nhận việc trong tuần từ Lịch cá nhân
   const availableHoursCount = useMemo(() => {
@@ -144,11 +147,16 @@ export default function Preferences() {
     jobSeekersApi
       .getMyProfile()
       .then((ws) => {
-        if (isMounted && ws?.address) {
-          setCurrentAddress(ws.address)
-        }
+        if (!isMounted) return
+        setCurrentAddress(ws?.address || null)
+        const lat = Number(ws?.location?.latitude ?? 0)
+        const lng = Number(ws?.location?.longitude ?? 0)
+        setHasLocationCoords(lat !== 0 || lng !== 0)
+        setLocationLoaded(true)
       })
-      .catch(() => {})
+      .catch(() => {
+        if (isMounted) setLocationLoaded(true)
+      })
 
     return () => {
       isMounted = false
@@ -193,10 +201,10 @@ export default function Preferences() {
   // Xác định yếu tố ưu tiên hàng đầu trong 4 yếu tố
   const topPriorityLabel = useMemo(() => {
     const items = [
-      { val: weightSchedule, label: "⏰ Khớp khung giờ nhận việc" },
-      { val: weightDistance, label: "📍 Gần vị trí di chuyển" },
-      { val: weightSalary, label: "💰 Thu nhập cao" },
-      { val: weightCategory, label: "🏷️ Đúng chuyên môn ngành nghề" },
+      { val: weightSchedule, label: "Khớp khung giờ nhận việc" },
+      { val: weightDistance, label: "Gần vị trí di chuyển" },
+      { val: weightSalary, label: "Thu nhập cao" },
+      { val: weightCategory, label: "Đúng chuyên môn ngành nghề" },
     ]
     items.sort((a, b) => b.val - a.val)
     return items[0].label
@@ -237,7 +245,7 @@ export default function Preferences() {
     ]
   )
 
-  const isDirty = Boolean(!loading && !saving && initialSnapshot && currentSnapshot !== initialSnapshot)
+  const isDirty = Boolean(!loading && initialSnapshot && currentSnapshot !== initialSnapshot)
   useUnsavedChangesGuard(isDirty)
 
   // Khôi phục mặc định khớp Backend (GetMyPreferencesHandler: 10km, ExpectedSalaryMin=null, 4 trọng số=1.0, không chọn ngành, alert=false/80%)
@@ -337,28 +345,30 @@ export default function Preferences() {
           type="button"
           onClick={handleResetDefaults}
           disabled={loading || saving}
-          className="text-xs font-semibold text-ink-soft hover:text-brand hover:underline cursor-pointer"
+          className="cursor-pointer rounded-xl border border-rule bg-white px-3.5 py-2 text-xs font-semibold text-ink-soft transition-colors hover:border-brand/40 hover:text-brand disabled:cursor-not-allowed disabled:opacity-60"
         >
           Khôi phục mặc định
         </button>
       }
     >
-      <form onSubmit={handleSave} className="grid gap-6 xl:grid-cols-[1fr_296px]">
-        <div className="space-y-6">
+      <form onSubmit={handleSave} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5 xl:grid-cols-[minmax(0,1fr)_296px]">
+        <div className="min-w-0 space-y-5">
           {/* Banner thông báo */}
           {feedback && (
             <div
-              className={`rounded-2xl p-4 text-sm font-medium flex items-center justify-between transition-all ${
+              role={feedback.type === "success" ? "status" : "alert"}
+              className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 text-sm font-medium ${
                 feedback.type === "success"
-                  ? "bg-mint/30 text-[#12793a] border border-mint"
-                  : "bg-red-50 text-red-700 border border-red-200"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-rose-200 bg-rose-50 text-rose-800"
               }`}
             >
               <span>{feedback.text}</span>
               <button
                 type="button"
+                aria-label="Đóng thông báo"
                 onClick={() => setFeedback(null)}
-                className="text-xs opacity-70 hover:opacity-100 font-bold ml-2"
+                className="grid size-7 shrink-0 cursor-pointer place-items-center rounded-lg text-sm font-semibold transition-colors hover:bg-white/70"
               >
                 ✕
               </button>
@@ -368,9 +378,10 @@ export default function Preferences() {
           {/* 1. Ngành nghề quan tâm */}
           <Card
             title="Ngành nghề quan tâm"
+            className="!p-4 sm:!p-6"
             aside={
-              <span className="text-xs text-ink-soft">
-                Đã chọn: <strong className="text-brand">{selectedCategoryIds.length}</strong> ngành
+              <span className="rounded-full bg-sky/65 px-3 py-1 text-xs font-semibold text-brand-deep">
+                Đã chọn {selectedCategoryIds.length} ngành
               </span>
             }
           >
@@ -378,7 +389,7 @@ export default function Preferences() {
               Chọn các ngành nghề bạn muốn nhận gợi ý việc làm (chọn nhiều).
             </p>
             {loading ? (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 rounded-2xl border border-rule/80 bg-snow/65 p-3">
                 {[1, 2, 3, 4, 5, 6].map((i) => (
                   <div key={i} className="h-9 w-24 rounded-full bg-mist animate-pulse" />
                 ))}
@@ -397,7 +408,7 @@ export default function Preferences() {
             ) : availableCategories.length === 0 ? (
               <p className="text-xs text-ink-soft">Hiện chưa có danh mục ngành nghề nào từ máy chủ.</p>
             ) : (
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 rounded-2xl border border-rule/80 bg-snow/65 p-3">
                 {availableCategories.map((c) => {
                   const isSelected = selectedCategoryIds.includes(c.categoryId)
                   return (
@@ -415,29 +426,33 @@ export default function Preferences() {
           </Card>
 
           {/* 2. Tiêu chí Lương & Bán kính di chuyển */}
-          <Card title="Mức lương & Khoảng cách di chuyển">
-            <div className="space-y-6">
-              {/* Lương tối thiểu */}
-              <div>
-                <div className="flex items-center justify-between">
-                  <label className="text-sm font-semibold text-navy flex items-center gap-2 cursor-pointer">
+          <Card title="Mức lương & Khoảng cách di chuyển" className="!p-4 sm:!p-6">
+            <div className="space-y-3.5">
+              {/* Mức lương mục tiêu theo giờ */}
+              <div className="rounded-2xl border border-rule/80 bg-snow/70 p-3.5 sm:p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-navy">
                     <input
                       type="checkbox"
                       checked={hasMinSalary}
                       onChange={(e) => setHasMinSalary(e.target.checked)}
-                      className="size-4 accent-[var(--color-brand)] rounded"
+                      className="size-4 shrink-0 cursor-pointer accent-brand"
                     />
-                    Yêu cầu mức lương tối thiểu
+                    Mức lương mục tiêu theo giờ
                   </label>
                   {hasMinSalary && (
-                    <span className="font-display font-bold text-brand">
+                    <span className="rounded-lg bg-sky/65 px-2.5 py-1 text-xs font-semibold text-brand-deep tabular-nums">
                       {minSalary.toLocaleString("vi-VN")} VNĐ/giờ
                     </span>
                   )}
                 </div>
 
+                <p className="mt-1.5 text-xs leading-relaxed text-ink-soft">
+                  Dùng để chấm điểm mức độ phù hợp về lương — không loại cứng việc có lương thấp hơn; lương theo ca/ngày/tháng được quy đổi ước lượng sang VNĐ/giờ.
+                </p>
+
                 {hasMinSalary && (
-                  <div className="mt-3">
+                  <div className="mt-2.5">
                     <input
                       type="range"
                       min={20000}
@@ -445,37 +460,44 @@ export default function Preferences() {
                       step={5000}
                       value={minSalary}
                       onChange={(e) => setMinSalary(Number(e.target.value))}
-                      className="w-full accent-[var(--color-brand)]"
+                      aria-label="Mức lương mục tiêu theo giờ"
+                      aria-valuetext={`${minSalary.toLocaleString("vi-VN")} VNĐ/giờ`}
+                      className="block h-6 w-full cursor-pointer accent-brand"
                     />
-                    <div className="flex justify-between text-[11px] text-ink-soft mt-1">
+                    <div className="mt-1 flex justify-between gap-2 text-[11px] text-ink-soft tabular-nums">
                       <span>20.000đ/h</span>
-                      <span>50.000đ/h</span>
                       <span>100.000đ/h</span>
                     </div>
                   </div>
                 )}
+
+                {hasMinSalary && weightSalary === 0 && (
+                  <p className="mt-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 py-2 text-xs text-amber-900">
+                    Trọng số lương đang là <strong>0.0</strong> — mức lương mục tiêu này tạm thời không được tính vào điểm gợi ý.
+                  </p>
+                )}
               </div>
 
-              <div className="border-t border-rule pt-5">
+              <div className="rounded-2xl border border-rule/80 bg-snow/70 p-3.5 sm:p-4">
                 {/* Bán kính di chuyển */}
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <p className="text-sm font-semibold text-navy">Bán kính di chuyển tối đa</p>
-                    <p className="mt-0.5 text-xs text-ink-soft">
-                      📍 Tâm điểm:{" "}
+                    <p className="mt-1 text-xs leading-relaxed wrap-anywhere text-ink-soft">
+                      Tâm điểm:{" "}
                       <strong className="text-ink">
                         {currentAddress || "Chưa thiết lập địa chỉ nơi ở"}
                       </strong>{" "}
                       ·{" "}
-                      <a href="#/account" className="font-semibold text-brand hover:underline">
+                      <a href="/account" className="font-semibold text-brand hover:underline">
                         Đổi vị trí ↗
                       </a>
                     </p>
                   </div>
-                  <span className="font-display font-bold text-brand">{maxDistanceKm} km</span>
+                  <span className="shrink-0 rounded-lg bg-sky/65 px-2.5 py-1 text-xs font-semibold text-brand-deep tabular-nums">{maxDistanceKm} km</span>
                 </div>
 
-                <div className="mt-3">
+                <div className="mt-2.5">
                   <input
                     type="range"
                     min={1}
@@ -483,15 +505,33 @@ export default function Preferences() {
                     step={1}
                     value={maxDistanceKm}
                     onChange={(e) => setMaxDistanceKm(Number(e.target.value))}
-                    className="w-full accent-[var(--color-brand)]"
+                    aria-label="Bán kính di chuyển tối đa"
+                    aria-valuetext={`${maxDistanceKm} km`}
+                    className="block h-6 w-full cursor-pointer accent-brand"
                   />
-                  <div className="flex justify-between text-[11px] text-ink-soft mt-1">
+                  <div className="mt-1 flex justify-between gap-2 text-[11px] text-ink-soft tabular-nums">
                     <span>1 km</span>
-                    <span>15 km</span>
-                    <span>30 km</span>
                     <span>50 km</span>
                   </div>
                 </div>
+
+                {locationLoaded && !hasLocationCoords && (
+                  <div
+                    role="status"
+                    className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/90 px-3.5 py-2.5 text-xs text-amber-900"
+                  >
+                    <p className="leading-relaxed">
+                      <strong className="font-semibold">Chưa có tọa độ vị trí nơi ở.</strong>{" "}
+                      Hệ thống hiện tạm bỏ qua tiêu chí khoảng cách và không lọc theo bán kính để tránh loại nhầm việc làm quanh bạn.
+                    </p>
+                    <a
+                      href="/account"
+                      className="shrink-0 rounded-full bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 transition"
+                    >
+                      Cập nhật vị trí ngay ↗
+                    </a>
+                  </div>
+                )}
               </div>
             </div>
           </Card>
@@ -499,10 +539,11 @@ export default function Preferences() {
           {/* 3. Trọng số thuật toán Matching Score (2x2 Grid) */}
           <Card
             title="Trọng số ưu tiên gợi ý việc làm"
+            className="!p-4 sm:!p-6"
             aside={
               <span
-                className={`text-xs font-semibold px-2.5 py-1 rounded-full ${
-                  totalWeight > 0 ? "bg-brand/10 text-brand" : "bg-red-100 text-red-600"
+                className={`rounded-full px-3 py-1 text-xs font-semibold tabular-nums ${
+                  totalWeight > 0 ? "bg-sky/65 text-brand-deep" : "bg-rose-50 text-rose-800"
                 }`}
               >
                 Tổng trọng số: {totalWeight}
@@ -511,8 +552,8 @@ export default function Preferences() {
           >
             {/* Thanh tỷ lệ trực quan 4 yếu tố */}
             {totalWeight > 0 ? (
-              <div className="mb-5 space-y-2">
-                <div className="flex h-3 w-full overflow-hidden rounded-full bg-mist">
+              <div className="mb-4 space-y-3 rounded-2xl border border-rule/80 bg-snow/70 p-3.5">
+                <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-mist">
                   <div
                     style={{ width: `${weightRatios.sched}%` }}
                     className="bg-amber-500 transition-all duration-300"
@@ -525,46 +566,46 @@ export default function Preferences() {
                   />
                   <div
                     style={{ width: `${weightRatios.sal}%` }}
-                    className="bg-[#12793a] transition-all duration-300"
+                    className="bg-emerald-700 transition-all duration-300"
                     title={`Mức lương: ${weightRatios.sal}%`}
                   />
                   <div
                     style={{ width: `${weightRatios.cat}%` }}
-                    className="bg-[#5b34c9] transition-all duration-300"
+                    className="bg-violet-700 transition-all duration-300"
                     title={`Ngành nghề: ${weightRatios.cat}%`}
                   />
                 </div>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-soft">
-                  <span className="flex items-center gap-1">
-                    <span className="size-2 rounded-full bg-amber-500" />
+                <div className="grid grid-cols-2 gap-2 text-[11px] text-ink-soft tabular-nums sm:grid-cols-4">
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-amber-500" />
                     Khớp lịch: <strong className="text-navy">{weightRatios.sched}%</strong>
                   </span>
-                  <span className="flex items-center gap-1">
-                    <span className="size-2 rounded-full bg-brand" />
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-brand" />
                     Khoảng cách: <strong className="text-navy">{weightRatios.dist}%</strong>
                   </span>
-                  <span className="flex items-center gap-1">
-                    <span className="size-2 rounded-full bg-[#12793a]" />
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-emerald-700" />
                     Lương thưởng: <strong className="text-navy">{weightRatios.sal}%</strong>
                   </span>
-                  <span className="flex items-center gap-1">
-                    <span className="size-2 rounded-full bg-[#5b34c9]" />
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-violet-700" />
                     Ngành nghề: <strong className="text-navy">{weightRatios.cat}%</strong>
                   </span>
                 </div>
               </div>
             ) : (
-              <p className="mb-4 text-xs font-bold text-red-600">
-                ⚠️ Tổng các trọng số phải lớn hơn 0 để hệ thống có thể tính điểm gợi ý.
+              <p role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-800">
+                Tổng các trọng số phải lớn hơn 0 để hệ thống có thể tính điểm gợi ý.
               </p>
             )}
 
             <div className="grid gap-3.5 sm:grid-cols-2">
               {/* Trọng số 1: Khớp khung giờ nhận việc */}
-              <div className="rounded-2xl border border-amber-200/80 bg-amber-50/35 p-3.5">
+              <div className="min-w-0 rounded-2xl border border-rule bg-white p-3.5">
                 <div className="flex items-center justify-between gap-2 text-sm">
-                  <span className="font-semibold text-navy">⏰ Khớp khung giờ</span>
-                  <span className="font-bold text-amber-700">{weightSchedule.toFixed(1)}</span>
+                  <span className="font-semibold text-navy">Khớp khung giờ</span>
+                  <span className="shrink-0 rounded-lg bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 tabular-nums">{weightSchedule.toFixed(1)}</span>
                 </div>
                 <input
                   type="range"
@@ -573,21 +614,22 @@ export default function Preferences() {
                   step={0.1}
                   value={weightSchedule}
                   onChange={(e) => setWeightSchedule(Number(e.target.value))}
-                  className="mt-2 w-full accent-amber-500"
+                  aria-label="Trọng số khớp khung giờ"
+                  className="mt-2 block h-6 w-full cursor-pointer accent-amber-500"
                 />
-                <div className="mt-1 flex items-center justify-between text-[11px] text-ink-soft">
-                  <span>Đang bật {availableHoursCount}h/tuần</span>
-                  <a href="#/schedule" className="font-semibold text-amber-800 hover:underline">
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-ink-soft">
+                  <span>{availableHoursCount} giờ nhận việc/tuần</span>
+                  <a href="/schedule" className="font-semibold text-amber-800 hover:underline">
                     Chỉnh lịch →
                   </a>
                 </div>
               </div>
 
               {/* Trọng số 2: Khoảng cách */}
-              <div className="rounded-2xl border border-rule bg-snow/50 p-3.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-navy">📍 Gần vị trí của tôi</span>
-                  <span className="font-bold text-brand">{weightDistance.toFixed(1)}</span>
+              <div className="min-w-0 rounded-2xl border border-rule bg-white p-3.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="font-semibold text-navy">Gần vị trí của tôi</span>
+                  <span className="shrink-0 rounded-lg bg-sky/65 px-2 py-0.5 text-xs font-bold text-brand-deep tabular-nums">{weightDistance.toFixed(1)}</span>
                 </div>
                 <input
                   type="range"
@@ -596,16 +638,17 @@ export default function Preferences() {
                   step={0.1}
                   value={weightDistance}
                   onChange={(e) => setWeightDistance(Number(e.target.value))}
-                  className="mt-2 w-full accent-[var(--color-brand)]"
+                  aria-label="Trọng số khoảng cách"
+                  className="mt-2 block h-6 w-full cursor-pointer accent-brand"
                 />
                 <p className="mt-1 text-[11px] text-ink-soft">Trong bán kính {maxDistanceKm} km</p>
               </div>
 
               {/* Trọng số 3: Mức lương */}
-              <div className="rounded-2xl border border-rule bg-snow/50 p-3.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-navy">💰 Mức lương cao</span>
-                  <span className="font-bold text-[#12793a]">{weightSalary.toFixed(1)}</span>
+              <div className="min-w-0 rounded-2xl border border-rule bg-white p-3.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="font-semibold text-navy">Mức lương cao</span>
+                  <span className="shrink-0 rounded-lg bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-800 tabular-nums">{weightSalary.toFixed(1)}</span>
                 </div>
                 <input
                   type="range"
@@ -614,18 +657,23 @@ export default function Preferences() {
                   step={0.1}
                   value={weightSalary}
                   onChange={(e) => setWeightSalary(Number(e.target.value))}
-                  className="mt-2 w-full accent-[#12793a]"
+                  aria-label="Trọng số mức lương"
+                  className="mt-2 block h-6 w-full cursor-pointer accent-emerald-700"
                 />
-                <p className="mt-1 text-[11px] text-ink-soft">
-                  {hasMinSalary ? `Từ ${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Mọi mức lương"}
+                <p className={`mt-1 text-[11px] ${weightSalary === 0 ? "font-medium text-amber-800" : "text-ink-soft"}`}>
+                  {weightSalary === 0
+                    ? "Trọng số 0.0 — tiêu chí lương đang tắt, không tính vào điểm gợi ý"
+                    : hasMinSalary
+                      ? `Mục tiêu ${minSalary.toLocaleString("vi-VN")} VNĐ/giờ`
+                      : "Mọi mức lương"}
                 </p>
               </div>
 
               {/* Trọng số 4: Ngành nghề */}
-              <div className="rounded-2xl border border-rule bg-snow/50 p-3.5">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-navy">🏷️ Đúng ngành nghề</span>
-                  <span className="font-bold text-[#5b34c9]">{weightCategory.toFixed(1)}</span>
+              <div className="min-w-0 rounded-2xl border border-rule bg-white p-3.5">
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="font-semibold text-navy">Đúng ngành nghề</span>
+                  <span className="shrink-0 rounded-lg bg-violet-50 px-2 py-0.5 text-xs font-bold text-violet-800 tabular-nums">{weightCategory.toFixed(1)}</span>
                 </div>
                 <input
                   type="range"
@@ -634,7 +682,8 @@ export default function Preferences() {
                   step={0.1}
                   value={weightCategory}
                   onChange={(e) => setWeightCategory(Number(e.target.value))}
-                  className="mt-2 w-full accent-[#5b34c9]"
+                  aria-label="Trọng số ngành nghề"
+                  className="mt-2 block h-6 w-full cursor-pointer accent-violet-700"
                 />
                 <p className="mt-1 text-[11px] text-ink-soft">
                   {selectedCategoryIds.length > 0
@@ -646,19 +695,19 @@ export default function Preferences() {
           </Card>
 
           {/* 4. Thông báo việc mới */}
-          <Card>
-            <div className="flex items-center gap-4">
-              <div className="flex-1">
-                <p className="font-semibold text-navy">Báo khi có việc làm mới phù hợp</p>
-                <p className="text-sm text-ink-soft">
-                  Hệ thống tự động quét ngầm và gửi thông báo chuông (cùng Push Notification trên điện thoại) khi có việc làm mới vượt ngưỡng phù hợp bạn chọn.
+          <Card className="!p-4 sm:!p-6">
+            <div className="flex items-start gap-4">
+              <div className="min-w-0 flex-1">
+                <h2 className="font-display text-lg font-bold text-navy">Báo khi có việc làm mới phù hợp</h2>
+                <p className="mt-1 text-sm leading-relaxed text-ink-soft">
+                  Nhận thông báo trên web và điện thoại khi có việc làm mới vượt ngưỡng phù hợp bạn chọn.
                 </p>
               </div>
               <Toggle on={alertEnabled} onChange={setAlertEnabled} label="Báo việc mới" />
             </div>
 
             {alertEnabled && (
-              <div className="mt-4 rounded-2xl border border-brand/20 bg-brand/5 p-4 space-y-3">
+              <div className="mt-4 space-y-3 rounded-2xl border border-rule bg-snow p-3.5 sm:p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <p className="text-sm font-semibold text-navy">
@@ -668,7 +717,7 @@ export default function Preferences() {
                       Chỉ báo khi công việc đạt mức độ phù hợp <strong>trên {alertThreshold}%</strong>.
                     </p>
                   </div>
-                  <span className="inline-flex items-center rounded-full bg-brand px-3 py-1 text-sm font-bold text-white shadow-xs">
+                  <span className="inline-flex items-center rounded-lg bg-sky/65 px-2.5 py-1 text-xs font-bold text-brand-deep tabular-nums">
                     &gt; {alertThreshold}%
                   </span>
                 </div>
@@ -681,7 +730,7 @@ export default function Preferences() {
                   value={alertThreshold}
                   onChange={(e) => setAlertThreshold(Number(e.target.value))}
                   aria-label="Ngưỡng điểm Match Score tối thiểu"
-                  className="w-full accent-brand"
+                  className="block h-6 w-full cursor-pointer accent-brand"
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -691,11 +740,12 @@ export default function Preferences() {
                       <button
                         key={preset}
                         type="button"
+                        aria-pressed={alertThreshold === preset}
                         onClick={() => setAlertThreshold(preset)}
-                        className={`rounded-full px-2.5 py-1 text-xs font-semibold transition cursor-pointer ${
+                        className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold transition-colors ${
                           alertThreshold === preset
-                            ? "bg-navy text-white"
-                            : "bg-white text-ink-soft border border-rule hover:border-brand hover:text-brand"
+                            ? "border-brand/25 bg-sky/65 text-brand-deep"
+                            : "border-rule bg-white text-ink-soft hover:border-brand hover:text-brand"
                         }`}
                       >
                         &gt; {preset}%
@@ -706,101 +756,97 @@ export default function Preferences() {
                 </div>
 
                 <p className="text-[11px] text-ink-soft leading-relaxed">
-                  💡 Nếu có nhiều công việc mới cùng vượt ngưỡng trong một đợt quét, hệ thống sẽ tự động gộp thành 1 thông báo để tránh làm phiền — bấm vào để mở ngay danh sách đã lọc sẵn.
+                  Nếu nhiều việc mới cùng vượt ngưỡng, hệ thống sẽ gộp chúng vào một thông báo. Mở thông báo để xem danh sách.
                 </p>
               </div>
             )}
           </Card>
         </div>
 
-        {/* Cột Aside Tóm tắt (Liên kết trực tiếp với Lịch cá nhân & Nút Lưu ghim cố định) */}
-        <aside className="h-fit rounded-[28px] bg-gradient-to-br from-brand via-[#2a63ff] to-[#19b6e0] p-6 text-white xl:sticky xl:top-24 shadow-xl">
-          <p className="text-sm font-medium text-white/80">Tóm tắt cấu hình</p>
-          <div className="mt-4 space-y-3 border-b border-white/20 pb-4 text-xs">
-            {/* Liên kết nhanh sang trang Khung giờ nhận việc */}
-            <div className="rounded-2xl bg-white/15 p-3 backdrop-blur-xs">
-              <div className="flex items-center justify-between">
-                <span className="text-white/80">Khung giờ nhận việc:</span>
-                <a
-                  href="#/schedule"
-                  className="font-bold text-sun hover:underline"
-                >
-                  Chỉnh lịch →
-                </a>
-              </div>
-              <p className="mt-1 font-display text-sm font-bold text-white">
-                ⏰ {availableHoursCount} giờ / tuần
-              </p>
-            </div>
+        <aside className="h-fit min-w-0 rounded-[28px] border border-rule bg-white p-4 shadow-xs sm:p-5 xl:sticky xl:top-24">
+          <h2 className="border-l-[3px] border-brand pl-2.5 font-display text-lg font-bold text-navy">
+            Tóm tắt cấu hình
+          </h2>
 
-            <div>
-              <span className="text-white/70">Ngành nghề:</span>
-              <p className="font-semibold truncate">
-                {selectedCategoryNames.length > 0
-                  ? selectedCategoryNames.join(", ")
-                  : "Tất cả các ngành"}
-              </p>
+          <div className="mt-4 rounded-2xl border border-rule/80 bg-snow p-3">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <span className="text-xs text-ink-soft">Khung giờ nhận việc</span>
+              <a href="/schedule" className="text-xs font-semibold text-brand hover:underline">
+                Chỉnh lịch →
+              </a>
             </div>
-            <div>
-              <span className="text-white/70">Lương tối thiểu:</span>
-              <p className="font-semibold">
-                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Không yêu cầu"}
-              </p>
+            <p className="mt-1 font-display text-sm font-bold text-navy tabular-nums">
+              {availableHoursCount} giờ / tuần
+            </p>
+          </div>
+
+          <dl className="mt-2 divide-y divide-rule/75 text-xs">
+            <div className="py-2.5">
+              <dt className="text-ink-soft">Ngành nghề</dt>
+              <dd className="mt-0.5 line-clamp-2 leading-relaxed font-semibold wrap-anywhere text-navy" title={selectedCategoryNames.join(", ") || undefined}>
+                {selectedCategoryNames.length > 0 ? selectedCategoryNames.join(", ") : "Tất cả các ngành"}
+              </dd>
             </div>
-            <div>
-              <span className="text-white/70">Bán kính:</span>
-              <p className="font-semibold">Trong vòng {maxDistanceKm} km</p>
+            <div className="py-2.5">
+              <dt className="text-ink-soft">Lương mục tiêu</dt>
+              <dd className="mt-0.5 font-semibold text-navy tabular-nums">
+                {hasMinSalary ? `${minSalary.toLocaleString("vi-VN")} VNĐ/giờ` : "Không giới hạn"}
+                {hasMinSalary && weightSalary === 0 && (
+                  <span className="mt-0.5 block text-[11px] font-normal text-amber-800">
+                    Trọng số = 0 (không tính điểm)
+                  </span>
+                )}
+              </dd>
             </div>
-            <div>
-              <span className="text-white/70">Ưu tiên hàng đầu:</span>
-              <p className="font-semibold">{topPriorityLabel}</p>
+            <div className="py-2.5">
+              <dt className="text-ink-soft">Bán kính</dt>
+              <dd className="mt-0.5 font-semibold text-navy tabular-nums">Trong vòng {maxDistanceKm} km</dd>
             </div>
-            <div>
-              <span className="text-white/70">Cảnh báo việc mới:</span>
-              <p className="font-semibold">
-                {alertEnabled ? `🔔 Bật (phù hợp > ${alertThreshold}%)` : "🔕 Đang tắt"}
-              </p>
+            <div className="py-2.5">
+              <dt className="text-ink-soft">Ưu tiên hàng đầu</dt>
+              <dd className="mt-0.5 font-semibold text-navy">{totalWeight > 0 ? topPriorityLabel : "Chưa chọn"}</dd>
+            </div>
+            <div className="py-2.5">
+              <dt className="text-ink-soft">Cảnh báo việc mới</dt>
+              <dd className={`mt-0.5 font-semibold ${alertEnabled ? "text-emerald-800" : "text-navy"}`}>
+                {alertEnabled ? `Bật (phù hợp > ${alertThreshold}%)` : "Đang tắt"}
+              </dd>
+            </div>
+          </dl>
+
+          <div className="mt-2 rounded-2xl border border-brand/10 bg-linear-to-br from-snow to-sky/65 px-3.5 py-3">
+            <p className="text-xs text-ink-soft">Ước tính hiện có</p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <p className="font-display text-3xl leading-none font-bold text-brand-deep tabular-nums">{matchingJobsCount}</p>
+              <p className="text-xs font-medium text-ink">tin phù hợp trên hệ thống</p>
             </div>
           </div>
 
-          <div className="mt-4">
-            <p className="text-xs text-white/75">Ước tính hiện có</p>
-            <p className="font-display text-4xl font-extrabold">{matchingJobsCount}</p>
-            <p className="text-xs text-white/75">tin phù hợp trên hệ thống</p>
-          </div>
-
-          {/* Cụm nút hành động chính ở cột phải (Sticky - luôn nhìn thấy khi cuộn trang) */}
-          <div className="mt-5 space-y-2.5">
-            <button
+          <div className="mt-4 space-y-2">
+            <Button
               type="submit"
               disabled={loading || saving || totalWeight <= 0}
-              className={`w-full rounded-full py-3.5 text-sm font-bold shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                loading || saving || totalWeight <= 0
-                  ? "bg-white/40 text-white/70 cursor-not-allowed"
-                  : "bg-sun text-navy hover:bg-[#ffdd4d] active:scale-[0.98]"
-              }`}
+              className="w-full !rounded-xl !px-4 !py-2.5"
             >
-              {saving ? "⏳ Đang lưu cài đặt..." : "💾 Lưu cài đặt tiêu chí"}
-            </button>
-
+              {saving ? "Đang lưu cài đặt..." : "Lưu cài đặt tiêu chí"}
+            </Button>
             <a
-              href="#/jobs?tab=matching"
-              className="inline-flex w-full items-center justify-center rounded-full border border-white/35 bg-white/10 px-4 py-2.5 text-xs font-semibold text-white hover:bg-white/20 transition-colors"
+              href="/jobs?tab=matching"
+              className="inline-flex w-full items-center justify-center rounded-xl border border-rule bg-white px-3.5 py-2.5 text-xs font-semibold text-brand-deep transition-colors hover:border-brand/40 hover:bg-snow"
             >
-              Xem danh sách việc này →
+              Xem việc phù hợp →
             </a>
           </div>
 
-          {/* Phản hồi trạng thái lưu ngay trên thẻ Tóm tắt */}
           {feedback && (
             <div
-              className={`mt-3 rounded-2xl p-2.5 text-xs font-medium text-center ${
+              className={`mt-3 rounded-xl border p-2.5 text-xs leading-relaxed ${
                 feedback.type === "success"
-                  ? "bg-emerald-500/30 text-white border border-emerald-300/40"
-                  : "bg-red-500/30 text-white border border-red-300/40"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
+                  : "border-rose-200 bg-rose-50 text-rose-800"
               }`}
             >
-              {feedback.type === "success" ? "✓ " : "⚠ "} {feedback.text}
+              {feedback.text}
             </div>
           )}
         </aside>

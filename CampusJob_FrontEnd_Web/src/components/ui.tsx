@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes, type Reac
 
 export function Logo({ light = false }: { light?: boolean; caption?: boolean }) {
   return (
-    <a href="/#/home" className="inline-flex items-center gap-2.5" aria-label="CampusJob">
+    <a href="/home" className="inline-flex items-center gap-2.5" aria-label="CampusJob">
       <img
         src="/images/campusjob-logo.png"
         alt=""
@@ -194,17 +194,17 @@ export function TextareaField({ label, error, hint, id, ...props }: TextareaHTML
 }
 
 const guestNav = [
-  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Tìm việc", href: "/jobs", match: ["jobs", "job"], icon: "briefcase" },
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
-  { label: "Nhà tuyển dụng", href: "#/for-recruiters", match: ["for-recruiters"], icon: "building" },
+  { label: "Nhà tuyển dụng", href: "/for-recruiters", match: ["for-recruiters"], icon: "building" },
 ]
 
 const seekerNav = [
-  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
-  { label: "Lịch cá nhân", href: "#/schedule", match: ["schedule"], icon: "calendar" },
-  { label: "Việc của tôi", href: "#/applications", match: ["applications"], icon: "bookmark" },
+  { label: "Tìm việc", href: "/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Lịch cá nhân", href: "/schedule", match: ["schedule"], icon: "calendar" },
+  { label: "Việc của tôi", href: "/applications", match: ["applications"], icon: "bookmark" },
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
-  { label: "Nhà tuyển dụng", href: "#/for-recruiters", match: ["for-recruiters"], icon: "building" },
+  { label: "Nhà tuyển dụng", href: "/for-recruiters", match: ["for-recruiters"], icon: "building" },
 ]
 
 function NavIcon({ icon }: { icon?: string }) {
@@ -275,7 +275,7 @@ function NavIcon({ icon }: { icon?: string }) {
 }
 
 const adminHeaderNav = [
-  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Tìm việc", href: "/jobs", match: ["jobs", "job"], icon: "briefcase" },
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
 ]
 
@@ -386,7 +386,7 @@ const ROLE_CONSOLE_CTA: Record<
   { href: string; label: string; title: string; icon: ReactNode }
 > = {
   recruiter: {
-    href: "#/r",
+    href: "/r",
     label: "Quản lý tuyển dụng",
     title: "Truy cập Quản lý tuyển dụng",
     icon: (
@@ -442,30 +442,30 @@ function getAccountMenuItems(role: string, unread: number): AccountMenuItem[] {
   }
   if (role === "recruiter") {
     return [
-      { label: "Tin tuyển dụng", href: "#/r/jobs", icon: "briefcase" },
-      { label: "Ứng viên", href: "#/r/candidates", icon: "users" },
-      { label: "Gói đăng tin", href: "#/r/packages", icon: "package" },
-      { label: "Hồ sơ nhà tuyển dụng", href: "#/r/company", icon: "building" },
-      { label: "Thông báo", href: "#/notifications", icon: "bell", badge: unread },
-      { label: "Tài khoản", href: "#/r/account", icon: "key" },
+      { label: "Tin tuyển dụng", href: "/r/jobs", icon: "briefcase" },
+      { label: "Ứng viên", href: "/r/candidates", icon: "users" },
+      { label: "Gói đăng tin", href: "/r/packages", icon: "package" },
+      { label: "Hồ sơ nhà tuyển dụng", href: "/r/company", icon: "building" },
+      { label: "Thông báo", href: "/notifications", icon: "bell", badge: unread },
+      { label: "Tài khoản", href: "/r/account", icon: "key" },
     ]
   }
   return [
-    { label: "Hồ sơ của tôi", href: "#/me", icon: "user" },
-    { label: "Tiêu chí tìm việc", href: "#/preferences", icon: "sliders" },
-    { label: "Thông báo", href: "#/notifications", icon: "bell", badge: unread },
-    { label: "Tài khoản", href: "#/account", icon: "key" },
+    { label: "Hồ sơ của tôi", href: "/me", icon: "user" },
+    { label: "Tiêu chí tìm việc", href: "/preferences", icon: "sliders" },
+    { label: "Thông báo", href: "/notifications", icon: "bell", badge: unread },
+    { label: "Tài khoản", href: "/account", icon: "key" },
   ]
 }
 
 const publicPortalNav = [
-  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Tìm việc", href: "/jobs", match: ["jobs", "job"], icon: "briefcase" },
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
-  { label: "Dịch vụ tuyển dụng", href: "#/for-recruiters", match: ["for-recruiters"], icon: "building" },
+  { label: "Dịch vụ tuyển dụng", href: "/for-recruiters", match: ["for-recruiters"], icon: "building" },
 ]
 
 const managerHeaderNav = [
-  { label: "Tìm việc", href: "#/jobs", match: ["jobs", "job"], icon: "briefcase" },
+  { label: "Tìm việc", href: "/jobs", match: ["jobs", "job"], icon: "briefcase" },
   { label: "Cộng đồng", href: "/community", match: ["community"], icon: "community" },
   { label: "Kiểm duyệt tin", href: "/manager/jobs", match: ["manager/jobs"], icon: "clipboard-check" },
   { label: "Báo cáo vi phạm", href: "/manager/reports", match: ["manager/reports", "reports"], icon: "flag" },
@@ -601,7 +601,7 @@ export function Header({ route }: { route: string }) {
                 </svg>
               </a>
             )}
-            <NotificationDropdown notificationsUrl={isAdmin ? "/admin/notifications" : roleKey === "manager" ? "/manager/notifications" : "#/notifications"} />
+            <NotificationDropdown notificationsUrl={isAdmin ? "/admin/notifications" : roleKey === "manager" ? "/manager/notifications" : "/notifications"} />
             <div ref={menuRef} className="relative">
               <button
                 type="button"
@@ -675,7 +675,7 @@ export function Header({ route }: { route: string }) {
                       role="menuitem"
                       onClick={() => {
                         setMenu(false)
-                        actions.requestLogout("/#/home")
+                        actions.requestLogout("/home")
                       }}
                       className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] font-semibold text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700"
                     >
@@ -689,10 +689,10 @@ export function Header({ route }: { route: string }) {
           </div>
         ) : (
           <div className="ml-auto hidden items-center gap-2 md:flex">
-            <a href="#/login" className={`${btnBase} !px-5 !py-2 ${variants.ghost} ${route === "login" ? "!border-brand !text-brand" : ""}`}>
+            <a href="/login" className={`${btnBase} !px-5 !py-2 ${variants.ghost} ${route === "login" ? "!border-brand !text-brand" : ""}`}>
               Đăng nhập
             </a>
-            <a href="#/register" className={`${btnBase} !px-5 !py-2 ${variants.primary}`}>
+            <a href="/register" className={`${btnBase} !px-5 !py-2 ${variants.primary}`}>
               Đăng ký
             </a>
           </div>
@@ -718,21 +718,21 @@ export function Header({ route }: { route: string }) {
                 ? adminMobileLinks
                 : user.role === "recruiter"
                 ? [
-                    { label: "Bảng điều khiển", href: "#/r" },
-                    { label: "Tin tuyển dụng", href: "#/r/jobs" },
-                    { label: "Gói đăng tin", href: "#/r/packages" },
-                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
-                    { label: "Tài khoản", href: "#/r/account" },
+                    { label: "Bảng điều khiển", href: "/r" },
+                    { label: "Tin tuyển dụng", href: "/r/jobs" },
+                    { label: "Gói đăng tin", href: "/r/packages" },
+                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "/notifications" },
+                    { label: "Tài khoản", href: "/r/account" },
                   ]
                 : [
-                    { label: "Hồ sơ của tôi", href: "#/me" },
-                    { label: "Tiêu chí tìm việc", href: "#/preferences" },
-                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "#/notifications" },
-                    { label: "Tài khoản", href: "#/account" },
+                    { label: "Hồ sơ của tôi", href: "/me" },
+                    { label: "Tiêu chí tìm việc", href: "/preferences" },
+                    { label: `Thông báo${unread ? ` (${unread})` : ""}`, href: "/notifications" },
+                    { label: "Tài khoản", href: "/account" },
                   ]
               : [
-                  { label: "Đăng nhập", href: "#/login" },
-                  { label: "Đăng ký", href: "#/register" },
+                  { label: "Đăng nhập", href: "/login" },
+                  { label: "Đăng ký", href: "/register" },
                 ]),
           ].map((l) => (
             <a key={l.label} href={l.href} className="block py-2.5">
@@ -740,7 +740,7 @@ export function Header({ route }: { route: string }) {
             </a>
           ))}
           {user && (
-            <button onClick={() => { actions.requestLogout("/#/home") }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
+            <button onClick={() => { actions.requestLogout("/home") }} className="block w-full border-t border-rule py-2.5 text-left font-semibold text-danger">
               Đăng xuất
             </button>
           )}
@@ -752,9 +752,9 @@ export function Header({ route }: { route: string }) {
 
 export function Footer() {
   const cols = [
-    { t: "Khám phá việc làm", l: [["Việc làm mới", "#/jobs"], ["Việc làm theo quận", "#/jobs"], ["Việc làm gia sư", "#/jobs?q=gia+s%C6%B0"], ["Việc làm F&B", "#/jobs?q=ph%E1%BB%A5c+v%E1%BB%A5"]] },
-    { t: "Dành cho ứng viên & NTD", l: [["Hướng dẫn viết hồ sơ", "#/info/cv"], ["Cộng đồng", "/community"], ["Giải pháp tuyển dụng", "#/for-recruiters"], ["Đăng ký ứng viên", "#/register?as=seeker"], ["Đăng ký tuyển dụng", "#/register?as=recruiter"]] },
-    { t: "Hỗ trợ & pháp lý", l: [["Trung tâm trợ giúp", "#/info/help"], ["Điều khoản sử dụng", "#/info/terms"], ["Chính sách bảo mật", "#/info/privacy"], ["Khiếu nại & Báo cáo", "#/info/complaint"]] },
+    { t: "Khám phá việc làm", l: [["Việc làm mới", "/jobs"], ["Việc làm theo quận", "/jobs"], ["Việc làm gia sư", "/jobs?q=gia+s%C6%B0"], ["Việc làm F&B", "/jobs?q=ph%E1%BB%A5c+v%E1%BB%A5"]] },
+    { t: "Dành cho ứng viên & NTD", l: [["Hướng dẫn viết hồ sơ", "/info/cv"], ["Cộng đồng", "/community"], ["Giải pháp tuyển dụng", "/for-recruiters"], ["Đăng ký ứng viên", "/register?as=seeker"], ["Đăng ký tuyển dụng", "/register?as=recruiter"]] },
+    { t: "Hỗ trợ & pháp lý", l: [["Trung tâm trợ giúp", "/info/help"], ["Điều khoản sử dụng", "/info/terms"], ["Chính sách bảo mật", "/info/privacy"], ["Khiếu nại & báo cáo", "/info/complaint"]] },
   ]
   const socials = [
     { label: "Facebook", color: "#1877F2", path: "M24 12.07C24 5.41 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.32l-.53 3.5h-2.8V24C19.62 23.1 24 18.1 24 12.07Z" },
@@ -769,7 +769,7 @@ export function Footer() {
           <Logo light />
           <p className="mt-3 max-w-[230px] text-sm leading-relaxed text-white/80">Nền tảng kết nối việc làm part-time dành cho sinh viên.</p>
           <p className="mt-4 text-[13px] leading-6 text-white/85">
-            hotro@campusjob.vn
+            <a href="mailto:hotro@campusjob.vn" className="hover:text-sun">hotro@campusjob.vn</a>
             <br />
             Hotline 1900 6820 (8:00 – 18:00)
           </p>

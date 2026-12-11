@@ -1,10 +1,14 @@
 using CampusJob.Application.Abstractions.Common;
+using CampusJob.Application.Features.Applications;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -18,15 +22,18 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
         private readonly ICurrentUser _currentUser;
         private readonly IJobRepository _jobRepository;
         private readonly IApplicationRepository _applicationRepository;
+        private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
 
         public GetJobCandidatesHandler(
             ICurrentUser currentUser,
             IJobRepository jobRepository,
-            IApplicationRepository applicationRepository)
+            IApplicationRepository applicationRepository,
+            ICandidateScoringSettingsRepository scoringSettingsRepository)
         {
             _currentUser = currentUser;
             _jobRepository = jobRepository;
             _applicationRepository = applicationRepository;
+            _scoringSettingsRepository = scoringSettingsRepository;
         }
 
         public async Task<Result<PaginatedResult<RecruiterCandidateSummaryDto>>> HandleAsync(GetJobCandidatesQuery query, CancellationToken cancellationToken = default)
@@ -66,6 +73,15 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
             if (normalizedMatchMode is not ("AND" or "OR"))
                 throw new AppException(ErrorCode.InvalidAiMatchFilterMode);
 
+            var sort = query.SortBy?.Trim().ToUpperInvariant() switch
+            {
+                "NEWEST" => RecruiterCandidateSort.Newest,
+                "OLDEST" => RecruiterCandidateSort.Oldest,
+                "RATING" => RecruiterCandidateSort.Rating,
+                "COMPLETED" => RecruiterCandidateSort.Completed,
+                _ => RecruiterCandidateSort.AiScore
+            };
+
             bool matchAllCriteria = normalizedMatchMode == "AND";
             var selectedCriterionIds = new HashSet<long>();
             var requiredCriterionIds = new HashSet<long>();
@@ -90,6 +106,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 }
             }
 
+            var scoringSettings = job.JobCandidateCriteria.Count == 0
+                ? CandidateScoringSettings.Default
+                : await _scoringSettingsRepository.GetAsync(cancellationToken);
+            var generalCriterionIds = CandidateScoringRules.GetGeneralCriterionIds(job);
+
             (IReadOnlyList<Domain.Entities.Application> applications, int totalCount) pagedResult;
             if (requiredCriterionIds.Count > 0 && selectedCriterionIds.Count > 0 && !matchAllCriteria)
             {
@@ -113,7 +134,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         pageSize,
                         cancellationToken,
                         query.JobRecurringShiftId,
-                        requiredCriterionIds.ToList());
+                        requiredCriterionIds.ToList(),
+                        sort,
+                        scoringSettings,
+                        generalCriterionIds);
                 }
                 else
                 {
@@ -128,7 +152,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         pageNumber,
                         pageSize,
                         cancellationToken,
-                        query.JobRecurringShiftId);
+                        query.JobRecurringShiftId,
+                        null,
+                        sort,
+                        scoringSettings,
+                        generalCriterionIds);
                 }
             }
             else
@@ -153,7 +181,11 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     pageNumber,
                     pageSize,
                     cancellationToken,
-                    query.JobRecurringShiftId);
+                    query.JobRecurringShiftId,
+                    null,
+                    sort,
+                    scoringSettings,
+                    generalCriterionIds);
             }
             var (applications, totalCount) = pagedResult;
 
@@ -250,18 +282,20 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 reputationMap.TryGetValue(a.JobSeekerId, out var rep);
 
                 var aiStatus = totalJobCriteriaCount == 0 ? "NOT_REQUIRED" : a.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
-                var matchedCount = a.ApplicationCriteriaResults.Count(cr => cr.MatchStatus == CriteriaMatchStatus.Match);
-
                 var resultsByCriterionId = a.ApplicationCriteriaResults
                     .GroupBy(cr => cr.CriterionId)
                     .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
+                var matchPercentage = CandidateMatchPercentage.Calculate(
+                    a.AiScreeningTask?.Status, job.JobCandidateCriteria, resultsByCriterionId, scoringSettings,
+                    generalCriterionIds);
 
                 var criteriaBadges = job.JobCandidateCriteria
                     .OrderBy(c => c.Id)
                     .Select(c =>
                     {
                         var badgeStatus = resultsByCriterionId.TryGetValue(c.Id, out var res)
-                            ? res.MatchStatus switch
+                            ? CandidateScoringRules.GetCriterionMatchStatus(
+                                res, generalCriterionIds.Contains(c.Id), scoringSettings.GeneralCriterionPassThreshold) switch
                             {
                                 CriteriaMatchStatus.Match => "MATCH",
                                 CriteriaMatchStatus.NoMatch => "NO_MATCH",
@@ -304,8 +338,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     // Thong tin ung vien
                     JobSeekerId = a.JobSeekerId,
                     FullName = a.JobSeeker?.User?.FullName ?? a.JobSeeker?.User?.Username ?? string.Empty,
-                    Email = CandidateContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.Email : null,
-                    PhoneNumber = CandidateContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.PhoneNumber : null,
+                    Email = ApplicationContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.Email : null,
+                    PhoneNumber = ApplicationContactPolicy.CanView(a.Status) ? a.JobSeeker?.User?.PhoneNumber : null,
                     AvatarUrl = a.JobSeeker?.User?.AvatarUrl,
                     Skills = a.JobSeeker?.JobSeekerSkills
                         .Where(s => s.Skill != null)
@@ -331,10 +365,26 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                     // Ai Screening
                     AiScreeningStatus = aiStatus,
-                    MatchedCriteriaCount = matchedCount,
+                    AiMatchPercentage = matchPercentage,
+                    AiScreeningRecommendation = CandidateMatchPercentage.GetRecommendation(
+                        a.AiScreeningTask?.Status, matchPercentage, job.JobCandidateCriteria, resultsByCriterionId,
+                        scoringSettings, generalCriterionIds),
+                    MatchedCriteriaCount = criteriaBadges.Count(badge => badge.MatchStatus == "MATCH"),
                     TotalCriteriaCount = totalJobCriteriaCount,
                     CriteriaResults = criteriaBadges,
-                    HasReview = a.Review != null
+                    HasReview = a.Review != null,
+                    IsRemote = (a.Job ?? job).IsRemote,
+                    IsReviewEligible = CandidateReviewPolicy.IsReviewEligible((a.Job ?? job).JobType, (a.Job ?? job).IsRemote),
+                    ReviewDeadlineUtc = CandidateReviewPolicy.IsReviewEligible((a.Job ?? job).JobType, (a.Job ?? job).IsRemote)
+                        ? CandidateReviewPolicy.GetSubmissionDeadlineUtc(a.CompletedAtUtc)
+                        : null,
+                    CanSubmitReview = CandidateReviewPolicy.CanSubmitReview(
+                        (a.Job ?? job).JobType,
+                        (a.Job ?? job).IsRemote,
+                        a.Status,
+                        a.Review != null,
+                        a.CompletedAtUtc,
+                        nowUtc)
                 };
             }).ToList();
 

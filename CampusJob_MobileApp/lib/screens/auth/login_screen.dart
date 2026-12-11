@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants/api_endpoints.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../providers/auth_provider.dart';
@@ -41,13 +42,8 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  String _resolveWebOrigin() {
-    final apiUri = Uri.tryParse(ApiClient().dio.options.baseUrl);
-    final host = (apiUri != null && apiUri.host.isNotEmpty)
-        ? apiUri.host
-        : 'localhost';
-    return 'http://$host:8443';
-  }
+  String _resolveWebOrigin() =>
+      ApiEndpoints.resolveWebOrigin(ApiClient().dio.options.baseUrl);
 
   Future<void> _submitGoogleLogin() async {
     final authProvider = context.read<AuthProvider>();
@@ -762,6 +758,7 @@ class _GoogleRegisterDialog extends StatefulWidget {
 
 class _GoogleRegisterDialogState extends State<_GoogleRegisterDialog> {
   late final TextEditingController _nameController;
+  final _phoneController = TextEditingController();
   bool _agreeTerms = true;
   bool _submitting = false;
   String? _localError;
@@ -775,6 +772,7 @@ class _GoogleRegisterDialogState extends State<_GoogleRegisterDialog> {
   @override
   void dispose() {
     _nameController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
@@ -782,6 +780,11 @@ class _GoogleRegisterDialogState extends State<_GoogleRegisterDialog> {
     final trimmedName = _nameController.text.trim();
     if (trimmedName.isEmpty) {
       setState(() => _localError = 'Vui lòng nhập họ và tên.');
+      return;
+    }
+    final phone = _phoneController.text.trim().replaceAll(RegExp(r'[\s\-]'), '');
+    if (!RegExp(r'^(0|\+84)\d{9}$').hasMatch(phone)) {
+      setState(() => _localError = 'Vui lòng nhập số điện thoại hợp lệ.');
       return;
     }
     if (!_agreeTerms) {
@@ -800,6 +803,7 @@ class _GoogleRegisterDialogState extends State<_GoogleRegisterDialog> {
           ticket: widget.ticket,
           bindingToken: widget.bindingToken,
           fullName: trimmedName,
+          phoneNumber: phone,
           agreeTerms: _agreeTerms,
         );
     if (!mounted) return;
@@ -875,6 +879,17 @@ class _GoogleRegisterDialogState extends State<_GoogleRegisterDialog> {
                 labelText: 'Họ và tên *',
                 hintText: 'Nhập họ và tên của bạn',
                 prefixIcon: Icon(Icons.badge_outlined),
+              ),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _phoneController,
+              enabled: !_submitting,
+              keyboardType: TextInputType.phone,
+              autofillHints: const [AutofillHints.telephoneNumber],
+              decoration: const InputDecoration(
+                labelText: 'Số điện thoại *',
+                prefixIcon: Icon(Icons.phone_outlined),
               ),
             ),
             const SizedBox(height: 10),

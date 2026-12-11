@@ -8,7 +8,7 @@ services:
     ports:
       - "${API_PORT:-5042}:8080"
     volumes:
-      - ./CampusJob_Backend/.local:/app/.local:ro
+      - ./CampusJob_Backend/.local:/app/.local
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -19,8 +19,24 @@ services:
       - HighMatchAlert__ScanIntervalSeconds=${HIGH_MATCH_ALERT_SCAN_INTERVAL_SECONDS:-30}
       - Firebase__CredentialsPath=/app/.local/firebase-service-account.json
       # Kết nối tới MySQL chạy dưới máy local (host) qua host.docker.internal
+      - DB_HOST=${DB_HOST:-host.docker.internal}
+      - DB_PORT=${DB_PORT:-3306}
+      - DB_NAME=${DB_NAME:-campusjob}
+      - DB_USER=${DB_USER:-root}
+      - DB_PASSWORD=${DB_PASSWORD:-sa123}
       - ConnectionStrings__MyCnn=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
       - ConnectionStrings__DefaultConnection=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
+      # Cấu hình Backup & Restore động trong Docker (lưu .sql.gz vào ./CampusJob_Backend/.local/backups)
+      - Backup__Enabled=${BACKUP_ENABLED:-true}
+      - Backup__MySqlDumpPath=/usr/bin/mysqldump
+      - Backup__CredentialsFile=/tmp/campusjob-mysql.cnf
+      - Backup__DatabaseName=${DB_NAME:-campusjob}
+      - Backup__StorageDirectory=/app/.local/backups
+      - Backup__AutomaticEnabled=${BACKUP_AUTOMATIC_ENABLED:-false}
+      - Restore__Enabled=${RESTORE_ENABLED:-true}
+      - Restore__MySqlClientPath=/usr/bin/mysql
+      - Restore__CredentialsFile=/tmp/campusjob-mysql.cnf
+      - Restore__BackupDirectory=/app/.local/backups
       # Kết nối tới container Redis trong cùng Docker network
       - Redis__ConnectionString=${REDIS_CONNECTION_STRING:-redis:6379,abortConnect=false}
       - Redis__InstanceName=${REDIS_INSTANCE_NAME:-cjs:dev:}

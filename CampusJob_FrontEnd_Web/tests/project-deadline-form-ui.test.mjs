@@ -124,7 +124,7 @@ test("recruiter can correct both elapsed deadlines and retry from the same form"
 
     await setInput(deliveryTime, "16:00")
     await submit()
-    await page.waitForFunction(() => location.hash === "#/r/job/10")
+    await page.waitForFunction(() => location.pathname === "/r/job/10")
     assert.equal(await page.evaluate(() => window.deadlineRequests.length), 3)
 
     await page.goto(formUrl + "?locked=1")

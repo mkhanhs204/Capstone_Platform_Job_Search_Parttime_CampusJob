@@ -62,7 +62,7 @@ public class GetMyJobOffersHandlerTests
         var item = new JobApplication
         {
             Id = 1, JobId = 10, JobTimeSlotId = 100, JobSeekerId = "seeker",
-            Job = new Job { Title = "Hidden job", IsHidden = true, RecruiterId = "recruiter", Salary = null,
+            Job = new Job { Title = "Hidden job", Status = JobStatus.Open, IsHidden = true, RecruiterId = "recruiter", Salary = null,
                 Recruiter = new Recruiter { CompanyName = "Company" } },
             JobTimeSlot = new JobTimeSlot { WorkDate = new(2026, 11, 3), StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12) },
             OfferedAtUtc = DateTime.SpecifyKind(actor.Now.AddHours(-1), DateTimeKind.Unspecified),
@@ -88,6 +88,40 @@ public class GetMyJobOffersHandlerTests
         Assert.Equal(1, clock.Reads);
         Assert.Equal(0, actor.Begins);
         Assert.Equal(0, actor.Saves);
+    }
+
+    [Theory]
+    [InlineData(JobStatus.Closed, JobManagerModerationStatus.NotRequired)]
+    [InlineData(JobStatus.Expired, JobManagerModerationStatus.NotRequired)]
+    [InlineData(JobStatus.Open, JobManagerModerationStatus.Rejected)]
+    public async Task DisablesCanConfirm_WhenJobIsClosedExpiredOrRejected(
+        JobStatus status, JobManagerModerationStatus moderationStatus)
+    {
+        var actor = new ApplyForShiftTestStore();
+        var item = new JobApplication
+        {
+            Id = 2, JobId = 10, JobTimeSlotId = 100, JobSeekerId = "seeker",
+            Job = new Job
+            {
+                Title = "Unavailable job",
+                Status = status,
+                ManagerModerationStatus = moderationStatus,
+                RecruiterId = "recruiter",
+                Recruiter = new Recruiter { CompanyName = "Company" }
+            },
+            JobTimeSlot = new JobTimeSlot { WorkDate = new(2026, 11, 3), StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12) },
+            OfferedAtUtc = actor.Now.AddHours(-1),
+            OfferExpiresAtUtc = actor.Now.AddHours(11),
+            CvSnapshotUrl = "private-reference"
+        };
+        item.MoveToTestStatus(ApplicationStatus.Offered);
+        var repository = new Repository { Items = [new(item, false)], Count = 1 };
+        var clock = new CountingClock(actor.Now);
+
+        var response = await new GetMyJobOffersHandler(repository, actor, actor, clock).HandleAsync(new(1, 10, ApplicationStatus.Offered));
+        var dto = Assert.Single(response.Value.Items);
+        Assert.False(dto.CanConfirm);
+        Assert.True(dto.CanDecline);
     }
 
     [Fact]

@@ -52,6 +52,7 @@ public class ApplicationsController : ControllerBase
 
     [HttpGet("my-applications")]
     [Authorize(Policy = "JobSeekerOnly")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<PaginatedResult<ApplicationDto>>> GetMyApplications(
         [FromQuery] GetMyApplicationsQuery query, CancellationToken cancellationToken)
     {
@@ -61,6 +62,7 @@ public class ApplicationsController : ControllerBase
 
     [HttpGet("{id:long}")]
     [Authorize(Policy = "JobSeekerOnly")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<ActionResult<ApplicationDetailDto>> GetDetail(long id, CancellationToken cancellationToken)
     {
         var query = new GetApplicationDetailQuery(id);

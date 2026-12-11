@@ -169,6 +169,67 @@ public class SavedJobTests
         var second = result.Value.Items.First(x => x.JobId == 102);
         Assert.True(second.IsExpired);
         Assert.Equal("CLOSED", second.JobStatus);
+        Assert.False(second.IsAvailable);
+    }
+
+    [Fact]
+    public async Task GetMySavedJobs_ShouldExposeIsHiddenIsAvailableAndStatusExpired()
+    {
+        var fakeSavedRepo = new FakeSavedJobRepository();
+        var now = DateTime.UtcNow;
+
+        var publicJob = new Job
+        {
+            Id = 201,
+            Title = "Public Job",
+            Status = JobStatus.Open,
+            IsHidden = false,
+            AiModerationStatus = JobAiModerationStatus.Approved,
+            ManagerModerationStatus = JobManagerModerationStatus.NotRequired,
+            ExpiredAtUtc = now.AddDays(5),
+            Recruiter = new Recruiter { CompanyName = "Shop A" }
+        };
+        var hiddenJob = new Job
+        {
+            Id = 202,
+            Title = "Hidden Job",
+            Status = JobStatus.Open,
+            IsHidden = true,
+            AiModerationStatus = JobAiModerationStatus.Approved,
+            ManagerModerationStatus = JobManagerModerationStatus.NotRequired,
+            ExpiredAtUtc = now.AddDays(5),
+            Recruiter = new Recruiter { CompanyName = "Shop B" }
+        };
+        var statusExpiredJob = new Job
+        {
+            Id = 203,
+            Title = "Expired By Shift Job",
+            Status = JobStatus.Expired,
+            IsHidden = false,
+            ExpiredAtUtc = now.AddDays(5),
+            Recruiter = new Recruiter { CompanyName = "Shop C" }
+        };
+
+        fakeSavedRepo.SavedJobs.Add(new SavedJob { JobId = 201, JobSeekerId = "seeker-1", Job = publicJob, SavedAtUtc = now });
+        fakeSavedRepo.SavedJobs.Add(new SavedJob { JobId = 202, JobSeekerId = "seeker-1", Job = hiddenJob, SavedAtUtc = now.AddMinutes(-1) });
+        fakeSavedRepo.SavedJobs.Add(new SavedJob { JobId = 203, JobSeekerId = "seeker-1", Job = statusExpiredJob, SavedAtUtc = now.AddMinutes(-2) });
+
+        var handler = new GetMySavedJobsHandler(fakeSavedRepo, new FakeCurrentUser("seeker-1", true));
+        var result = await handler.HandleAsync(new GetMySavedJobsQuery(Page: 1, PageSize: 10));
+
+        var pub = result.Value.Items.Single(x => x.JobId == 201);
+        Assert.False(pub.IsHidden);
+        Assert.False(pub.IsExpired);
+        Assert.True(pub.IsAvailable);
+
+        var hid = result.Value.Items.Single(x => x.JobId == 202);
+        Assert.True(hid.IsHidden);
+        Assert.False(hid.IsExpired);
+        Assert.False(hid.IsAvailable);
+
+        var exp = result.Value.Items.Single(x => x.JobId == 203);
+        Assert.True(exp.IsExpired);
+        Assert.False(exp.IsAvailable);
     }
 
     // =========================================================================

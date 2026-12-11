@@ -441,6 +441,12 @@ public sealed class ErrorCode
     public static readonly ErrorCode OnlyDraftJobCanBeDeleted =
         new(4025, "Only draft job postings can be deleted.", ErrorType.Validation);
 
+    public static readonly ErrorCode RecruiterContactMethodRequired =
+        new(4026, "Vui lòng cập nhật số điện thoại hoặc email liên lạc trong hồ sơ nhà tuyển dụng trước khi đăng tin.", ErrorType.Validation);
+
+    public static readonly ErrorCode RecruiterProfileIncomplete =
+        new(4027, "Vui lòng hoàn thiện đầy đủ hồ sơ nhà tuyển dụng (địa chỉ làm việc, phương thức liên lạc và phần giới thiệu & nhu cầu công việc) trước khi đăng tin.", ErrorType.Validation);
+
     // --- 5000–5999: Payments, Packages & Posting Quota ---
     public static readonly ErrorCode RecruiterProfileNotFound =
         new(5001, "Recruiter profile not found.", ErrorType.NotFound);
@@ -564,6 +570,14 @@ public sealed class ErrorCode
         new(7206, "Vui lòng nhập lý do ẩn đánh giá từ 5 đến 500 ký tự.", ErrorType.Validation);
     public static readonly ErrorCode ReviewModerationReasonTooLong =
         new(7207, "Lý do kiểm duyệt đánh giá không được vượt quá 500 ký tự.", ErrorType.Validation);
+    public static readonly ErrorCode ReviewNotSupportedForOfflineShift =
+        new(7208, "Công việc theo ca làm trực tiếp không áp dụng chức năng đánh giá công khai.", ErrorType.Conflict);
+    public static readonly ErrorCode ReviewSubmissionWindowExpired =
+        new(7209, "Đã quá thời hạn 14 ngày để gửi đánh giá cho công việc này.", ErrorType.Conflict);
+    public static readonly ErrorCode ReviewReportAlreadyExists =
+        new(7210, "Bạn đã gửi khiếu nại cho đánh giá này trước đó.", ErrorType.Conflict);
+    public static readonly ErrorCode ReviewReportForbidden =
+        new(7211, "Chỉ ứng viên nhận đánh giá mới có quyền khiếu nại đánh giá này.", ErrorType.Forbidden);
 
     public static readonly ErrorCode AnalyticsForbidden =
         new(7301, "You do not have permission to access this dashboard or analytics report.", ErrorType.Forbidden);

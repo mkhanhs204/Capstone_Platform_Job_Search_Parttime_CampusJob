@@ -4,6 +4,8 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Applications.DTOs;
+using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Domain.Entities;
 
 namespace CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 
@@ -11,11 +13,16 @@ public class GetApplicationDetailHandler
 {
     private readonly IApplicationRepository _applicationRepository;
     private readonly ICurrentUser _currentUser;
+    private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
 
-    public GetApplicationDetailHandler(IApplicationRepository applicationRepository, ICurrentUser currentUser)
+    public GetApplicationDetailHandler(
+        IApplicationRepository applicationRepository,
+        ICurrentUser currentUser,
+        ICandidateScoringSettingsRepository scoringSettingsRepository)
     {
         _applicationRepository = applicationRepository;
         _currentUser = currentUser;
+        _scoringSettingsRepository = scoringSettingsRepository;
     }
 
     public async Task<Result<ApplicationDetailDto>> HandleAsync(GetApplicationDetailQuery query, CancellationToken cancellationToken = default)
@@ -28,7 +35,7 @@ public class GetApplicationDetailHandler
         if (application == null)
             throw new AppException(ErrorCode.ApplicationNotFound);
 
-        var job = application.Job;
+        var job = application.Job ?? application.JobTimeSlot?.Job;
         var recruiter = job?.Recruiter;
         // Project only applicant-visible fields; audit details and worker diagnostics remain internal.
         var history = application.ApplicationStatusHistories
@@ -36,10 +43,17 @@ public class GetApplicationDetailHandler
             .ThenBy(item => item.Id)
             .Select(item => new ApplicationStatusHistoryDto(item.Id, item.OldStatus, item.NewStatus, item.ReasonCode, item.CreatedAtUtc))
             .ToArray();
+        var generalCriterionIds = job is not null && application.ApplicationCriteriaResults.Any(item => item.MatchPercentage.HasValue)
+            ? CandidateScoringRules.GetGeneralCriterionIds(job).ToHashSet()
+            : [];
+        var generalThreshold = generalCriterionIds.Count > 0
+            ? (await _scoringSettingsRepository.GetAsync(cancellationToken)).GeneralCriterionPassThreshold
+            : CandidateScoringSettings.DefaultGeneralCriterionPassThreshold;
         var criteria = application.ApplicationCriteriaResults
             .OrderBy(item => item.CriterionId)
             .Select(item => new ApplicationCriterionResultDto(item.CriterionId, item.Criterion?.CriterionName ?? string.Empty,
-                item.MatchStatus, item.EvaluatedAtUtc))
+                CandidateScoringRules.GetCriterionMatchStatus(
+                    item, generalCriterionIds.Contains(item.CriterionId), generalThreshold), item.EvaluatedAtUtc))
             .ToArray();
 
         var dto = new ApplicationDetailDto(
@@ -68,7 +82,8 @@ public class GetApplicationDetailHandler
             !string.IsNullOrWhiteSpace(application.CvSnapshotUrl),
             application.AiScreeningTask?.Status,
             history,
-            criteria
+            criteria,
+            ApplicationContactPolicy.GetRecruiterContact(application.Status, recruiter)
         ).WithWorkDetails(application);
 
         return Result<ApplicationDetailDto>.Success(dto);

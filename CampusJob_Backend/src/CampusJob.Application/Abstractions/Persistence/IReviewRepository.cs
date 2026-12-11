@@ -31,4 +31,9 @@ public interface IReviewRepository
         int take,
         CancellationToken cancellationToken = default) =>
         GetCandidateHistoricalReviewsAsync(jobSeekerId, currentRecruiterId, take, cancellationToken);
+
+    Task<IReadOnlyList<MyReviewItemDto>> GetMyReviewsAsync(
+        string jobSeekerId,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<MyReviewItemDto>>(Array.Empty<MyReviewItemDto>());
 }

@@ -173,6 +173,7 @@ public class JobRepository : IJobRepository
         return await _dbContext.Jobs
             .Include(j => j.Recruiter)
             .Include(j => j.JobTimeSlots)
+            .Include(j => j.RecurringShifts)
             .FirstOrDefaultAsync(j => j.Id == id, cancellationToken);
     }
 
@@ -407,6 +408,18 @@ public class JobRepository : IJobRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Job>> GetPublicRecruiterJobsAsync(string recruiterId, CancellationToken cancellationToken = default)
+    {
+        return await _dbContext.Jobs.AsNoTracking()
+            .Where(job => job.RecruiterId == recruiterId && !job.IsHidden && job.Status == JobStatus.Open)
+            .Where(JobPublicationRules.ModerationApproved)
+            .Include(job => job.JobTimeSlots)
+            .Include(job => job.RecurringShifts)
+            .Include(job => job.Applications)
+            .AsSplitQuery()
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task AddAsync(Job job, CancellationToken cancellationToken = default)
     {
         await _dbContext.Jobs.AddAsync(job, cancellationToken);
@@ -462,7 +475,19 @@ public class JobRepository : IJobRepository
 
         if (isHidden.HasValue)
         {
-            query = query.Where(j => j.IsHidden == isHidden.Value);
+            if (isHidden.Value && (!status.HasValue || status.Value == JobStatus.Open) && !moderationFilter.HasValue && !aiModerationStatus.HasValue)
+            {
+                var nowUtc = DateTime.UtcNow;
+                query = query.Where(j =>
+                    j.IsHidden
+                    && j.Status == JobStatus.Open
+                    && (!j.ExpiredAtUtc.HasValue || j.ExpiredAtUtc > nowUtc))
+                    .Where(JobPublicationRules.ModerationApproved);
+            }
+            else
+            {
+                query = query.Where(j => j.IsHidden == isHidden.Value);
+            }
         }
 
         if (aiModerationStatus.HasValue)
@@ -544,9 +569,7 @@ public class JobRepository : IJobRepository
             .ToListAsync(cancellationToken);
 
         return candidates.Where(job => job.JobType != JobType.RecurringParttime
-            || job.ExpiredAtUtc <= nowUtc
-            || job.RecurringShifts.All(shift => VietnamTimeHelper.GetRecurringShiftWindowUtc(shift) is { } window
-                && window.EndUtc <= nowUtc)).ToList();
+            || CampusJob.Application.Features.Jobs.JobExpirationRules.IsExpired(job, nowUtc)).ToList();
     }
 
     public async Task<IReadOnlyList<Job>> SearchActiveJobsAsync(JobSearchCriteriaDto criteria, CancellationToken cancellationToken = default)

@@ -177,7 +177,7 @@ export function ManagerShell({
 }: {
   active: string
 
-  title: string
+  title?: string
 
   intro?: string
 
@@ -198,14 +198,14 @@ export function ManagerShell({
   const current = managerNav.find((n) => n.key === active)
 
   const logout = () => {
-    actions.requestLogout("/#/home")
+    actions.requestLogout("/home")
   }
 
   return (
     <div className={`manager-shell flex min-h-screen ${bgClass}`}>
       {/* Sidebar */}
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-rule bg-white lg:flex">
-        <a href="/#/home" className="flex items-center gap-3 px-6 py-5">
+        <a href="/home" className="flex items-center gap-3 px-6 py-5">
           <img
             src="/images/campusjob-logo.png"
             alt=""
@@ -319,7 +319,7 @@ export function ManagerShell({
         <header className="sticky top-0 z-30 border-b border-rule bg-white/90 backdrop-blur">
           <div className="flex h-16 items-center justify-between gap-3 px-5 lg:px-8">
             <p className="min-w-0 truncate text-sm text-ink-soft">
-              <a href="/#/home" className="hover:text-brand">
+              <a href="/home" className="hover:text-brand">
                 CampusJob
               </a>
               <span className="mx-2">/</span>
@@ -385,36 +385,38 @@ export function ManagerShell({
           } ${bgClass}`}
         >
           <div className="mx-auto max-w-[1280px]">
-            <div
-              className={`flex flex-wrap items-end justify-between gap-3 ${
-                compactHeader ? "mb-4" : "mb-7 gap-4"
-              }`}
-            >
-              <div>
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
-                  {eyebrow[active] ?? "Vận hành hệ thống"}
-                </span>
-                <h1
-                  className={`font-display font-bold tracking-tight text-slate-900 ${
-                    compactHeader
-                      ? "mt-1.5 text-2xl sm:text-[26px]"
-                      : "mt-2 text-2xl sm:text-3xl"
-                  }`}
-                >
-                  {title}
-                </h1>
-                {intro && (
-                  <p
-                    className={`max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm ${
-                      compactHeader ? "mt-1" : "mt-1.5"
+            {title && (
+              <div
+                className={`flex flex-wrap items-end justify-between gap-3 ${
+                  compactHeader ? "mb-4" : "mb-7 gap-4"
+                }`}
+              >
+                <div>
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-blue-100 bg-blue-50 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-blue-700">
+                    {eyebrow[active] ?? "Vận hành hệ thống"}
+                  </span>
+                  <h1
+                    className={`font-display font-bold tracking-tight text-slate-900 ${
+                      compactHeader
+                        ? "mt-1.5 text-2xl sm:text-[26px]"
+                        : "mt-2 text-2xl sm:text-3xl"
                     }`}
                   >
-                    {intro}
-                  </p>
-                )}
+                    {title}
+                  </h1>
+                  {intro && (
+                    <p
+                      className={`max-w-2xl text-xs leading-relaxed text-slate-500 sm:text-sm ${
+                        compactHeader ? "mt-1" : "mt-1.5"
+                      }`}
+                    >
+                      {intro}
+                    </p>
+                  )}
+                </div>
+                {action}
               </div>
-              {action}
-            </div>
+            )}
             {children}
           </div>
         </main>

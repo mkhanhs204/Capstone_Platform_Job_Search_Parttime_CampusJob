@@ -315,6 +315,16 @@ public class AvailabilityMatchingTests
             MaxDistanceKm = 10m,
             ExpectedSalaryMin = 25000m
         };
+        // Seeker đã cấu hình lịch nhận việc (ví dụ: không nhận sáng T2 08-10h, còn các buổi tối T2/T4/T6 đều nhận)
+        fakeSeekerRepo.WeeklySchedules.Add(new JobSeekerSchedule
+        {
+            JobSeekerId = seekerId,
+            DayOfWeek = ScheduleDay.Monday,
+            JobSeekerBusySlots = new List<JobSeekerBusySlot>
+            {
+                new() { TimeSlot = new TimeSlot { StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(10) } }
+            }
+        });
 
         var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
 
@@ -325,8 +335,10 @@ public class AvailabilityMatchingTests
         Assert.Single(result);
         Assert.Equal(201, result[0].JobId);
         Assert.Equal(JobType.RecurringParttime, result[0].JobType);
+        Assert.True(result[0].Explanation?.IsScheduleApplicable);
+        Assert.False(result[0].Explanation?.IsSeekerScheduleMissing);
         Assert.Equal(1.0, result[0].Explanation?.ScheduleScore);
-        Assert.Contains(result[0].Explanation!.Highlights, h => h.Contains("Khớp 100% lịch rảnh"));
+        Assert.Contains(result[0].Explanation!.Highlights, h => h.Contains("Khớp 100% lịch nhận việc"));
     }
 
     [Fact]
@@ -447,8 +459,9 @@ public class AvailabilityMatchingTests
         Assert.Equal(0.0, matched.DistanceKm); // Distance ignored
         Assert.Equal(1.0, matched.Explanation?.DistanceScore); // Display indicator retained for Remote
         Assert.Equal(1.0, matched.Explanation?.ScheduleScore); // Display indicator retained for ProjectDeadline
-        // Dynamic Weight Re-normalization: both distance & schedule excluded -> active = {salary=1.0, category=0.0} => 50.0%
-        Assert.Equal(50.0, matched.MatchScore);
+        // Dynamic Weight Re-normalization: distance (Remote), schedule (ProjectDeadline), and category (not configured) excluded -> active = {salary=1.0} => 100.0%
+        Assert.False(matched.Explanation!.IsCategoryApplicable);
+        Assert.Equal(100.0, matched.MatchScore);
         Assert.Contains(matched.Explanation!.Highlights, h => h.Contains("Làm việc trực tuyến (Online)"));
     }
 
@@ -530,6 +543,168 @@ public class AvailabilityMatchingTests
         Assert.Equal(401, result[0].JobId);
         Assert.Equal(402, result[1].JobId);
         Assert.Equal(35.0, result[1].MatchScore);
+    }
+
+    [Fact]
+    public async Task GetRecommendationsAsync_WhenSeekerHasNoLocation_ShouldNotFallbackToHoGuomAndShouldIncludeFarJobs()
+    {
+        // Arrange: Seeker has NO query coordinates and NO profile location (e.g. new student in HCMC or Hoa Lac)
+        var seekerId = "seeker-no-loc";
+        var fakeJobRepo = new FakeJobRepository();
+        var fakeSeekerRepo = new FakeJobSeekerRepository
+        {
+            Preferences = new JobSeekerPreference
+            {
+                JobSeekerId = seekerId,
+                MaxDistanceKm = 10m,
+                ExpectedSalaryMin = 25000m,
+                WeightDistance = 2.0m,
+                WeightSalary = 1.0m,
+                WeightCategory = 1.0m,
+                WeightSchedule = 1.0m
+            }
+        };
+
+        // Job in Ho Chi Minh City (~1,150km from Ho Guom, Hanoi)
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 501,
+            Title = "Barista Quận 1",
+            CategoryId = 1,
+            Category = new Category { Id = 1, Name = "Phục vụ" },
+            Recruiter = new Recruiter { CompanyName = "Saigon Coffee" },
+            Salary = 30000m,
+            Status = JobStatus.Open,
+            IsRemote = false,
+            Location = GeoFactory.CreatePoint(new Coordinate(106.7009, 10.7769)),
+            JobTimeSlots = new List<JobTimeSlot>
+            {
+                new() { WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), StartTime = new TimeSpan(8, 0, 0), EndTime = new TimeSpan(12, 0, 0), Vacancies = 2 }
+            }
+        });
+
+        var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
+
+        // Act
+        var result = await coordinator.GetRecommendationsAsync(new GetMatchingJobsQuery(JobSeekerId: seekerId));
+
+        // Assert: Job is NOT wrongly filtered out by fake Ho Guom 10km radius, distance is re-normalized out, and missing location is flagged
+        var item = Assert.Single(result);
+        Assert.Equal(501, item.JobId);
+        Assert.Equal(0.0, item.DistanceKm);
+        Assert.NotNull(item.Explanation);
+        Assert.False(item.Explanation!.IsDistanceApplicable);
+        Assert.True(item.Explanation.IsSeekerLocationMissing);
+        Assert.False(item.Explanation.IsCategoryApplicable);
+        Assert.Equal(100.0, item.MatchScore);
+    }
+
+    [Fact]
+    public async Task GetRecommendationsAsync_WhenSeekerHasNoPreferredCategories_ShouldNotPenalizeScore()
+    {
+        // Arrange: Seeker has location + salary expectation + free schedule, but did NOT select any preferred category
+        var seekerId = "seeker-no-cat";
+        var fakeJobRepo = new FakeJobRepository();
+        var fakeSeekerRepo = new FakeJobSeekerRepository
+        {
+            Preferences = new JobSeekerPreference
+            {
+                JobSeekerId = seekerId,
+                MaxDistanceKm = 10m,
+                ExpectedSalaryMin = 25000m,
+                WeightDistance = 1.0m,
+                WeightSalary = 1.0m,
+                WeightCategory = 1.0m,
+                WeightSchedule = 1.0m
+            }
+        };
+
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 502,
+            Title = "Gia sư Toán",
+            CategoryId = 5,
+            Category = new Category { Id = 5, Name = "Giáo dục" },
+            Recruiter = new Recruiter { CompanyName = "EduCenter" },
+            Salary = 35000m,
+            Status = JobStatus.Open,
+            IsRemote = false,
+            Location = GeoFactory.CreatePoint(new Coordinate(105.8542, 21.0285)),
+            JobTimeSlots = new List<JobTimeSlot>
+            {
+                new() { WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), StartTime = new TimeSpan(18, 0, 0), EndTime = new TimeSpan(20, 0, 0), Vacancies = 1 }
+            }
+        });
+
+        var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
+
+        // Act
+        var result = await coordinator.GetRecommendationsAsync(
+            new GetMatchingJobsQuery(JobSeekerId: seekerId, Latitude: 21.0285, Longitude: 105.8542));
+
+        // Assert: Re-normalized across {distance=1.0, salary=1.0, schedule=1.0} => 100.0% (NOT capped at 75.0%)
+        var item = Assert.Single(result);
+        Assert.Equal(502, item.JobId);
+        Assert.NotNull(item.Explanation);
+        Assert.False(item.Explanation!.IsCategoryApplicable);
+        Assert.True(item.Explanation.IsDistanceApplicable);
+        Assert.False(item.Explanation.IsSeekerLocationMissing);
+        Assert.False(item.Explanation.IsScheduleApplicable);
+        Assert.True(item.Explanation.IsSeekerScheduleMissing);
+        Assert.Equal(100.0, item.MatchScore);
+    }
+
+    [Fact]
+    public async Task GetRecommendationsAsync_WhenSeekerHasNotConfiguredSchedule_ShouldReNormalizeAndNotInflateWithFakeScheduleHighlight()
+    {
+        // Arrange: Seeker has location + salary expectation (30k) + job pays 15k (50%), NO weekly schedule & NO busy dates
+        var seekerId = "seeker-no-sched";
+        var fakeJobRepo = new FakeJobRepository();
+        var fakeSeekerRepo = new FakeJobSeekerRepository
+        {
+            Preferences = new JobSeekerPreference
+            {
+                JobSeekerId = seekerId,
+                MaxDistanceKm = 10m,
+                ExpectedSalaryMin = 30000m,
+                WeightDistance = 1.0m,
+                WeightSalary = 1.0m,
+                WeightCategory = 1.0m,
+                WeightSchedule = 2.0m
+            }
+        };
+
+        fakeJobRepo.Jobs.Add(new Job
+        {
+            Id = 503,
+            Title = "Phục vụ bán thời gian",
+            CategoryId = 1,
+            Category = new Category { Id = 1, Name = "Phục vụ" },
+            Recruiter = new Recruiter { CompanyName = "Cafe B" },
+            Salary = 15000m, // 50% of 30k expected
+            Status = JobStatus.Open,
+            IsRemote = false,
+            Location = GeoFactory.CreatePoint(new Coordinate(105.8542, 21.0285)), // distance = 0km => 1.0
+            JobTimeSlots = new List<JobTimeSlot>
+            {
+                new() { WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)), StartTime = new TimeSpan(18, 0, 0), EndTime = new TimeSpan(22, 0, 0), Vacancies = 2 }
+            }
+        });
+
+        var coordinator = new MatchingCoordinator(fakeJobRepo, fakeSeekerRepo);
+
+        // Act
+        var result = await coordinator.GetRecommendationsAsync(
+            new GetMatchingJobsQuery(JobSeekerId: seekerId, Latitude: 21.0285, Longitude: 105.8542));
+
+        // Assert: W_schedule=0 & W_category=0 => only {distance=1.0, salary=(0.5)^4=0.0625} participate => (1.0 + 0.0625)/2 = 53.1%
+        // (Previously inflated with fake "Khớp 100% lịch rảnh" when schedule was unconfigured)
+        var item = Assert.Single(result);
+        Assert.NotNull(item.Explanation);
+        Assert.False(item.Explanation!.IsScheduleApplicable);
+        Assert.True(item.Explanation.IsSeekerScheduleMissing);
+        Assert.DoesNotContain(item.Explanation.Highlights, h => h.Contains("Khớp 100%"));
+        Assert.Equal(53.1, item.MatchScore, precision: 1);
     }
 
     // =========================================================================

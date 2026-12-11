@@ -79,6 +79,7 @@ using CampusJob.Application.Features.BackupAndRestore.Queries.GetBackupsHistory;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoreDetail;
 using CampusJob.Application.Features.BackupAndRestore.Queries.GetRestoresHistory;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
+using CampusJob.Application.Features.CandidateEvaluations.Services.Scoring;
 using CampusJob.Application.Features.Categories.Queries.GetCategories;
 using CampusJob.Application.Features.Community.Commands.CreateComment;
 using CampusJob.Application.Features.Community.Commands.CreatePost;
@@ -150,6 +151,7 @@ using CampusJob.Application.Features.Preferences.Queries.GetMyPreferences;
 using CampusJob.Application.Features.Recruiters.Commands.UpdateMyRecruiterProfile;
 using CampusJob.Application.Features.Recruiters.Commands.VerifyRecruiterEkyc;
 using CampusJob.Application.Features.Recruiters.Queries.GetMyRecruiterProfile;
+using CampusJob.Application.Features.Recruiters.Queries.GetPublicRecruiterProfile;
 using CampusJob.Application.Features.Report.Commands.CreateReport;
 using CampusJob.Application.Features.Report.Commands.CreationModerationAction;
 using CampusJob.Application.Features.Report.Commands.UpdateReportStatus;
@@ -395,6 +397,7 @@ public static class DependencyInjection
 
         // Recruiter Profile & eKYC Verification
         services.AddScoped<GetMyRecruiterProfileHandler>();
+        services.AddScoped<GetPublicRecruiterProfileHandler>();
         services.AddScoped<UpdateMyRecruiterProfileHandler>();
         services.AddScoped<VerifyRecruiterEkycHandler>();
         services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Commands.SubmitRecruiterVerification.SubmitRecruiterVerificationHandler>();
@@ -404,6 +407,16 @@ public static class DependencyInjection
         services.AddScoped<CampusJob.Application.Features.Recruiters.Verification.Commands.ReviewRecruiterVerification.ReviewRecruiterVerificationHandler>();
 
         // Jobs
+        services.AddSingleton<ICandidateCriterionScoringStrategy, GeneralCriterionScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, EnglishProficiencyScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, MathExamScoreScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, RequiredTutorMathScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, LowerSecondaryTutoringScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, TeachingMethodScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, TeachingScheduleScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, TeachingCommitmentScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScoringStrategy, FixedTeachingScheduleScoringStrategy>();
+        services.AddSingleton<ICandidateCriterionScorer, CandidateCriterionScorer>();
         services.AddScoped<CandidateEvaluationInputBuilder>();
         services.AddScoped<ProcessAiScreeningTasksHandler>();
         services.AddScoped<GetJobCriteriaHandler>();
@@ -412,6 +425,7 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterCandidateDetailHandler>();
         services.AddScoped<GetRecruiterCandidateCvAccessHandler>();
         services.AddScoped<GetCandidateHistoricalReviewsHandler>();
+        services.AddScoped<CampusJob.Application.Features.Reviews.Queries.GetMyReviews.GetMyReviewsHandler>();
         services.AddScoped<CampusJob.Application.Features.Reviews.Commands.ToggleReviewVisibility.ToggleReviewVisibilityHandler>();
         services.AddScoped<ExpireOverdueJobsHandler>();
         services.AddScoped<RecalculateFeaturedScoresHandler>();
@@ -426,6 +440,7 @@ public static class DependencyInjection
         services.AddScoped<GetRecruiterJobsHandler>();
         services.AddScoped<GetRecruiterJobDetailHandler>();
         services.AddScoped<GetJobCandidatesHandler>();
+        services.AddScoped<Features.CandidateEvaluations.Services.CandidateScoringSettingsHandler>();
         services.AddScoped<SendJobOfferHandler>();
         services.AddScoped<RejectCandidateHandler>();
         services.AddScoped<ConfirmJobCompletionHandler>();

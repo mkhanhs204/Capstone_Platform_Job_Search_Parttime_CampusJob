@@ -3,6 +3,7 @@ using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using System;
@@ -59,6 +60,9 @@ namespace CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview
             if (!string.Equals(job.RecruiterId, recruiterId, StringComparison.OrdinalIgnoreCase))
                 throw new AppException(ErrorCode.JobForbidden);
 
+            if (!CandidateReviewPolicy.IsReviewEligible(job.JobType, job.IsRemote))
+                throw new AppException(ErrorCode.ReviewNotSupportedForOfflineShift);
+
             var application = await _applicationRepository.GetApplicationWithShiftAsync(
                 command.JobId, command.ApplicationId, cancellationToken);
             if (application is null)
@@ -67,13 +71,16 @@ namespace CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview
             if (application.Status != ApplicationStatus.Completed)
                 throw new AppException(ErrorCode.ReviewRequiresCompletedApplication);
 
+            var nowUtc = DateTime.UtcNow;
+            if (!CandidateReviewPolicy.IsWithinSubmissionWindow(application.CompletedAtUtc, nowUtc))
+                throw new AppException(ErrorCode.ReviewSubmissionWindowExpired);
+
             // Moi Application chi duoc 1 lan danh gia
             if (application.Review is not null ||
             await _reviewRepository.ExistsByApplicationIdAsync(application.Id, cancellationToken))
             {
                 throw new AppException(ErrorCode.ReviewAlreadySubmitted);
             }
-            var nowUtc = DateTime.UtcNow;
             await _unitOfWork.BeginTransactionAsync(cancellationToken);
 
             try
@@ -95,7 +102,7 @@ namespace CampusJob.Application.Features.Jobs.Commands.SubmitCandidateReview
                     UserId = application.JobSeekerId,
                     NotificationType = "CANDIDATE_REVIEW_RECEIVED",
                     Title = "Bạn nhận được đánh giá mới từ Nhà tuyển dụng!",
-                    Content = $"Nhà tuyển dụng đã đánh giá {command.Rating}/5 sao cho ca làm việc '{job.Title}'.",
+                    Content = $"Nhà tuyển dụng đã đánh giá {command.Rating}/5 sao cho công việc '{job.Title}'.",
                     IsRead = false,
                     CreatedAtUtc = nowUtc
                 };

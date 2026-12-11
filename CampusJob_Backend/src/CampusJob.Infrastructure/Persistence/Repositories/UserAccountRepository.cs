@@ -136,21 +136,22 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
         public async Task EnsureRoleProfileAsync(string userId, string roleName, CancellationToken cancellationToken = default)
         {
             // Reuse existing profiles so applications, postings and purchased quotas are retained.
-            var defaultLocation = new Point(105.8342, 21.0278) { SRID = 4326 };
+            // JobSeeker defaults to (0, 0) so MatchingCoordinator detects unconfigured location accurately.
             if (roleName == "JOBSEEKER" && !await _context.JobSeekers.AnyAsync(row => row.Id == userId, cancellationToken))
             {
                 await _context.JobSeekers.AddAsync(new JobSeeker
                 {
-                    Id = userId, Location = defaultLocation, ProfileVisibility = ProfileVisibility.Hidden
+                    Id = userId, Location = new Point(0, 0) { SRID = 4326 }, ProfileVisibility = ProfileVisibility.Hidden
                 }, cancellationToken);
             }
             else if (roleName == "RECRUITER")
             {
+                var defaultRecruiterLocation = new Point(105.8342, 21.0278) { SRID = 4326 };
                 if (!await _context.Recruiters.AnyAsync(row => row.Id == userId, cancellationToken))
                 {
                     await _context.Recruiters.AddAsync(new Recruiter
                     {
-                        Id = userId, CompanyName = string.Empty, Location = defaultLocation, IsVerified = false
+                        Id = userId, CompanyName = string.Empty, Location = defaultRecruiterLocation, IsVerified = false
                     }, cancellationToken);
                 }
                 if (!await _context.RecruiterQuotas.AnyAsync(row => row.RecruiterId == userId, cancellationToken))

@@ -1,6 +1,8 @@
 ﻿using System.Text;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Common.Exceptions;
+using CampusJob.Application.Features.Applications;
+using CampusJob.Application.Features.Reviews;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Services;
@@ -250,7 +252,7 @@ public sealed class CandidateEvaluationInputBuilder(
 
         // 4. Lịch rảnh/bận & Ca làm việc đăng ký ứng tuyển
         var scheduleSb = new StringBuilder();
-        scheduleSb.AppendLine("=== CA LÀM VIỆC ĐĂNG KÝ ỨNG TUYỂN & LỊCH RẢNH/BẬN TRÊN HỒ SƠ ===");
+        scheduleSb.AppendLine("=== CA LÀM VIỆC ĐĂNG KÝ ỨNG TUYỂN ===");
         if (application?.Job is { } job)
         {
             scheduleSb.AppendLine(
@@ -268,8 +270,12 @@ public sealed class CandidateEvaluationInputBuilder(
         }
         if (application?.JobRecurringShift is { } recShift)
         {
+            var days = ApplicationWorkSchedule.GetRecurringDays(application);
+            var formattedDays = days.Count == 0
+                ? "Chưa xác định"
+                : string.Join(", ", days.Select(day => FormatScheduleDayVi((ScheduleDay)(day - 1))));
             scheduleSb.AppendLine(
-                $"- Ứng viên đã chủ động đăng ký Nhóm ca cố định: {recShift.ShiftName} | Các thứ: {recShift.DaysOfWeek} | Khung giờ: {recShift.StartTime:hh\\:mm} - {recShift.EndTime:hh\\:mm} | Giai đoạn: {recShift.StartDate:dd/MM/yyyy} - {recShift.EndDate:dd/MM/yyyy}");
+                $"- Ca cố định ứng viên đã đăng ký | Ngày làm việc theo cấu hình: {formattedDays} | Khung giờ: {recShift.StartTime:hh\\:mm} - {recShift.EndTime:hh\\:mm} | Giai đoạn: {recShift.StartDate:dd/MM/yyyy} - {recShift.EndDate:dd/MM/yyyy}");
         }
         else if (application?.JobTimeSlot is { } timeSlot && timeSlot.WorkDate != DateOnly.MinValue)
         {
@@ -353,12 +359,12 @@ public sealed class CandidateEvaluationInputBuilder(
         }
         if (reputationStats is { } rep)
         {
-            var ratingStr = rep.AverageRating.HasValue
-                ? $"{rep.AverageRating.Value:0.0}/5.0 sao ({rep.TotalReviews} lượt đánh giá)"
-                : "Chưa có lượt đánh giá";
-            prefRepSb.AppendLine($"- Điểm uy tín từ các nhà tuyển dụng trước: {ratingStr}");
-            prefRepSb.AppendLine($"- Số công việc / ca làm đã hoàn thành trên CampusJob: {rep.CompletedCount}");
-            prefRepSb.AppendLine($"- Số lần vắng mặt / không bàn giao công việc: {rep.NoShowCount} lần");
+            var ratingStr = rep.AverageRating.HasValue && rep.TotalReviews >= CandidateReviewPolicy.MinimumReviewsForAiScreening
+                ? $"{rep.AverageRating.Value:0.0}/5.0 sao ({rep.TotalReviews} lượt đánh giá công việc Online / Dự án)"
+                : $"Chưa đủ dữ liệu đánh giá chất lượng (hiện có {rep.TotalReviews}/{CandidateReviewPolicy.MinimumReviewsForAiScreening} lượt đánh giá tối thiểu; công việc theo ca trực tiếp không áp dụng chấm sao — không dùng điểm sao để đánh giá tiêu cực ứng viên)";
+            prefRepSb.AppendLine($"- Điểm đánh giá chất lượng công việc Online / Dự án từ nhà tuyển dụng trước: {ratingStr}");
+            prefRepSb.AppendLine($"- Số công việc đã hoàn thành trên CampusJob (toàn thời gian): {rep.CompletedCount}");
+            prefRepSb.AppendLine($"- Số lần vắng mặt ca làm (No-show) trong {CandidateReviewPolicy.NoShowRollingWindowMonths} tháng gần nhất: {rep.NoShowCount} lần");
         }
         sources.Add(new CandidateTextSource("profile:preferences-and-reputation", prefRepSb.ToString().Trim()));
 

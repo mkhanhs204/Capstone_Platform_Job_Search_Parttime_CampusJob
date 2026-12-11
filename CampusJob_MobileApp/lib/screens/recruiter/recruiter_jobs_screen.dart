@@ -11,6 +11,7 @@ import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/recruiter_ui_kit.dart';
 import '../../widgets/status_badge.dart';
+import 'recruiter_account_screen.dart';
 import 'recruiter_candidates_screen.dart';
 import 'recruiter_create_job_screen.dart';
 import 'recruiter_job_detail_screen.dart';
@@ -46,8 +47,84 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<RecruiterProvider>().fetchRecruiterProfile();
       _loadJobs();
     });
+  }
+
+  Future<void> _handleOpenCreateJob() async {
+    final rec = context.read<RecruiterProvider>();
+    final profile = rec.profile;
+    if (profile != null && !profile.hasCompletePublishingProfile) {
+      final missing = profile.missingPublishingProfileFields;
+      final goUpdate = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Hoàn thiện hồ sơ nhà tuyển dụng'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Bạn cần cập nhật đầy đủ các thông tin sau trong Hồ sơ nhà tuyển dụng mới có thể đăng tin:',
+              ),
+              const SizedBox(height: 10),
+              ...missing.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        '• ',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFFB45309),
+                        ),
+                      ),
+                      Expanded(
+                        child: Text(
+                          item,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Để sau'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Cập nhật hồ sơ ngay'),
+            ),
+          ],
+        ),
+      );
+      if (goUpdate == true && mounted) {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const RecruiterAccountScreen()),
+        );
+        if (mounted) {
+          await context.read<RecruiterProvider>().fetchRecruiterProfile();
+        }
+      }
+      return;
+    }
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const RecruiterCreateJobScreen()),
+    );
+    if (mounted) {
+      await _loadJobs();
+    }
   }
 
   @override
@@ -215,7 +292,17 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
 
   List<RecruiterJobSummaryDto> _filteredJobs(List<RecruiterJobSummaryDto> all) {
     final list = all.where((j) {
-      if (_statusFilter == 'HIDDEN' && !j.isHidden) return false;
+      if (_statusFilter == 'HIDDEN' &&
+          (!j.isHidden ||
+              j.status != 'OPEN' ||
+              j.isExpired ||
+              j.aiModerationStatus == 'PENDING' ||
+              j.aiModerationStatus == 'REJECTED' ||
+              j.managerModerationStatus == 'PENDING' ||
+              j.managerModerationStatus == 'CHANGES_REQUESTED' ||
+              j.managerModerationStatus == 'REJECTED')) {
+        return false;
+      }
       if (_statusFilter == 'OPEN' &&
           (j.status != 'OPEN' ||
               j.isExpired ||
@@ -289,12 +376,7 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
-                      onPressed: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const RecruiterCreateJobScreen(),
-                        ),
-                      ).then((_) => _loadJobs()),
+                      onPressed: _handleOpenCreateJob,
                       icon: const Icon(CupertinoIcons.plus, size: 15),
                       label: const Text(
                         'Đăng tin',
@@ -305,6 +387,72 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                   ),
                 ],
               ),
+              if (rec.profile != null &&
+                  !rec.profile!.hasCompletePublishingProfile)
+                SliverToBoxAdapter(
+                  child: Container(
+                    margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFBEB),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: const Color(0xFFFCD34D)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Bắt buộc cập nhật hồ sơ nhà tuyển dụng trước khi đăng tin',
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF92400E),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Còn thiếu: ${rec.profile!.missingPublishingProfileFields.join(', ')}.',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: Color(0xFF78350F),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        FilledButton(
+                          style: FilledButton.styleFrom(
+                            backgroundColor: const Color(0xFFD97706),
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 8,
+                            ),
+                            minimumSize: const Size(0, 34),
+                          ),
+                          onPressed: () async {
+                            final recProvider =
+                                context.read<RecruiterProvider>();
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => const RecruiterAccountScreen(),
+                              ),
+                            );
+                            if (mounted) {
+                              await recProvider.fetchRecruiterProfile();
+                            }
+                          },
+                          child: const Text(
+                            'Cập nhật hồ sơ ngay',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               SliverToBoxAdapter(
                 child: Container(
                   decoration: const BoxDecoration(
@@ -523,12 +671,7 @@ class _RecruiterJobsScreenState extends State<RecruiterJobsScreen> {
                     description:
                         'Tạo tin tuyển dụng mới để AI tự động đề xuất các ứng viên phù hợp nhất.',
                     buttonText: 'Đăng tin ngay',
-                    onButtonPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => const RecruiterCreateJobScreen(),
-                      ),
-                    ),
+                    onButtonPressed: _handleOpenCreateJob,
                   ),
                 )
               else

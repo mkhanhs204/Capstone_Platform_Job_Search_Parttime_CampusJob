@@ -36,7 +36,7 @@ namespace CampusJob.Infrastructure.Security
         public RedisAuthSessionService(ICacheService cache, IConfiguration configuration)
         {
             _cache = cache;
-            _pepper = configuration["Jwt:SecretKey"] ?? "your-jwt-secret-key-at-least-32-chars";
+            _pepper = configuration["Jwt:SecretKey"] ?? "dev-only-fallback-pepper-change-in-production";
         }
 
         private string OtpKey(OtpPurpose purpose, string email) => $"auth:otp:{purpose.ToString().ToLowerInvariant()}:{ComputeHmac(email)}";

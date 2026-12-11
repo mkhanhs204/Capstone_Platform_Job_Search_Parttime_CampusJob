@@ -100,6 +100,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Description).HasColumnName("description").HasColumnType("text");
             builder.Property(e => e.LogoUrl).HasColumnName("logo_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.WebsiteUrl).HasColumnName("website_url").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.ContactPhone).HasColumnName("contact_phone").HasColumnType("varchar(30)").HasMaxLength(30);
+            builder.Property(e => e.ContactEmail).HasColumnName("contact_email").HasColumnType("varchar(150)").HasMaxLength(150);
             builder.Property(e => e.IsVerified).HasColumnName("is_verified").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
             builder.Property(e => e.EmployerType)
                 .HasColumnName("employer_type")
@@ -506,6 +508,22 @@ public static class SchemaModelConfiguration
             });
         });
 
+        modelBuilder.Entity<CandidateScoringSettings>(builder =>
+        {
+            builder.ToTable("candidate_scoring_settings", table =>
+                table.HasCheckConstraint("chk_candidate_scoring_singleton", "id = 1"));
+            builder.HasKey(e => e.Id);
+            builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedNever();
+            builder.Property(e => e.RequiredWeight).HasColumnName("required_weight");
+            builder.Property(e => e.PreferredWeight).HasColumnName("preferred_weight");
+            builder.Property(e => e.PriorityReviewThreshold).HasColumnName("priority_review_threshold");
+            builder.Property(e => e.EnforceRequiredCriteria).HasColumnName("enforce_required_criteria");
+            builder.Property(e => e.GeneralCriterionPassThreshold)
+                .HasColumnName("general_criterion_pass_threshold")
+                .HasDefaultValue(CandidateScoringSettings.DefaultGeneralCriterionPassThreshold);
+            builder.HasData(CandidateScoringSettings.Default);
+        });
+
         modelBuilder.Entity<ApplicationCriteriaResult>(builder =>
         {
             builder.ToTable("application_criteria_results");
@@ -515,6 +533,7 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.ApplicationId).HasColumnName("application_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.CriterionId).HasColumnName("criterion_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.MatchStatus).HasColumnName("match_status").HasColumnType("enum('MATCH', 'NO_MATCH', 'UNKNOWN')").IsRequired().HasConversion(new DatabaseEnumConverter<CriteriaMatchStatus>());
+            builder.Property(e => e.MatchPercentage).HasColumnName("match_percentage").HasColumnType("decimal(5,2)");
             builder.Property(e => e.AiReason).HasColumnName("ai_reason").HasColumnType("varchar(1000)").HasMaxLength(1000);
             builder.Property(e => e.EvaluatedAtUtc).HasColumnName("evaluated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.HasIndex(e => new { e.ApplicationId, e.CriterionId }).IsUnique().HasDatabaseName("uq_app_criteria");

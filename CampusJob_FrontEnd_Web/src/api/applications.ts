@@ -20,6 +20,15 @@ export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FA
 
 export type CriteriaMatchStatus = "MATCH" | "NO_MATCH" | "UNKNOWN"
 
+export interface RecruiterContact {
+  phoneNumber?: string | null
+  email?: string | null
+}
+
+export function canViewRecruiterContact(status: ApplicationStatus) {
+  return status === "CONFIRMED" || status === "COMPLETED" || status === "NO_SHOW"
+}
+
 // Legacy discovery/calendar consumers keep their original numeric shift contract.
 export type ApplicationSummaryDto = Omit<SeekerApplicationSummaryDto, "jobTimeSlotId"> & { jobTimeSlotId: number }
 export type SeekerPaginatedApplicationsDto = Omit<PaginatedApplicationsDto, "items"> & { items: SeekerApplicationSummaryDto[] }
@@ -39,6 +48,7 @@ export interface SeekerApplicationSummaryDto extends ApplicationWork {
   offerExpiresAtUtc: string | null
   companyLogoUrl?: string | null
   address?: string | null
+  recruiterContact?: RecruiterContact | null
 }
 
 export interface PaginatedApplicationsDto {
@@ -76,6 +86,7 @@ export interface ApplicationDetailDto extends ApplicationWork {
   companyName: string
   companyLogoUrl: string | null
   companyWebsiteUrl: string | null
+  recruiterContact?: RecruiterContact | null
   workDate: string
   startTime: string
   endTime: string
@@ -521,6 +532,7 @@ function normalizeTimeString(raw: unknown): string {
 }
 
 function normalizeApplicationSummaryDto(raw: any): SeekerApplicationSummaryDto {
+  const status = normalizeApplicationStatus(raw.status)
   return {
     id: Number(raw.id),
     jobId: Number(raw.jobId),
@@ -532,11 +544,12 @@ function normalizeApplicationSummaryDto(raw: any): SeekerApplicationSummaryDto {
     startTime: normalizeTimeString(raw.startTime),
     endTime: normalizeTimeString(raw.endTime),
     salary: raw.salary === null || raw.salary === undefined ? null : Number(raw.salary),
-    status: normalizeApplicationStatus(raw.status),
+    status,
     appliedAtUtc: raw.appliedAtUtc ?? "",
     offerExpiresAtUtc: raw.offerExpiresAtUtc ?? null,
     companyLogoUrl: raw.companyLogoUrl ?? raw.companyAvatarUrl ?? null,
     address: raw.address ?? null,
+    recruiterContact: canViewRecruiterContact(status) ? raw.recruiterContact ?? null : null,
   }
 }
 
@@ -563,6 +576,7 @@ function normalizeCriterionResultDto(raw: any): ApplicationCriterionResultDto {
 }
 
 function normalizeApplicationDetailDto(raw: any): ApplicationDetailDto {
+  const status = normalizeApplicationStatus(raw.status)
   return {
     id: Number(raw.id),
     jobId: Number(raw.jobId),
@@ -574,12 +588,13 @@ function normalizeApplicationDetailDto(raw: any): ApplicationDetailDto {
     companyName: raw.companyName ?? "",
     companyLogoUrl: raw.companyLogoUrl ?? null,
     companyWebsiteUrl: raw.companyWebsiteUrl ?? null,
+    recruiterContact: canViewRecruiterContact(status) ? raw.recruiterContact ?? null : null,
     workDate: String(raw.workDate ?? ""),
     startTime: normalizeTimeString(raw.startTime),
     endTime: normalizeTimeString(raw.endTime),
     salary: raw.salary === null || raw.salary === undefined ? null : Number(raw.salary),
     coverNote: raw.coverNote ?? null,
-    status: normalizeApplicationStatus(raw.status),
+    status,
     appliedAtUtc: raw.appliedAtUtc ?? "",
     updatedAtUtc: raw.updatedAtUtc ?? "",
     offeredAtUtc: raw.offeredAtUtc ?? null,
@@ -763,16 +778,24 @@ export const applicationsApi = {
   /** Load the complete owned history for one posting, including withdrawn targets. */
   async getApplicationsForJob(jobId: number, signal?: AbortSignal): Promise<SeekerApplicationSummaryDto[]> {
     if (!Number.isSafeInteger(jobId) || jobId <= 0) throw new Error("Tin tuyển dụng không hợp lệ.")
+    return applicationsApi.getAllSeekerApplications({ jobId }, signal)
+  },
+
+  async getAllSeekerApplications(
+    filters: Pick<GetMyApplicationsParams, "jobId" | "status">,
+    signal?: AbortSignal,
+  ): Promise<SeekerApplicationSummaryDto[]> {
     const items = new Map<number, SeekerApplicationSummaryDto>()
+    const { jobId } = filters
     let pageNumber = 1
     while (true) {
       signal?.throwIfAborted()
-      const page = await applicationsApi.getSeekerApplications({ jobId, pageNumber, pageSize: 50 }, signal)
+      const page = await applicationsApi.getSeekerApplications({ ...filters, pageNumber, pageSize: 50 }, signal)
       signal?.throwIfAborted()
       if (page.pageNumber !== pageNumber || !Number.isSafeInteger(page.totalCount) || page.totalCount < 0 ||
           !Number.isSafeInteger(page.totalPages) || page.totalPages < 0 ||
-          page.items.some(item => item.jobId !== jobId || !Number.isSafeInteger(item.id) || item.id <= 0)) {
-        throw new Error("Dữ liệu ứng tuyển chưa đầy đủ. Vui lòng tải lại trước khi ứng tuyển.")
+          page.items.some(item => (jobId !== undefined && item.jobId !== jobId) || !Number.isSafeInteger(item.id) || item.id <= 0)) {
+        throw new Error("Dữ liệu ứng tuyển chưa đầy đủ. Vui lòng tải lại.")
       }
       const previousSize = items.size
       for (const item of page.items) items.set(item.id, item)

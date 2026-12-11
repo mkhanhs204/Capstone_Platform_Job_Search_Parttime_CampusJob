@@ -57,8 +57,28 @@ public class SaveJobHandler
             {
                 // Concurrent duplicate save for the same (JobSeekerId, JobId) is idempotent (DEF-PERF-001).
             }
+            catch (Exception ex) when (IsDuplicateSaveConflict(ex))
+            {
+                // Raw DB duplicate key conflict for the same (job_id, jobseeker_id) is also idempotent.
+            }
         }
 
         return Result<string>.Success("Job saved successfully.");
+    }
+
+    private static bool IsDuplicateSaveConflict(Exception ex)
+    {
+        for (var cur = ex; cur is not null; cur = cur.InnerException)
+        {
+            var msg = cur.Message;
+            if (!string.IsNullOrEmpty(msg) &&
+                (msg.Contains("Duplicate entry", StringComparison.OrdinalIgnoreCase) ||
+                 msg.Contains("UNIQUE constraint", StringComparison.OrdinalIgnoreCase) ||
+                 msg.Contains("duplicate key", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

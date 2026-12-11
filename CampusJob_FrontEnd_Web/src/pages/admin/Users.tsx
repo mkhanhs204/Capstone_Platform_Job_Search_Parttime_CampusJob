@@ -434,6 +434,7 @@ export default function Users() {
   const [detail, setDetail] = useState<UserAccountDetailDto | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState("")
+  const detailSeqRef = useRef(0)
 
   const [mode, setMode] = useState<null | "create" | "status">(null)
 
@@ -544,6 +545,7 @@ export default function Users() {
   }
 
   const openDetail = useCallback(async (id: string) => {
+    const seq = ++detailSeqRef.current
     setViewId(id)
     setMode(null)
     setDetail(null)
@@ -551,25 +553,41 @@ export default function Users() {
     setDetailLoading(true)
     try {
       const dto = await usersApi.getUserDetail(id)
+      if (seq !== detailSeqRef.current) return
       setDetail(dto)
     } catch (err) {
+      if (seq !== detailSeqRef.current) return
       setDetailError(getErrorMessage(err))
     } finally {
-      setDetailLoading(false)
+      if (seq === detailSeqRef.current) {
+        setDetailLoading(false)
+      }
     }
   }, [])
 
   const openQuickStatus = useCallback((id: string) => {
+    detailSeqRef.current++
     setViewId(id)
+    setDetail((curr) => (curr?.id === id ? curr : null))
+    setDetailError("")
+    setDetailLoading(false)
     setMode("status")
   }, [])
 
   const refreshAfterMutation = useCallback(
     async (reloadDetailId?: string) => {
+      const seq = reloadDetailId ? ++detailSeqRef.current : detailSeqRef.current
       await Promise.all([
         loadUsers(page),
         aactions.fetchUsers(),
-        reloadDetailId ? usersApi.getUserDetail(reloadDetailId).then(setDetail).catch(() => {}) : Promise.resolve(),
+        reloadDetailId
+          ? usersApi
+              .getUserDetail(reloadDetailId)
+              .then((dto) => {
+                if (seq === detailSeqRef.current) setDetail(dto)
+              })
+              .catch(() => {})
+          : Promise.resolve(),
       ])
     },
     [loadUsers, page],
@@ -585,11 +603,12 @@ export default function Users() {
 
   const hasFilters = Boolean(q.trim() || role || st)
   const selectedSummary = rows.find((u) => u.id === viewId)
-  const activeRole = normalizeUserRole(detail?.role ?? selectedSummary?.role)
-  const activeStatus = normalizeUserStatus(detail?.accountStatus ?? selectedSummary?.accountStatus)
-  const activeName = (detail?.fullName ?? selectedSummary?.fullName) || (detail?.username ?? selectedSummary?.username) || ""
-  const activeUsername = detail?.username ?? selectedSummary?.username ?? ""
-  const activeEmail = detail?.email ?? selectedSummary?.email ?? ""
+  const matchingDetail = detail && viewId && detail.id === viewId ? detail : null
+  const activeRole = normalizeUserRole(matchingDetail?.role ?? selectedSummary?.role)
+  const activeStatus = normalizeUserStatus(matchingDetail?.accountStatus ?? selectedSummary?.accountStatus)
+  const activeName = (matchingDetail?.fullName ?? selectedSummary?.fullName) || (matchingDetail?.username ?? selectedSummary?.username) || ""
+  const activeUsername = matchingDetail?.username ?? selectedSummary?.username ?? ""
+  const activeEmail = matchingDetail?.email ?? selectedSummary?.email ?? ""
 
   return (
     <AdminShell
@@ -1003,7 +1022,7 @@ export default function Users() {
 
       {viewId && !mode && (
         <UserDetailModal
-          detail={detail}
+          detail={matchingDetail}
           loading={detailLoading}
           error={detailError}
           activeRole={activeRole}
@@ -1013,8 +1032,10 @@ export default function Users() {
           activeEmail={activeEmail}
           fallbackCreatedAt={selectedSummary?.createdAtUtc}
           onClose={() => {
+            detailSeqRef.current++
             setViewId(null)
             setDetail(null)
+            setDetailLoading(false)
           }}
           onToggleStatus={() => setMode("status")}
         />
@@ -1042,20 +1063,24 @@ export default function Users() {
 
       {mode === "status" && viewId && (
         <StatusForm
+          key={viewId}
           id={viewId}
           name={activeName}
           role={activeRole}
           currentStatus={activeStatus}
-          emailVerified={detail?.id === viewId ? Boolean(detail.emailVerifiedAtUtc) : undefined}
+          emailVerified={matchingDetail ? Boolean(matchingDetail.emailVerifiedAtUtc) : undefined}
           onClose={() => {
+            detailSeqRef.current++
             setMode(null)
             setViewId(null)
+            setDetail(null)
           }}
           onSaved={async () => {
-            const id = viewId
+            detailSeqRef.current++
             setMode(null)
             setViewId(null)
-            await refreshAfterMutation(id)
+            setDetail(null)
+            await refreshAfterMutation()
             showAdminToast("Đã cập nhật trạng thái tài khoản thành công.")
           }}
         />

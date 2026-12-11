@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import {
   getErrorMessage,
   getValidationErrors,
@@ -13,7 +13,8 @@ import {
 } from "../../components/RecruiterVerificationSection"
 import { Card, areaCls } from "../../components/seeker"
 import { Button, Field } from "../../components/ui"
-import { ractions, useStore } from "../../store"
+import { actions, ractions, useStore } from "../../store"
+import { useUnsavedChangesGuard } from "../../utils/useUnsavedChangesGuard"
 
 type ActiveTab = "profile" | "verification"
 
@@ -26,7 +27,6 @@ const TYPE_CONFIG: Record<
     websiteLabel: string
     websitePlaceholder: string
     addressLabel: string
-    addressPlaceholder: string
     addressError: string
     descLabel: string
     descPlaceholder: string
@@ -39,21 +39,19 @@ const TYPE_CONFIG: Record<
     websiteLabel: "Trang cá nhân / Mạng xã hội (không bắt buộc)",
     websitePlaceholder: "https://facebook.com/... hoặc link LinkedIn cá nhân",
     addressLabel: "Địa chỉ làm việc / Nơi làm việc *",
-    addressPlaceholder: "Số nhà, ngõ/đường, phường/xã, quận/huyện (nơi ứng viên đến làm)",
     addressError: "Vui lòng nhập địa chỉ nơi làm việc.",
-    descLabel: "Giới thiệu gia đình & nhu cầu công việc",
+    descLabel: "Giới thiệu gia đình & nhu cầu công việc *",
     descPlaceholder: "Mô tả ngắn gọn nhu cầu công việc, khung giờ cần người, chế độ hỗ trợ cho ứng viên...",
   },
   HOUSEHOLD_STORE: {
     nameLabel: "Tên cửa hàng / Biển hiệu *",
     namePlaceholder: "Ví dụ: Tiệm Cà Phê Mộc - Cầu Giấy, Tiệm Bánh Mì Cô Ba...",
     nameError: "Vui lòng nhập tên cửa hàng hoặc thương hiệu.",
-    websiteLabel: "Fanpage / Website / Google Maps cửa hàng (không bắt buộc)",
-    websitePlaceholder: "https://facebook.com/... hoặc link Google Maps / Website quán",
+    websiteLabel: "Fanpage / Website cửa hàng (không bắt buộc)",
+    websitePlaceholder: "https://facebook.com/... hoặc website cửa hàng",
     addressLabel: "Địa chỉ cửa hàng / Cơ sở làm việc *",
-    addressPlaceholder: "Số nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
     addressError: "Vui lòng nhập địa chỉ cửa hàng.",
-    descLabel: "Giới thiệu cửa hàng & môi trường làm việc",
+    descLabel: "Giới thiệu cửa hàng & môi trường làm việc *",
     descPlaceholder: "Mô tả quy mô quán, tính chất ca làm việc, phụ cấp hoặc thưởng chuyên cần cho ứng viên...",
   },
   ENTERPRISE: {
@@ -63,9 +61,8 @@ const TYPE_CONFIG: Record<
     websiteLabel: "Website / LinkedIn doanh nghiệp (không bắt buộc)",
     websitePlaceholder: "https://example.vn",
     addressLabel: "Địa chỉ văn phòng / Nơi làm việc *",
-    addressPlaceholder: "Số nhà, tòa nhà, đường, phường/xã, quận/huyện, tỉnh/thành phố",
     addressError: "Vui lòng nhập địa chỉ làm việc.",
-    descLabel: "Giới thiệu doanh nghiệp",
+    descLabel: "Giới thiệu doanh nghiệp *",
     descPlaceholder: "Mô tả môi trường làm việc, văn hóa công ty và chế độ đãi ngộ dành cho ứng viên...",
   },
 }
@@ -89,16 +86,20 @@ function isValidHttpUrl(value: string): boolean {
   }
 }
 
-export default function Company() {
-  const { recruiter: r } = useStore()
+export default function Company({ focusContact = false }: { focusContact?: boolean } = {}) {
+  const { recruiter: r, user } = useStore()
   const [activeTab, setActiveTab] = useState<ActiveTab>("profile")
   const [loadingProfile, setLoadingProfile] = useState(true)
+  const [loadingAccountContact, setLoadingAccountContact] = useState(false)
+  const [contactFillNotice, setContactFillNotice] = useState("")
 
   const [f, setF] = useState({
     name: "",
     address: "",
     website: "",
     desc: "",
+    contactPhone: "",
+    contactEmail: "",
   })
   const [employerType, setEmployerType] = useState<RecruiterEmployerType>(() => {
     const saved = localStorage.getItem("cjs_recruiter_type")
@@ -106,13 +107,14 @@ export default function Company() {
     localStorage.setItem("cjs_recruiter_type", normalized)
     return normalized
   })
+  const savedEmployerType = useRef(employerType)
   const [e, setE] = useState<Record<string, string>>({})
   const [ok, setOk] = useState(false)
   const [savingCompany, setSavingCompany] = useState(false)
 
   useEffect(() => {
     let mounted = true
-    ractions.fetchCompanyProfile().finally(() => {
+    Promise.allSettled([ractions.fetchCompanyProfile(), actions.fetchUserProfile()]).finally(() => {
       if (mounted) setLoadingProfile(false)
     })
     return () => {
@@ -121,19 +123,29 @@ export default function Company() {
   }, [])
 
   useEffect(() => {
+    if (focusContact && !loadingProfile) document.getElementById("recruiter-contact")?.scrollIntoView({ block: "center" })
+  }, [focusContact, loadingProfile])
+
+  useEffect(() => {
     setF({
       name: r.company.name || "",
       address: r.company.address || "",
       website: r.company.website || "",
       desc: r.company.desc || "",
+      contactPhone: r.company.contactPhone || "",
+      contactEmail: r.company.contactEmail || "",
     })
     const backendType = r.company.verifiedEmployerType || r.company.employerType
     if (backendType) {
       const normalized = normalizeStoredEmployerType(backendType)
+      savedEmployerType.current = normalized
       setEmployerType(normalized)
       localStorage.setItem("cjs_recruiter_type", normalized)
     }
-  }, [r.company])
+  }, [
+    r.company.name, r.company.address, r.company.website, r.company.desc,
+    r.company.contactPhone, r.company.contactEmail, r.company.verifiedEmployerType, r.company.employerType,
+  ])
 
   const isVerifiedBadge = Boolean(r.company.verified)
   const verificationStatus = r.company.verificationStatus ?? (isVerifiedBadge ? "VERIFIED" : "UNVERIFIED")
@@ -141,6 +153,43 @@ export default function Company() {
   const activeCfg = TYPE_CONFIG[employerType]
   const activeTypeOption = EMPLOYER_TYPE_OPTIONS.find((x) => x.type === employerType) ?? EMPLOYER_TYPE_OPTIONS[1]
   const statusMeta = VERIFICATION_STATUS_META[verificationStatus] ?? VERIFICATION_STATUS_META.UNVERIFIED
+
+  const handleFillContactFromAccount = async () => {
+    setLoadingAccountContact(true)
+    setContactFillNotice("")
+    try {
+      const profile = await actions.fetchUserProfile()
+      const regPhone = (profile?.phoneNumber || user?.phone || "").trim()
+      const regEmail = (profile?.email || user?.email || "").trim()
+      if (!regPhone && !regEmail) {
+        setContactFillNotice("Tài khoản đăng ký chưa có SĐT và Email để điền tự động.")
+        return
+      }
+      setF((current) => ({
+        ...current,
+        contactPhone: regPhone || current.contactPhone,
+        contactEmail: regEmail || current.contactEmail,
+      }))
+      setE((current) => {
+        const next = { ...current }
+        delete next.contact
+        if (regPhone) delete next.contactPhone
+        if (regEmail) delete next.contactEmail
+        return next
+      })
+      setOk(false)
+      if (regPhone && regEmail) {
+        setContactFillNotice("✓ Đã điền SĐT và Email từ tài khoản đăng ký.")
+      } else if (regPhone) {
+        setContactFillNotice("✓ Đã điền SĐT từ tài khoản đăng ký (tài khoản chưa có Email).")
+      } else {
+        setContactFillNotice("✓ Đã điền Email từ tài khoản đăng ký (tài khoản chưa có SĐT).")
+      }
+      setTimeout(() => setContactFillNotice(""), 4000)
+    } finally {
+      setLoadingAccountContact(false)
+    }
+  }
 
   const syncTypeFromBackend = useCallback((type: RecruiterEmployerType) => {
     setEmployerType(type)
@@ -163,6 +212,8 @@ export default function Company() {
     const trimmedAddress = f.address.trim()
     const trimmedWebsite = f.website.trim()
     const trimmedDesc = f.desc.trim()
+    const contactPhone = f.contactPhone.trim().replace(/[\s.()-]+/g, "")
+    const contactEmail = f.contactEmail.trim()
 
     if (!trimmedName) n.name = activeCfg.nameError
     else if (trimmedName.length > 255) n.name = "Tên đơn vị không được vượt quá 255 ký tự."
@@ -177,7 +228,18 @@ export default function Company() {
       }
     }
 
-    if (trimmedDesc.length > 5000) n.desc = "Phần giới thiệu không được vượt quá 5000 ký tự."
+    if (!trimmedDesc) n.desc = "Vui lòng nhập phần giới thiệu & nhu cầu công việc."
+    else if (trimmedDesc.length > 5000) n.desc = "Phần giới thiệu không được vượt quá 5000 ký tự."
+
+    if (!contactPhone && !contactEmail) {
+      n.contact = "Vui lòng nhập ít nhất số điện thoại hoặc email liên lạc."
+    }
+    if (f.contactPhone.trim() && !/^(\+84|84|0)\d{8,10}$/.test(contactPhone)) {
+      n.contactPhone = "Nhập số điện thoại theo định dạng Việt Nam."
+    }
+    if (contactEmail && (contactEmail.length > 150 || !/^[^\s@]+@[^\s@.][^\s@]*\.[^\s@.]+$/.test(contactEmail))) {
+      n.contactEmail = "Nhập email liên lạc hợp lệ."
+    }
 
     setE(n)
     setOk(false)
@@ -190,16 +252,23 @@ export default function Company() {
         const updated = await recruitersApi.updateMyProfile({
           companyName: trimmedName,
           companyAddress: trimmedAddress,
-          description: trimmedDesc || null,
+          description: trimmedDesc,
           websiteUrl: trimmedWebsite || null,
+          contactPhone,
+          contactEmail,
           employerType,
         })
         ractions.company({
           ...r.company,
           name: updated.companyName,
           address: updated.companyAddress ?? trimmedAddress,
+          latitude: updated.latitude ?? null,
+          longitude: updated.longitude ?? null,
           desc: updated.description ?? trimmedDesc,
           website: updated.websiteUrl ?? trimmedWebsite,
+          contactPhone: updated.contactPhone ?? "",
+          contactEmail: updated.contactEmail ?? "",
+          hasContactMethod: updated.hasContactMethod ?? Boolean(updated.contactPhone || updated.contactEmail),
           employerType: updated.employerType ?? employerType,
           verified: updated.isVerified,
           verificationStatus: updated.verificationStatus ?? r.company.verificationStatus,
@@ -215,9 +284,11 @@ export default function Company() {
       } else {
         ractions.company({
           ...f,
+          hasContactMethod: Boolean(contactPhone || contactEmail),
           employerType,
         })
       }
+      savedEmployerType.current = employerType
       setOk(true)
       setTimeout(() => setOk(false), 3500)
       return true
@@ -228,6 +299,8 @@ export default function Company() {
       if (fieldErrors.companyaddress) nextErrs.address = fieldErrors.companyaddress
       if (fieldErrors.websiteurl) nextErrs.website = fieldErrors.websiteurl
       if (fieldErrors.description) nextErrs.desc = fieldErrors.description
+      if (fieldErrors.contactphone) nextErrs.contactPhone = fieldErrors.contactphone
+      if (fieldErrors.contactemail) nextErrs.contactEmail = fieldErrors.contactemail
       if (!Object.keys(nextErrs).length) nextErrs.server = getErrorMessage(err)
       setE(nextErrs)
       return false
@@ -236,19 +309,28 @@ export default function Company() {
     }
   }
 
-  const ensureProfileSavedIfNeeded = useCallback(async (): Promise<boolean> => {
-    const dirty =
-      f.name.trim() !== (r.company.name || "").trim() ||
-      f.address.trim() !== (r.company.address || "").trim() ||
-      f.website.trim() !== (r.company.website || "").trim() ||
-      f.desc.trim() !== (r.company.desc || "").trim() ||
-      employerType !== r.company.employerType
+  const profileFieldsChanged =
+    f.name.trim() !== (r.company.name || "").trim() ||
+    f.address.trim() !== (r.company.address || "").trim() ||
+    f.website.trim() !== (r.company.website || "").trim() ||
+    f.desc.trim() !== (r.company.desc || "").trim() ||
+    f.contactPhone.trim() !== (r.company.contactPhone || "").trim() ||
+    f.contactEmail.trim() !== (r.company.contactEmail || "").trim()
 
-    if (!dirty && f.name.trim() && f.address.trim()) {
+  useUnsavedChangesGuard(!loadingProfile && (profileFieldsChanged || employerType !== savedEmployerType.current))
+
+  const ensureProfileSavedIfNeeded = useCallback(async (): Promise<boolean> => {
+    if (
+      !profileFieldsChanged && employerType === r.company.employerType &&
+      f.name.trim() &&
+      f.address.trim() &&
+      f.desc.trim() &&
+      (f.contactPhone.trim() || f.contactEmail.trim())
+    ) {
       return true
     }
     return persistProfile()
-  }, [employerType, f, r.company])
+  }, [employerType, f, profileFieldsChanged, r.company])
 
   const save = async (ev: React.FormEvent) => {
     ev.preventDefault()
@@ -424,13 +506,70 @@ export default function Company() {
 
                 <div className="sm:col-span-2">
                   <Field
+                    id="recruiter-company-address"
                     label={activeCfg.addressLabel}
-                    placeholder={activeCfg.addressPlaceholder}
+                    placeholder="Số nhà, đường, phường/xã, tỉnh/thành phố"
                     value={f.address}
-                    onChange={(x) => setF({ ...f, address: x.target.value })}
+                    disabled={savingCompany}
+                    onChange={(event) => setF((current) => ({ ...current, address: event.target.value }))}
                     error={e.address}
                   />
                 </div>
+
+                <fieldset id="recruiter-contact" className="sm:col-span-2 mt-1 min-w-0 rounded-2xl border border-rule bg-snow/70 px-4 pb-4 pt-2">
+                  <legend className="px-1 text-sm font-bold text-navy">Phương thức liên lạc *</legend>
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-sm text-ink-soft">
+                      Bắt buộc nhập ít nhất số điện thoại hoặc email để đăng tin. Ứng viên chỉ thấy thông tin này sau khi chốt ca.
+                    </p>
+                    <button
+                      type="button"
+                      disabled={savingCompany || loadingAccountContact}
+                      onClick={() => void handleFillContactFromAccount()}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-xl border border-brand/30 bg-white px-3 py-1.5 text-xs font-bold text-brand shadow-xs transition hover:border-brand hover:bg-brand/5 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {loadingAccountContact ? "Đang lấy thông tin..." : "Lấy SĐT & Email từ tài khoản đăng ký"}
+                    </button>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field
+                      label="Số điện thoại liên lạc"
+                      name="contactPhone"
+                      type="tel"
+                      autoComplete="tel"
+                      maxLength={30}
+                      placeholder="VD: 0912345678"
+                      value={f.contactPhone}
+                      onChange={(event) => {
+                        setF({ ...f, contactPhone: event.target.value })
+                        if (e.contact) setE((prev) => { const n = { ...prev }; delete n.contact; return n })
+                      }}
+                      error={e.contactPhone}
+                    />
+                    <Field
+                      label="Email liên lạc"
+                      name="contactEmail"
+                      type="email"
+                      autoComplete="email"
+                      maxLength={150}
+                      placeholder="VD: contact@example.com"
+                      value={f.contactEmail}
+                      onChange={(event) => {
+                        setF({ ...f, contactEmail: event.target.value })
+                        if (e.contact) setE((prev) => { const n = { ...prev }; delete n.contact; return n })
+                      }}
+                      error={e.contactEmail}
+                    />
+                  </div>
+                  {e.contact && (
+                    <span className="mt-2 block text-xs font-medium text-danger">{e.contact}</span>
+                  )}
+                  {contactFillNotice && (
+                    <span role="status" className="mt-2 block text-xs font-semibold text-[#12793a]">
+                      {contactFillNotice}
+                    </span>
+                  )}
+                </fieldset>
 
                 <label className="block sm:col-span-2">
                   <span className="mb-1.5 block text-sm font-semibold">{activeCfg.descLabel}</span>

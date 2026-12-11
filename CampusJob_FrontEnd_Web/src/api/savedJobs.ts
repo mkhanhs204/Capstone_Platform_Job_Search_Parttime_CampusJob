@@ -12,6 +12,8 @@ export interface SavedJobDto extends ApplicationWork {
   urgent: boolean
   jobStatus: string
   isExpired: boolean
+  isHidden?: boolean
+  isAvailable?: boolean
   isCompanyVerified?: boolean
   verifiedEmployerType?: string | null
   verificationBadgeLabel?: string | null

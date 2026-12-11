@@ -160,14 +160,16 @@ public class JobSeekerRepository : IJobSeekerRepository
             .ToListAsync(cancellationToken);
         var scheduleMap = existingSchedules.ToDictionary(s => s.DayOfWeek);
 
-        foreach (var (day, slotIds) in busySlotsByDay)
+        // Luôn lưu đủ 7 bản ghi thứ trong tuần sau lần lưu lịch đầu tiên (kể cả khi 0 slot bận = bật nhận việc cả tuần)
+        // để phân biệt chính xác với tài khoản mới chưa từng thiết lập lịch nhận việc (0 bản ghi trong DB).
+        foreach (var day in Enum.GetValues<ScheduleDay>())
         {
-            var desiredSlotIds = slotIds.Distinct().ToHashSet();
+            var desiredSlotIds = busySlotsByDay.TryGetValue(day, out var slotIds)
+                ? slotIds.Distinct().ToHashSet()
+                : new HashSet<long>();
+
             if (!scheduleMap.TryGetValue(day, out var scheduleEntity))
             {
-                if (desiredSlotIds.Count == 0)
-                    continue;
-
                 scheduleEntity = new JobSeekerSchedule
                 {
                     JobSeekerId = jobSeekerId,
@@ -207,16 +209,6 @@ public class JobSeekerRepository : IJobSeekerRepository
                         });
                     }
                 }
-            }
-        }
-
-        // Xóa sạch các ô bận của các thứ bị bỏ sót khỏi payload mới
-        foreach (var scheduleEntity in existingSchedules)
-        {
-            if (!busySlotsByDay.ContainsKey(scheduleEntity.DayOfWeek) && scheduleEntity.JobSeekerBusySlots.Count > 0)
-            {
-                _dbContext.JobSeekerBusySlots.RemoveRange(scheduleEntity.JobSeekerBusySlots);
-                scheduleEntity.JobSeekerBusySlots.Clear();
             }
         }
     }

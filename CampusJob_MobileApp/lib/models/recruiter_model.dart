@@ -1,6 +1,36 @@
 import '../core/utils/date_formatter.dart';
 import 'job_model.dart';
 
+const aiRequiredCriteriaNotMet = 'REQUIRED_CRITERIA_NOT_MET';
+const aiNeedsVerification = 'NEEDS_VERIFICATION';
+
+String? requiredCriteriaResultLabel(String? recommendation) =>
+    switch (recommendation) {
+      aiRequiredCriteriaNotMet => 'Không phù hợp',
+      aiNeedsVerification => 'Cần xác minh',
+      _ => null,
+    };
+
+String formatAiMatchPercentage(double percentage) {
+  final number =
+      percentage.toStringAsFixed(2).replaceFirst(RegExp(r'\.?0+$'), '');
+  return '${number.replaceAll('.', ',')}%';
+}
+
+double? _parseAiMatchPercentage(
+  Map<String, dynamic> json,
+  int matched,
+  int total,
+) {
+  if (json.containsKey('aiMatchPercentage')) {
+    return (json['aiMatchPercentage'] as num?)?.toDouble();
+  }
+  final status = json['aiScreeningStatus']?.toString().toUpperCase();
+  return (status == 'COMPLETED' || status == '2') && total > 0
+      ? 100 * matched / total
+      : null;
+}
+
 String _normalizeStatusUpper(dynamic val, {List<String>? enumOrder, String fallback = 'PENDING'}) {
   if (val == null) return fallback;
   if (val is int && enumOrder != null && val >= 0 && val < enumOrder.length) {
@@ -56,6 +86,8 @@ class RecruiterProfileDto {
   final String? description;
   final String? logoUrl;
   final String? websiteUrl;
+  final String? contactPhone;
+  final String? contactEmail;
   final bool isVerified;
   final String? employerType;
   final String verificationStatus;
@@ -75,6 +107,8 @@ class RecruiterProfileDto {
     this.description,
     this.logoUrl,
     this.websiteUrl,
+    this.contactPhone,
+    this.contactEmail,
     this.isVerified = false,
     this.employerType,
     this.verificationStatus = 'UNVERIFIED',
@@ -88,6 +122,28 @@ class RecruiterProfileDto {
     this.privacyConsentAtUtc,
   });
 
+  bool get hasContactMethod =>
+      (contactPhone?.trim().isNotEmpty ?? false) ||
+      (contactEmail?.trim().isNotEmpty ?? false);
+
+  List<String> get missingPublishingProfileFields {
+    final missing = <String>[];
+    if (companyName.trim().isEmpty) missing.add('Tên đơn vị / người đại diện');
+    if (companyAddress?.trim().isEmpty ?? true) {
+      missing.add('Địa chỉ làm việc');
+    }
+    if (!hasContactMethod) {
+      missing.add('Phương thức liên lạc (SĐT hoặc Email)');
+    }
+    if (description?.trim().isEmpty ?? true) {
+      missing.add('Giới thiệu & nhu cầu công việc');
+    }
+    return missing;
+  }
+
+  bool get hasCompletePublishingProfile =>
+      missingPublishingProfileFields.isEmpty;
+
   factory RecruiterProfileDto.fromJson(Map<String, dynamic> json) {
     final isVer = json['isVerified'] as bool? ?? false;
     return RecruiterProfileDto(
@@ -97,6 +153,8 @@ class RecruiterProfileDto {
       description: json['description'] as String?,
       logoUrl: json['logoUrl'] as String?,
       websiteUrl: json['websiteUrl'] as String?,
+      contactPhone: json['contactPhone'] as String?,
+      contactEmail: json['contactEmail'] as String?,
       isVerified: isVer,
       employerType: json['employerType'] as String?,
       verificationStatus: (json['verificationStatus'] as String?)
@@ -887,16 +945,22 @@ class RecruiterCandidateItemDto {
   final int completedShiftsCount;
   final int noShowCount;
   final String aiScreeningStatus;
+  final double? aiMatchPercentage;
+  final String? aiScreeningRecommendation;
   final int matchedCriteriaCount;
   final int totalCriteriaCount;
   final bool hasCvSnapshot;
   final bool hasReview;
+  final bool isRemote;
+  final bool? isReviewEligibleRaw;
   final List<String> skills;
   final List<CandidateCriterionEvalDto> criteriaResults;
 
   bool get isSpecificShift => jobType == 1;
   bool get isRecurringParttime => jobType == 2;
   bool get isProjectDeadline => jobType == 3;
+  bool get isReviewEligible =>
+      isReviewEligibleRaw ?? (isRemote || isProjectDeadline);
 
   RecruiterCandidateItemDto({
     required this.applicationId,
@@ -925,10 +989,14 @@ class RecruiterCandidateItemDto {
     this.completedShiftsCount = 0,
     this.noShowCount = 0,
     this.aiScreeningStatus = 'PENDING',
+    this.aiMatchPercentage,
+    this.aiScreeningRecommendation,
     this.matchedCriteriaCount = 0,
     this.totalCriteriaCount = 0,
     this.hasCvSnapshot = false,
     this.hasReview = false,
+    this.isRemote = false,
+    this.isReviewEligibleRaw,
     this.skills = const [],
     this.criteriaResults = const [],
   });
@@ -942,6 +1010,9 @@ class RecruiterCandidateItemDto {
       }
       return s.toString();
     }).where((s) => s.isNotEmpty).toList();
+    final matchedCriteriaCount =
+        (json['matchedCriteriaCount'] as num?)?.toInt() ?? 0;
+    final totalCriteriaCount = (json['totalCriteriaCount'] as num?)?.toInt() ?? 0;
 
     return RecruiterCandidateItemDto(
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
@@ -971,11 +1042,15 @@ class RecruiterCandidateItemDto {
           (json['completedShiftsCount'] as num?)?.toInt() ?? 0,
       noShowCount: (json['noShowCount'] as num?)?.toInt() ?? 0,
       aiScreeningStatus: (json['aiScreeningStatus'] ?? 'PENDING').toString(),
-      matchedCriteriaCount:
-          (json['matchedCriteriaCount'] as num?)?.toInt() ?? 0,
-      totalCriteriaCount: (json['totalCriteriaCount'] as num?)?.toInt() ?? 0,
+      aiMatchPercentage:
+          _parseAiMatchPercentage(json, matchedCriteriaCount, totalCriteriaCount),
+      aiScreeningRecommendation: json['aiScreeningRecommendation'] as String?,
+      matchedCriteriaCount: matchedCriteriaCount,
+      totalCriteriaCount: totalCriteriaCount,
       hasCvSnapshot: json['hasCvSnapshot'] as bool? ?? false,
       hasReview: json['hasReview'] as bool? ?? false,
+      isRemote: json['isRemote'] as bool? ?? false,
+      isReviewEligibleRaw: json['isReviewEligible'] as bool?,
       skills: skillNames,
       criteriaResults: (json['criteriaResults'] as List<dynamic>?)
               ?.map((e) =>
@@ -1320,6 +1395,8 @@ class RecruiterCandidateDetailDto {
   final int applicationId;
   final int jobId;
   final String jobTitle;
+  final String? jobStatus;
+  final bool canSendOffer;
   final int jobType; // 1: SpecificShift, 2: RecurringParttime, 3: ProjectDeadline
   final String status;
   final String? statusReason;
@@ -1356,6 +1433,8 @@ class RecruiterCandidateDetailDto {
   final int shiftActiveOfferedCount;
   final String appliedAtUtc;
   final String aiScreeningStatus;
+  final double? aiMatchPercentage;
+  final String? aiScreeningRecommendation;
   final List<String> skills;
   final List<CandidateSkillItemDto> skillItems;
   final List<CandidatePortfolioItemDto> portfolioMedia;
@@ -1364,15 +1443,23 @@ class RecruiterCandidateDetailDto {
   final List<CandidateStatusHistoryDto> statusHistory;
   final bool hasReview;
   final CandidateSubmittedReviewDto? review;
+  final bool? isReviewEligibleRaw;
+  final String? reviewDeadlineUtc;
+  final bool? canSubmitReviewRaw;
 
   bool get isSpecificShift => jobType == 1;
   bool get isRecurringParttime => jobType == 2;
   bool get isProjectDeadline => jobType == 3;
+  bool get isReviewEligible => isReviewEligibleRaw ?? (isRemote || isProjectDeadline);
+  bool get canSubmitReview =>
+      canSubmitReviewRaw ?? (isReviewEligible && status == 'COMPLETED' && !hasReview);
 
   RecruiterCandidateDetailDto({
     required this.applicationId,
     required this.jobId,
     required this.jobTitle,
+    this.jobStatus,
+    this.canSendOffer = true,
     this.jobType = 1,
     required this.status,
     this.statusReason,
@@ -1409,6 +1496,8 @@ class RecruiterCandidateDetailDto {
     this.shiftActiveOfferedCount = 0,
     required this.appliedAtUtc,
     this.aiScreeningStatus = 'PENDING',
+    this.aiMatchPercentage,
+    this.aiScreeningRecommendation,
     this.skills = const [],
     this.skillItems = const [],
     this.portfolioMedia = const [],
@@ -1417,6 +1506,9 @@ class RecruiterCandidateDetailDto {
     this.statusHistory = const [],
     this.hasReview = false,
     this.review,
+    this.isReviewEligibleRaw,
+    this.reviewDeadlineUtc,
+    this.canSubmitReviewRaw,
   });
 
   factory RecruiterCandidateDetailDto.fromJson(Map<String, dynamic> json) {
@@ -1430,11 +1522,20 @@ class RecruiterCandidateDetailDto {
     final parsedReview = rawReview is Map<String, dynamic>
         ? CandidateSubmittedReviewDto.fromJson(rawReview)
         : null;
+    final criteriaEvaluations = (json['criteriaEvaluations'] as List<dynamic>?)
+            ?.map((e) =>
+                CandidateCriterionEvalDto.fromJson(e as Map<String, dynamic>))
+            .toList() ??
+        const <CandidateCriterionEvalDto>[];
 
     return RecruiterCandidateDetailDto(
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
       jobId: (json['jobId'] as num?)?.toInt() ?? 0,
       jobTitle: (json['jobTitle'] ?? '').toString(),
+      jobStatus: json['jobStatus'] != null
+          ? _normalizeJobStatus(json['jobStatus'])
+          : null,
+      canSendOffer: json['canSendOffer'] as bool? ?? true,
       jobType: normalizeCandidateJobType(json['jobType']),
       status: _normalizeAppStatus(json['status']),
       statusReason: json['statusReason'] as String?,
@@ -1473,6 +1574,12 @@ class RecruiterCandidateDetailDto {
           (json['shiftActiveOfferedCount'] as num?)?.toInt() ?? 0,
       appliedAtUtc: (json['appliedAtUtc'] ?? '').toString(),
       aiScreeningStatus: (json['aiScreeningStatus'] ?? 'PENDING').toString(),
+      aiMatchPercentage: _parseAiMatchPercentage(
+        json,
+        criteriaEvaluations.where((e) => e.matchStatus == 'MATCH').length,
+        criteriaEvaluations.length,
+      ),
+      aiScreeningRecommendation: json['aiScreeningRecommendation'] as String?,
       skills: skillNames,
       skillItems: parsedSkillItems,
       portfolioMedia: (json['portfolioMedia'] as List<dynamic>?)
@@ -1480,11 +1587,7 @@ class RecruiterCandidateDetailDto {
                   CandidatePortfolioItemDto.fromJson(e as Map<String, dynamic>))
               .toList() ??
           [],
-      criteriaEvaluations: (json['criteriaEvaluations'] as List<dynamic>?)
-              ?.map((e) =>
-                  CandidateCriterionEvalDto.fromJson(e as Map<String, dynamic>))
-              .toList() ??
-          [],
+      criteriaEvaluations: criteriaEvaluations,
       workExperiences: (json['workExperiences'] as List<dynamic>?)
               ?.map((e) =>
                   CandidateWorkExperienceDto.fromJson(e as Map<String, dynamic>))
@@ -1497,6 +1600,9 @@ class RecruiterCandidateDetailDto {
           [],
       hasReview: parsedReview != null || (json['hasReview'] as bool? ?? false),
       review: parsedReview,
+      isReviewEligibleRaw: json['isReviewEligible'] as bool?,
+      reviewDeadlineUtc: json['reviewDeadlineUtc'] as String?,
+      canSubmitReviewRaw: json['canSubmitReview'] as bool?,
     );
   }
 }
@@ -1607,6 +1713,25 @@ class CandidateApplicationGroup {
   final String maxAppliedAtUtc;
 
   bool get isMultiShift => applications.length > 1;
+
+  double? get aiMatchPercentage => bestAiApplication?.aiMatchPercentage;
+
+  RecruiterCandidateItemDto? get bestAiApplication {
+    RecruiterCandidateItemDto? best;
+    var highest = double.negativeInfinity;
+    for (final application in applications) {
+      final score = application.aiMatchPercentage;
+      if (score == null) continue;
+      if (score > highest ||
+          (score == highest &&
+              best?.aiScreeningRecommendation == aiRequiredCriteriaNotMet &&
+              application.aiScreeningRecommendation != aiRequiredCriteriaNotMet)) {
+        highest = score;
+        best = application;
+      }
+    }
+    return best;
+  }
 
   const CandidateApplicationGroup({
     required this.groupKey,

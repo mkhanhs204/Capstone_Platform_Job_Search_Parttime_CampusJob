@@ -55,11 +55,17 @@ namespace CampusJob.Application.Features.Jobs.DTOs
 
         // Ai Screening
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
+        public decimal? AiMatchPercentage { get; init; }
+        public string? AiScreeningRecommendation { get; init; }
         public int MatchedCriteriaCount { get; init; }
         public int TotalCriteriaCount { get; init; }
         public IReadOnlyList<CandidateCriterionBadgeDto> CriteriaResults { get; init; } = Array.Empty<CandidateCriterionBadgeDto>();
 
         public bool HasReview { get; init; }
+        public bool IsRemote { get; init; }
+        public bool IsReviewEligible { get; init; }
+        public DateTime? ReviewDeadlineUtc { get; init; }
+        public bool CanSubmitReview { get; init; }
     }
 
     public record CandidateCriterionBadgeDto

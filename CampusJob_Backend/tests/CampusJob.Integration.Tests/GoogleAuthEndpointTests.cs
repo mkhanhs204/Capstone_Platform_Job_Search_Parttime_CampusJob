@@ -77,8 +77,13 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
     }
 
     private Task<HttpResponseMessage> LoginAsync() => _client.PostAsJsonAsync("/api/auth/google/login", new { idToken = "google-id-token" });
-    private Task<HttpResponseMessage> CompleteAsync(string ticket, string? password = null, bool terms = true, string? name = "Student Name")
-        => _client.PostAsJsonAsync("/api/auth/google/complete", new { ticket, password, agreeTerms = terms, fullName = name, accountType = "ADMIN" });
+    private Task<HttpResponseMessage> CompleteAsync(string ticket, string? password = null, bool terms = true,
+        string? name = "Student Name", string? username = "student.name", string? phoneNumber = "+84912345678",
+        string accountType = "JOBSEEKER", string? companyName = null)
+        => _client.PostAsJsonAsync("/api/auth/google/complete", new
+        {
+            ticket, password, agreeTerms = terms, fullName = name, username, phoneNumber, accountType, companyName
+        });
 
     private async Task<string> GetTicketAsync()
     {
@@ -256,9 +261,11 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, wrong.StatusCode);
         Assert.Equal(1, _store.FailedLogins);
         Assert.Null(user.GoogleSubject);
-        using var correct = await CompleteAsync(ticket, "correct-password");
+        using var correct = await CompleteAsync(ticket, "correct-password", accountType: "RECRUITER");
         Assert.Equal(HttpStatusCode.OK, correct.StatusCode);
         Assert.Equal(_store.Identity.Subject, user.GoogleSubject);
+        Assert.Equal("JOBSEEKER", user.Role.Name);
+        Assert.Empty(_store.Recruiters);
         Assert.Single(_store.Sessions);
         using var replay = await CompleteAsync(ticket, "correct-password");
         Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
@@ -322,11 +329,16 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         var ticket = await GetTicketAsync();
         using var noTerms = await CompleteAsync(ticket, terms: false);
         Assert.Equal(HttpStatusCode.BadRequest, noTerms.StatusCode);
+        using var privilegedRole = await CompleteAsync(ticket, accountType: "ADMIN");
+        Assert.Equal(HttpStatusCode.BadRequest, privilegedRole.StatusCode);
         Assert.Empty(_store.Users);
-        using var response = await CompleteAsync(ticket);
+        using var response = await CompleteAsync(ticket, name: " Student Name ", username: " student.name ");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var user = Assert.Single(_store.Users);
         Assert.Equal("JOBSEEKER", user.Role.Name);
+        Assert.Equal("Student Name", user.FullName);
+        Assert.Equal("student.name", user.Username);
+        Assert.Equal("0912345678", user.PhoneNumber);
         Assert.Equal(_store.Identity.Subject, user.GoogleSubject);
         Assert.Null(user.PasswordHash);
         Assert.Equal(AccountStatus.Active, user.AccountStatus);
@@ -338,6 +350,67 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         Assert.Single(_store.Sessions);
         using var replay = await CompleteAsync(ticket);
         Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+    }
+
+    [Fact]
+    public async Task GoogleRecruiterSignupCreatesRecruiterProfileAndQuota()
+    {
+        var ticket = await GetTicketAsync();
+        using var missingCompany = await CompleteAsync(ticket, accountType: "RECRUITER");
+        Assert.Equal(HttpStatusCode.BadRequest, missingCompany.StatusCode);
+        Assert.Empty(_store.Users);
+
+        using var response = await CompleteAsync(ticket, name: "Recruiter Contact", accountType: " recruiter ", companyName: " Campus Cafe ");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("RECRUITER", result.GetProperty("session").GetProperty("user").GetProperty("role").GetString());
+        var user = Assert.Single(_store.Users);
+        Assert.Equal("Recruiter Contact", user.FullName);
+        Assert.Equal("0912345678", user.PhoneNumber);
+        var (profile, quota) = Assert.Single(_store.Recruiters);
+        Assert.Equal(user.Id, profile.Id);
+        Assert.Equal("Campus Cafe", profile.CompanyName);
+        Assert.False(profile.IsVerified);
+        Assert.Equal(4326, profile.Location.SRID);
+        Assert.Equal(user.Id, quota.RecruiterId);
+        Assert.Equal(5, quota.NormalPostsRemaining);
+        Assert.Equal(3, quota.UrgentPostsRemaining);
+        Assert.Empty(_store.Profiles);
+    }
+
+    [Fact]
+    public async Task GoogleBrowserSignupRequiresUsernameAndPhoneEvenWithMobileClientType()
+    {
+        var ticket = await GetTicketAsync();
+        using var response = await _client.PostAsJsonAsync("/api/auth/google/complete",
+            new { ticket, fullName = "Student Name", agreeTerms = true, clientType = "MOBILE" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var errors = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("Errors");
+        Assert.True(errors.TryGetProperty("Username", out _));
+        Assert.True(errors.TryGetProperty("PhoneNumber", out _));
+        Assert.Empty(_store.Users);
+        Assert.Single(_store.Tickets);
+    }
+
+    [Fact]
+    public async Task GoogleSignupTicketCanBeRetriedAfterUsernameOrPhoneConflict()
+    {
+        var existing = _store.AddUser("taken.name", "other@gmail.com");
+        existing.PhoneNumber = "0912345678";
+        var ticket = await GetTicketAsync();
+
+        using var usernameConflict = await CompleteAsync(ticket, username: existing.Username);
+        Assert.Equal(HttpStatusCode.Conflict, usernameConflict.StatusCode);
+        Assert.Contains("1008", await usernameConflict.Content.ReadAsStringAsync());
+        using var phoneConflict = await CompleteAsync(ticket);
+        Assert.Equal(HttpStatusCode.Conflict, phoneConflict.StatusCode);
+        Assert.Contains("1017", await phoneConflict.Content.ReadAsStringAsync());
+        Assert.Single(_store.Users);
+
+        using var response = await CompleteAsync(ticket, phoneNumber: "0987654321");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, _store.Users.Count);
+        Assert.Single(_store.Profiles);
     }
 
     [Theory]
@@ -421,16 +494,21 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
             new { ticket, bindingToken = new string('A', 64), fullName = "Mobile Student", agreeTerms = true, clientType = "MOBILE" });
         Assert.Equal(HttpStatusCode.Unauthorized, stolenResponse.StatusCode);
 
-        // Correct bindingToken completes signup and returns mobile session
-        using var completeResponse = await _client.PostAsJsonAsync(
+        using var missingPhone = await _client.PostAsJsonAsync(
             "/api/auth/google/complete",
             new { ticket, bindingToken, fullName = "Mobile Student", agreeTerms = true, clientType = "MOBILE" });
+        Assert.Equal(HttpStatusCode.BadRequest, missingPhone.StatusCode);
+
+        using var completeResponse = await _client.PostAsJsonAsync(
+            "/api/auth/google/complete",
+            new { ticket, bindingToken, fullName = "Mobile Student", phoneNumber = "0912345678", agreeTerms = true, clientType = "MOBILE" });
         Assert.Equal(HttpStatusCode.OK, completeResponse.StatusCode);
         var completeJson = await completeResponse.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("AUTHENTICATED", completeJson.GetProperty("status").GetString());
         Assert.False(string.IsNullOrWhiteSpace(completeJson.GetProperty("session").GetProperty("refreshToken").GetString()));
         var created = Assert.Single(_store.Users);
         Assert.Equal(_store.Identity.Subject, created.GoogleSubject);
+        Assert.Equal("0912345678", created.PhoneNumber);
     }
 
     [Fact]
@@ -558,6 +636,7 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         public int OtpEmails;
         public List<User> Users = [];
         public List<JobSeeker> Profiles = [];
+        public List<(Recruiter Profile, RecruiterQuota Quota)> Recruiters = [];
         public List<AuthSessionData> Sessions = [];
         public ConcurrentDictionary<(string, string), GoogleSignInTicket> Tickets = new();
         private readonly ConcurrentDictionary<(string, string), byte> _challenges = new();
@@ -618,7 +697,11 @@ public sealed class GoogleAuthEndpointTests : IAsyncLifetime
         public Task<Role?> GetRoleByNameAsync(string role, CancellationToken cancellationToken = default) => Task.FromResult<Role?>(new Role { Id = 1, Name = role });
         public Task AddUserAsync(User user, CancellationToken cancellationToken = default) { Users.Add(user); return Task.CompletedTask; }
         public Task AddJobSeekerProfileAsync(JobSeeker profile, CancellationToken cancellationToken = default) { Profiles.Add(profile); return Task.CompletedTask; }
-        public Task AddRecruiterProfileAsync(Recruiter recruiter, RecruiterQuota quota, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task AddRecruiterProfileAsync(Recruiter recruiter, RecruiterQuota quota, CancellationToken cancellationToken = default)
+        {
+            Recruiters.Add((recruiter, quota));
+            return Task.CompletedTask;
+        }
         public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;

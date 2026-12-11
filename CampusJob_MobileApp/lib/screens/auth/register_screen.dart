@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/constants/api_endpoints.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
 import '../../providers/auth_provider.dart';
@@ -41,10 +42,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   void _openPolicyUrl(String slug) {
-    final apiUri = Uri.tryParse(ApiClient().dio.options.baseUrl);
-    final host =
-        (apiUri != null && apiUri.host.isNotEmpty) ? apiUri.host : 'localhost';
-    final url = 'http://$host:8443/#/info/$slug';
+    final webOrigin =
+        ApiEndpoints.resolveWebOrigin(ApiClient().dio.options.baseUrl);
+    final url = '$webOrigin/info/$slug';
     context.read<AuthProvider>().launchExternalUrl(url);
   }
 
@@ -261,7 +261,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _phoneController,
                         label: _accountType == 'RECRUITER'
                             ? 'Số điện thoại liên hệ *'
-                            : 'Số điện thoại',
+                            : 'Số điện thoại *',
                         hint: 'VD: 0912345678',
                         prefixIcon: Icons.phone_outlined,
                         keyboardType: TextInputType.phone,
@@ -269,11 +269,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           final cleaned = (v ?? '')
                               .trim()
                               .replaceAll(RegExp(r'[\s\-]'), '');
-                          if (_accountType == 'RECRUITER' && cleaned.isEmpty) {
-                            return 'Nhà tuyển dụng cần nhập số điện thoại liên hệ.';
+                          if (cleaned.isEmpty) {
+                            return 'Vui lòng nhập số điện thoại.';
                           }
-                          if (cleaned.isNotEmpty &&
-                              !RegExp(r'^(0|\+84)\d{9}$').hasMatch(cleaned)) {
+                          if (!RegExp(r'^(0|\+84)\d{9}$').hasMatch(cleaned)) {
                             return 'Số điện thoại không hợp lệ (10 chữ số, đầu 0 hoặc +84).';
                           }
                           return null;

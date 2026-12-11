@@ -77,7 +77,8 @@ public class GetMyScheduleHandler
             JobSeekerId: userId,
             AvailableGridSlots: gridSlotDtos,
             WeeklySchedule: weeklyDtos,
-            SpecificBusyDates: specificDateDtos
+            SpecificBusyDates: specificDateDtos,
+            HasConfiguredWeeklySchedule: weeklyRecords.Count > 0
         );
 
         return Result<JobSeekerScheduleOverviewDto>.Success(overview);

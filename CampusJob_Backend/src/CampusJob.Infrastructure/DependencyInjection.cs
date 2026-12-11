@@ -39,7 +39,7 @@ public static class DependencyInjection
         // Persistence
         var connectionString = configuration.GetConnectionString("MyCnn")
             ?? configuration.GetConnectionString("DefaultConnection")
-            ?? "Server=localhost;Port=3306;Database=campusjob;Uid=root;Pwd=sa123;Charset=utf8mb4;";
+            ?? throw new InvalidOperationException("Database connection string 'MyCnn' or 'DefaultConnection' is not configured.");
 
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
         {
@@ -55,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<IJobLocationAuditService, JobLocationAuditService>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<ICandidateScoringSettingsRepository, CandidateScoringSettingsRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
         services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
         services.AddScoped<IWorkExperienceEvidenceRepository, WorkExperienceEvidenceRepository>();

@@ -169,6 +169,8 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
     required double total,
     required Color color,
     required ValueChanged<double> onChanged,
+    String? helperText,
+    bool isWarning = false,
   }) {
     final pct = _pct(value, total);
     return Column(
@@ -202,6 +204,19 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
             onChanged(v);
           },
         ),
+        if (helperText != null) ...[
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text(
+              helperText,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: isWarning ? AppColors.warning : AppColors.textSecondary,
+                fontWeight: isWarning ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -347,7 +362,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                           ),
                           const SizedBox(height: 12),
 
-                          // Lương kỳ vọng tối thiểu
+                          // Mức lương mục tiêu theo giờ (Soft Matching)
                           SwitchListTile.adaptive(
                             contentPadding: EdgeInsets.zero,
                             value: _enableMinSalary,
@@ -356,7 +371,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                               _enableMinSalary = v;
                             }),
                             title: const Text(
-                              'Đặt mức lương tối thiểu (quy đổi giờ)',
+                              'Mức lương mục tiêu theo giờ',
                               style: TextStyle(
                                   fontWeight: FontWeight.w700, fontSize: 14),
                             ),
@@ -364,11 +379,19 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                               _enableMinSalary
                                   ? CurrencyFormatter.formatPerHour(
                                       _minSalarySlider.round())
-                                  : 'Không giới hạn mức lương tối thiểu',
+                                  : 'Không đặt mức lương mục tiêu',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w600,
                                 color: AppColors.primary,
                               ),
+                            ),
+                          ),
+                          const Text(
+                            'Dùng để chấm điểm mức độ phù hợp về lương — không loại cứng việc có lương thấp hơn; lương theo ca/ngày/tháng được quy đổi ước lượng sang VNĐ/giờ.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.4,
+                              color: AppColors.textSecondary,
                             ),
                           ),
                           if (_enableMinSalary)
@@ -385,6 +408,30 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                                   _minSalarySlider = val;
                                 });
                               },
+                            ),
+                          if (_enableMinSalary && _weightSalary <= 0)
+                            Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(top: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.warning.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: AppColors.warning.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: const Text(
+                                'Trọng số lương đang là 0.0 — mức lương mục tiêu tạm thời không được tính vào điểm gợi ý.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
                             ),
                           const SizedBox(height: 16),
 
@@ -474,6 +521,12 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                                   value: _weightSalary,
                                   total: totalWeight,
                                   color: AppColors.secondary,
+                                  helperText: _weightSalary <= 0
+                                      ? 'Trọng số 0.0 — tiêu chí lương đang tắt, không tính vào điểm gợi ý.'
+                                      : (_enableMinSalary
+                                          ? 'Mục tiêu: ${CurrencyFormatter.formatPerHour(_minSalarySlider.round())}'
+                                          : 'Mọi mức lương'),
+                                  isWarning: _weightSalary <= 0,
                                   onChanged: (v) =>
                                       setState(() => _weightSalary = v),
                                 ),
@@ -486,7 +539,7 @@ class _PreferencesScreenState extends State<PreferencesScreen> {
                                       setState(() => _weightCategory = v),
                                 ),
                                 _buildWeightSlider(
-                                  label: 'Khớp lịch rảnh',
+                                  label: 'Khớp lịch nhận việc',
                                   value: _weightSchedule,
                                   total: totalWeight,
                                   color: AppColors.success,

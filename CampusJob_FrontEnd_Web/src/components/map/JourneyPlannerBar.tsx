@@ -528,7 +528,7 @@ export function JourneyPlannerBar({
                       return (
                         <a
                           key={r.jobId}
-                          href={`#/job/${r.jobId}`}
+                          href={`/job/${r.jobId}`}
                           className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[10px] font-bold transition hover:opacity-85 ${meta.badgeClass}`}
                           title={`${r.title} — ${r.summaryReason}`}
                         >

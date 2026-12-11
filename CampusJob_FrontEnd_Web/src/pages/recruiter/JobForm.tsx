@@ -1,8 +1,9 @@
 import { useEffect, useState, useRef } from "react"
+import { navigate } from "../../routing"
 import { RecruiterShell } from "../../components/recruiter"
 import { useAutoDismiss } from "../../utils/recruiterHelpers"
 import { Card, areaCls } from "../../components/seeker"
-import { Button, Field } from "../../components/ui"
+import { Button, Field, Select } from "../../components/ui"
 import { TimeInput24h } from "../../components/TimeInput24h"
 import LocationPickerModal from "../../components/LocationPickerModal"
 import CoverImageCropModal from "../../components/CoverImageCropModal"
@@ -114,6 +115,7 @@ export default function JobForm({ id }: { id?: number }) {
   const [loading, setLoading] = useState(Boolean(id))
   const [submitting, setSubmitting] = useState(false)
   const [confirmPublishModal, setConfirmPublishModal] = useState(false)
+  const [contactRequiredByApi, setContactRequiredByApi] = useState(false)
   const [existingJob, setExistingJob] = useState<RecruiterJobDetailDto | null>(null)
   const [activeStep, setActiveStep] = useState<"INFO" | "SCHEDULE" | "CRITERIA">("INFO")
 
@@ -682,6 +684,17 @@ export default function JobForm({ id }: { id?: number }) {
     )
   )
   const normStatus = existingJob ? normalizeJobStatus(existingJob.status) : null
+  const missingProfileFields: string[] = []
+  if (r.companyProfileLoaded) {
+    if (!r.company.name?.trim()) missingProfileFields.push("Tên đơn vị / người đại diện")
+    if (!r.company.address?.trim()) missingProfileFields.push("Địa chỉ làm việc")
+    if (!r.company.hasContactMethod && !r.company.contactPhone?.trim() && !r.company.contactEmail?.trim()) {
+      missingProfileFields.push("Phương thức liên lạc (SĐT hoặc Email)")
+    }
+    if (!r.company.desc?.trim()) missingProfileFields.push("Giới thiệu & nhu cầu công việc")
+  }
+  const needsContactMethod = (!id || normStatus === "Draft") &&
+    (contactRequiredByApi || (r.companyProfileLoaded && missingProfileFields.length > 0))
   const isExistingDraft = normStatus === "Draft"
   const isExistingOpenJob = normStatus === "Open"
   const isExistingExpired = Boolean(
@@ -703,7 +716,49 @@ export default function JobForm({ id }: { id?: number }) {
   const isFormReadOnly = isExistingClosedOrExpired || isLockedByApplications || isModerationRejected
   const isCoreTermsLocked = isFormReadOnly || isRestrictedChangesRequested
 
-  useUnsavedChangesGuard(!loading && !submitting && !isFormReadOnly && Boolean(title.trim() || desc.trim()))
+  const originalDraft = useRef<{ jobId: number | undefined; snapshot: string } | null>(null)
+  const draftSnapshot = JSON.stringify({
+    title,
+    categoryId: id || categoryId !== (categoriesList[0]?.id ?? 1) ? categoryId : null,
+    address,
+    latitude,
+    longitude,
+    locationOrigin,
+    isGeocodeFallback,
+    salary,
+    salaryType,
+    urgent,
+    desc,
+    req,
+    coverChanged: Boolean(coverFile) || coverRemoved,
+    deadlineDate,
+    deadlineTime,
+    scheduleMode,
+    shifts,
+    recurringShifts,
+    projectVacancies,
+    projectDeadlineDate,
+    projectDeadlineTime,
+    isRemote,
+    criteria,
+    newShift: [newShiftDate, newShiftStart, newShiftEnd, newShiftVacancies],
+    newRecurringShift: [newRecurName, newRecurDays, newRecurStart, newRecurEnd, newRecurStartDate, newRecurEndDate, newRecurVacancies],
+    newCriterion: [newCritName, newCritValue, newCritRequired],
+  })
+
+  useEffect(() => {
+    if (loading) {
+      originalDraft.current = null
+    } else if (originalDraft.current === null || originalDraft.current.jobId !== id) {
+      originalDraft.current = { jobId: id, snapshot: draftSnapshot }
+    }
+  }, [draftSnapshot, id, loading])
+
+  useUnsavedChangesGuard(
+    !loading && !submitting && !isFormReadOnly &&
+    originalDraft.current !== null && originalDraft.current.jobId === id &&
+    originalDraft.current.snapshot !== draftSnapshot,
+  )
   const totalVacancies =
     scheduleMode === "SPECIFIC"
       ? shifts.reduce((acc, s) => acc + s.vacancies, 0)
@@ -1480,6 +1535,7 @@ export default function JobForm({ id }: { id?: number }) {
   }
 
   const submit = async (publish: boolean, skipPublishConfirm = false) => {
+    if (publish && needsContactMethod) return
     if (submitting) return
     const n: Record<string, string> = {}
     const titleErr = validateTitleField(title)
@@ -1697,7 +1753,7 @@ export default function JobForm({ id }: { id?: number }) {
         if (publish && isExistingDraft) {
           void ractions.fetchQuota()
         }
-        window.location.hash = `#/r/job/${id}`
+        navigate(`/r/job/${id}`, false, { skipUnsavedConfirmation: true })
       } else {
         const hasPendingCoverImage = publish && Boolean(coverFile)
         const created: any = await recruitersApi.createJob({
@@ -1719,7 +1775,7 @@ export default function JobForm({ id }: { id?: number }) {
             moderationSummary = uploaded?.moderationSummary
           } catch (uploadErr) {
             setMsg(`Tin tuyển dụng đã được tạo và đang tạm giữ kiểm duyệt, nhưng tải ảnh bìa thất bại: ${getErrorMessage(uploadErr)}`)
-            window.location.hash = `#/r/edit/${created.jobId}`
+            navigate(`/r/edit/${created.jobId}`, false, { skipUnsavedConfirmation: true })
             return
           }
         }
@@ -1740,11 +1796,17 @@ export default function JobForm({ id }: { id?: number }) {
         } catch {
           // ignore storage access issues
         }
-        window.location.hash = "#/r/jobs"
+        navigate("/r/jobs", false, { skipUnsavedConfirmation: true })
       }
     } catch (e) {
       const error = getErrorMessage(e)
-      const field = getProjectDeadlineEditErrorField((e as any)?.response?.data?.code ?? (e as any)?.response?.data?.Code)
+      const code = (e as any)?.response?.data?.code ?? (e as any)?.response?.data?.Code
+      if (Number(code) === 4026 || Number(code) === 4027) {
+        setContactRequiredByApi(true)
+        formRef.current?.scrollIntoView({ block: "start" })
+        return
+      }
+      const field = getProjectDeadlineEditErrorField(code)
       const deadlineErrors = id && scheduleMode === "DEADLINE" ? getProjectDeadlineValidationErrors(getValidationErrors(e)) : {}
       if (field) deadlineErrors[field] = error
       if (Object.keys(deadlineErrors).length > 0) {
@@ -1765,6 +1827,84 @@ export default function JobForm({ id }: { id?: number }) {
     )
   }
 
+  if (!id && r.companyProfileLoaded && missingProfileFields.length > 0) {
+    const profileChecklist = [
+      { label: "Tên đơn vị / người đại diện", ok: Boolean(r.company.name?.trim()) },
+      { label: "Địa chỉ làm việc", ok: Boolean(r.company.address?.trim()) },
+      {
+        label: "Phương thức liên lạc (SĐT hoặc Email)",
+        ok: Boolean(r.company.hasContactMethod || r.company.contactPhone?.trim() || r.company.contactEmail?.trim()),
+      },
+      { label: "Giới thiệu & nhu cầu công việc", ok: Boolean(r.company.desc?.trim()) },
+    ]
+    return (
+      <RecruiterShell
+        active="new"
+        title="Đăng tin tuyển dụng mới"
+        intro="Hoàn thiện hồ sơ nhà tuyển dụng trước khi đăng tin để ứng viên nắm rõ thông tin đơn vị và liên hệ sau khi chốt ca."
+        action={
+          <a
+            href="/r/jobs"
+            className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-sm shrink-0"
+          >
+            ← Danh sách tin
+          </a>
+        }
+      >
+        <div
+          role="alert"
+          className="mx-auto max-w-2xl rounded-3xl border-2 border-amber-200 bg-white p-8 shadow-sm space-y-6"
+        >
+          <div className="space-y-2 text-center">
+            <span className="inline-flex items-center rounded-full bg-amber-100 px-3.5 py-1 text-xs font-extrabold text-amber-900">
+              ⚠️ Yêu cầu bắt buộc trước khi đăng tin
+            </span>
+            <h2 className="font-display text-2xl font-extrabold text-navy">
+              Bắt buộc cập nhật hồ sơ nhà tuyển dụng mới có thể đăng tin
+            </h2>
+            <p className="text-sm text-ink-soft leading-relaxed">
+              Vui lòng điền đầy đủ thông tin công khai trong <b>Hồ sơ nhà tuyển dụng</b>. Sau khi lưu hồ sơ, bạn có thể tạo và đăng tin tuyển dụng ngay lập tức.
+            </p>
+          </div>
+
+          <ul className="space-y-2.5 rounded-2xl border border-rule bg-snow/70 p-5 text-sm">
+            {profileChecklist.map((item) => (
+              <li key={item.label} className="flex items-center justify-between gap-3">
+                <span className={item.ok ? "font-medium text-ink" : "font-bold text-amber-950"}>
+                  {item.label}
+                </span>
+                <span
+                  className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                    item.ok
+                      ? "bg-emerald-100 text-emerald-800"
+                      : "bg-amber-100 text-amber-900"
+                  }`}
+                >
+                  {item.ok ? "✓ Đã cập nhật" : "! Chưa cập nhật"}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+            <a
+              href="/r/company"
+              className="inline-flex items-center gap-2 rounded-full bg-brand px-6 py-3 text-sm font-bold text-white shadow-md transition hover:bg-brand-dark"
+            >
+              Cập nhật hồ sơ nhà tuyển dụng ngay →
+            </a>
+            <a
+              href="/r/jobs"
+              className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-5 py-3 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors"
+            >
+              Quay lại
+            </a>
+          </div>
+        </div>
+      </RecruiterShell>
+    )
+  }
+
   return (
     <RecruiterShell
       active={id ? "jobs" : "new"}
@@ -1778,7 +1918,7 @@ export default function JobForm({ id }: { id?: number }) {
             className="hidden md:block h-32 lg:h-36 w-auto object-contain select-none"
           />
           <a
-            href={id ? `#/r/job/${id}` : "#/r/jobs"}
+            href={id ? `/r/job/${id}` : "/r/jobs"}
             className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-4 py-2 text-sm font-semibold text-navy hover:border-brand hover:text-brand transition-colors shadow-sm shrink-0"
           >
             {id ? "← Quay lại chi tiết tin" : "← Danh sách tin"}
@@ -1794,6 +1934,18 @@ export default function JobForm({ id }: { id?: number }) {
         }}
         className="space-y-6"
       >
+        {needsContactMethod && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm">
+            <p className="text-amber-900">
+              {missingProfileFields.length > 0
+                ? `Vui lòng cập nhật đầy đủ hồ sơ nhà tuyển dụng trước khi đăng tin (${missingProfileFields.join(", ")}).`
+                : "Vui lòng cập nhật đầy đủ hồ sơ nhà tuyển dụng (địa chỉ, phương thức liên lạc và phần giới thiệu) trước khi đăng tin."}
+            </p>
+            <a href="/r/company?section=contact" className="font-semibold text-brand underline underline-offset-4">
+              Cập nhật hồ sơ nhà tuyển dụng
+            </a>
+          </div>
+        )}
         {msg && (
           <div
             ref={msgRef}
@@ -1858,7 +2010,7 @@ export default function JobForm({ id }: { id?: number }) {
             </p>
             <div className="pt-1">
               <a
-                href={`#/r/job/${id}`}
+                href={`/r/job/${id}`}
                 className="inline-flex items-center gap-1 font-bold text-brand hover:underline"
               >
                 ← Quay lại trang chi tiết tin tuyển dụng
@@ -2198,43 +2350,30 @@ export default function JobForm({ id }: { id?: number }) {
                     )}
                   </div>
 
-                  <div className="grid gap-4 pt-4 sm:grid-cols-2">
+                  <div className="grid gap-4 pt-4 sm:grid-cols-2 [&_:is(input,select)]:block [&_:is(input,select)]:h-13">
                     <div className="min-w-0">
-                    <Field
-                      label="Tiêu đề công việc *"
-                      placeholder="Nhập tiêu đề công việc..."
-                      maxLength={150}
-                      value={title}
-                      onChange={(e) => {
-                        const val = e.target.value
-                        setTitle(val)
-                        if (err.title) setFieldError("title", validateTitleField(val))
-                      }}
-                      onBlur={() => setFieldError("title", validateTitleField(title))}
-                      error={err.title}
-                    />
+                      <Field
+                        label="Tiêu đề công việc *"
+                        placeholder="Nhập tiêu đề công việc..."
+                        maxLength={150}
+                        value={title}
+                        onChange={(e) => {
+                          const val = e.target.value
+                          setTitle(val)
+                          if (err.title) setFieldError("title", validateTitleField(val))
+                        }}
+                        onBlur={() => setFieldError("title", validateTitleField(title))}
+                        error={err.title}
+                      />
                     </div>
 
-                    <div className="min-w-0">
-                      <label className="block">
-                        <span className="mb-1.5 flex items-center justify-between gap-2 text-sm font-semibold text-navy">
-                          <span className="truncate">Ngành nghề tuyển dụng *</span>
-                          <span className="pointer-events-none shrink-0 -my-3">
-                            <CategorySticker
-                              categoryName={
-                                categoriesList.find((c) => c.id === categoryId)?.name ||
-                                defaultCategories[categoryId - 1] ||
-                                ""
-                              }
-                            />
-                          </span>
-                        </span>
-                        <select
-                          value={categoryId}
-                          disabled={isRestrictedChangesRequested}
-                          onChange={(e) => setCategoryId(Number(e.target.value))}
-                          className={`${areaCls} h-[46px] w-full max-w-full min-w-0 truncate whitespace-nowrap disabled:opacity-60 disabled:cursor-not-allowed`}
-                        >
+                    <div className="relative min-w-0 [&_select]:truncate sm:[&_label]:truncate sm:[&_label]:pr-12">
+                      <Select
+                        label="Ngành nghề tuyển dụng *"
+                        value={categoryId}
+                        disabled={isRestrictedChangesRequested}
+                        onChange={(e) => setCategoryId(Number(e.target.value))}
+                      >
                         {categoriesList.length > 0
                           ? categoriesList.map((c) => (
                               <option key={c.id} value={c.id}>
@@ -2246,8 +2385,16 @@ export default function JobForm({ id }: { id?: number }) {
                                 {c}
                               </option>
                             ))}
-                      </select>
-                    </label>
+                      </Select>
+                      <div className="pointer-events-none absolute -top-2 right-1" aria-hidden="true">
+                        <CategorySticker
+                          categoryName={
+                            categoriesList.find((c) => c.id === categoryId)?.name ||
+                            defaultCategories[categoryId - 1] ||
+                            ""
+                          }
+                        />
+                      </div>
                     </div>
                   </div>
 
@@ -3828,7 +3975,7 @@ export default function JobForm({ id }: { id?: number }) {
                         Hạn ngạch khả dụng
                       </span>
                       <a
-                        href="#/r/packages"
+                        href="/r/packages"
                         className="text-xs font-semibold text-brand hover:underline"
                       >
                         + Mua thêm
@@ -4026,7 +4173,7 @@ export default function JobForm({ id }: { id?: number }) {
                 <div className="space-y-2 pt-2">
                   <Button
                     type="submit"
-                    disabled={submitting || isFormReadOnly}
+                    disabled={submitting || isFormReadOnly || needsContactMethod}
                     className="w-full !py-2.5 text-sm font-bold shadow-md hover:shadow-lg transition"
                   >
                     {submitting
@@ -4060,7 +4207,7 @@ export default function JobForm({ id }: { id?: number }) {
 
                   <div className="text-center pt-1">
                     <a
-                      href={id ? `#/r/job/${id}` : "#/r/jobs"}
+                      href={id ? `/r/job/${id}` : "/r/jobs"}
                       className="text-xs text-ink-soft hover:text-navy hover:underline transition"
                     >
                       Hủy bỏ
@@ -4098,7 +4245,7 @@ export default function JobForm({ id }: { id?: number }) {
               )}
               <Button
                 type="submit"
-                disabled={submitting || isFormReadOnly}
+                disabled={submitting || isFormReadOnly || needsContactMethod}
                 className="!py-2 !px-4 text-xs font-bold shadow-sm"
               >
                 {submitting

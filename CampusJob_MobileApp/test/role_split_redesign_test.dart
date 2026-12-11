@@ -887,9 +887,12 @@ void main() {
       expect(requestedStatuses.contains('OPEN'), isTrue);
     });
 
-    testWidgets('RecruiterCandidatesScreen uses styled PopupMenu dropdown filter',
+    testWidgets('RecruiterCandidatesScreen ranks by AI fit and keeps status filters',
         (tester) async {
+      await tester.binding.setSurfaceSize(const Size(800, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final requestedStatuses = <String?>[];
+      final requestedSorts = <String?>[];
       final dio = Dio(BaseOptions(baseUrl: 'http://localhost:5042/api'));
       dio.httpClientAdapter = _StubAdapter((options) {
         if (options.path.endsWith('/jobs/my-jobs')) {
@@ -918,7 +921,10 @@ void main() {
             },
           );
         }
-        requestedStatuses.add(options.queryParameters['status']?.toString());
+        if (options.path.endsWith('/candidates')) {
+          requestedStatuses.add(options.queryParameters['status']?.toString());
+          requestedSorts.add(options.queryParameters['sortBy']?.toString());
+        }
         return ResponseBody.fromString(
           jsonEncode({
             'items': [
@@ -930,7 +936,33 @@ void main() {
                 'jobType': 'SpecificShift',
                 'status': 'PENDING',
                 'appliedAtUtc': '2026-11-16T08:00:00Z',
-              }
+                'aiMatchPercentage': 97.77,
+                'totalCriteriaCount': 1,
+                'matchedCriteriaCount': 1,
+              },
+              {
+                'applicationId': 902,
+                'jobId': 50,
+                'jobSeekerId': 'js-2',
+                'fullName': 'Nguyễn Văn B',
+                'jobType': 'SpecificShift',
+                'status': 'PENDING',
+                'appliedAtUtc': '2026-11-16T07:00:00Z',
+                'aiMatchPercentage': 97.78,
+                'totalCriteriaCount': 1,
+                'matchedCriteriaCount': 1,
+              },
+              {
+                'applicationId': 903,
+                'jobId': 50,
+                'jobSeekerId': 'js-3',
+                'fullName': 'Nguyễn Văn C',
+                'jobType': 'SpecificShift',
+                'status': 'PENDING',
+                'appliedAtUtc': '2026-11-16T09:00:00Z',
+                'aiMatchPercentage': 0,
+                'aiScreeningRecommendation': 'REQUIRED_CRITERIA_NOT_MET',
+              },
             ],
           }),
           200,
@@ -956,6 +988,18 @@ void main() {
       await tester.pump(const Duration(milliseconds: 250));
 
       expect(find.text('Nguyễn Văn A'), findsOneWidget);
+      expect(requestedSorts, ['AI_SCORE']);
+      final higherScore = find.text('AI phù hợp 97,78%');
+      final lowerScore = find.text('AI phù hợp 97,77%');
+      expect(higherScore, findsOneWidget);
+      expect(lowerScore, findsOneWidget);
+      final notSuitable = find.text('Không phù hợp');
+      expect(notSuitable, findsOneWidget);
+      expect(find.text('AI phù hợp 0%'), findsNothing);
+      expect(tester.getTopLeft(higherScore).dy,
+          lessThan(tester.getTopLeft(lowerScore).dy));
+      expect(tester.getTopLeft(lowerScore).dy,
+          lessThan(tester.getTopLeft(notSuitable).dy));
       expect(
         find.byKey(const Key('recruiter_candidate_status_dropdown')),
         findsOneWidget,
@@ -1294,6 +1338,9 @@ void main() {
         );
       });
 
+      await tester.binding.setSurfaceSize(const Size(800, 1000));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
       final rec = RecruiterProvider(dio: dio);
       await tester.pumpWidget(
         ChangeNotifierProvider<RecruiterProvider>.value(
@@ -1308,6 +1355,7 @@ void main() {
       expect(find.text('Sửa & Gửi duyệt lại'), findsOneWidget);
 
       await tester.ensureVisible(find.byKey(const Key('edit_job_button_50')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('edit_job_button_50')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
@@ -1327,6 +1375,7 @@ void main() {
       await tester.ensureVisible(
         find.byKey(const Key('submit_job_form_button')),
       );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('submit_job_form_button')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));

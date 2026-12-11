@@ -448,7 +448,7 @@ test("legacy admin bookmarks resolve to clean paths and preserve query values", 
     ["http://app/#/a", "/admin"], ["http://app/#/a/users", "/admin/users"],
     ["http://app/#/admin/logs?search=test/", "/admin/logs?search=test/"],
     ["http://app/admin/users/", "/admin/users"], ["http://app/admin?range=7", "/admin?range=7"],
-    ["http://app/#/applications", "/#/applications"], ["http://app/admin/users#/login", "/#/login"],
+    ["http://app/#/applications", "/applications"], ["http://app/admin/users#/login", "/login"],
   ]
   for (const [input, expected] of cases) assert.equal(canonicalAppUrl(new URL(input)), expected)
   const parsed = parseAppLocation(new URL("http://app/admin/users?search=a%3Fb"))
@@ -473,8 +473,8 @@ test("legacy manager bookmarks resolve to clean paths and preserve query values"
     ["http://app/#/manager/reports/?search=test/", "/manager/reports?search=test/"],
     ["http://app/manager/jobs/", "/manager/jobs"],
     ["http://app/manager?range=7", "/manager?range=7"],
-    ["http://app/#/me", "/#/me"],
-    ["http://app/manager/jobs#/login", "/#/login"],
+    ["http://app/#/me", "/me"],
+    ["http://app/manager/jobs#/login", "/login"],
   ]
   for (const [input, expected] of cases) assert.equal(canonicalAppUrl(new URL(input)), expected)
   const parsed = parseAppLocation(new URL("http://app/manager/jobs?q=a%3Fb"))
@@ -489,7 +489,7 @@ test("manager login returns to an allowed subpage and rejects unsafe destination
   assert.equal(managerLoginDestination("m/jobs"), "/manager/jobs")
   assert.equal(managerLoginDestination("manager/reports?status=OPEN"), "/manager/reports?status=OPEN")
   for (const target of [null, "https://evil.invalid", "//evil.invalid", "manager/../r", "manager/jobs#bad", "manager\\jobs", "managers", "manager/unknown"])
-    assert.equal(managerLoginDestination(target), "/#/home")
+    assert.equal(managerLoginDestination(target), "/home")
 })
 
 test("AI policy validation rejects missing values, invalid enums and invalid thresholds", () => {

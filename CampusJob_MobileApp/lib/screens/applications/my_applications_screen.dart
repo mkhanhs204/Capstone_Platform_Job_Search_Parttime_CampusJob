@@ -7,6 +7,7 @@ import '../../providers/application_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/status_badge.dart';
 import '../jobs/saved_jobs_screen.dart';
 import 'application_detail_screen.dart';
@@ -278,6 +279,12 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                                                     ),
                                                 ],
                                               ),
+                                              if (app.recruiterContact != null) ...[
+                                                const SizedBox(height: 12),
+                                                RecruiterContactActions(
+                                                  contact: app.recruiterContact!,
+                                                ),
+                                              ],
                                             ],
                                           ),
                                         ),

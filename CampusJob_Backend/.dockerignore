@@ -12,5 +12,7 @@
 **/Dockerfile*
 **/docker-compose*
 **/.env
+**/.env.*
+**/*.local.json
 **/README.md
 **/docs

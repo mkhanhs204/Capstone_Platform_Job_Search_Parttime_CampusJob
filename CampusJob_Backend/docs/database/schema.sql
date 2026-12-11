@@ -136,6 +136,10 @@ CREATE TABLE recruiter (
 
    website_url VARCHAR(500) NULL,
 
+   contact_phone VARCHAR(30) NULL,
+
+   contact_email VARCHAR(150) NULL,
+
    is_verified BOOLEAN NOT NULL DEFAULT FALSE,
 
    employer_type ENUM('INDIVIDUAL','HOUSEHOLD_STORE','ENTERPRISE') NULL,
@@ -621,6 +625,20 @@ CREATE TABLE ai_screening_tasks (
     CONSTRAINT chk_ai_task_retry CHECK (retry_count >= 0)  
 ) ENGINE=InnoDB;
 
+CREATE TABLE candidate_scoring_settings (
+    id INT NOT NULL PRIMARY KEY,
+    required_weight INT NOT NULL,
+    preferred_weight INT NOT NULL,
+    priority_review_threshold INT NOT NULL,
+    enforce_required_criteria BOOLEAN NOT NULL,
+    general_criterion_pass_threshold INT NOT NULL DEFAULT 60,
+    CONSTRAINT chk_candidate_scoring_singleton CHECK (id = 1)
+) ENGINE=InnoDB;
+
+INSERT INTO candidate_scoring_settings
+    (id, required_weight, preferred_weight, priority_review_threshold, enforce_required_criteria, general_criterion_pass_threshold)
+VALUES (1, 2, 1, 70, TRUE, 60);
+
 CREATE TABLE application_criteria_results (
 
    id BIGINT AUTO_INCREMENT PRIMARY KEY,
@@ -630,6 +648,8 @@ CREATE TABLE application_criteria_results (
    criterion_id BIGINT NOT NULL,
 
    match_status ENUM('MATCH', 'NO_MATCH', 'UNKNOWN') NOT NULL COMMENT 'Kết quả AI đánh giá',
+
+   match_percentage DECIMAL(5,2) NULL COMMENT 'Điểm phù hợp theo tiêu chí (0–100)',
 
    ai_reason VARCHAR(1000) NULL,
 

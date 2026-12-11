@@ -5,6 +5,15 @@ using CampusJob.Application.Features.Offers.DTOs;
 
 namespace CampusJob.Application.Abstractions.Persistence;
 
+public enum RecruiterCandidateSort
+{
+    AiScore,
+    Newest,
+    Oldest,
+    Rating,
+    Completed
+}
+
 public interface IApplicationRepository
 {
     Task<Job?> GetForApplicationUpdateAsync(long id, CancellationToken cancellationToken = default) => throw new NotImplementedException();
@@ -51,6 +60,22 @@ public interface IApplicationRepository
         GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria, aiScreeningStatus, pageNumber, pageSize, cancellationToken);
     Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword, IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus, int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId, IReadOnlyCollection<long>? requiredCriterionIds) =>
         GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria, aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId);
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword,
+        IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus,
+        int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId,
+        IReadOnlyCollection<long>? requiredCriterionIds, RecruiterCandidateSort sort,
+        CandidateScoringSettings? scoringSettings = null) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
+            aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds);
+    Task<(IReadOnlyList<Domain.Entities.Application> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+        long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword,
+        IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus,
+        int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId,
+        IReadOnlyCollection<long>? requiredCriterionIds, RecruiterCandidateSort sort,
+        CandidateScoringSettings? scoringSettings, IReadOnlyCollection<long> generalCriterionIds) =>
+        GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
+            aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds, sort, scoringSettings);
     Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds,CancellationToken cancellationToken = default);
     Task<Domain.Entities.Application?> GetCandidateApplicationDetailAsync(long jobId, long applicationId, CancellationToken cancellationToken = default);
     Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId,long applicationId,CancellationToken cancellationToken = default) => throw new NotImplementedException();

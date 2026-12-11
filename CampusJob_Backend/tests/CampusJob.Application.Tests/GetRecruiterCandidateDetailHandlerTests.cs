@@ -15,6 +15,7 @@ public class GetRecruiterCandidateDetailHandlerTests
     private readonly FakeCurrentUser _currentUser = new();
     private readonly FakeJobRepository _jobRepo = new();
     private readonly FakeApplicationRepository _appRepo = new();
+    private readonly CandidateScoringSettingsRepositoryStub _scoringSettingsRepository = new();
 
     [Theory]
     [InlineData(JobType.RecurringParttime)]
@@ -66,7 +67,7 @@ public class GetRecruiterCandidateDetailHandlerTests
 
     private GetRecruiterCandidateDetailHandler CreateHandler()
     {
-        return new GetRecruiterCandidateDetailHandler(_currentUser, _jobRepo, _appRepo);
+        return new GetRecruiterCandidateDetailHandler(_currentUser, _jobRepo, _appRepo, _scoringSettingsRepository);
     }
 
     private static Job CreateSampleJob(string recruiterId = "recruiter_test_1", long jobId = 100)
@@ -395,10 +396,15 @@ public class GetRecruiterCandidateDetailHandlerTests
 
         // Đánh giá AI: COMPLETED và kết quả outer-join 2 tiêu chí
         Assert.Equal("COMPLETED", dto.AiScreeningStatus);
+        Assert.Equal(66.67m, dto.AiMatchPercentage);
+        Assert.Equal("REVIEW", dto.AiScreeningRecommendation);
         Assert.Equal(2, dto.CriteriaEvaluations.Count);
         Assert.Equal(CriteriaMatchStatus.Match, dto.CriteriaEvaluations[0].MatchStatus);
+        Assert.Equal(100m, dto.CriteriaEvaluations[0].MatchPercentage);
+        Assert.Equal(66.67m, dto.CriteriaEvaluations[0].WeightPercentage);
         Assert.Equal("TOEIC 750", dto.CriteriaEvaluations[0].AiReason);
         Assert.Equal(CriteriaMatchStatus.NoMatch, dto.CriteriaEvaluations[1].MatchStatus);
+        Assert.Equal(33.33m, dto.CriteriaEvaluations[1].WeightPercentage);
 
         // Review
         Assert.NotNull(dto.Review);
@@ -449,6 +455,38 @@ public class GetRecruiterCandidateDetailHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal("NOT_REQUIRED", result.Value.AiScreeningStatus);
         Assert.Empty(result.Value.CriteriaEvaluations);
+    }
+
+    [Theory]
+    [InlineData("Kinh nghiệm", 50, CriteriaMatchStatus.NoMatch, CriteriaMatchStatus.Match)]
+    [InlineData("Tiếng Anh", 50, CriteriaMatchStatus.NoMatch, CriteriaMatchStatus.NoMatch)]
+    [InlineData("Kinh nghiệm", 0, CriteriaMatchStatus.Unknown, CriteriaMatchStatus.Unknown)]
+    [InlineData("Kinh nghiệm", null, CriteriaMatchStatus.NoMatch, CriteriaMatchStatus.NoMatch)]
+    public async Task HandleAsync_UsesCurrentThresholdForRatedGeneralCriteria(
+        string criterionName, int? score, CriteriaMatchStatus storedStatus, CriteriaMatchStatus effectiveStatus)
+    {
+        var app = CreateSampleApplication();
+        app.Job!.JobCandidateCriteria =
+        [
+            new() { Id = 1, JobId = app.JobId, CriterionName = criterionName, IsRequired = true }
+        ];
+        app.AiScreeningTask = new AiScreeningTask { Status = AiScreeningTaskStatus.Completed };
+        var stored = new ApplicationCriteriaResult
+        {
+            CriterionId = 1, MatchStatus = storedStatus, MatchPercentage = score
+        };
+        app.ApplicationCriteriaResults = [stored];
+        _jobRepo.JobToReturn = app.Job;
+        _appRepo.CandidateDetailToReturn = app;
+        _scoringSettingsRepository.Settings = new(GeneralCriterionPassThreshold: 10);
+
+        var result = await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(app.JobId, app.Id));
+
+        var criterion = Assert.Single(result.Value.CriteriaEvaluations);
+        Assert.Equal(effectiveStatus, criterion.MatchStatus);
+        Assert.Equal((decimal)(score ?? 0), criterion.MatchPercentage);
+        Assert.Equal(storedStatus, stored.MatchStatus);
+        Assert.Equal((decimal?)score, stored.MatchPercentage);
     }
 
     [Fact]

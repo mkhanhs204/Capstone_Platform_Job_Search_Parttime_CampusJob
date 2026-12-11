@@ -448,42 +448,113 @@ class ProfileSkillDto {
   }
 }
 
+class SeekerReviewsSummaryDto {
+  final double? averageRating;
+  final int totalReviewsCount;
+  final bool isEligibleForAiScreening;
+  final int completedCountAllTime;
+  final int noShowCountLast12Months;
+  final int visibleCount;
+  final int disputedCount;
+  final int hiddenCount;
+
+  const SeekerReviewsSummaryDto({
+    this.averageRating,
+    this.totalReviewsCount = 0,
+    this.isEligibleForAiScreening = false,
+    this.completedCountAllTime = 0,
+    this.noShowCountLast12Months = 0,
+    this.visibleCount = 0,
+    this.disputedCount = 0,
+    this.hiddenCount = 0,
+  });
+
+  factory SeekerReviewsSummaryDto.fromJson(Map<String, dynamic> json) {
+    return SeekerReviewsSummaryDto(
+      averageRating: (json['averageRating'] as num?)?.toDouble(),
+      totalReviewsCount: (json['totalReviewsCount'] as num?)?.toInt() ?? 0,
+      isEligibleForAiScreening: json['isEligibleForAiScreening'] as bool? ?? false,
+      completedCountAllTime: (json['completedCountAllTime'] as num?)?.toInt() ?? 0,
+      noShowCountLast12Months: (json['noShowCountLast12Months'] as num?)?.toInt() ?? 0,
+      visibleCount: (json['visibleCount'] as num?)?.toInt() ?? 0,
+      disputedCount: (json['disputedCount'] as num?)?.toInt() ?? 0,
+      hiddenCount: (json['hiddenCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class SeekerReviewDto {
   final int id;
   final int applicationId;
   final int jobId;
   final String jobTitle;
+  final int jobType;
+  final bool isRemote;
   final String? companyName;
   final String? recruiterName;
+  final bool isCompanyVerified;
   final int rating;
   final String? comment;
   final DateTime? createdAtUtc;
+  final bool isHidden;
+  final String disputeStatus;
+  final int? disputeReportId;
+  final String? disputeResolutionNote;
+  final bool canReport;
+
+  bool get isProjectDeadline => jobType == 3;
+  bool get isDisputedActive =>
+      !isHidden && (disputeStatus == 'PENDING' || disputeStatus == 'IN_REVIEW');
 
   SeekerReviewDto({
     required this.id,
     required this.applicationId,
     required this.jobId,
     required this.jobTitle,
+    this.jobType = 1,
+    this.isRemote = false,
     this.companyName,
     this.recruiterName,
+    this.isCompanyVerified = false,
     required this.rating,
     this.comment,
     this.createdAtUtc,
+    this.isHidden = false,
+    this.disputeStatus = 'NONE',
+    this.disputeReportId,
+    this.disputeResolutionNote,
+    this.canReport = false,
   });
 
   factory SeekerReviewDto.fromJson(Map<String, dynamic> json) {
+    int parseJobType(dynamic raw) {
+      if (raw is num) return raw.toInt();
+      final s = (raw ?? '').toString().trim().toUpperCase();
+      if (s == '3' || s == 'PROJECTDEADLINE' || s == 'PROJECT_DEADLINE') return 3;
+      if (s == '2' || s == 'RECURRINGPARTTIME' || s == 'RECURRING_PARTTIME') return 2;
+      return 1;
+    }
+
     return SeekerReviewDto(
-      id: (json['id'] as num?)?.toInt() ?? 0,
+      id: (json['reviewId'] as num?)?.toInt() ?? (json['id'] as num?)?.toInt() ?? 0,
       applicationId: (json['applicationId'] as num?)?.toInt() ?? 0,
       jobId: (json['jobId'] as num?)?.toInt() ?? 0,
       jobTitle: (json['jobTitle'] ?? '').toString(),
+      jobType: parseJobType(json['jobType']),
+      isRemote: json['isRemote'] as bool? ?? false,
       companyName: json['companyName'] as String?,
       recruiterName: json['recruiterName'] as String?,
+      isCompanyVerified: json['isCompanyVerified'] as bool? ?? false,
       rating: (json['rating'] as num?)?.toInt() ?? 0,
       comment: json['comment'] as String?,
       createdAtUtc: json['createdAtUtc'] != null
           ? DateTime.tryParse(json['createdAtUtc'].toString())
           : null,
+      isHidden: json['isHidden'] as bool? ?? false,
+      disputeStatus: (json['disputeStatus'] ?? 'NONE').toString().toUpperCase(),
+      disputeReportId: (json['disputeReportId'] as num?)?.toInt(),
+      disputeResolutionNote: json['disputeResolutionNote'] as String?,
+      canReport: json['canReport'] as bool? ?? false,
     );
   }
 }

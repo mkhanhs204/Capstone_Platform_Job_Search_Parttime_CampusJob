@@ -406,6 +406,7 @@ class AuthProvider extends ChangeNotifier {
     required String ticket,
     String? bindingToken,
     String? fullName,
+    String? phoneNumber,
     bool agreeTerms = true,
     String? password,
     String? challengeCookie,
@@ -418,6 +419,7 @@ class AuthProvider extends ChangeNotifier {
       final payload = <String, dynamic>{
         'ticket': ticket,
         'fullName': fullName?.trim(),
+        if (phoneNumber != null) 'phoneNumber': phoneNumber.trim(),
         'agreeTerms': agreeTerms,
         'password': password,
         'clientType': 'MOBILE',
@@ -472,6 +474,7 @@ class AuthProvider extends ChangeNotifier {
     required String ticket,
     String? bindingToken,
     String? fullName,
+    String? phoneNumber,
     bool agreeTerms = true,
     String? password,
     String? challengeCookie,
@@ -480,6 +483,7 @@ class AuthProvider extends ChangeNotifier {
       ticket: ticket,
       bindingToken: bindingToken,
       fullName: fullName,
+      phoneNumber: phoneNumber,
       agreeTerms: agreeTerms,
       password: password,
       challengeCookie: challengeCookie,
@@ -522,7 +526,7 @@ class AuthProvider extends ChangeNotifier {
           'http://127.0.0.1:${server.port}/google-callback';
       final normalizedOrigin = webOrigin.replaceAll(RegExp(r'/+$'), '');
       final authUrl =
-          '$normalizedOrigin/#/google-mobile-auth?callback=${Uri.encodeComponent(callbackUrl)}';
+          '$normalizedOrigin/google-mobile-auth?callback=${Uri.encodeComponent(callbackUrl)}';
       _pendingGoogleAuthUrl = authUrl;
 
       server.listen((HttpRequest request) async {

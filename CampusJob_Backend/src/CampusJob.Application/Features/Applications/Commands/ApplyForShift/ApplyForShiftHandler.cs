@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
@@ -102,6 +103,43 @@ public class ApplyForShiftHandler(
                     Status = AiScreeningTaskStatus.Pending, CreatedAtUtc = now, UpdatedAtUtc = now
                 };
             await applicationRepository.AddAsync(application, cancellationToken);
+            if (application.Id <= 0)
+                await unitOfWork.SaveChangesAsync(cancellationToken);
+
+            if (!string.IsNullOrWhiteSpace(job.RecruiterId) && application.Id > 0)
+            {
+                var applicantName = !string.IsNullOrWhiteSpace(user.FullName) ? user.FullName.Trim() : user.Username;
+                var targetUrl = $"/r/job/{job.Id}";
+                await applicationRepository.AddNotificationWithOutboxAsync(new Notification
+                {
+                    UserId = job.RecruiterId,
+                    NotificationType = "NEW_APPLICATION",
+                    Title = "Có ứng viên mới nộp hồ sơ",
+                    Content = $"{applicantName} vừa nộp hồ sơ ứng tuyển công việc '{job.Title}'.",
+                    CreatedAtUtc = now
+                }, new NotificationOutbox
+                {
+                    EventKey = $"APP_STATUS:{application.Id}:SUBMITTED:{job.RecruiterId}",
+                    EventType = "NEW_APPLICATION",
+                    RecipientUserId = job.RecruiterId,
+                    ApplicationId = application.Id,
+                    Payload = JsonSerializer.Serialize(new
+                    {
+                        applicationId = application.Id,
+                        jobId = job.Id,
+                        jobTimeSlotId = application.JobTimeSlotId,
+                        jobRecurringShiftId = application.JobRecurringShiftId,
+                        applicantName,
+                        targetUrl,
+                        newStatus = "PENDING",
+                        reasonCode = "JOBSEEKER_APPLIED",
+                        occurredAtUtc = now
+                    }),
+                    DeliveryStatus = NotificationOutboxDeliveryStatus.Pending,
+                    CreatedAtUtc = now
+                }, cancellationToken);
+            }
+
             await unitOfWork.CommitTransactionAsync(cancellationToken);
 
             // Ghi nhận telemetry hành động để phát hiện spam ngầm (NS-17)

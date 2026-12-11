@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ConfirmModal, ManagerShell } from "../../components/manager"
-import { Empty, Modal, SafeAvatar, initials } from "../../components/seeker"
+import { Modal, SafeAvatar, initials } from "../../components/seeker"
 import {
   apiClient,
   reportsApi,
@@ -9,6 +9,7 @@ import {
   getErrorMessage,
   type ReportItemDto,
   type ReportApplicationDetailDto,
+  type ReportReviewDetailDto,
   type BackendReportStatus,
 } from "../../api"
 import { mactions, actions } from "../../store"
@@ -16,7 +17,8 @@ import { onRealtimeNotification } from "../../services/realtimeNotifications"
 
 function formatReportDateTime(iso?: string | null): string {
   if (!iso) return "—"
-  const d = new Date(iso)
+  const normalized = /[zZ]|[+-]\d{2}:?\d{2}$/.test(iso) ? iso : `${iso}Z`
+  const d = new Date(normalized)
   if (Number.isNaN(d.getTime())) return iso
   const hours = String(d.getHours()).padStart(2, "0")
   const minutes = String(d.getMinutes()).padStart(2, "0")
@@ -47,7 +49,7 @@ function getTargetLink(targetType: string, targetId: string): { url: string; lab
   const normType = normalizeReportTargetType(targetType)
   if (normType === "JOB") {
     return {
-      url: `/#/job/${targetId}`,
+      url: `/job/${targetId}`,
       label: "Mở tin tuyển dụng",
     }
   }
@@ -135,57 +137,41 @@ function getAccountStatusBadge(status?: string | null): { label: string; cls: st
   }
 }
 
-interface StatusStyle {
-  label: string
-  pillCls: string
-  dotCls: string
-  pulse?: boolean
+const ALL_REPORTS_STYLE = {
+  badgeCls: "bg-blue-100/85 text-blue-800",
+  borderCls: "border-blue-200",
+  dotCls: "bg-blue-600",
 }
 
-const STATUS_STYLE: Record<string, StatusStyle> = {
+const STATUS_STYLE = {
   PENDING: {
     label: "Chờ xử lý",
-    pillCls: "bg-amber-50 text-amber-800 border-amber-200/80",
+    badgeCls: "bg-amber-100/85 text-amber-800",
+    borderCls: "border-amber-200",
     dotCls: "bg-amber-500",
-    pulse: true,
-  },
-  IN_REVIEW: {
-    label: "Chờ xử lý",
-    pillCls: "bg-amber-50 text-amber-800 border-amber-200/80",
-    dotCls: "bg-amber-500",
-    pulse: true,
-  },
-  ACCEPTED: {
-    label: "Đã xử lý",
-    pillCls: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
-    dotCls: "bg-emerald-500",
   },
   RESOLVED: {
     label: "Đã xử lý",
-    pillCls: "bg-emerald-50 text-emerald-700 border-emerald-200/80",
+    badgeCls: "bg-emerald-100/85 text-emerald-800",
+    borderCls: "border-emerald-200",
     dotCls: "bg-emerald-500",
   },
   REJECTED: {
     label: "Đã từ chối",
-    pillCls: "bg-rose-50 text-rose-700 border-rose-200/80",
+    badgeCls: "bg-rose-100/85 text-rose-800",
+    borderCls: "border-rose-200",
     dotCls: "bg-rose-500",
   },
 }
 
 type ReportIconName =
-  | "flag"
   | "fileText"
-  | "briefcase"
   | "messageSquare"
-  | "user"
-  | "star"
   | "search"
   | "x"
   | "refresh"
-  | "clock"
   | "externalLink"
   | "eye"
-  | "arrowRight"
   | "checkCircle"
   | "xCircle"
   | "heart"
@@ -194,7 +180,6 @@ type ReportIconName =
   | "mail"
   | "phone"
   | "mapPin"
-  | "layoutGrid"
   | "image"
 
 function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; className?: string }) {
@@ -210,13 +195,6 @@ function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; classNa
   }
 
   switch (name) {
-    case "flag":
-      return (
-        <svg {...props}>
-          <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" />
-          <line x1="4" y1="22" x2="4" y2="15" />
-        </svg>
-      )
     case "fileText":
       return (
         <svg {...props}>
@@ -226,30 +204,10 @@ function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; classNa
           <line x1="16" y1="17" x2="8" y2="17" />
         </svg>
       )
-    case "briefcase":
-      return (
-        <svg {...props}>
-          <rect x="2" y="7" width="20" height="14" rx="2" />
-          <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
-        </svg>
-      )
     case "messageSquare":
       return (
         <svg {...props}>
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
-        </svg>
-      )
-    case "user":
-      return (
-        <svg {...props}>
-          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-          <circle cx="12" cy="7" r="4" />
-        </svg>
-      )
-    case "star":
-      return (
-        <svg {...props}>
-          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
         </svg>
       )
     case "search":
@@ -273,13 +231,6 @@ function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; classNa
           <path d="M21 3v5h-5" />
         </svg>
       )
-    case "clock":
-      return (
-        <svg {...props}>
-          <circle cx="12" cy="12" r="10" />
-          <polyline points="12 6 12 12 16 14" />
-        </svg>
-      )
     case "externalLink":
       return (
         <svg {...props}>
@@ -293,13 +244,6 @@ function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; classNa
         <svg {...props}>
           <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z" />
           <circle cx="12" cy="12" r="3" />
-        </svg>
-      )
-    case "arrowRight":
-      return (
-        <svg {...props}>
-          <path d="M5 12h14" />
-          <path d="m12 5 7 7-7 7" />
         </svg>
       )
     case "checkCircle":
@@ -355,15 +299,6 @@ function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; classNa
           <circle cx="12" cy="10" r="3" />
         </svg>
       )
-    case "layoutGrid":
-      return (
-        <svg {...props}>
-          <rect x="3" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="3" width="7" height="7" rx="1.5" />
-          <rect x="14" y="14" width="7" height="7" rx="1.5" />
-          <rect x="3" y="14" width="7" height="7" rx="1.5" />
-        </svg>
-      )
     case "image":
       return (
         <svg {...props}>
@@ -379,8 +314,7 @@ interface DropdownOption {
   value: string
   label: string
   count?: number
-  icon?: ReactNode
-  iconWrapCls?: string
+  dotCls?: string
 }
 
 function CustomDropdown({
@@ -388,15 +322,11 @@ function CustomDropdown({
   onChange,
   options,
   ariaLabel,
-  menuAlign = "right",
-  fullWidthMenu = false,
 }: {
   value: string
   onChange: (nextValue: string) => void
   options: DropdownOption[]
   ariaLabel: string
-  menuAlign?: "left" | "right"
-  fullWidthMenu?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -429,28 +359,21 @@ function CustomDropdown({
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex h-10 w-full items-center justify-between gap-2.5 rounded-xl border px-3.5 text-sm font-medium transition cursor-pointer ${
+        className={`flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border bg-white px-3 text-left text-[13px] font-medium text-slate-700 transition-colors ${
           open
-            ? "border-blue-500 bg-white text-slate-900 ring-2 ring-blue-500/15"
-            : "border-slate-200 bg-slate-50/60 text-slate-700 hover:border-slate-300 hover:bg-white"
+            ? "border-blue-400 ring-2 ring-blue-100"
+            : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
         }`}
       >
-        <span className="flex items-center gap-2 min-w-0">
-          {selected?.icon && (
-            <span className="shrink-0 text-slate-500 flex items-center">{selected.icon}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          {selected?.dotCls && (
+            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${selected.dotCls}`} />
           )}
-          <span className="truncate font-semibold text-slate-800">{selected?.label}</span>
-          {selected?.count !== undefined && (
-            <span className="rounded-full bg-slate-200/80 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-700">
-              {selected.count}
-            </span>
-          )}
+          <span className="truncate">{selected?.label}</span>
         </span>
         <SvgIcon
           name="chevronDown"
-          className={`size-4 shrink-0 text-slate-400 transition-transform duration-150 ${
-            open ? "rotate-180 text-blue-600" : ""
-          }`}
+          className={`size-3.5 shrink-0 text-slate-500 ${open ? "rotate-180" : ""}`}
         />
       </button>
 
@@ -458,108 +381,63 @@ function CustomDropdown({
         <div
           role="listbox"
           aria-label={ariaLabel}
-          className={`absolute top-full mt-2 z-50 rounded-2xl border border-slate-200/90 bg-white p-1.5 shadow-xl ring-1 ring-slate-900/5 animate-in fade-in zoom-in-95 duration-100 ${
-            fullWidthMenu ? "inset-x-0" : menuAlign === "right" ? "right-0 w-full sm:w-72" : "left-0 w-full sm:w-72"
-          }`}
+          className="absolute inset-x-0 top-full z-50 mt-1.5 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg"
         >
-          <div className="space-y-0.5">
-            {options.map((opt) => {
-              const active = opt.value === value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  aria-selected={active}
-                  onClick={() => {
-                    onChange(opt.value)
-                    setOpen(false)
-                  }}
-                  className={`flex w-full items-center justify-between gap-2.5 rounded-xl px-2.5 py-2 text-left text-[13px] transition-colors cursor-pointer ${
-                    active
-                      ? "bg-blue-50/90 text-blue-700 font-semibold"
-                      : "text-slate-700 hover:bg-slate-50 font-medium"
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    {opt.icon && (
-                      <span
-                        className={`flex size-7 shrink-0 items-center justify-center rounded-lg border ${
-                          active
-                            ? "border-blue-200 bg-white text-blue-600"
-                            : opt.iconWrapCls || "border-slate-200/80 bg-slate-50 text-slate-500"
-                        }`}
-                      >
-                        {opt.icon}
-                      </span>
-                    )}
-                    <span className="truncate">{opt.label}</span>
-                  </span>
-
-                  <span className="flex items-center gap-2 shrink-0">
-                    {opt.count !== undefined && (
-                      <span
-                        className={`min-w-[24px] text-center rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                          active
-                            ? "bg-blue-600 text-white"
-                            : opt.count > 0
-                              ? "bg-slate-100 text-slate-700"
-                              : "bg-slate-50 text-slate-400"
-                        }`}
-                      >
-                        {opt.count}
-                      </span>
-                    )}
-                    {active && <SvgIcon name="check" className="size-4 text-blue-600" />}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
+          {options.map((opt) => {
+            const active = opt.value === value
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                role="option"
+                aria-selected={active}
+                onClick={() => {
+                  onChange(opt.value)
+                  setOpen(false)
+                }}
+                className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2 py-2 text-left text-[13px] transition-colors ${
+                  active ? "bg-blue-50 font-medium text-blue-700" : "text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {opt.dotCls && (
+                    <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${opt.dotCls}`} />
+                  )}
+                  <span>{opt.label}</span>
+                </span>
+                {opt.count !== undefined ? (
+                  <span className="shrink-0 text-xs tabular-nums text-slate-500">{opt.count}</span>
+                ) : active ? (
+                  <SvgIcon name="check" className="size-3.5 shrink-0" />
+                ) : null}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>
   )
 }
 
-interface TargetTypeMeta {
-  label: string
-  badgeCls: string
-  icon: ReactNode
+const USER_TARGET_STYLE = {
+  label: "Người dùng",
+  badgeCls: "bg-indigo-100/80 text-indigo-800",
+  dotCls: "bg-indigo-500",
 }
 
-const TARGET_TYPE_META: Record<string, TargetTypeMeta> = {
-  APPLICATION: {
-    label: "Người dùng",
-    badgeCls: "bg-slate-100 text-slate-700 border-slate-200",
-    icon: <SvgIcon name="user" className="size-3.5" />,
-  },
-  JOB: {
-    label: "Tin tuyển dụng",
-    badgeCls: "bg-sky-50/80 text-sky-700 border-sky-200/70",
-    icon: <SvgIcon name="briefcase" className="size-3.5" />,
-  },
-  POST: {
-    label: "Bài viết",
-    badgeCls: "bg-indigo-50/80 text-indigo-700 border-indigo-200/70",
-    icon: <SvgIcon name="fileText" className="size-3.5" />,
-  },
-  COMMENT: {
-    label: "Bình luận",
-    badgeCls: "bg-violet-50/80 text-violet-700 border-violet-200/70",
-    icon: <SvgIcon name="messageSquare" className="size-3.5" />,
-  },
-  USER: {
-    label: "Người dùng",
-    badgeCls: "bg-slate-100 text-slate-700 border-slate-200",
-    icon: <SvgIcon name="user" className="size-3.5" />,
-  },
-  REVIEW: {
-    label: "Đánh giá",
-    badgeCls: "bg-amber-50/80 text-amber-800 border-amber-200/70",
-    icon: <SvgIcon name="star" className="size-3.5" />,
-  },
+const TARGET_TYPE_STYLE = {
+  APPLICATION: USER_TARGET_STYLE,
+  USER: USER_TARGET_STYLE,
+  JOB: { label: "Tin tuyển dụng", badgeCls: "bg-sky-100/80 text-sky-800", dotCls: "bg-sky-500" },
+  POST: { label: "Bài viết", badgeCls: "bg-violet-100/80 text-violet-800", dotCls: "bg-violet-500" },
+  COMMENT: { label: "Bình luận", badgeCls: "bg-teal-100/80 text-teal-800", dotCls: "bg-teal-500" },
+  REVIEW: { label: "Đánh giá", badgeCls: "bg-fuchsia-100/80 text-fuchsia-800", dotCls: "bg-fuchsia-500" },
 }
+
+const TARGET_FILTER_TYPES = ["JOB", "POST", "COMMENT", "USER", "REVIEW"] as const
+const TARGET_BADGE_CLASS = "inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+const REPORT_COLUMNS =
+  "@min-[42rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,1.05fr)_minmax(7.25rem,.65fr)_6.25rem_7rem] @min-[42rem]:gap-x-3.5"
 
 function getAvailableActions(targetType: string): string[] {
   switch (targetType) {
@@ -572,7 +450,7 @@ function getAvailableActions(targetType: string): string[] {
     case "COMMENT":
       return ["Xóa/ẩn bình luận vi phạm", "Cảnh cáo người bình luận"]
     case "REVIEW":
-      return ["Gỡ/ẩn đánh giá vi phạm", "Cảnh cáo người đánh giá"]
+      return ["Gỡ/ẩn đánh giá vi phạm"]
     case "APPLICATION":
       return ["Chặn tài khoản ứng viên", "Cảnh cáo ứng viên"]
     default:
@@ -718,29 +596,11 @@ function getReportResolutionDetails(
   }
 }
 
-function StatusBadge({
-  status,
-  compact = false,
-}: {
-  status?: BackendReportStatus | string | null
-  compact?: boolean
-}) {
-  const norm = normalizeReportStatus(status ?? "PENDING")
-  const cfg = STATUS_STYLE[norm] || {
-    label: String(status ?? "PENDING"),
-    pillCls: "bg-slate-100 text-slate-700 border-slate-200",
-    dotCls: "bg-slate-400",
-  }
-
+function StatusBadge({ status }: { status?: BackendReportStatus | string | null }) {
+  const cfg = STATUS_STYLE[normalizeReportStatus(status ?? "PENDING")]
   return (
-    <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-semibold whitespace-nowrap ${
-        compact ? "px-2.5 py-0.5 text-[11.5px]" : "px-2.5 py-1 text-xs"
-      } ${cfg.pillCls}`}
-    >
-      <span
-        className={`size-1.5 rounded-full ${cfg.dotCls} ${cfg.pulse ? "animate-pulse" : ""}`}
-      />
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] leading-none font-semibold whitespace-nowrap ${cfg.badgeCls}`}>
+      <span aria-hidden="true" className={`size-1.5 rounded-full ${cfg.dotCls}`} />
       {cfg.label}
     </span>
   )
@@ -750,7 +610,7 @@ export default function Reports() {
   const [reports, setReports] = useState<ReportItemDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [statusTab, setStatusTab] = useState<string>("PENDING")
+  const [statusFilter, setStatusFilter] = useState("PENDING")
   const [targetFilter, setTargetFilter] = useState<string>("")
   const [q, setQ] = useState("")
 
@@ -772,6 +632,8 @@ export default function Reports() {
     null,
   )
   const [loadingApplication, setLoadingApplication] = useState(false)
+  const [reviewDetail, setReviewDetail] = useState<ReportReviewDetailDto | null>(null)
+  const [loadingReview, setLoadingReview] = useState(false)
   const [previewEvidenceUrl, setPreviewEvidenceUrl] = useState<string | null>(null)
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false)
 
@@ -785,9 +647,16 @@ export default function Reports() {
     setLoading(true)
     setError("")
     try {
-      const res = await reportsApi.getReports({ limit: 50 })
-      const items = res.items || []
-      setReports(items)
+      const allItems: ReportItemDto[] = []
+      let afterId: number | undefined = undefined
+      for (let page = 0; page < 5; page++) {
+        const res = await reportsApi.getReports({ limit: 50, afterId })
+        const chunk = res.items || []
+        allItems.push(...chunk)
+        if (!res.hasMore || !res.nextAfterId) break
+        afterId = res.nextAfterId
+      }
+      setReports(allItems)
       mactions.fetchReports()
     } catch (err) {
       setError(getErrorMessage(err) || "Không thể tải dữ liệu báo cáo từ máy chủ.")
@@ -826,36 +695,22 @@ export default function Reports() {
   }, [reports])
 
   const targetCounts = useMemo(() => {
-    const base = reports.filter((r) => {
-      const s = normalizeReportStatus(r.status)
-      if (statusTab === "PENDING") return s === "PENDING"
-      if (statusTab === "RESOLVED") return s === "RESOLVED"
-      if (statusTab === "REJECTED") return s === "REJECTED"
-      return true
-    })
-    const counts: Record<string, number> = {
-      ALL: base.length,
-      JOB: 0,
-      POST: 0,
-      COMMENT: 0,
-      USER: 0,
-    }
+    const base = reports.filter(
+      (r) => !statusFilter || normalizeReportStatus(r.status) === statusFilter,
+    )
+    const counts: Record<string, number> = { ALL: base.length }
     for (const r of base) {
       const t = normalizeReportTargetType(r.targetType)
       const bucket = t === "APPLICATION" ? "USER" : t
       counts[bucket] = (counts[bucket] || 0) + 1
     }
     return counts
-  }, [reports, statusTab])
+  }, [reports, statusFilter])
 
   const list = useMemo(() => {
     const filtered = reports.filter((r) => {
       const status = normalizeReportStatus(r.status)
-      if (statusTab) {
-        if (statusTab === "PENDING" && status !== "PENDING") return false
-        if (statusTab === "RESOLVED" && status !== "RESOLVED") return false
-        if (statusTab === "REJECTED" && status !== "REJECTED") return false
-      }
+      if (statusFilter && status !== statusFilter) return false
       if (targetFilter) {
         const normType = normalizeReportTargetType(r.targetType)
         const filterBucket = normType === "APPLICATION" ? "USER" : normType
@@ -873,7 +728,7 @@ export default function Reports() {
     return [...filtered].sort((a, b) => {
       const aPending = normalizeReportStatus(a.status) === "PENDING"
       const bPending = normalizeReportStatus(b.status) === "PENDING"
-      if (!statusTab && aPending !== bPending) {
+      if (!statusFilter && aPending !== bPending) {
         return aPending ? -1 : 1
       }
       const timeA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
@@ -881,7 +736,7 @@ export default function Reports() {
       if (timeA !== timeB) return timeA - timeB
       return a.id - b.id
     })
-  }, [reports, statusTab, targetFilter, q])
+  }, [reports, statusFilter, targetFilter, q])
 
   const cur = useMemo(() => reports.find((r) => r.id === selectedId) || null, [reports, selectedId])
 
@@ -919,19 +774,34 @@ export default function Reports() {
     }
   }, [cur?.id, cur?.targetType, cur?.targetId])
 
-  // Nạp chi tiết đơn ứng tuyển khi mở modal báo cáo APPLICATION
+  // Nạp chi tiết đơn ứng tuyển hoặc đánh giá khi mở modal báo cáo APPLICATION / REVIEW
   useEffect(() => {
-    if (cur && normalizeReportTargetType(cur.targetType) === "APPLICATION") {
+    const normTarget = cur ? normalizeReportTargetType(cur.targetType) : null
+    if (cur && normTarget === "APPLICATION") {
       setLoadingApplication(true)
       setApplicationDetail(null)
+      setReviewDetail(null)
+      setLoadingReview(false)
       reportsApi
         .getReportById(cur.id)
         .then((res) => setApplicationDetail(res.applicationDetail ?? null))
         .catch(() => setApplicationDetail(null))
         .finally(() => setLoadingApplication(false))
+    } else if (cur && normTarget === "REVIEW") {
+      setLoadingReview(true)
+      setReviewDetail(null)
+      setApplicationDetail(null)
+      setLoadingApplication(false)
+      reportsApi
+        .getReportById(cur.id)
+        .then((res) => setReviewDetail(res.reviewDetail ?? null))
+        .catch(() => setReviewDetail(null))
+        .finally(() => setLoadingReview(false))
     } else {
       setApplicationDetail(null)
       setLoadingApplication(false)
+      setReviewDetail(null)
+      setLoadingReview(false)
     }
   }, [cur?.id, cur?.targetType])
 
@@ -1030,65 +900,32 @@ export default function Reports() {
     }
   }
 
-  const statusTabs = [
-    { key: "PENDING", label: "Chờ xử lý", count: stats.pending, dot: "bg-amber-500" },
-    { key: "RESOLVED", label: "Đã xử lý", count: stats.resolved, dot: "bg-emerald-500" },
-    { key: "REJECTED", label: "Đã từ chối", count: stats.rejected, dot: "bg-rose-500" },
-    { key: "", label: "Tất cả", count: stats.total, dot: null },
+  const statusFilters = [
+    { value: "", label: "Tất cả", count: stats.total, ...ALL_REPORTS_STYLE },
+    { value: "PENDING", count: stats.pending, ...STATUS_STYLE.PENDING },
+    { value: "RESOLVED", count: stats.resolved, ...STATUS_STYLE.RESOLVED },
+    { value: "REJECTED", count: stats.rejected, ...STATUS_STYLE.REJECTED },
   ]
+  const hasSearchOrTargetFilter = Boolean(targetFilter || q)
+  const clearFilters = () => {
+    setTargetFilter("")
+    setQ("")
+  }
 
   const curStatusNorm = cur ? normalizeReportStatus(cur.status) : "PENDING"
   const curIsPending = curStatusNorm === "PENDING"
-  const curTypeMeta = TARGET_TYPE_META[curTargetType] || {
-    label: curTargetType,
-    badgeCls: "bg-slate-100 text-slate-700 border-slate-200",
-    icon: <SvgIcon name="fileText" className="size-3.5" />,
-  }
+  const curTypeStyle = curTargetType ? TARGET_TYPE_STYLE[curTargetType] : null
+  const curTypeLabel = curTypeStyle?.label ?? ""
   const curReporterDisplay = cur
     ? cur.reporterName || (cur.reporterEmail ? cur.reporterEmail.split("@")[0] : cur.reporterId)
     : ""
   const curResInfo = cur && !curIsPending ? getReportResolutionDetails(cur, postDetail) : null
 
   return (
-    <ManagerShell
-      active="reports"
-      title="Báo cáo vi phạm"
-      intro="Rà soát danh sách báo cáo vi phạm theo thứ tự tiếp nhận, bấm Xem chi tiết để đối chiếu bằng chứng và xử lý."
-      bgClass="bg-[#f8fafc]"
-      compactHeader
-      action={
-        <div className="flex items-center gap-2">
-          <div className="hidden sm:inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 shadow-2xs">
-            <span
-              className={`size-2 rounded-full ${
-                stats.pending > 0 ? "bg-amber-500 animate-pulse" : "bg-emerald-500"
-              }`}
-            />
-            {stats.pending > 0 ? (
-              <span>
-                <strong className="font-bold text-slate-900 tabular-nums">{stats.pending}</strong>{" "}
-                chờ xử lý
-              </span>
-            ) : (
-              <span>Không có báo cáo tồn đọng</span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => void loadData()}
-            disabled={loading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-slate-900 disabled:opacity-60 transition cursor-pointer shadow-2xs"
-            title="Tải lại danh sách báo cáo"
-          >
-            <SvgIcon name="refresh" className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Làm mới</span>
-          </button>
-        </div>
-      }
-    >
+    <ManagerShell active="reports" bgClass="bg-[#f4f7ff]" compactHeader>
       {/* Thông báo nổi kết quả xử lý */}
       {toast && (
-        <div className="fixed top-5 right-5 z-[100] w-full max-w-sm pointer-events-auto animate-in fade-in slide-in-from-top-2 duration-200">
+        <div role="status" className="fixed inset-x-4 top-4 z-[100] max-w-sm sm:right-5 sm:left-auto">
           <div
             className={`flex items-start gap-3 rounded-2xl border bg-white p-4 shadow-xl ${
               toast.type === "reject" ? "border-rose-200" : "border-emerald-200"
@@ -1119,339 +956,310 @@ export default function Reports() {
         </div>
       )}
 
-      <div className="space-y-4">
-        {/* Thanh lọc gọn gàng 2 hàng */}
-        <div className="rounded-2xl border border-slate-200/85 bg-white shadow-2xs">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3">
+      <div className="space-y-4 sm:space-y-5">
+        <header className="flex items-center justify-between gap-3 sm:pt-1">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-sm sm:grid">
+              <SvgIcon name="fileText" className="size-5" />
+            </span>
+            <h1 className="font-display text-lg leading-tight font-bold tracking-tight text-navy min-[360px]:text-xl sm:text-[28px]">
+              Báo cáo vi phạm
+            </h1>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadData()}
+            disabled={loading}
+            aria-label="Làm mới danh sách báo cáo"
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-blue-200/85 bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-brand shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60 sm:px-3.5"
+          >
+            <SvgIcon name="refresh" className={`size-4 ${loading ? "motion-safe:animate-spin" : ""}`} />
+            Làm mới
+          </button>
+        </header>
+
+        <section aria-label="Danh sách báo cáo" className="@container rounded-2xl border border-blue-100 bg-white shadow-sm">
+          <div className="flex flex-col gap-2.5 p-3 sm:px-4 sm:py-3.5 @min-[53rem]:flex-row @min-[53rem]:items-center @min-[53rem]:gap-4">
             <div
-              role="tablist"
+              role="group"
               aria-label="Lọc theo trạng thái báo cáo"
-              className="flex flex-wrap items-center gap-1.5"
+              className="grid grid-cols-4 gap-0.5 rounded-xl bg-slate-100/85 p-1 sm:inline-flex sm:self-start @min-[53rem]:shrink-0 @min-[53rem]:self-center"
             >
-              {statusTabs.map((tab) => {
-                const active = statusTab === tab.key
+              {statusFilters.map((filter) => {
+                const active = statusFilter === filter.value
                 return (
                   <button
-                    key={tab.key}
+                    key={filter.value}
                     type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setStatusTab(tab.key)}
-                    className={`inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                    aria-pressed={active}
+                    aria-controls="manager-report-results"
+                    onClick={() => setStatusFilter(filter.value)}
+                    className={`flex min-h-9 min-w-0 cursor-pointer flex-col items-center justify-center gap-x-1.5 gap-y-0.5 rounded-lg border text-[11px] leading-tight whitespace-nowrap transition-colors focus-visible:-outline-offset-2 min-[370px]:text-xs min-[480px]:flex-row sm:min-h-8 sm:px-2 sm:text-[13px] ${
                       active
-                        ? "bg-navy text-white shadow-2xs"
-                        : "bg-slate-100/80 text-slate-600 hover:bg-slate-200/70 hover:text-slate-900"
+                        ? `font-semibold shadow-2xs ${filter.badgeCls} ${filter.borderCls}`
+                        : "border-transparent font-medium text-slate-700 hover:bg-white"
                     }`}
                   >
-                    {tab.dot && !active && <span className={`size-1.5 rounded-full ${tab.dot}`} />}
-                    <span>{tab.label}</span>
-                    <span
-                      className={`rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums ${
-                        active ? "bg-white/20 text-white" : "bg-white text-slate-700"
-                      }`}
-                    >
-                      {tab.count}
+                    <span className="inline-flex items-center gap-1.5">
+                      <span aria-hidden="true" className={`hidden size-1.5 rounded-full sm:block ${filter.dotCls}`} />
+                      {filter.label}
+                    </span>
+                    <span className={`text-[11px] tabular-nums ${active ? "" : "text-slate-500"}`}>
+                      {(loading || error) && reports.length === 0 ? "—" : filter.count}
                     </span>
                   </button>
                 )
               })}
             </div>
 
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <span>
-                Đang hiển thị{" "}
-                <strong className="font-semibold text-slate-900 tabular-nums">{list.length}</strong>{" "}
-                báo cáo
-              </span>
-              {(targetFilter || q) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTargetFilter("")
-                    setQ("")
-                  }}
-                  className="inline-flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-blue-600 hover:bg-blue-50 transition cursor-pointer"
-                >
-                  <SvgIcon name="x" className="size-3" />
-                  <span>Đặt lại</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 px-4 py-3">
-            <div className="relative flex-1">
-              <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3.5 text-slate-400">
-                <SvgIcon name="search" className="size-4" />
+            <div className="grid min-w-0 gap-2 @min-[30rem]:grid-cols-[minmax(0,1fr)_11.5rem] @min-[53rem]:ml-auto @min-[53rem]:max-w-[30rem] @min-[53rem]:flex-1">
+              <div className="relative min-w-0">
+                <SvgIcon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
+                <input
+                  type="text"
+                  aria-label="Tìm kiếm báo cáo"
+                  title="Tìm theo mã, tiêu đề, lý do hoặc người gửi"
+                  placeholder="Tìm kiếm báo cáo"
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50/80 pr-8 pl-9 text-[13px] text-slate-900 transition-colors placeholder:text-slate-500 focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none"
+                />
+                {q && (
+                  <button
+                    type="button"
+                    onClick={() => setQ("")}
+                    className="absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center rounded-r-lg text-slate-500 hover:text-slate-900"
+                    aria-label="Xóa tìm kiếm"
+                  >
+                    <SvgIcon name="x" className="size-3.5" />
+                  </button>
+                )}
               </div>
-              <input
-                type="text"
-                aria-label="Tìm kiếm báo cáo"
-                placeholder="Tìm theo mã #ID, tiêu đề đối tượng, lý do hoặc người báo cáo..."
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/60 pl-10 pr-9 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/15 transition"
-              />
-              {q && (
-                <button
-                  type="button"
-                  onClick={() => setQ("")}
-                  className="absolute inset-y-0 right-0 flex items-center pr-3 text-slate-400 hover:text-slate-700 cursor-pointer"
-                  aria-label="Xóa tìm kiếm"
-                >
-                  <SvgIcon name="x" className="size-3.5" />
-                </button>
-              )}
-            </div>
 
-            <div className="sm:w-72 shrink-0">
               <CustomDropdown
                 value={targetFilter}
                 onChange={setTargetFilter}
                 ariaLabel="Lọc theo loại đối tượng"
                 options={[
-                  {
-                    value: "",
-                    label: "Tất cả loại đối tượng",
-                    count: targetCounts.ALL,
-                    icon: <SvgIcon name="layoutGrid" className="size-3.5" />,
-                  },
-                  {
-                    value: "JOB",
-                    label: "Tin tuyển dụng",
-                    count: targetCounts.JOB,
-                    icon: TARGET_TYPE_META.JOB.icon,
-                    iconWrapCls: TARGET_TYPE_META.JOB.badgeCls,
-                  },
-                  {
-                    value: "POST",
-                    label: "Bài viết",
-                    count: targetCounts.POST,
-                    icon: TARGET_TYPE_META.POST.icon,
-                    iconWrapCls: TARGET_TYPE_META.POST.badgeCls,
-                  },
-                  {
-                    value: "COMMENT",
-                    label: "Bình luận",
-                    count: targetCounts.COMMENT,
-                    icon: TARGET_TYPE_META.COMMENT.icon,
-                    iconWrapCls: TARGET_TYPE_META.COMMENT.badgeCls,
-                  },
-                  {
-                    value: "USER",
-                    label: "Người dùng",
-                    count: targetCounts.USER,
-                    icon: TARGET_TYPE_META.USER.icon,
-                    iconWrapCls: TARGET_TYPE_META.USER.badgeCls,
-                  },
+                  { value: "", label: "Tất cả đối tượng", count: targetCounts.ALL, dotCls: ALL_REPORTS_STYLE.dotCls },
+                  ...TARGET_FILTER_TYPES.map((type) => ({
+                    value: type,
+                    label: TARGET_TYPE_STYLE[type].label,
+                    count: targetCounts[type] ?? 0,
+                    dotCls: TARGET_TYPE_STYLE[type].dotCls,
+                  })),
                 ]}
               />
             </div>
           </div>
-        </div>
 
-        {/* Danh sách báo cáo dạng hàng ngang gọn gàng */}
-        {loading && reports.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200/85 bg-white py-16 text-center shadow-2xs">
-            <div className="inline-block size-8 animate-spin rounded-full border-3 border-blue-600 border-t-transparent" />
-            <p className="mt-3 text-sm font-medium text-slate-500">Đang tải danh sách báo cáo...</p>
-          </div>
-        ) : error ? (
-          <div className="rounded-2xl border border-rose-200 bg-white p-8 text-center shadow-2xs">
-            <p className="text-sm font-semibold text-rose-700">{error}</p>
-            <button
-              type="button"
-              onClick={() => void loadData()}
-              className="mt-3 rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700 transition cursor-pointer"
-            >
-              Thử tải lại
-            </button>
-          </div>
-        ) : list.length === 0 ? (
-          <div className="rounded-2xl border border-slate-200/85 bg-white p-6 shadow-2xs">
-            <Empty
-              title="Không có báo cáo phù hợp"
-              text={
-                q || targetFilter
-                  ? "Không tìm thấy báo cáo nào khớp với từ khóa hoặc bộ lọc hiện tại."
-                  : "Hiện chưa có báo cáo nào trong mục trạng thái này."
-              }
-              href="/manager/reports"
-              cta="Xem tất cả báo cáo"
-            />
-          </div>
-        ) : (
-          <div className="rounded-2xl border border-slate-200/85 bg-white shadow-2xs overflow-hidden">
-            {/* Tiêu đề cột (Desktop) */}
-            <div className="hidden lg:grid lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_210px_130px_148px] items-center gap-4 border-b border-slate-100 bg-slate-50/70 px-5 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-              <span>Đối tượng bị báo cáo</span>
-              <span>Lý do vi phạm</span>
-              <span>Người gửi &amp; Thời gian</span>
-              <span>Trạng thái</span>
-              <span className="text-right">Thao tác</span>
+          {hasSearchOrTargetFilter && (
+            <div className="flex min-h-8 items-center justify-end gap-3 border-t border-slate-100 px-3 sm:px-4">
+              {!error && (!loading || reports.length > 0) && (
+                <span role="status" className="text-xs tabular-nums text-slate-500">
+                  {list.length} kết quả
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="min-h-8 cursor-pointer rounded-md text-xs font-medium text-brand underline-offset-2 hover:underline"
+              >
+                Đặt lại
+              </button>
             </div>
+          )}
 
-            {/* Các dòng báo cáo ngang */}
-            <div className="divide-y divide-slate-100">
-              {list.map((r) => {
-                const type = normalizeReportTargetType(r.targetType)
-                const status = normalizeReportStatus(r.status)
-                const isPending = status === "PENDING"
-                const typeMeta = TARGET_TYPE_META[type] || {
-                  label: type,
-                  badgeCls: "bg-slate-100 text-slate-700 border-slate-200",
-                  icon: <SvgIcon name="fileText" className="size-3.5" />,
-                }
-                const cleanTitle = stripHtml(r.targetTitle)
-                const headline =
-                  type === "COMMENT"
-                    ? cleanTitle && cleanTitle !== "Bình luận"
-                      ? `"${cleanTitle}"`
-                      : "Bình luận bị báo cáo"
-                    : cleanTitle || `${typeMeta.label} #${r.targetId}`
-                const reporterDisplay =
-                  r.reporterName ||
-                  (r.reporterEmail ? r.reporterEmail.split("@")[0] : r.reporterId)
-                const resInfo = !isPending ? getReportResolutionDetails(r) : null
-
-                return (
-                  <div
-                    key={r.id}
-                    onClick={() => openDetail(r)}
-                    className="group grid grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.3fr)_210px_130px_148px] items-start lg:items-center gap-3 lg:gap-4 px-5 py-4 hover:bg-slate-50/80 transition-colors cursor-pointer"
+          <div id="manager-report-results" aria-busy={loading} className="border-t border-blue-100">
+            {loading && reports.length === 0 ? (
+              <div role="status" className="grid min-h-48 place-content-center justify-items-center gap-3 p-6 text-center">
+                <span className="size-7 rounded-full border-2 border-blue-600 border-t-transparent motion-safe:animate-spin" aria-hidden="true" />
+                <p className="text-sm font-medium text-slate-600">Đang tải danh sách báo cáo…</p>
+              </div>
+            ) : error ? (
+              <div className="grid min-h-40 place-content-center justify-items-center gap-2 p-6 text-center">
+                <p role="alert" className="text-sm font-semibold text-rose-700">{error}</p>
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  className="min-h-9 cursor-pointer rounded-md px-2 text-sm font-medium text-brand hover:underline"
+                >
+                  Thử tải lại
+                </button>
+              </div>
+            ) : list.length === 0 ? (
+              <div className="grid min-h-48 place-content-center justify-items-center gap-2 p-6 text-center">
+                <span className="grid size-10 place-items-center rounded-xl bg-slate-100 text-slate-500">
+                  <SvgIcon name={hasSearchOrTargetFilter ? "search" : "fileText"} className="size-5" />
+                </span>
+                <p className="text-sm font-semibold text-slate-800">
+                  {hasSearchOrTargetFilter ? "Không tìm thấy báo cáo" : "Chưa có báo cáo"}
+                </p>
+                {hasSearchOrTargetFilter ? (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="min-h-9 cursor-pointer rounded-md px-2 text-sm font-medium text-brand hover:underline"
                   >
-                    {/* Cột 1: Đối tượng bị báo cáo */}
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-[11px] font-bold text-slate-400">
-                          #{r.id}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${typeMeta.badgeCls}`}
-                        >
-                          {typeMeta.icon}
-                          <span>{typeMeta.label}</span>
-                        </span>
-                        <span className="lg:hidden ml-auto">
-                          <StatusBadge status={status} compact />
-                        </span>
-                      </div>
-                      <h3 className="mt-1.5 text-sm font-bold text-slate-900 group-hover:text-blue-700 transition-colors line-clamp-2 leading-snug">
-                        {headline}
-                      </h3>
-                    </div>
+                    Đặt lại bộ lọc
+                  </button>
+                ) : statusFilter && reports.length > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("")}
+                    className="min-h-9 cursor-pointer rounded-md px-2 text-sm font-medium text-brand hover:underline"
+                  >
+                    Xem tất cả báo cáo
+                  </button>
+                ) : null}
+              </div>
+            ) : (
+              <>
+                <div
+                  aria-hidden="true"
+                  className={`hidden items-center border-b border-blue-100 bg-blue-50 px-3.5 py-3 text-xs font-semibold text-blue-900 @min-[42rem]:grid sm:px-5 ${REPORT_COLUMNS}`}
+                >
+                  <span>Đối tượng</span>
+                  <span>Lý do báo cáo</span>
+                  <span>Người gửi</span>
+                  <span>Trạng thái</span>
+                  <span className="text-right">Thao tác</span>
+                </div>
+                <ul
+                  role="list"
+                  aria-label="Báo cáo"
+                  className="divide-y divide-slate-100"
+                >
+                  {list.map((r) => {
+                    const type = normalizeReportTargetType(r.targetType)
+                    const status = normalizeReportStatus(r.status)
+                    const isPending = status === "PENDING"
+                    const targetStyle = TARGET_TYPE_STYLE[type]
+                    const cleanTitle = stripHtml(r.targetTitle)
+                    const headline =
+                      type === "COMMENT"
+                        ? cleanTitle && cleanTitle !== "Bình luận"
+                          ? `"${cleanTitle}"`
+                          : "Bình luận bị báo cáo"
+                        : cleanTitle || `${targetStyle.label} #${r.targetId}`
+                    const reporterDisplay =
+                      r.reporterName ||
+                      (r.reporterEmail ? r.reporterEmail.split("@")[0] : r.reporterId)
+                    const resInfo = !isPending ? getReportResolutionDetails(r) : null
+                    const evidenceCount = r.evidenceImageUrls?.length ?? 0
+                    const actionLabel = isPending ? "Xem & xử lý" : "Xem chi tiết"
 
-                    {/* Cột 2: Lý do vi phạm (& tóm tắt kết quả nếu đã xử lý) */}
-                    <div className="min-w-0">
-                      <p className="text-[13px] text-slate-700 line-clamp-2 leading-relaxed">
-                        {r.reason}
-                      </p>
-                      <div className="mt-1 flex flex-wrap items-center gap-2">
-                        {r.evidenceImageUrls && r.evidenceImageUrls.length > 0 && (
-                          <span className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                            <SvgIcon name="image" className="size-3 text-blue-600" />
-                            <span>{r.evidenceImageUrls.length} ảnh bằng chứng</span>
-                          </span>
-                        )}
-                        {resInfo && (
-                          <span
-                            className={`text-[11.5px] font-semibold truncate ${
-                              resInfo.isRejected ? "text-rose-600" : "text-emerald-700"
+                    return (
+                      <li
+                        key={r.id}
+                        onClick={() => openDetail(r)}
+                        className={`group grid min-w-0 cursor-pointer grid-cols-1 items-center gap-2.5 px-3.5 py-3.5 transition-colors last:rounded-b-2xl hover:bg-blue-50/35 focus-within:bg-blue-50/35 sm:px-5 ${REPORT_COLUMNS}`}
+                      >
+                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 @min-[42rem]:block">
+                          <h3 className="col-span-2 row-start-2 line-clamp-2 text-sm leading-5 font-semibold wrap-anywhere text-navy transition-colors group-hover:text-brand">
+                            {headline}
+                          </h3>
+                          <p className="col-start-1 row-start-1 flex flex-wrap items-center gap-1.5 leading-snug text-slate-500 @min-[42rem]:mt-1">
+                            <span className={`${TARGET_BADGE_CLASS} ${targetStyle.badgeCls}`}>
+                              {targetStyle.label}
+                            </span>
+                            <span className="font-mono text-[11px]">#{r.id}</span>
+                          </p>
+                          <div className="col-start-2 row-start-1 @min-[42rem]:hidden">
+                            <StatusBadge status={status} />
+                          </div>
+                        </div>
+
+                        <div className="min-w-0">
+                          <p className="line-clamp-2 text-[13px] leading-5 wrap-anywhere text-slate-700">
+                            {r.reason}
+                          </p>
+                          {(evidenceCount > 0 || resInfo) && (
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                              {evidenceCount > 0 && (
+                                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                                  <SvgIcon name="image" className="size-3.5" />
+                                  {evidenceCount} ảnh bằng chứng
+                                </span>
+                              )}
+                              {resInfo && (
+                                <span className="max-w-full truncate text-xs text-slate-500">
+                                  {resInfo.isRejected ? "Từ chối" : resInfo.actionLabel}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="hidden @min-[42rem]:col-start-4 @min-[42rem]:row-start-1 @min-[42rem]:block">
+                          <StatusBadge status={status} />
+                        </div>
+
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[42rem]:contents">
+                          <div className="min-w-0 @min-[42rem]:col-start-3 @min-[42rem]:row-start-1">
+                            <p className="truncate text-[13px] font-medium text-slate-800">{reporterDisplay}</p>
+                            <time dateTime={r.createdAtUtc || undefined} className="mt-1 block text-[11px] leading-snug tabular-nums text-slate-500">
+                              {formatReportDateTime(r.createdAtUtc)}
+                            </time>
+                          </div>
+
+                          <button
+                            type="button"
+                            aria-label={`${actionLabel} báo cáo #${r.id}`}
+                            onClick={(e) => {
+                              e.stopPropagation()
+                              openDetail(r)
+                            }}
+                            className={`inline-flex min-h-9 cursor-pointer items-center justify-self-end gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition-colors @min-[42rem]:col-start-5 @min-[42rem]:row-start-1 ${
+                              isPending
+                                ? "bg-blue-100/80 text-blue-800 hover:bg-blue-200/70"
+                                : "text-slate-700 hover:bg-slate-100 hover:text-brand"
                             }`}
                           >
-                            {resInfo.isRejected ? "Từ chối" : resInfo.actionLabel}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Cột 3: Người gửi & Thời gian */}
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span className="hidden sm:flex size-8 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-[11px] font-bold text-navy border border-slate-200/80">
-                        {initials(reporterDisplay)}
-                      </span>
-                      <div className="min-w-0">
-                        <p className="text-xs font-semibold text-slate-800 truncate">
-                          {reporterDisplay}
-                        </p>
-                        <p className="mt-0.5 text-[11.5px] text-slate-400 tabular-nums">
-                          {formatReportDateTime(r.createdAtUtc)}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Cột 4: Trạng thái (Desktop) */}
-                    <div className="hidden lg:flex items-center">
-                      <StatusBadge status={status} compact />
-                    </div>
-
-                    {/* Cột 5: Nút Xem chi tiết / Xử lý */}
-                    <div className="flex items-center justify-end pt-1 lg:pt-0">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          openDetail(r)
-                        }}
-                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap ${
-                          isPending
-                            ? "bg-blue-600 text-white hover:bg-blue-700 shadow-2xs"
-                            : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:text-slate-900"
-                        }`}
-                      >
-                        {isPending ? (
-                          <>
-                            <span>Xem &amp; xử lý</span>
-                            <SvgIcon name="arrowRight" className="size-3.5" />
-                          </>
-                        ) : (
-                          <>
-                            <SvgIcon name="eye" className="size-3.5 text-slate-400" />
-                            <span>Xem chi tiết</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+                            {actionLabel}
+                            <SvgIcon name="chevronDown" className="size-3.5 shrink-0 -rotate-90" />
+                          </button>
+                        </div>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </>
+            )}
           </div>
-        )}
+        </section>
       </div>
 
       {/* Modal Chi tiết & Xử lý (chỉ mở khi bấm vào báo cáo / Xem chi tiết) */}
       {cur && (
         <Modal
-          title="Chi tiết báo cáo vi phạm"
+          title="Chi tiết báo cáo"
           onClose={closeDetail}
-          className="max-w-3xl"
+          className="max-w-3xl rounded-xl! p-4! sm:p-6!"
         >
           <div className="space-y-5">
             {/* 1. Đầu mục báo cáo */}
-            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+            <div className="flex flex-col items-start gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:justify-between">
               <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs font-bold text-slate-700">
-                    #{cur.id}
-                  </span>
-                  <span
-                    className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-semibold ${curTypeMeta.badgeCls}`}
-                  >
-                    {curTypeMeta.icon}
-                    <span>{curTypeMeta.label}</span>
-                  </span>
-                  <StatusBadge status={cur.status} compact />
-                  <span className="inline-flex items-center gap-1 text-xs text-slate-400">
-                    <SvgIcon name="clock" className="size-3.5" />
-                    <span>{formatReportDateTime(cur.createdAtUtc)}</span>
-                  </span>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                  <span className="tabular-nums">#{cur.id}</span>
+                  {curTypeStyle && (
+                    <span className={`${TARGET_BADGE_CLASS} ${curTypeStyle.badgeCls}`}>
+                      {curTypeLabel}
+                    </span>
+                  )}
+                  <StatusBadge status={cur.status} />
+                  <time dateTime={cur.createdAtUtc || undefined} className="tabular-nums">
+                    {formatReportDateTime(cur.createdAtUtc)}
+                  </time>
                 </div>
 
-                <h3 className="mt-2.5 font-display text-base sm:text-lg font-bold text-navy leading-snug">
+                <h3 className="mt-2 text-base leading-snug font-semibold wrap-anywhere text-navy sm:text-lg">
                   {curTargetType === "COMMENT"
                     ? "Bình luận bị báo cáo"
-                    : stripHtml(cur.targetTitle) || `${curTypeMeta.label} #${cur.targetId}`}
+                    : curTargetType === "REVIEW"
+                      ? `Đánh giá bị khiếu nại #${cur.targetId}`
+                      : stripHtml(cur.targetTitle) || `${curTypeLabel} #${cur.targetId}`}
                 </h3>
               </div>
 
@@ -1460,7 +1268,7 @@ export default function Reports() {
                   href={curLink.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-300 hover:text-blue-700 transition shrink-0"
+                  className="inline-flex min-h-8 shrink-0 items-center gap-1.5 text-xs font-medium text-brand underline-offset-2 hover:underline"
                 >
                   <span>{curLink.label}</span>
                   <SvgIcon name="externalLink" className="size-3.5" />
@@ -1470,18 +1278,15 @@ export default function Reports() {
 
             {/* 2. Lý do phản ánh & Người báo cáo */}
             <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5">
-              <div className="md:col-span-8 rounded-xl border border-slate-200/80 border-l-4 border-l-amber-400 bg-slate-50/70 p-4">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <SvgIcon name="flag" className="size-3.5 text-amber-600" />
-                  <span>Lý do vi phạm được phản ánh</span>
-                </div>
-                <p className="mt-2 text-sm font-medium text-slate-900 whitespace-pre-wrap leading-relaxed">
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 md:col-span-8">
+                <p className="text-xs font-medium text-slate-600">Lý do báo cáo</p>
+                <p className="mt-2 text-sm leading-relaxed font-medium wrap-anywhere whitespace-pre-wrap text-slate-900">
                   {cur.reason}
                 </p>
               </div>
 
-              <div className="md:col-span-4 rounded-xl border border-slate-200/80 bg-white p-4 flex flex-col justify-between gap-2.5">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+              <div className="flex flex-col justify-between gap-2.5 rounded-lg border border-slate-200 p-3.5 md:col-span-4">
+                <p className="text-xs font-medium text-slate-600">
                   Người gửi báo cáo
                 </p>
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -1502,7 +1307,7 @@ export default function Reports() {
 
             {/* 2b. Ảnh bằng chứng do người báo cáo cung cấp */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
                   <SvgIcon name="image" className="size-3.5 text-blue-600" />
                   <span>
@@ -1650,7 +1455,7 @@ export default function Reports() {
                     <div className="p-4 bg-slate-50/40 space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <a
-                          href={`/#/job/${applicationDetail.jobId}`}
+                          href={`/job/${applicationDetail.jobId}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-900 hover:text-blue-600 transition"
@@ -1814,6 +1619,65 @@ export default function Reports() {
                     Không tìm thấy dữ liệu chi tiết cho đơn ứng tuyển #{cur.targetId}.
                   </div>
                 )
+              ) : curTargetType === "REVIEW" ? (
+                loadingReview ? (
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-6 text-center">
+                    <div className="inline-block size-5 animate-spin rounded-full border-2 border-blue-600 border-t-transparent" />
+                    <p className="mt-2 text-xs font-medium text-slate-500">
+                      Đang tải chi tiết đánh giá bị khiếu nại...
+                    </p>
+                  </div>
+                ) : reviewDetail ? (
+                  <div className="rounded-xl border border-fuchsia-200/80 bg-white p-4 space-y-3">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {reviewDetail.companyName || reviewDetail.recruiterName || "Nhà tuyển dụng"}
+                        </p>
+                        <p className="text-xs text-slate-500 truncate">
+                          Tin tuyển dụng: <strong className="text-slate-700">{reviewDetail.jobTitle}</strong>
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Ứng viên bị đánh giá: <strong className="text-slate-700">{reviewDetail.jobSeekerName || reviewDetail.jobSeekerId}</strong>
+                        </p>
+                      </div>
+                      <div className="flex flex-col items-end gap-1 shrink-0">
+                        <span className="inline-flex items-center gap-0.5 text-sm font-bold">
+                          <span className="text-amber-500">{"★".repeat(reviewDetail.rating)}</span>
+                          <span className="text-slate-300">{"☆".repeat(Math.max(0, 5 - reviewDetail.rating))}</span>
+                          <span className="ml-1 text-xs font-semibold text-amber-700">({reviewDetail.rating}/5)</span>
+                        </span>
+                        <span className="text-[11px] text-slate-400">
+                          {formatReportDateTime(reviewDetail.createdAtUtc)}
+                        </span>
+                      </div>
+                    </div>
+                    {reviewDetail.comment ? (
+                      <blockquote className="rounded-xl border-l-4 border-fuchsia-400 bg-slate-50 px-3.5 py-2.5 text-xs leading-relaxed text-slate-700 whitespace-pre-wrap break-words">
+                        {reviewDetail.comment}
+                      </blockquote>
+                    ) : (
+                      <p className="text-xs italic text-slate-400">(Không có nhận xét bằng lời)</p>
+                    )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
+                      <span>
+                        Trạng thái đánh giá:{" "}
+                        {reviewDetail.isHidden ? (
+                          <strong className="text-rose-600">Đã ẩn vĩnh viễn</strong>
+                        ) : normalizeReportStatus(cur.status) === "PENDING" ||
+                          normalizeReportStatus(cur.status) === "IN_REVIEW" ? (
+                          <strong className="text-amber-700">Đang tạm ẩn (chờ duyệt)</strong>
+                        ) : (
+                          <strong className="text-emerald-700">Đang hiển thị</strong>
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 text-xs text-slate-500">
+                    Không tìm thấy chi tiết đánh giá #{cur.targetId}.
+                  </div>
+                )
               ) : curTargetType === "POST" ? (
                 loadingPost ? (
                   <div className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-6 text-center">
@@ -1911,10 +1775,10 @@ export default function Reports() {
                 <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-xs text-slate-400 font-medium">
-                      {curTypeMeta.label} · Mã #{cur.targetId}
+                      {curTypeLabel} · Mã #{cur.targetId}
                     </p>
                     <p className="mt-0.5 text-sm font-semibold text-slate-900">
-                      {stripHtml(cur.targetTitle) || `${curTypeMeta.label} #${cur.targetId}`}
+                      {stripHtml(cur.targetTitle) || `${curTypeLabel} #${cur.targetId}`}
                     </p>
                   </div>
                   {curLink && (
@@ -1940,7 +1804,7 @@ export default function Reports() {
                     <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Kết quả xử lý
                     </p>
-                    <StatusBadge status={cur.status} compact />
+                    <StatusBadge status={cur.status} />
                   </div>
 
                   <div className="rounded-xl border border-slate-200/80 bg-slate-50/60 p-4 space-y-3 text-xs">
@@ -2048,7 +1912,6 @@ export default function Reports() {
                         value={action}
                         onChange={setAction}
                         ariaLabel="Biện pháp chế tài áp dụng"
-                        fullWidthMenu
                         options={curActions.map((a) => ({
                           value: a,
                           label: a,
@@ -2084,12 +1947,12 @@ export default function Reports() {
                     </p>
                   )}
 
-                  <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                  <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-3">
                     <button
                       type="button"
                       onClick={closeDetail}
                       disabled={submitting}
-                      className="rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition cursor-pointer"
+                      className="min-h-10 cursor-pointer rounded-xl border border-slate-200 px-4 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
                     >
                       Hủy bỏ
                     </button>
@@ -2097,7 +1960,7 @@ export default function Reports() {
                       type="button"
                       onClick={requestSubmitConfirm}
                       disabled={submitting}
-                      className={`inline-flex items-center gap-2 rounded-xl px-5 py-2 text-xs font-semibold text-white shadow-xs disabled:opacity-50 transition cursor-pointer ${
+                      className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl px-4 text-xs font-semibold text-white shadow-xs transition disabled:opacity-50 ${
                         accept
                           ? "bg-blue-600 hover:bg-blue-700"
                           : "bg-rose-600 hover:bg-rose-700"
@@ -2132,7 +1995,7 @@ export default function Reports() {
               ? `Xác nhận xử lý báo cáo #${cur.id}`
               : `Xác nhận từ chối báo cáo #${cur.id}`
           }
-          subtitle={cur.targetTitle || `${curTypeMeta.label} #${cur.targetId}`}
+          subtitle={cur.targetTitle || `${curTypeLabel} #${cur.targetId}`}
           description={
             accept
               ? `Bạn chắc chắn muốn chấp nhận báo cáo và áp dụng biện pháp "${action}"? Quyết định này sẽ được lưu vết và gửi thông báo tới các bên liên quan.`

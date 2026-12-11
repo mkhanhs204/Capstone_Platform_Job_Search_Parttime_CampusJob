@@ -304,6 +304,10 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("evaluated_at")
                         .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
+                    b.Property<decimal?>("MatchPercentage")
+                        .HasColumnType("decimal(5,2)")
+                        .HasColumnName("match_percentage");
+
                     b.Property<string>("MatchStatus")
                         .IsRequired()
                         .HasColumnType("enum('MATCH', 'NO_MATCH', 'UNKNOWN')")
@@ -548,6 +552,53 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("idx_campuses_prov_active");
 
                     b.ToTable("campuses", (string)null);
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.CandidateScoringSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("EnforceRequiredCriteria")
+                        .HasColumnType("tinyint(1)")
+                        .HasColumnName("enforce_required_criteria");
+
+                    b.Property<int>("GeneralCriterionPassThreshold")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(60)
+                        .HasColumnName("general_criterion_pass_threshold");
+
+                    b.Property<int>("PreferredWeight")
+                        .HasColumnType("int")
+                        .HasColumnName("preferred_weight");
+
+                    b.Property<int>("PriorityReviewThreshold")
+                        .HasColumnType("int")
+                        .HasColumnName("priority_review_threshold");
+
+                    b.Property<int>("RequiredWeight")
+                        .HasColumnType("int")
+                        .HasColumnName("required_weight");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("candidate_scoring_settings", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_candidate_scoring_singleton", "id = 1");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            EnforceRequiredCriteria = true,
+                            GeneralCriterionPassThreshold = 60,
+                            PreferredWeight = 1,
+                            PriorityReviewThreshold = 70,
+                            RequiredWeight = 2
+                        });
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.Category", b =>
@@ -2153,6 +2204,16 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)")
                         .HasColumnName("company_name");
+
+                    b.Property<string>("ContactEmail")
+                        .HasMaxLength(150)
+                        .HasColumnType("varchar(150)")
+                        .HasColumnName("contact_email");
+
+                    b.Property<string>("ContactPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("varchar(30)")
+                        .HasColumnName("contact_phone");
 
                     b.Property<string>("Description")
                         .HasColumnType("text")

@@ -1,4 +1,5 @@
 using CampusJob.Domain.Enums;
+using System.Text.Json.Serialization;
 
 namespace CampusJob.Application.Features.Applications.DTOs;
 
@@ -17,7 +18,8 @@ public record ApplicationDto(
     DateTime AppliedAtUtc = default,
     DateTime? OfferExpiresAtUtc = null,
     string? CompanyLogoUrl = null,
-    string? Address = null
+    string? Address = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] RecruiterContactDto? RecruiterContact = null
 ) : ApplicationWorkDetailsDto
 {
     public string RecruiterName => CompanyName;

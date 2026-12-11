@@ -47,9 +47,14 @@ public class UpdateMyRecruiterProfileHandler
             errors[nameof(command.CompanyAddress)] = new[] { "Vui lòng nhập địa chỉ cửa hàng / doanh nghiệp." };
         else if (companyAddress.Length > 255)
             errors[nameof(command.CompanyAddress)] = new[] { "Địa chỉ không được vượt quá 255 ký tự." };
+        else if ((command.Latitude.HasValue || command.Longitude.HasValue) &&
+            (command.Latitude is not { } lat || command.Longitude is not { } lng || !Recruiter.IsValidCompanyLocation(lat, lng)))
+            errors[nameof(command.CompanyAddress)] = ["Vui lòng chọn vị trí hợp lệ trên bản đồ."];
 
         var description = string.IsNullOrWhiteSpace(command.Description) ? null : command.Description.Trim();
-        if (description is not null && description.Length > 5000)
+        if (description is null)
+            errors[nameof(command.Description)] = new[] { "Vui lòng nhập phần giới thiệu & nhu cầu công việc." };
+        else if (description.Length > 5000)
             errors[nameof(command.Description)] = new[] { "Phần giới thiệu không được vượt quá 5000 ký tự." };
 
         var websiteUrl = string.IsNullOrWhiteSpace(command.WebsiteUrl) ? null : command.WebsiteUrl.Trim();
@@ -60,6 +65,17 @@ public class UpdateMyRecruiterProfileHandler
             else if (!IsValidHttpUrl(websiteUrl))
                 errors[nameof(command.WebsiteUrl)] = new[] { "Liên kết website phải bắt đầu bằng http:// hoặc https:// và đúng định dạng URL." };
         }
+
+        var contactPhone = string.IsNullOrWhiteSpace(command.ContactPhone) ? null : RecruiterVerificationRules.NormalizePhone(command.ContactPhone);
+        if (contactPhone is not null && !RecruiterVerificationRules.IsValidVietnamesePhone(contactPhone))
+            errors[nameof(command.ContactPhone)] = ["Số điện thoại liên lạc phải có định dạng Việt Nam."];
+
+        var contactEmail = string.IsNullOrWhiteSpace(command.ContactEmail) ? null : command.ContactEmail.Trim();
+        if (contactEmail is not null && (contactEmail.Length > 150 || contactEmail.Any(char.IsControl) || !RecruiterVerificationRules.IsValidEmail(contactEmail)))
+            errors[nameof(command.ContactEmail)] = ["Email liên lạc không hợp lệ hoặc vượt quá 150 ký tự."];
+
+        if ((command.ContactPhone is not null || command.ContactEmail is not null) && contactPhone is null && contactEmail is null)
+            errors[nameof(command.ContactPhone)] = ["Vui lòng nhập ít nhất số điện thoại hoặc email liên lạc."];
 
         var logoUrl = string.IsNullOrWhiteSpace(command.LogoUrl) ? null : command.LogoUrl.Trim();
         if (logoUrl is not null)
@@ -82,6 +98,9 @@ public class UpdateMyRecruiterProfileHandler
         if (errors.Count > 0)
             throw new ValidationException(errors);
 
+        var selectedLocation = command.Latitude is { } latitude && command.Longitude is { } longitude
+            ? new Point(longitude, latitude) { SRID = 4326 }
+            : null;
         var recruiter = await _recruiterRepository.GetByIdAsync(userId, cancellationToken);
         if (recruiter is null)
         {
@@ -92,19 +111,31 @@ public class UpdateMyRecruiterProfileHandler
                 CompanyAddress = companyAddress,
                 Description = description,
                 WebsiteUrl = websiteUrl,
+                ContactPhone = contactPhone,
+                ContactEmail = contactEmail,
                 LogoUrl = logoUrl,
                 EmployerType = parsedEmployerType,
-                Location = new Point(105.8342, 21.0278) { SRID = 4326 },
+                Location = selectedLocation ?? Recruiter.CreateDefaultLocation(),
                 IsVerified = false
             };
             await _recruiterRepository.AddAsync(recruiter, cancellationToken);
         }
         else
         {
+            if (selectedLocation is not null)
+                recruiter.Location = selectedLocation;
+            else if (!string.Equals(recruiter.CompanyAddress?.Trim(), companyAddress, StringComparison.Ordinal))
+                recruiter.Location = Recruiter.CreateDefaultLocation();
+
             recruiter.CompanyName = companyName;
             recruiter.CompanyAddress = companyAddress;
             recruiter.Description = description;
             recruiter.WebsiteUrl = websiteUrl;
+            // Older clients omit these fields. An empty string explicitly clears a method.
+            if (command.ContactPhone is not null)
+                recruiter.ContactPhone = contactPhone;
+            if (command.ContactEmail is not null)
+                recruiter.ContactEmail = contactEmail;
             if (logoUrl is not null)
                 recruiter.LogoUrl = logoUrl;
             if (parsedEmployerType.HasValue && recruiter.VerificationStatus != RecruiterVerificationStatus.PendingReview)

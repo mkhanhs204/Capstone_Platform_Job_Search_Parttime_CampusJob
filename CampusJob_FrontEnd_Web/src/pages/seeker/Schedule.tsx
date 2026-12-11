@@ -552,7 +552,7 @@ export default function Schedule() {
       intro="Đăng ký khung giờ sẵn sàng đi làm trong tuần và theo dõi các ca làm sắp tới đã chốt."
       action={
         <a
-          href="#/preferences"
+          href="/preferences"
           className="inline-flex items-center gap-1.5 rounded-full border border-rule bg-white px-3.5 py-1.5 text-xs font-bold text-navy shadow-2xs hover:border-brand/40 hover:text-brand transition-colors"
         >
           <span>🎯 Tiêu chí & Trọng số →</span>
@@ -716,8 +716,20 @@ export default function Schedule() {
           </button>
         </div>
 
+        {!loadingSchedule && scheduleOverview?.hasConfiguredWeeklySchedule === false && (
+          <div
+            role="status"
+            className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs sm:text-sm text-amber-950"
+          >
+            <p className="leading-relaxed">
+              <strong className="font-semibold">Bạn chưa cấu hình lịch mong muốn nhận việc cá nhân.</strong>{" "}
+              Hãy chọn nhanh một mẫu khung giờ bên dưới, bấm <strong>➕ Thêm giờ nhận việc</strong>, hoặc bấm <strong>Nhận cả tuần</strong> để hệ thống chấm điểm khớp lịch chính xác.
+            </p>
+          </div>
+        )}
+
         {/* DANH SÁCH 7 NGÀY — CHỈ HIỂN THỊ KHUNG GIỜ NHẬN VIỆC (MÀU XANH / MÀU CHÀM CA ĐÊM) + CA ĐÃ CHỐT */}
-        <div className="divide-y divide-rule/70 rounded-2xl border border-rule/80 bg-white">
+        <div className="divide-y divide-rule/80 overflow-hidden rounded-2xl border border-rule bg-white shadow-xs">
           {FRONTEND_DAYS.map((day) => {
             const freeIntervals = getDayFreeIntervals(day, busySet)
             const freeHours = freeIntervals.reduce((acc, item) => acc + item.duration, 0)
@@ -733,7 +745,7 @@ export default function Schedule() {
             return (
               <div
                 key={day}
-                className="transition-colors hover:bg-snow/40"
+                className="transition-colors hover:bg-snow/70"
               >
                 {/* Dòng chính của từng ngày */}
                 <div className="flex flex-col gap-2.5 p-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
@@ -742,10 +754,11 @@ export default function Schedule() {
                     {/* Cột 1: Tên thứ & số giờ nhận việc */}
                     <div className="flex items-center gap-2.5 sm:w-36 shrink-0">
                       <span
-                        className={`grid size-9 shrink-0 place-items-center rounded-xl font-display text-xs font-extrabold ${
+                        aria-hidden="true"
+                        className={`grid size-9 shrink-0 place-items-center rounded-xl border font-display text-xs font-bold ${
                           isDayOff
-                            ? "bg-snow text-ink-soft border border-rule"
-                            : "bg-emerald-50 text-emerald-800 border border-emerald-200/80"
+                            ? "border-rule bg-snow text-ink-soft"
+                            : "border-brand/10 bg-sky/65 text-brand-deep"
                         }`}
                       >
                         {day}
@@ -758,7 +771,7 @@ export default function Schedule() {
                           {isDayOff ? (
                             <span className="text-ink-soft">Nghỉ / Không nhận ca</span>
                           ) : (
-                            <span className="text-emerald-700 font-bold">
+                            <span className="font-semibold text-emerald-800 tabular-nums">
                               Nhận việc: {freeHours}h
                             </span>
                           )}
@@ -769,31 +782,31 @@ export default function Schedule() {
                     {/* Cột 2: Các Chip khung giờ nhận việc + Nhãn Ca đã chốt (nếu có) */}
                     <div className="flex flex-1 min-w-0 flex-wrap items-center gap-1.5">
                       {isDayOff ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-dashed border-rule px-3 py-1 text-xs text-ink-soft">
+                        <span className="rounded-lg border border-rule/80 bg-snow px-2.5 py-1.5 text-xs leading-relaxed text-ink-soft">
                           Chưa đăng ký ca (Bấm Sáng / Chiều / Tối / Đêm bên phải để bật)
                         </span>
                       ) : isAllDayAvailable ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-xs font-semibold text-emerald-900">
-                          <span className="size-1.5 rounded-full bg-emerald-500" />
+                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-emerald-200/70 bg-emerald-50 px-2.5 py-1 text-xs leading-relaxed font-semibold text-emerald-900">
+                          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-emerald-600" />
                           <span>Nhận việc trọn ngày 24/24 (gồm cả ca đêm)</span>
                           <button
                             type="button"
                             onClick={() => handleSetDayOff(day)}
                             title="Tắt nhận việc ngày này"
-                            className="ml-1.5 grid size-4.5 place-items-center rounded-full text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950 transition-colors text-xs font-bold cursor-pointer"
+                            className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-md text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100"
                           >
                             ×
                           </button>
                         </span>
                       ) : isDaytimeAllAvailable ? (
-                        <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3 py-1 text-xs font-semibold text-emerald-900">
-                          <span className="size-1.5 rounded-full bg-emerald-500" />
+                        <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-emerald-200/70 bg-emerald-50 px-2.5 py-1 text-xs leading-relaxed font-semibold text-emerald-900">
+                          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-emerald-600" />
                           <span>Nhận việc ca ngày (06:00–22:00)</span>
                           <button
                             type="button"
                             onClick={() => handleSetDayOff(day)}
                             title="Tắt nhận việc ngày này"
-                            className="ml-1.5 grid size-4.5 place-items-center rounded-full text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950 transition-colors text-xs font-bold cursor-pointer"
+                            className="grid size-5 shrink-0 cursor-pointer place-items-center rounded-md text-xs font-bold text-emerald-800 transition-colors hover:bg-emerald-100"
                           >
                             ×
                           </button>
@@ -811,35 +824,30 @@ export default function Schedule() {
                           return (
                             <span
                               key={`${day}-${interval.startTime}-${interval.endTime}`}
-                              className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 tabular-nums text-xs font-semibold transition-all ${
+                              className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold tabular-nums ${
                                 isNight
-                                  ? "border border-indigo-200 bg-indigo-50/90 text-indigo-950 hover:bg-indigo-100/90 shadow-2xs"
-                                  : "border border-emerald-200 bg-emerald-50/80 text-emerald-900 hover:border-emerald-300 hover:bg-emerald-50"
+                                  ? "border-indigo-200/80 bg-indigo-50 text-indigo-900"
+                                  : "border-emerald-200/70 bg-emerald-50 text-emerald-900"
                               }`}
                             >
                               <span
-                                className={`size-1.5 rounded-full ${
-                                  isNight
-                                    ? "bg-indigo-600 shadow-[0_0_6px_rgba(99,102,241,0.6)]"
-                                    : "bg-emerald-500"
-                                }`}
+                                aria-hidden="true"
+                                className={`size-1.5 shrink-0 rounded-full ${isNight ? "bg-indigo-600" : "bg-emerald-600"}`}
                               />
                               <span>
                                 {interval.startTime}–{interval.endTime}
                               </span>
                               {isNight && (
-                                <span className="rounded-md bg-indigo-100/90 border border-indigo-200/80 px-1.5 py-0.5 text-[10px] font-bold text-indigo-800 whitespace-nowrap">
-                                  {isOvernight ? "🌙 Ca qua đêm" : "🌙 Ca đêm"}
+                                <span className="rounded-md bg-indigo-100 px-1.5 py-0.5 text-[10px] font-semibold whitespace-nowrap text-indigo-800">
+                                  {isOvernight ? "Ca qua đêm" : "Ca đêm"}
                                 </span>
                               )}
                               <button
                                 type="button"
                                 onClick={() => handleRemoveAvailableInterval(day, interval)}
                                 title={`Bỏ khung giờ nhận việc ${interval.startTime}–${interval.endTime}`}
-                                className={`ml-1 grid size-4.5 place-items-center rounded-full text-xs font-bold cursor-pointer transition-colors ${
-                                  isNight
-                                    ? "text-indigo-700 hover:bg-indigo-200 hover:text-indigo-950"
-                                    : "text-emerald-700 hover:bg-emerald-200 hover:text-emerald-950"
+                                className={`grid size-5 shrink-0 cursor-pointer place-items-center rounded-md text-xs font-bold transition-colors ${
+                                  isNight ? "text-indigo-800 hover:bg-indigo-100" : "text-emerald-800 hover:bg-emerald-100"
                                 }`}
                               >
                                 ×
@@ -856,19 +864,22 @@ export default function Schedule() {
                         return (
                           <a
                             key={`${cs.jobId}:${cs.startTime}:${cs.endTime}`}
-                            href="#/applications"
+                            href="/applications"
                             title={`Đã chốt ca: ${cs.jobTitle} (${cs.companyName})`}
-                            className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1 tabular-nums text-xs font-bold text-amber-900 shadow-2xs hover:bg-amber-100 transition-colors"
+                            className="inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 rounded-lg border border-amber-200/80 bg-amber-50/75 px-2.5 py-1.5 text-xs leading-relaxed text-amber-950 transition-colors hover:border-amber-300 hover:bg-amber-50"
                           >
-                            <span className="text-amber-700">🔒 {formatWorkSummary(cs)}</span>
+                            <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] leading-tight font-semibold whitespace-nowrap text-amber-900">
+                              Đã chốt
+                            </span>
+                            <span className="min-w-0 flex-[1_1_10rem] font-semibold wrap-anywhere tabular-nums">{formatWorkSummary(cs)}</span>
                             {cs.occurrenceCount > 1 && (
-                              <span className="rounded-md bg-amber-200/80 px-1.5 py-0.2 text-[10px] font-bold text-amber-900">
+                              <span className="shrink-0 rounded-md bg-amber-100 px-1.5 py-0.5 text-[10px] leading-tight font-semibold text-amber-900">
                                 ×{cs.occurrenceCount}
                               </span>
                             )}
                             {isNight && (
-                              <span className="rounded-md bg-indigo-100 border border-indigo-200/70 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700">
-                                {isOvernight ? "🌙 Qua đêm" : "🌙 Ca đêm"}
+                              <span className="shrink-0 rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] leading-tight font-semibold whitespace-nowrap text-indigo-900">
+                                {isOvernight ? "Qua đêm" : "Ca đêm"}
                               </span>
                             )}
                           </a>
@@ -880,7 +891,11 @@ export default function Schedule() {
                   {/* Cột 3: Bật/tắt nhanh 4 ca (Sáng/Chiều/Tối/Đêm) + Xóa/Nghỉ */}
                   <div className="flex items-center justify-end gap-2 sm:shrink-0">
                     {/* 4 nút chọn nhanh ca nhận việc có gap tách biệt rõ ràng */}
-                    <div className="inline-flex items-center gap-1 rounded-xl border border-rule/80 bg-snow/80 p-1 text-xs font-semibold">
+                    <div
+                      role="group"
+                      aria-label={`Ca nhận việc ${DAY_FULL_NAMES[day]}`}
+                      className="inline-flex items-center gap-1 rounded-xl border border-rule bg-snow p-1 text-xs font-semibold"
+                    >
                       {WORK_SHIFTS.map((shift) => {
                         const shiftKeys = expandIntervalToKeys([day], shift.startHour, shift.endHour)
                         const availableCountInShift = shiftKeys.filter(
@@ -895,21 +910,21 @@ export default function Schedule() {
                           <button
                             key={shift.key}
                             type="button"
+                            aria-pressed={isPartialShift ? "mixed" : isFullShift}
                             onClick={() => handleToggleDayShift(day, shift.startHour, shift.endHour)}
                             title={`Ca ${shift.label} (${shift.rangeLabel}) — Bấm để bật/tắt nhận việc`}
-                            className={`rounded-lg px-2.5 py-1 transition-all cursor-pointer ${
+                            className={`min-h-7 cursor-pointer rounded-lg border px-2 py-1 transition-colors ${
                               isFullShift
                                 ? isNight
-                                  ? "bg-indigo-600 text-white font-bold shadow-2xs"
-                                  : "bg-emerald-600 text-white font-bold shadow-2xs"
+                                  ? "border-indigo-700 bg-indigo-700 text-white hover:bg-indigo-800"
+                                  : "border-emerald-700 bg-emerald-700 text-white hover:bg-emerald-800"
                                 : isPartialShift
                                 ? isNight
-                                  ? "bg-indigo-100 text-indigo-900 font-bold border border-indigo-300/70"
-                                  : "bg-emerald-100 text-emerald-800 font-bold border border-emerald-300/70"
-                                : "text-ink-soft hover:bg-white hover:text-navy"
+                                  ? "border-dashed border-indigo-400 bg-indigo-50 text-indigo-900"
+                                  : "border-dashed border-emerald-500 bg-emerald-50 text-emerald-900"
+                                : "border-transparent text-ink-soft hover:border-rule hover:bg-white hover:text-navy"
                             }`}
                           >
-                            {isNight ? "🌙 " : ""}
                             {shift.label}
                           </button>
                         )
@@ -922,9 +937,9 @@ export default function Schedule() {
                           type="button"
                           onClick={() => handleSetDayOff(day)}
                           title={`Đặt ${DAY_FULL_NAMES[day]} thành Nghỉ / Không nhận ca`}
-                          className="grid size-8 place-items-center rounded-xl border border-transparent text-ink-soft hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600 transition-all cursor-pointer"
+                          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-ink-soft/85 transition-colors hover:bg-rose-50 hover:text-rose-700"
                         >
-                          <svg className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                          <svg aria-hidden="true" className="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                             <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                           </svg>
                         </button>
@@ -944,7 +959,7 @@ export default function Schedule() {
         title="Ca làm và hạn bàn giao đã nhận"
         aside={
           <a
-            href="#/applications"
+            href="/applications"
             className="text-xs font-semibold text-brand hover:underline"
           >
             Quản lý việc của tôi →
@@ -969,7 +984,7 @@ export default function Schedule() {
                 >
                   {/* Company Logo / Image */}
                   <a
-                    href={`#/job/${item.jobId}`}
+                    href={`/job/${item.jobId}`}
                     className="shrink-0 overflow-hidden rounded-2xl border border-rule bg-white"
                   >
                     {logoUrl ? (
@@ -1008,7 +1023,7 @@ export default function Schedule() {
                     </div>
 
                     <a
-                      href={`#/job/${item.jobId}`}
+                      href={`/job/${item.jobId}`}
                       className="mt-1.5 block truncate font-display text-base font-bold text-navy hover:text-brand"
                     >
                       {item.jobTitle}
@@ -1031,7 +1046,7 @@ export default function Schedule() {
               🔒 Bạn chưa có ca làm sắp tới nào ở trạng thái <strong>Đã chốt ca</strong>. Khi bạn xác nhận nhận một ca làm việc, lịch ca sẽ hiển thị tại đây.
             </span>
             <a
-              href="#/applications?tab=offers"
+              href="/applications?tab=offers"
               className="shrink-0 font-semibold text-brand hover:underline"
             >
               Xem lời mời nhận việc →
@@ -1679,7 +1694,7 @@ export default function Schedule() {
             Tự động lọc theo khung giờ nhận việc và loại trừ những khoảng thời gian bạn đã chốt ca khác.
           </p>
         </div>
-        <a href="#/jobs?tab=matching" className="text-sm font-semibold text-brand hover:underline">
+        <a href="/jobs?tab=matching" className="text-sm font-semibold text-brand hover:underline">
           Xem tất cả việc khớp lịch →
         </a>
       </div>
@@ -1725,7 +1740,7 @@ export default function Schedule() {
             Hãy bật thêm khung giờ nhận việc trong tuần hoặc cập nhật mức lương và bán kính trong mục Tiêu chí tìm việc.
           </p>
           <a
-            href="#/preferences"
+            href="/preferences"
             className="mt-4 inline-block rounded-full bg-sky px-4 py-2 text-xs font-semibold text-brand hover:bg-sky/80"
           >
             Cấu hình tiêu chí tìm việc →

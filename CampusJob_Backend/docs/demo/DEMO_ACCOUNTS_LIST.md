@@ -16,7 +16,7 @@
 | **RECRUITER 3 (Pending)** | `quocbao.hr@campusjob.vn` | `quocbao_hr` | `Password@123` | Phạm Quốc Bảo | **Anh ngữ Horizon Cầu Giấy** (`PENDING_REVIEW`): Hồ sơ xác minh đang chờ Manager duyệt ở `/manager/verifications` |
 | **MANAGER (Chính)** | `manager@campusjob.vn` | `hieu.manager` | `Password@123` | Nguyễn Minh Hiếu | Cổng `/manager`: Kiểm duyệt tin `Job #7`, duyệt xác minh NTD, xử lý báo cáo vi phạm, đối soát PayOS & Analytics |
 | **SYSTEM ADMIN** | `admin@campusjob.vn` | `hoang.admin` | `Password@123` | Nguyễn Huy Hoàng | Cổng `/admin`: Quản lý User, Luật kiểm duyệt AI (`/admin/moderation`), Broadcast, System Logs & Backup/Restore SHA-256 |
-| **EXCEPTION (Khóa)** | `khoataikhoan@campusjob.vn` | `tuananh_blocked` | `Password@123` | Hoàng Tuấn Anh | Trạng thái `BLOCKED`: Demo chặn đăng nhập tại `/#/login` |
+| **EXCEPTION (Khóa)** | `khoataikhoan@campusjob.vn` | `tuananh_blocked` | `Password@123` | Hoàng Tuấn Anh | Trạng thái `BLOCKED`: Demo chặn đăng nhập tại `/login` |
 | **EXCEPTION (Chưa OTP)** | `chuaxacthuc@campusjob.vn` | `minhkhai_unverified` | `Password@123` | Đỗ Minh Khải | Trạng thái `PENDING_VERIFICATION`: Demo kích hoạt OTP xác minh email inline |
 
 ## 2. Quản trị & Kiểm duyệt (1 Admin + 2 Manager)

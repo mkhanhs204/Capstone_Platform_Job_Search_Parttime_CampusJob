@@ -10,8 +10,8 @@ export interface PortalQuickNavProps {
  * Top-bar segmented pill switcher for jumping to the public portal sections.
  */
 export default function PortalQuickNav({
-  homeHref = "#/home",
-  jobsHref = "#/jobs",
+  homeHref = "/home",
+  jobsHref = "/jobs",
   communityHref = "/community",
 }: PortalQuickNavProps) {
   const items = [
