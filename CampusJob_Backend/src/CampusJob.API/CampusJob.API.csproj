@@ -22,6 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Content Update="appsettings.local.json" CopyToPublishDirectory="Never" />
     <Content Update="appsettings.Backup.local.json" CopyToPublishDirectory="Never" />
   </ItemGroup>
 </Project>

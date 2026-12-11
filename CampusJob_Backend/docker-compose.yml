@@ -30,9 +30,9 @@ services:
       - DB_PORT=${DB_PORT:-3306}
       - DB_NAME=${DB_NAME:-campusjob}
       - DB_USER=${DB_USER:-root}
-      - DB_PASSWORD=${DB_PASSWORD:-sa123}
-      - ConnectionStrings__MyCnn=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
-      - ConnectionStrings__DefaultConnection=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
+      - DB_PASSWORD=${DB_PASSWORD:-your-mysql-password}
+      - ConnectionStrings__MyCnn=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-your-mysql-password};Charset=utf8mb4;
+      - ConnectionStrings__DefaultConnection=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-your-mysql-password};Charset=utf8mb4;
       # Cấu hình Backup & Restore động trong Docker (lưu .sql.gz vào ./.local/backups)
       - Backup__Enabled=${BACKUP_ENABLED:-true}
       - Backup__MySqlDumpPath=/usr/bin/mysqldump
@@ -56,6 +56,9 @@ services:
       - PayOS__ApiKey=${PAYOS_API_KEY:-your-payos-api-key}
       - PayOS__ChecksumKey=${PAYOS_CHECKSUM_KEY:-your-payos-checksum-key}
       - Gemini__ApiKey=${GEMINI_API_KEY:-your-gemini-api-key}
+      - TrackAsia__ApiKey=${TRACKASIA_API_KEY:-your-trackasia-api-key}
+      - Ekyc__HashSecretKey=${EKYC_HASH_SECRET_KEY:-your-ekyc-hash-secret-key}
+      - Ekyc__EncryptionKey=${EKYC_ENCRYPTION_KEY:-your-ekyc-encryption-key}
       - Resend__ApiKey=${RESEND_API_KEY:-your-resend-api-key}
       - Cloudinary__CloudName=${CLOUDINARY_CLOUD_NAME:-your-cloud-name}
       - Cloudinary__ApiKey=${CLOUDINARY_API_KEY:-your-api-key}
