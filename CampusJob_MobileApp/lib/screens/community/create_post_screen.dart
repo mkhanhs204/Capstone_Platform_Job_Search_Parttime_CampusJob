@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/services/camera_service.dart';
+import '../../models/community_model.dart';
 import '../../providers/community_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/confirm_dialog.dart';
@@ -27,7 +29,9 @@ class _TopicOption {
 }
 
 class CreatePostScreen extends StatefulWidget {
-  const CreatePostScreen({super.key});
+  final CommunityPost? initialPost;
+
+  const CreatePostScreen({super.key, this.initialPost});
 
   @override
   State<CreatePostScreen> createState() => _CreatePostScreenState();
@@ -39,8 +43,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   final _contentController = TextEditingController();
   String _postType = 'TIP'; // Mặc định Mẹo hữu ích (đồng bộ Web)
+  final List<String> _existingImageUrls = [];
   final List<File> _selectedImages = [];
+  late final String _initialContent;
+  late final String _initialPostType;
+  late final List<String> _initialImageUrls;
   String? _validationError;
+
+  bool get _isEditing => widget.initialPost != null;
+  int get _totalImagesCount =>
+      _existingImageUrls.length + _selectedImages.length;
 
   static const List<_TopicOption> _topics = [
     _TopicOption(
@@ -81,9 +93,62 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   _TopicOption get _selectedTopic =>
       _topics.firstWhere((t) => t.key == _postType, orElse: () => _topics[1]);
 
+  static String _normalizeTypeKey(String? rawType) {
+    switch (rawType?.trim().toUpperCase()) {
+      case 'EXPERIENCE':
+      case '0':
+        return 'EXPERIENCE';
+      case 'WARNING':
+      case '2':
+        return 'WARNING';
+      case 'TIP':
+      case '1':
+      default:
+        return 'TIP';
+    }
+  }
+
+  static bool _sameStringList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  bool get _hasUnsavedChanges {
+    if (!_isEditing) {
+      return _contentController.text.trim().isNotEmpty ||
+          _selectedImages.isNotEmpty;
+    }
+    return _contentController.text.trim() != _initialContent.trim() ||
+        _postType != _initialPostType ||
+        _selectedImages.isNotEmpty ||
+        !_sameStringList(_existingImageUrls, _initialImageUrls);
+  }
+
   @override
   void initState() {
     super.initState();
+    final initialPost = widget.initialPost;
+    if (initialPost != null) {
+      final title = initialPost.displayTitle?.trim() ?? '';
+      final body = initialPost.displayContent.trim();
+      if (title.isNotEmpty && !body.startsWith(title)) {
+        _initialContent = body.isEmpty ? title : '$title\n\n$body';
+      } else {
+        _initialContent = body;
+      }
+      _initialPostType = _normalizeTypeKey(initialPost.type);
+      _initialImageUrls = List<String>.from(initialPost.displayImages);
+      _postType = _initialPostType;
+      _existingImageUrls.addAll(_initialImageUrls);
+      _contentController.text = _initialContent;
+    } else {
+      _initialContent = '';
+      _initialPostType = 'TIP';
+      _initialImageUrls = const [];
+    }
     _contentController.addListener(_onContentChanged);
   }
 
@@ -105,7 +170,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _addImage(Future<File?> Function() picker) async {
-    if (_selectedImages.length >= _maxImages) {
+    if (_totalImagesCount >= _maxImages) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Bạn có thể đính kèm tối đa $_maxImages ảnh.'),
@@ -146,28 +211,49 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
     setState(() => _validationError = null);
     final provider = context.read<CommunityProvider>();
-    final success = await provider.createPost(
-      content: content,
-      postType: _postType,
-      imageFiles: List<File>.from(_selectedImages),
-    );
+    final bool success;
+    if (_isEditing) {
+      success = await provider.updatePost(
+        postId: widget.initialPost!.id,
+        content: content,
+        postType: _postType,
+        existingImageUrls: List<String>.from(_existingImageUrls),
+        newImageFiles: List<File>.from(_selectedImages),
+      );
+    } else {
+      success = await provider.createPost(
+        content: content,
+        postType: _postType,
+        imageFiles: List<File>.from(_selectedImages),
+      );
+    }
 
     if (!mounted) return;
     if (success) {
-      final status = provider.lastModerationStatus ?? '';
-      final isPending = status == 'PENDING_REVIEW' || status == 'FLAGGED';
-      final msg = (provider.lastCreateMessage?.isNotEmpty ?? false)
-          ? provider.lastCreateMessage!
-          : (isPending
-              ? 'Bài viết đã gửi và đang chờ kiểm duyệt.'
-              : 'Đăng bài viết thành công!');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(msg),
-          backgroundColor: isPending ? AppColors.warning : AppColors.success,
-        ),
-      );
-      Navigator.pop(context);
+      if (_isEditing) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cập nhật bài viết thành công!'),
+            backgroundColor: AppColors.success,
+          ),
+        );
+        Navigator.pop(context, true);
+      } else {
+        final status = provider.lastModerationStatus ?? '';
+        final isPending = status == 'PENDING_REVIEW' || status == 'FLAGGED';
+        final msg = (provider.lastCreateMessage?.isNotEmpty ?? false)
+            ? provider.lastCreateMessage!
+            : (isPending
+                ? 'Bài viết đã gửi và đang chờ kiểm duyệt.'
+                : 'Đăng bài viết thành công!');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(msg),
+            backgroundColor: isPending ? AppColors.warning : AppColors.success,
+          ),
+        );
+        Navigator.pop(context, true);
+      }
     } else if (provider.errorMessage != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -185,9 +271,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     final selectedTopic = _selectedTopic;
     final currentLen = _contentController.text.length;
 
-    final hasDraft = !busy &&
-        (_contentController.text.trim().isNotEmpty ||
-            _selectedImages.isNotEmpty);
+    final hasDraft = !busy && _hasUnsavedChanges;
 
     return PopScope(
       canPop: !hasDraft,
@@ -195,11 +279,12 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         if (didPop) return;
         final discard = await showConfirmDialog(
           context,
-          title: 'Hủy bài viết đang soạn?',
-          message:
-              'Nội dung và hình ảnh bạn vừa chọn chưa được đăng sẽ bị mất nếu rời trang lúc này.',
-          confirmLabel: 'Hủy bài viết',
-          cancelLabel: 'Tiếp tục viết',
+          title: _isEditing ? 'Hủy thay đổi?' : 'Hủy bài viết đang soạn?',
+          message: _isEditing
+              ? 'Những chỉnh sửa bạn vừa thực hiện chưa được lưu sẽ bị mất nếu rời trang lúc này.'
+              : 'Nội dung và hình ảnh bạn vừa chọn chưa được đăng sẽ bị mất nếu rời trang lúc này.',
+          confirmLabel: _isEditing ? 'Hủy thay đổi' : 'Hủy bài viết',
+          cancelLabel: _isEditing ? 'Tiếp tục sửa' : 'Tiếp tục viết',
           isDanger: true,
         );
         if (discard && context.mounted) {
@@ -207,7 +292,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         }
       },
       child: Scaffold(
-      appBar: AppBar(title: const Text('Tạo bài viết mới')),
+      appBar: AppBar(
+        title: Text(_isEditing ? 'Chỉnh sửa bài viết' : 'Tạo bài viết mới'),
+      ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: ResponsiveContainer(
@@ -310,9 +397,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                         icon:
                             const Icon(Icons.photo_library_outlined, size: 18),
                         label: Text(
-                          _selectedImages.isEmpty
+                          _totalImagesCount == 0
                               ? 'Thêm ảnh'
-                              : 'Thêm ảnh (${_selectedImages.length}/$_maxImages)',
+                              : 'Thêm ảnh ($_totalImagesCount/$_maxImages)',
                         ),
                       ),
                       if (_supportsCamera) ...[
@@ -333,12 +420,76 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     'Hỗ trợ JPEG, PNG, WEBP, GIF — tối đa 5 MB/ảnh.',
                     style: TextStyle(fontSize: 11.5, color: AppColors.textMuted),
                   ),
-                  if (_selectedImages.isNotEmpty) ...[
+                  if (_existingImageUrls.isNotEmpty ||
+                      _selectedImages.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 10,
                       runSpacing: 10,
                       children: [
+                        for (int i = 0; i < _existingImageUrls.length; i++)
+                          Stack(
+                            alignment: Alignment.topRight,
+                            children: [
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(12),
+                                child: CachedNetworkImage(
+                                  imageUrl: _existingImageUrls[i],
+                                  width: 112,
+                                  height: 112,
+                                  fit: BoxFit.cover,
+                                  placeholder: (_, _) => Container(
+                                    width: 112,
+                                    height: 112,
+                                    color: AppColors.snow,
+                                    alignment: Alignment.center,
+                                    child: const SizedBox(
+                                      width: 20,
+                                      height: 20,
+                                      child: CircularProgressIndicator(
+                                          strokeWidth: 2),
+                                    ),
+                                  ),
+                                  errorWidget: (_, _, _) => Container(
+                                    width: 112,
+                                    height: 112,
+                                    color: AppColors.snow,
+                                    alignment: Alignment.center,
+                                    child: const Icon(
+                                      Icons.broken_image_outlined,
+                                      color: AppColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 4,
+                                right: 4,
+                                child: Material(
+                                  color: Colors.black.withValues(alpha: 0.65),
+                                  shape: const CircleBorder(),
+                                  child: InkWell(
+                                    key: Key('remove_existing_image_$i'),
+                                    customBorder: const CircleBorder(),
+                                    onTap: busy
+                                        ? null
+                                        : () => setState(
+                                              () => _existingImageUrls
+                                                  .removeAt(i),
+                                            ),
+                                    child: const Padding(
+                                      padding: EdgeInsets.all(4),
+                                      child: Icon(
+                                        Icons.close,
+                                        size: 16,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         for (int i = 0; i < _selectedImages.length; i++)
                           Stack(
                             alignment: Alignment.topRight,
@@ -359,6 +510,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                   color: Colors.black.withValues(alpha: 0.65),
                                   shape: const CircleBorder(),
                                   child: InkWell(
+                                    key: Key('remove_selected_image_$i'),
                                     customBorder: const CircleBorder(),
                                     onTap: busy
                                         ? null
@@ -394,6 +546,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                       Expanded(
                         flex: 2,
                         child: ElevatedButton.icon(
+                          key: const Key('submit_post_button'),
                           onPressed: busy ? null : _submitPost,
                           icon: busy
                               ? const SizedBox(
@@ -404,8 +557,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Icon(Icons.send_rounded, size: 18),
-                          label: Text(busy ? 'Đang đăng...' : 'Đăng bài'),
+                              : Icon(
+                                  _isEditing
+                                      ? Icons.save_rounded
+                                      : Icons.send_rounded,
+                                  size: 18,
+                                ),
+                          label: Text(
+                            busy
+                                ? (_isEditing ? 'Đang lưu...' : 'Đang đăng...')
+                                : (_isEditing ? 'Lưu thay đổi' : 'Đăng bài'),
+                          ),
                         ),
                       ),
                     ],

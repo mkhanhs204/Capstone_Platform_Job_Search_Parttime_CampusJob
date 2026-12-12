@@ -8,7 +8,9 @@ import '../../models/community_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/community_provider.dart';
 import '../../widgets/auth_prompt_dialog.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/report_dialog.dart';
+import 'create_post_screen.dart';
 
 class PostDetailScreen extends StatefulWidget {
   final CommunityPost post;
@@ -32,6 +34,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   ];
   final _commentController = TextEditingController();
   bool _showEmojiPicker = false;
+  late CommunityPost _post;
 
   void _appendEmoji(String emoji) {
     final current = _commentController.text;
@@ -45,8 +48,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   void initState() {
     super.initState();
+    _post = widget.post;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<CommunityProvider>().fetchComments(widget.post.id);
+      context.read<CommunityProvider>().fetchComments(_post.id);
     });
   }
 
@@ -146,9 +150,70 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     );
   }
 
+  CommunityPost _resolveCurrentPost(CommunityProvider provider) {
+    for (final p in provider.posts) {
+      if (p.id == _post.id) {
+        _post = p;
+        return p;
+      }
+    }
+    final lastUpdated = provider.lastUpdatedPost;
+    if (lastUpdated != null && lastUpdated.id == _post.id) {
+      _post = lastUpdated;
+      return lastUpdated;
+    }
+    return _post;
+  }
+
+  Future<void> _editPost(CommunityPost post) async {
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CreatePostScreen(initialPost: post),
+      ),
+    );
+    if (updated == true && mounted) {
+      final provider = context.read<CommunityProvider>();
+      setState(() {
+        _post = _resolveCurrentPost(provider);
+      });
+    }
+  }
+
+  Future<void> _deletePost(CommunityPost post) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xóa bài viết?',
+      message:
+          'Bạn có chắc chắn muốn xóa bài viết này? Hành động này không thể hoàn tác.',
+      confirmLabel: 'Xóa bài viết',
+      cancelLabel: 'Hủy',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    final provider = context.read<CommunityProvider>();
+    final ok = await provider.deletePost(post.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã xóa bài viết.'
+              : (provider.errorMessage ?? 'Không thể xóa bài viết.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
+    );
+    if (ok) {
+      Navigator.pop(context, true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<CommunityProvider>();
+    final post = _resolveCurrentPost(provider);
     AuthProvider? authProvider;
     try {
       authProvider = context.watch<AuthProvider>();
@@ -158,8 +223,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final currentUserId = authProvider?.currentUser?.id;
 
     final isOwnPost = currentUserId != null &&
-        widget.post.authorId.isNotEmpty &&
-        currentUserId.toLowerCase() == widget.post.authorId.toLowerCase();
+        post.authorId.isNotEmpty &&
+        currentUserId.toLowerCase() == post.authorId.toLowerCase();
 
     void handleReport({
       required String targetType,
@@ -183,13 +248,62 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       appBar: AppBar(
         title: const Text('Chi tiết bài viết'),
         actions: [
-          if (!isOwnPost)
+          if (isOwnPost)
+            PopupMenuButton<String>(
+              key: const Key('post_detail_owner_menu'),
+              tooltip: 'Tùy chọn bài viết',
+              onSelected: (value) {
+                if (value == 'edit') {
+                  _editPost(post);
+                } else if (value == 'delete') {
+                  _deletePost(post);
+                }
+              },
+              itemBuilder: (_) => const [
+                PopupMenuItem<String>(
+                  key: Key('post_detail_edit_action'),
+                  value: 'edit',
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_outlined,
+                          size: 18, color: AppColors.primary),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Chỉnh sửa bài viết',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                PopupMenuItem<String>(
+                  key: Key('post_detail_delete_action'),
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline_rounded,
+                          size: 18, color: AppColors.error),
+                      SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Xóa bài viết',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: AppColors.error),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            )
+          else
             TextButton.icon(
               onPressed: () => handleReport(
                 targetType: 'POST',
-                targetId: '${widget.post.id}',
-                targetLabel: widget.post.displayTitle ??
-                    'Bài viết cộng đồng #${widget.post.id}',
+                targetId: '${post.id}',
+                targetLabel:
+                    post.displayTitle ?? 'Bài viết cộng đồng #${post.id}',
                 actionLabel: 'báo cáo bài đăng',
               ),
               icon: const Icon(
@@ -223,8 +337,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         radius: 20,
                         backgroundColor: AppColors.primaryContainer,
                         child: Text(
-                          widget.post.authorName.isNotEmpty
-                              ? widget.post.authorName[0].toUpperCase()
+                          post.authorName.isNotEmpty
+                              ? post.authorName[0].toUpperCase()
                               : 'S',
                           style: const TextStyle(
                             fontWeight: FontWeight.w700,
@@ -237,7 +351,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            widget.post.authorName,
+                            post.authorName,
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -245,7 +359,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                             ),
                           ),
                           Text(
-                            DateFormatter.formatDate(widget.post.createdAtUtc),
+                            DateFormatter.formatDate(post.createdAtUtc),
                             style: const TextStyle(
                               fontSize: 12,
                               color: AppColors.textMuted,
@@ -257,10 +371,10 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  if (widget.post.displayTitle != null &&
-                      widget.post.displayTitle!.isNotEmpty) ...[
+                  if (post.displayTitle != null &&
+                      post.displayTitle!.isNotEmpty) ...[
                     Text(
-                      widget.post.displayTitle!,
+                      post.displayTitle!,
                       style: const TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
@@ -270,9 +384,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                     const SizedBox(height: 6),
                   ],
 
-                  if (widget.post.displayContent.isNotEmpty)
+                  if (post.displayContent.isNotEmpty)
                     Text(
-                      widget.post.displayContent,
+                      post.displayContent,
                       style: const TextStyle(
                         fontSize: 15,
                         color: AppColors.textSecondary,
@@ -280,7 +394,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       ),
                     ),
 
-                  for (final imgUrl in widget.post.displayImages) ...[
+                  for (final imgUrl in post.displayImages) ...[
                     const SizedBox(height: 14),
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
