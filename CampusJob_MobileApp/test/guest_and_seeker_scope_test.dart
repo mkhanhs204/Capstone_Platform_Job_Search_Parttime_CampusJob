@@ -164,6 +164,34 @@ Dio _buildStubDio() {
         'specificBusyDates': [],
       });
     }
+    if (path.contains('/reviews')) {
+      return _jsonResponse({
+        'summary': {
+          'averageRating': 5.0,
+          'totalReviewsCount': 1,
+          'isEligibleForAiScreening': false,
+          'completedCountAllTime': 3,
+          'noShowCountLast12Months': 0,
+          'visibleCount': 1,
+          'disputedCount': 0,
+          'hiddenCount': 0,
+        },
+        'items': [
+          {
+            'reviewId': 9,
+            'id': 9,
+            'applicationId': 101,
+            'jobId': 22,
+            'companyName': 'Quán Cà Phê Sáng',
+            'recruiterName': 'Nguyễn Quản Lý',
+            'jobTitle': 'Barista Part-time',
+            'rating': 5,
+            'comment': 'Đúng giờ và nhiệt tình.',
+            'createdAtUtc': '2026-11-15T10:00:00Z',
+          }
+        ]
+      });
+    }
     if (path.endsWith('/job-seekers/me/profile/preview')) {
       return _jsonResponse({
         'fullName': 'Nguyễn Văn Hiếu',
@@ -197,23 +225,6 @@ Dio _buildStubDio() {
         },
         'workExperiences': [],
         'portfolioMedia': [],
-      });
-    }
-    if (path.contains('/reviews')) {
-      return _jsonResponse({
-        'items': [
-          {
-            'id': 9,
-            'applicationId': 101,
-            'jobId': 22,
-            'companyName': 'Quán Cà Phê Sáng',
-            'recruiterName': 'Nguyễn Quản Lý',
-            'jobTitle': 'Barista Part-time',
-            'rating': 5,
-            'comment': 'Đúng giờ và nhiệt tình.',
-            'createdAtUtc': '2026-11-15T10:00:00Z',
-          }
-        ]
       });
     }
     if (path.contains('/categories')) {
@@ -572,7 +583,7 @@ void main() {
       expect(find.textContaining('Trợ giảng tiếng Anh'), findsWidgets);
     });
 
-    testWidgets('ProfileWorkspaceScreen renders 4 Web-synced tabs cleanly',
+    testWidgets('ProfileWorkspaceScreen renders 5 Web-synced tabs cleanly',
         (tester) async {
       final dio = _buildStubDio();
       final auth = await _signedInSeeker(dio);
@@ -588,10 +599,17 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.text('Tổng quan & Đánh giá'), findsOneWidget);
+      expect(find.text('Giới thiệu'), findsOneWidget);
+      expect(find.text('Uy tín & Đánh giá'), findsOneWidget);
       expect(find.text('Kỹ năng & Kinh nghiệm'), findsOneWidget);
       expect(find.text('CV & Portfolio'), findsOneWidget);
       expect(find.text('Xem trước'), findsOneWidget);
+
+      final reviewsTab = find.text('Uy tín & Đánh giá');
+      await tester.ensureVisible(reviewsTab);
+      await tester.pumpAndSettle();
+      await tester.tap(reviewsTab);
+      await tester.pumpAndSettle();
       expect(find.text('Quán Cà Phê Sáng'), findsOneWidget);
 
       final previewTab = find.text('Xem trước');
