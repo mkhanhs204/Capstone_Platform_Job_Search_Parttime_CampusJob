@@ -13,8 +13,10 @@ test:backend:
   before_script:
     - cd CampusJob_Backend
   script:
-    - dotnet restore
-    - dotnet test --no-restore --verbosity normal
+    - dotnet restore CampusJob.sln
+    - dotnet test tests/CampusJob.Domain.Tests/CampusJob.Domain.Tests.csproj --no-restore --verbosity normal
+    - dotnet test tests/CampusJob.Application.Tests/CampusJob.Application.Tests.csproj --no-restore --verbosity normal
+    - dotnet test tests/CampusJob.Architecture.Tests/CampusJob.Architecture.Tests.csproj --no-restore --verbosity normal
   rules:
     # Chạy khi có Merge Request hoặc khi push vào main/develop
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
@@ -51,7 +53,7 @@ build:backend:
   before_script:
     - cd CampusJob_Backend
   script:
-    - dotnet publish -c Release -o ./publish
+    - dotnet publish src/CampusJob.API/CampusJob.API.csproj -c Release -o ./publish
   rules:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == "main"
