@@ -1,0 +1,81 @@
+stages:
+  - test
+  - build
+
+# ==========================================
+# GIAI ĐOẠN 1: KIỂM THỬ (TEST)
+# ==========================================
+
+# 1. Test Backend (.NET)
+test:backend:
+  stage: test
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  before_script:
+    - cd CampusJob_Backend
+  script:
+    - dotnet restore CampusJob.sln
+    - dotnet test tests/CampusJob.Domain.Tests/CampusJob.Domain.Tests.csproj --no-restore --verbosity normal
+    - dotnet test tests/CampusJob.Application.Tests/CampusJob.Application.Tests.csproj --no-restore --verbosity normal
+    - dotnet test tests/CampusJob.Architecture.Tests/CampusJob.Architecture.Tests.csproj --no-restore --verbosity normal
+  rules:
+    # Chạy khi có Merge Request hoặc khi push vào main/develop
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+
+# 2. Test & Lint Frontend (React / Vite)
+test:frontend:
+  stage: test
+  image: node:20-alpine
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-frontend
+    paths:
+      - CampusJob_FrontEnd_Web/node_modules/
+  before_script:
+    - cd CampusJob_FrontEnd_Web
+    - npm ci
+  script:
+    # Kiểm tra lỗi type và linter
+    - npm run lint --if-present
+    # Chạy unit test nếu có
+    - npm test --if-present
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+
+# ==========================================
+# GIAI ĐOẠN 2: KIỂM TRA BUILD (BUILD CHECK)
+# ==========================================
+
+# Thử build Backend xem có thành công không
+build:backend:
+  stage: build
+  image: mcr.microsoft.com/dotnet/sdk:8.0
+  before_script:
+    - cd CampusJob_Backend
+  script:
+    - dotnet publish src/CampusJob.API/CampusJob.API.csproj -c Release -o ./publish
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# Thử build Frontend xem có bị lỗi bundle không
+build:frontend:
+  stage: build
+  image: node:20-alpine
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}-frontend
+    paths:
+      - CampusJob_FrontEnd_Web/node_modules/
+  before_script:
+    - cd CampusJob_FrontEnd_Web
+    - npm ci
+  script:
+    - npm run build
+  artifacts:
+    # Tùy chọn: Lưu lại thư mục build trong 3 ngày để có thể tải về máy kiểm tra trực tiếp
+    expire_in: 3 days
+    paths:
+      - CampusJob_FrontEnd_Web/dist/
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == "main"
