@@ -11,6 +11,7 @@ import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/auth_prompt_dialog.dart';
+import '../../widgets/confirm_dialog.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/filter_dropdown_bar.dart';
 import 'create_post_screen.dart';
@@ -94,6 +95,42 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const CreatePostScreen()),
+    );
+  }
+
+  void _openEditPost(CommunityPost post) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CreatePostScreen(initialPost: post),
+      ),
+    );
+  }
+
+  Future<void> _confirmDeletePost(CommunityPost post) async {
+    final confirmed = await showConfirmDialog(
+      context,
+      title: 'Xóa bài viết?',
+      message:
+          'Bạn có chắc chắn muốn xóa bài viết này? Hành động này không thể hoàn tác.',
+      confirmLabel: 'Xóa bài viết',
+      cancelLabel: 'Hủy',
+      isDanger: true,
+    );
+    if (!confirmed || !mounted) return;
+
+    final provider = context.read<CommunityProvider>();
+    final ok = await provider.deletePost(post.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? 'Đã xóa bài viết.'
+              : (provider.errorMessage ?? 'Không thể xóa bài viết.'),
+        ),
+        backgroundColor: ok ? AppColors.success : AppColors.error,
+      ),
     );
   }
 
@@ -267,7 +304,11 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                             itemBuilder: (context, index) {
                               final post = communityProvider.posts[index];
                               return _buildPostCard(
-                                  context, post, communityProvider);
+                                context,
+                                post,
+                                communityProvider,
+                                user?.id,
+                              );
                             },
                           ),
               ),
@@ -282,10 +323,14 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     BuildContext context,
     CommunityPost post,
     CommunityProvider provider,
+    String? currentUserId,
   ) {
     final roleUpper = post.authorRole?.toUpperCase() ?? '';
     final isRecruiter = roleUpper == 'RECRUITER';
     final isStaff = roleUpper == 'MANAGER' || roleUpper == 'ADMIN';
+    final isOwnPost = currentUserId != null &&
+        post.authorId.isNotEmpty &&
+        currentUserId.toLowerCase() == post.authorId.toLowerCase();
     final displayTitle = post.displayTitle;
     final displayContent = post.displayContent;
     final images = post.displayImages;
@@ -391,6 +436,65 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                       ),
                     ),
                   ),
+                  if (isOwnPost) ...[
+                    const SizedBox(width: 2),
+                    PopupMenuButton<String>(
+                      key: Key('post_card_menu_${post.id}'),
+                      tooltip: 'Tùy chọn bài viết',
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                      icon: const Icon(
+                        Icons.more_vert_rounded,
+                        size: 20,
+                        color: AppColors.textSecondary,
+                      ),
+                      onSelected: (value) {
+                        if (value == 'edit') {
+                          _openEditPost(post);
+                        } else if (value == 'delete') {
+                          _confirmDeletePost(post);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem<String>(
+                          key: Key('post_card_edit_${post.id}'),
+                          value: 'edit',
+                          child: const Row(
+                            children: [
+                              Icon(Icons.edit_outlined,
+                                  size: 18, color: AppColors.primary),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Chỉnh sửa',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem<String>(
+                          key: Key('post_card_delete_${post.id}'),
+                          value: 'delete',
+                          child: const Row(
+                            children: [
+                              Icon(Icons.delete_outline_rounded,
+                                  size: 18, color: AppColors.error),
+                              SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  'Xóa bài viết',
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: AppColors.error),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ],
               ),
               const SizedBox(height: 12),

@@ -73,6 +73,35 @@ class CommunityPost {
     required this.createdAtUtc,
   });
 
+  CommunityPost copyWith({
+    String? title,
+    bool clearTitle = false,
+    String? type,
+    String? content,
+    String? imageUrl,
+    bool clearImageUrl = false,
+    int? likesCount,
+    int? commentsCount,
+    bool? isLiked,
+    String? createdAtUtc,
+  }) {
+    return CommunityPost(
+      id: id,
+      authorId: authorId,
+      authorName: authorName,
+      authorRole: authorRole,
+      authorAvatarUrl: authorAvatarUrl,
+      title: clearTitle ? null : (title ?? this.title),
+      type: type ?? this.type,
+      content: content ?? this.content,
+      imageUrl: clearImageUrl ? null : (imageUrl ?? this.imageUrl),
+      likesCount: likesCount ?? this.likesCount,
+      commentsCount: commentsCount ?? this.commentsCount,
+      isLiked: isLiked ?? this.isLiked,
+      createdAtUtc: createdAtUtc ?? this.createdAtUtc,
+    );
+  }
+
   List<String> get displayImages {
     final seen = <String>{};
     final result = <String>[];
