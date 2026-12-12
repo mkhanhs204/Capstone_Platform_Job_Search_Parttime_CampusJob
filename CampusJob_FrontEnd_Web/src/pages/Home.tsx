@@ -227,67 +227,33 @@ function SectionTitle({ children, subtitle, action }: { children: ReactNode; sub
   )
 }
 
-function StoreBadge({ store }: { store: "apple" | "google" }) {
-  return (
-    <span
-      role="link"
-      aria-disabled="true"
-      title="Sắp ra mắt"
-      className="inline-flex cursor-default items-center gap-2.5 rounded-xl bg-black px-4 py-2 text-white shadow-lg ring-1 ring-white/20"
-    >
-      {store === "apple" ? (
-        <svg viewBox="0 0 24 24" className="size-6" fill="currentColor" aria-hidden="true">
-          <path d="M16.37 12.6c-.02-2.2 1.8-3.26 1.88-3.31-1.03-1.5-2.62-1.7-3.18-1.73-1.35-.14-2.64.8-3.33.8-.69 0-1.74-.78-2.87-.76-1.47.02-2.83.86-3.59 2.18-1.53 2.66-.39 6.59 1.1 8.75.73 1.05 1.6 2.24 2.73 2.2 1.1-.05 1.51-.71 2.84-.71 1.32 0 1.7.71 2.86.69 1.18-.02 1.93-1.07 2.65-2.13.84-1.22 1.18-2.4 1.2-2.46-.03-.01-2.3-.88-2.32-3.5ZM14.2 6.15c.6-.73 1.01-1.75.9-2.76-.87.04-1.92.58-2.54 1.31-.56.65-1.05 1.68-.92 2.67.97.08 1.96-.49 2.56-1.22Z" />
-        </svg>
-      ) : (
-        <svg viewBox="0 0 24 24" className="size-6" aria-hidden="true">
-          <path fill="#34A853" d="M3.6 2.2 13.4 12l-9.8 9.8c-.36-.2-.6-.6-.6-1.07V3.27c0-.47.24-.87.6-1.07Z" />
-          <path fill="#FBBC04" d="m16.7 15.3-3.3-3.3 3.3-3.3 3.74 2.15c.75.43.75 1.87 0 2.3L16.7 15.3Z" />
-          <path fill="#4285F4" d="M16.7 15.3 13.4 12l-9.8 9.8c.32.18.73.18 1.1-.03l12-6.47Z" />
-          <path fill="#EA4335" d="M16.7 8.7 4.7 2.23c-.37-.21-.78-.21-1.1-.03L13.4 12l3.3-3.3Z" />
-        </svg>
-      )}
-      <span className="flex flex-col leading-none">
-        <span className="text-[9px] font-medium uppercase tracking-wide text-white/75">{store === "apple" ? "Tải về trên" : "Tải về trên"}</span>
-        <span className="mt-0.5 text-[15px] font-semibold">{store === "apple" ? "App Store" : "Google Play"}</span>
-      </span>
-    </span>
-  )
-}
+const MOBILE_APP_DOWNLOAD_URL =
+  "https://drive.google.com/drive/folders/1ZxhNwlfPmwIzdpFkdhCHc9c6u-uKf5WF?usp=drive_link"
 
-/** Mã QR minh họa (trang trí) – thay bằng ảnh QR thật khi có link tải ứng dụng */
-function DecorativeQr() {
-  const size = 21
-  const cells: Array<[number, number]> = []
-  let seed = 7
-  const rand = () => {
-    seed = (seed * 9301 + 49297) % 233280
-    return seed / 233280
-  }
-  const inFinder = (x: number, y: number) =>
-    (x < 8 && y < 8) || (x >= size - 8 && y < 8) || (x < 8 && y >= size - 8)
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      if (!inFinder(x, y) && rand() > 0.52) cells.push([x, y])
-    }
-  }
-  const finder = (ox: number, oy: number) => (
-    <g key={`${ox}-${oy}`}>
-      <rect x={ox} y={oy} width="7" height="7" fill="#0a1a4a" />
-      <rect x={ox + 1} y={oy + 1} width="5" height="5" fill="#fff" />
-      <rect x={ox + 2} y={oy + 2} width="3" height="3" fill="#0a1a4a" />
-    </g>
-  )
+function AppDownloadButton() {
   return (
-    <svg viewBox={`-1 -1 ${size + 2} ${size + 2}`} className="size-full" shapeRendering="crispEdges" aria-hidden="true">
-      <rect x="-1" y="-1" width={size + 2} height={size + 2} fill="#fff" />
-      {cells.map(([x, y]) => (
-        <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill="#0a1a4a" />
-      ))}
-      {finder(0, 0)}
-      {finder(size - 7, 0)}
-      {finder(0, size - 7)}
-    </svg>
+    <a
+      href={MOBILE_APP_DOWNLOAD_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="group inline-flex items-center gap-3 rounded-xl bg-white px-5 py-3 text-navy shadow-lg ring-1 ring-white/40 transition hover:-translate-y-0.5 hover:bg-[#f4f7ff] hover:shadow-xl active:translate-y-0"
+    >
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-brand/10 text-brand transition group-hover:bg-brand group-hover:text-white">
+        <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 3v12" />
+          <path d="m7 10 5 5 5-5" />
+          <path d="M5 20h14" />
+        </svg>
+      </span>
+      <span className="flex flex-col text-left leading-tight">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-brand">Tải trực tiếp bộ cài (APK)</span>
+        <span className="mt-0.5 text-[15px] font-extrabold text-navy">Tải ứng dụng CampusJob</span>
+      </span>
+      <svg viewBox="0 0 20 20" className="ml-1 size-4 text-navy/60 transition group-hover:translate-x-0.5 group-hover:text-brand" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M5 10h10" />
+        <path d="m11 6 4 4-4 4" />
+      </svg>
+    </a>
   )
 }
 
@@ -1550,17 +1516,26 @@ export default function Home() {
               <h2 className="font-display text-2xl font-extrabold sm:text-3xl">Tải ứng dụng CampusJob</h2>
               <p className="mt-2 text-white/85">Tìm việc thuận tiện, nhận thông báo nhanh chóng!</p>
               <div className="mt-5 flex flex-wrap justify-center gap-3 lg:justify-start">
-                <StoreBadge store="apple" />
-                <StoreBadge store="google" />
+                <AppDownloadButton />
               </div>
             </div>
 
-            <div className="mx-auto flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-xl">
-              <div className="size-28">
-                <DecorativeQr />
+            <a
+              href={MOBILE_APP_DOWNLOAD_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Mở link tải ứng dụng CampusJob"
+              className="mx-auto flex flex-col items-center rounded-2xl bg-white p-3 text-center shadow-xl transition hover:-translate-y-0.5 hover:shadow-2xl"
+            >
+              <div className="size-32">
+                <img
+                  src="/images/campusjob-app-qr.svg"
+                  alt="Mã QR tải ứng dụng CampusJob"
+                  className="size-full object-contain"
+                />
               </div>
               <p className="mt-1.5 text-[11px] font-semibold text-navy">Quét QR để tải app</p>
-            </div>
+            </a>
           </div>
         </div>
       </section>
