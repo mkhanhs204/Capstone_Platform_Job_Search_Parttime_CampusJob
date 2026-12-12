@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:ui' show Color;
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -56,7 +57,7 @@ class PushNotificationService {
     if (_localInitialized || kIsWeb) return;
     try {
       const androidSettings =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
+          AndroidInitializationSettings('@drawable/ic_stat_campusjob');
       const darwinSettings = DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
@@ -283,6 +284,8 @@ class PushNotificationService {
       highMatchChannelId,
       highMatchChannelName,
       channelDescription: highMatchChannelDescription,
+      icon: '@drawable/ic_stat_campusjob',
+      color: Color(0xFF1D4ED8),
       importance: Importance.high,
       priority: Priority.high,
       ticker: 'CampusJob',

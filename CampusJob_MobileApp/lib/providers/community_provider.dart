@@ -14,6 +14,7 @@ class CommunityProvider extends ChangeNotifier {
   List<CommunityPost> _posts = [];
   List<CommunityComment> _comments = [];
   CommunityPost? _selectedPost;
+  CommunityPost? _lastUpdatedPost;
 
   bool _isLoading = false;
   bool _isLoadingComments = false;
@@ -21,10 +22,13 @@ class CommunityProvider extends ChangeNotifier {
   String? _errorMessage;
   String? _lastCreateMessage;
   String? _lastModerationStatus;
+  String? _lastTypeFilter;
+  bool _lastMineOnly = false;
 
   List<CommunityPost> get posts => _posts;
   List<CommunityComment> get comments => _comments;
   CommunityPost? get selectedPost => _selectedPost;
+  CommunityPost? get lastUpdatedPost => _lastUpdatedPost;
   bool get isLoading => _isLoading;
   bool get isLoadingComments => _isLoadingComments;
   bool get isSubmitting => _isSubmitting;
@@ -36,14 +40,19 @@ class CommunityProvider extends ChangeNotifier {
     _posts = [];
     _comments = [];
     _selectedPost = null;
+    _lastUpdatedPost = null;
     _errorMessage = null;
     _lastCreateMessage = null;
     _lastModerationStatus = null;
+    _lastTypeFilter = null;
+    _lastMineOnly = false;
     notifyListeners();
   }
 
   /// Lấy danh sách bài viết cộng đồng
   Future<void> fetchPosts({String? typeFilter, bool mineOnly = false}) async {
+    _lastTypeFilter = typeFilter;
+    _lastMineOnly = mineOnly;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
@@ -146,6 +155,78 @@ class CommunityProvider extends ChangeNotifier {
         .replaceAll("'", '&#39;');
   }
 
+  static String _normalizePostType(String postType) {
+    switch (postType.trim().toUpperCase()) {
+      case '0':
+      case 'EXPERIENCE':
+        return 'EXPERIENCE';
+      case '1':
+      case 'TIP':
+        return 'TIP';
+      case '2':
+      case 'WARNING':
+        return 'WARNING';
+      default:
+        return 'TIP';
+    }
+  }
+
+  Future<List<String>?> _uploadImageFiles(List<File> files) async {
+    final uploadedUrls = <String>[];
+    for (final file in files) {
+      final fileName = file.path.split(Platform.pathSeparator).last;
+      final mediaType = _imageMediaTypeFor(fileName);
+      if (mediaType == null) {
+        _errorMessage = 'Chỉ hỗ trợ định dạng ảnh JPEG, PNG, WEBP và GIF.';
+        return null;
+      }
+      final fileSize = await file.length();
+      if (fileSize > 5 * 1024 * 1024) {
+        _errorMessage = 'Dung lượng mỗi ảnh tối đa là 5 MB.';
+        return null;
+      }
+
+      final formData = FormData.fromMap({
+        'File': await MultipartFile.fromFile(
+          file.path,
+          filename: fileName,
+          contentType: mediaType,
+        ),
+      });
+      final imgRes = await _dio.post(
+        ApiEndpoints.uploadPostImage,
+        data: formData,
+        options: Options(
+          sendTimeout: const Duration(seconds: 45),
+          receiveTimeout: const Duration(seconds: 45),
+        ),
+      );
+      final imgUrl = (imgRes.data is Map<String, dynamic>)
+          ? (imgRes.data['imageUrl'] ?? imgRes.data['ImageUrl'])?.toString()
+          : null;
+      if (imgUrl != null && imgUrl.isNotEmpty) {
+        uploadedUrls.add(imgUrl);
+      }
+    }
+    return uploadedUrls;
+  }
+
+  static String _buildPostContent(
+    String trimmedContent,
+    List<String> imageUrls,
+  ) {
+    if (imageUrls.isEmpty) return trimmedContent;
+    final paragraphs = trimmedContent
+        .split('\n')
+        .map((line) => _escapeHtml(line))
+        .join('<br>');
+    final imgTags = imageUrls
+        .map((url) =>
+            '<p><img src="${_escapeHtml(url)}" alt="Ảnh đính kèm" /></p>')
+        .join();
+    return '<p>$paragraphs</p>$imgTags';
+  }
+
   /// Đăng bài viết mới (upload ảnh lên /upload-image trước nếu có, rồi POST JSON chuẩn BE & Web)
   Future<bool> createPost({
     String? title,
@@ -167,65 +248,18 @@ class CommunityProvider extends ChangeNotifier {
       }
 
       final allImages = <File>[
-        if (imageFile != null) imageFile,
+        ?imageFile,
         ...imageFiles,
       ];
 
-      final uploadedUrls = <String>[];
-      for (final file in allImages) {
-        final fileName = file.path.split(Platform.pathSeparator).last;
-        final mediaType = _imageMediaTypeFor(fileName);
-        if (mediaType == null) {
-          _errorMessage = 'Chỉ hỗ trợ định dạng ảnh JPEG, PNG, WEBP và GIF.';
-          _isSubmitting = false;
-          notifyListeners();
-          return false;
-        }
-        final fileSize = await file.length();
-        if (fileSize > 5 * 1024 * 1024) {
-          _errorMessage = 'Dung lượng mỗi ảnh tối đa là 5 MB.';
-          _isSubmitting = false;
-          notifyListeners();
-          return false;
-        }
-
-        final formData = FormData.fromMap({
-          'File': await MultipartFile.fromFile(
-            file.path,
-            filename: fileName,
-            contentType: mediaType,
-          ),
-        });
-        final imgRes = await _dio.post(
-          ApiEndpoints.uploadPostImage,
-          data: formData,
-          options: Options(
-            sendTimeout: const Duration(seconds: 45),
-            receiveTimeout: const Duration(seconds: 45),
-          ),
-        );
-        final imgUrl = (imgRes.data is Map<String, dynamic>)
-            ? (imgRes.data['imageUrl'] ?? imgRes.data['ImageUrl'])?.toString()
-            : null;
-        if (imgUrl != null && imgUrl.isNotEmpty) {
-          uploadedUrls.add(imgUrl);
-        }
+      final uploadedUrls = await _uploadImageFiles(allImages);
+      if (uploadedUrls == null) {
+        _isSubmitting = false;
+        notifyListeners();
+        return false;
       }
 
-      String finalContent;
-      if (uploadedUrls.isNotEmpty) {
-        final paragraphs = trimmedContent
-            .split('\n')
-            .map((line) => _escapeHtml(line))
-            .join('<br>');
-        final imgTags = uploadedUrls
-            .map((url) =>
-                '<p><img src="${_escapeHtml(url)}" alt="Ảnh đính kèm" /></p>')
-            .join();
-        finalContent = '<p>$paragraphs</p>$imgTags';
-      } else {
-        finalContent = trimmedContent;
-      }
+      final finalContent = _buildPostContent(trimmedContent, uploadedUrls);
 
       final response = await _dio.post(
         ApiEndpoints.communityPosts,
@@ -251,7 +285,132 @@ class CommunityProvider extends ChangeNotifier {
         }
         _isSubmitting = false;
         notifyListeners();
-        await fetchPosts();
+        await fetchPosts(
+          typeFilter: _lastTypeFilter,
+          mineOnly: _lastMineOnly,
+        );
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Chỉnh sửa bài viết cộng đồng của chính mình (PUT /api/community/posts/{id})
+  Future<bool> updatePost({
+    required int postId,
+    required String content,
+    required String postType,
+    List<String> existingImageUrls = const [],
+    List<File> newImageFiles = const [],
+  }) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    _lastUpdatedPost = null;
+    notifyListeners();
+
+    try {
+      final trimmedContent = content.trim();
+      final uploadedUrls = await _uploadImageFiles(newImageFiles);
+      if (uploadedUrls == null) {
+        _isSubmitting = false;
+        notifyListeners();
+        return false;
+      }
+
+      final seen = <String>{};
+      final combinedUrls = <String>[];
+      for (final rawUrl in [...existingImageUrls, ...uploadedUrls]) {
+        final cleaned = rawUrl.trim();
+        if (cleaned.isNotEmpty && seen.add(cleaned)) {
+          combinedUrls.add(cleaned);
+        }
+      }
+
+      final finalContent = _buildPostContent(trimmedContent, combinedUrls);
+      final normalizedType = _normalizePostType(postType);
+
+      final response = await _dio.put(
+        ApiEndpoints.postDetail(postId),
+        data: {
+          'content': finalContent,
+          'type': _postTypeToInt(normalizedType),
+        },
+        options: Options(
+          sendTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 60),
+        ),
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        final idx = _posts.indexWhere((p) => p.id == postId);
+        if (idx >= 0) {
+          final updated = _posts[idx].copyWith(
+            clearTitle: true,
+            clearImageUrl: true,
+            content: finalContent,
+            type: normalizedType,
+          );
+          _posts[idx] = updated;
+          _lastUpdatedPost = updated;
+        }
+        if (_selectedPost?.id == postId) {
+          _selectedPost = _selectedPost!.copyWith(
+            clearTitle: true,
+            clearImageUrl: true,
+            content: finalContent,
+            type: normalizedType,
+          );
+          _lastUpdatedPost ??= _selectedPost;
+        }
+        _isSubmitting = false;
+        notifyListeners();
+        await fetchPosts(
+          typeFilter: _lastTypeFilter,
+          mineOnly: _lastMineOnly,
+        );
+        final refreshedIdx = _posts.indexWhere((p) => p.id == postId);
+        if (refreshedIdx >= 0) {
+          _lastUpdatedPost = _posts[refreshedIdx];
+          if (_selectedPost?.id == postId) {
+            _selectedPost = _posts[refreshedIdx];
+          }
+          notifyListeners();
+        }
+        return true;
+      }
+    } catch (e) {
+      _errorMessage = ApiClient.extractErrorMessage(e);
+    }
+
+    _isSubmitting = false;
+    notifyListeners();
+    return false;
+  }
+
+  /// Xóa bài viết cộng đồng của chính mình (DELETE /api/community/posts/{id})
+  Future<bool> deletePost(int postId) async {
+    _isSubmitting = true;
+    _errorMessage = null;
+    notifyListeners();
+
+    try {
+      final response = await _dio.delete(ApiEndpoints.postDetail(postId));
+
+      if (response.statusCode == 200 || response.statusCode == 204) {
+        _posts.removeWhere((p) => p.id == postId);
+        if (_selectedPost?.id == postId) {
+          _selectedPost = null;
+        }
+        if (_lastUpdatedPost?.id == postId) {
+          _lastUpdatedPost = null;
+        }
+        _isSubmitting = false;
+        notifyListeners();
         return true;
       }
     } catch (e) {

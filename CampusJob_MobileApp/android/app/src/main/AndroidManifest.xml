@@ -44,6 +44,12 @@
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="high_match_job_alerts" />
         <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_campusjob" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
+        <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
     </application>
