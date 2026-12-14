@@ -254,6 +254,19 @@ export function deriveTimeWindowFromLabels(timeSlots?: string[]): { startTime?: 
   return {}
 }
 
+// The map dialog uses slugs, while the jobs page uses numeric strings.
+function discoveryJobType(kind?: string): number | undefined {
+  switch (kind) {
+    case "short":
+    case "1": return 1
+    case "recurring":
+    case "2": return 2
+    case "project":
+    case "3": return 3
+    default: return undefined
+  }
+}
+
 export function buildDiscoveryFilterFromUi(input: UiFilterBuildInput): JobDiscoveryFilterDto {
   const keyword = input.keyword?.trim() || undefined
   const provinceCode = input.provinceCode && input.provinceCode !== "all" ? input.provinceCode : undefined
@@ -267,7 +280,7 @@ export function buildDiscoveryFilterFromUi(input: UiFilterBuildInput): JobDiscov
   return {
     keyword,
     categoryIds: input.selectedCatIds && input.selectedCatIds.length > 0 ? input.selectedCatIds : undefined,
-    jobType: input.jobKind ? Number(input.jobKind) : undefined,
+    jobType: discoveryJobType(input.jobKind),
     urgent: input.onlyUrgent ? true : undefined,
     minSalary,
     maxSalary,

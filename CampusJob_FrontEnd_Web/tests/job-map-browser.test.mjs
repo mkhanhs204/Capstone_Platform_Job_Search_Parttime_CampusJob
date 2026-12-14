@@ -84,6 +84,69 @@ function startStaticAndMockApiServer(apiHandler) {
   })
 }
 
+async function withHomeMap(run) {
+  const searches = []
+  const counts = []
+  const { server, baseUrl } = await startStaticAndMockApiServer(async (_, res, url, body) => {
+    const json = (data) => {
+      res.writeHead(200, { "Content-Type": "application/json" })
+      res.end(JSON.stringify(data))
+    }
+    if (url.pathname === "/api/job-discovery/search") {
+      searches.push(body)
+      const job = makeJobSummary(321, "Map job", "Cafe", "Hà Nội", 21.03, 105.78)
+      return json({
+        mode: "points", appliedScope: { geoMode: body.geoMode, scopeLabel: "Map" },
+        totals: { locationCount: 1, jobCount: 1, openShiftCount: 2, openVacancies: 2, remoteJobCount: 0 },
+        locations: [], listPage: { items: [job], totalCount: 1, pageNumber: 1, totalPages: 1 },
+      })
+    }
+    if (url.pathname === "/api/job-discovery/area-counts") {
+      counts.push(url.searchParams.get("jobType"))
+      return json({ items: [] })
+    }
+    if (url.pathname === "/api/job-discovery/reference-areas") return json({ campuses: [], wards: [], legacyDistricts: [] })
+    res.writeHead(404)
+    res.end()
+  })
+  let browser
+  try {
+    browser = await puppeteer.launch({ executablePath: CHROME_PATH, headless: true })
+    const page = await browser.newPage()
+    page.setDefaultTimeout(7000)
+    await page.setViewport({ width: 1440, height: 900 })
+    await page.evaluateOnNewDocument(() => { window.__CJS_FORCE_DISABLE_WEBGL = true })
+    await page.goto(baseUrl + "/home", { waitUntil: "domcontentloaded" })
+    await page.locator('button[aria-haspopup="dialog"]::-p-text(Xem bản đồ)').click()
+    await page.waitForFunction(() => document.querySelector('[data-testid="dialog-list-count"]')?.textContent.includes("1 việc làm"))
+    const choose = async (selector, label) => {
+      await page.click(selector)
+      await page.locator('[role="option"]::-p-text(' + label + ')').click()
+    }
+    await run({ page, searches, counts, choose })
+  } finally {
+    await browser?.close()
+    server.close()
+  }
+}
+
+test("Home map: quick filter and drawer send matching job types for jobs and area counts", () =>
+  withHomeMap(async ({ page, searches, counts, choose }) => {
+    for (const drawer of [false, true]) {
+      if (drawer) await page.click('[data-testid="map-dialog-filter-btn"]')
+      const selector = drawer ? 'button[aria-label="Chọn hình thức tuyển dụng"]:not([data-testid])' : '[data-testid="map-chip-job-kind-select"]'
+      for (const [label, id] of [["Theo ca cụ thể", 1], ["Part-time định kỳ theo tuần", 2], ["Dự án / Freelance", 3]]) {
+        const next = Promise.all(["search", "area-counts"].map(endpoint =>
+          page.waitForResponse(res => res.url().includes("/job-discovery/" + endpoint))))
+        await Promise.all([choose(selector, label), next]).catch(error => {
+          throw new Error(`Failed to select ${label} (drawer=${drawer}, counts=${counts})`, { cause: error })
+        })
+        assert.equal(searches.at(-1).filters.jobType, id)
+        assert.equal(counts.at(-1), String(id))
+      }
+    }
+  }))
+
 test("Browser E2E: Out-of-order response from Region A arriving AFTER Region B never overwrites Region B pins, totals, or list", async () => {
   assert.ok(CHROME_PATH, "Chrome/Edge executable must exist on test machine")
 

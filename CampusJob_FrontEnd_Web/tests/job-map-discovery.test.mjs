@@ -91,6 +91,23 @@ test("buildDiscoveryFilterFromUi maps administrative districtCode to wardCode an
   assert.equal(filter.jobType, 1)
 })
 
+test("map dialog job kinds reach both search and area counts as valid job types", async () => {
+  apiClient.defaults.adapter = async (config) => {
+    recordedCalls.push(config.method === "post" ? JSON.parse(config.data).filters : config.params)
+    return { data: {}, config, status: 200, statusText: "OK", headers: {} }
+  }
+  for (const [jobKind, expected] of [
+    ["short", 1], ["recurring", 2], ["project", 3],
+    ["1", 1], ["2", 2], ["3", 3], ["", undefined], ["unknown", undefined],
+  ]) {
+    const filters = buildDiscoveryFilterFromUi({ jobKind })
+    await jobDiscoveryApi.search({ filters })
+    await jobDiscoveryApi.getAreaCounts({ jobType: filters.jobType })
+    assert.equal(recordedCalls.at(-2).jobType, expected, jobKind)
+    assert.equal(recordedCalls.at(-1).jobType, expected, jobKind)
+  }
+})
+
 test("buildLocationsGeoJson emits [lng, lat] coordinates and preserves jobCount/openVacancies for cluster summation", () => {
   const geo = buildLocationsGeoJson([
     {
