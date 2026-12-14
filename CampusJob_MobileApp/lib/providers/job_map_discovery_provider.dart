@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import '../core/services/administrative_service.dart';
+import '../core/network/api_client.dart';
 import '../core/services/job_discovery_api.dart';
 import '../core/services/location_service.dart';
 import '../core/utils/map_zoom_clusterer.dart';
@@ -902,7 +903,10 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
 
     try {
       final res = await _api.geocodeAddress(trimmed);
-      if (res.isFallback) {
+      if (res.isFallback ||
+          !res.latitude.isFinite || res.latitude.abs() > 90 ||
+          !res.longitude.isFinite || res.longitude.abs() > 180 ||
+          (res.latitude == 0 && res.longitude == 0)) {
         _originNotice =
             'Chưa tìm được tọa độ chính xác cho địa chỉ này — hãy bấm "Chấm trên bản đồ".';
       } else {
@@ -923,9 +927,10 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
         await executeSearch(includeMapFeatures: true);
         return;
       }
-    } catch (_) {
-      _originNotice =
-          'Không tìm được địa chỉ này. Bạn hãy dùng "Chấm trên bản đồ" để đặt điểm chính xác.';
+    } catch (error) {
+      _originNotice = ApiClient.extractErrorCode(error) == 8002
+          ? 'Không tìm được địa chỉ này. Bạn hãy dùng "Chấm trên bản đồ" để đặt điểm chính xác.'
+          : 'Chưa thể tra cứu địa chỉ. Vui lòng thử lại hoặc chọn "Chấm trên bản đồ".';
     }
     _locatingOrigin = false;
     _safeNotify();

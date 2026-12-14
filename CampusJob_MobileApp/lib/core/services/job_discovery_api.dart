@@ -212,9 +212,9 @@ class JobDiscoveryApi {
   }
 
   Future<GeocodeResultDto> geocodeAddress(String address) async {
-    final res = await _dio.get<dynamic>(
+    final res = await _dio.post<dynamic>(
       ApiEndpoints.geocodeAddress,
-      queryParameters: {'address': address.trim()},
+      data: {'address': address.trim()},
     );
     return GeocodeResultDto.fromJson(res.data as Map<String, dynamic>);
   }
