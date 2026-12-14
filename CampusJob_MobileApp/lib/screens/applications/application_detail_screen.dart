@@ -8,6 +8,7 @@ import '../../providers/application_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/report_dialog.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
 import 'offer_impact_item.dart';
 import 'offer_notice.dart';
@@ -23,7 +24,7 @@ class ApplicationDetailScreen extends StatefulWidget {
 }
 
 class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
-  int? _loadedOfferForAppId;
+  bool _initialLoad = true;
   late final AppLifecycleListener _lifecycle;
 
   @override
@@ -37,17 +38,32 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
         provider.fetchMyOffers();
       }
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      if (!mounted) return;
-      final provider = context.read<ApplicationProvider>();
-      await provider.fetchApplicationDetail(widget.applicationId);
-      if (!mounted) return;
-      final detail = provider.selectedApplication;
-      if (detail != null && detail.status.toUpperCase() == 'OFFERED') {
-        _loadedOfferForAppId = detail.id;
-        await provider.fetchOfferDetail(detail.id);
-      }
+    _scheduleLoad();
+  }
+
+  void _scheduleLoad() {
+    _initialLoad = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _initialLoad) _loadDetail();
     });
+  }
+
+  Future<void> _loadDetail() async {
+    _initialLoad = false;
+    final provider = context.read<ApplicationProvider>();
+    final id = widget.applicationId;
+    await provider.fetchApplicationDetail(id);
+    if (!mounted || id != widget.applicationId) return;
+    final detail = provider.selectedApplication;
+    if (detail != null && detail.id == id && detail.status == 'OFFERED') {
+      await provider.fetchOfferDetail(id);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ApplicationDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.applicationId != oldWidget.applicationId) _scheduleLoad();
   }
 
   @override
@@ -170,6 +186,12 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
   }
 
   void _confirmWithdraw() {
+    final provider = context.read<ApplicationProvider>();
+    final original = provider.selectedApplication;
+    if (original == null || original.id != widget.applicationId ||
+        original.status != 'PENDING') {
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -186,9 +208,12 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () async {
               Navigator.pop(ctx);
-              final ok = await context
-                  .read<ApplicationProvider>()
-                  .withdrawApplication(widget.applicationId);
+              if (!mounted || provider.isSubmitting ||
+                  !identical(original, provider.selectedApplication) ||
+                  original.id != widget.applicationId) {
+                return;
+              }
+              final ok = await provider.withdrawApplication(widget.applicationId);
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -235,22 +260,23 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     final appProvider = context.watch<ApplicationProvider>();
     final app = appProvider.selectedApplication;
 
-    if (app != null && app.id == widget.applicationId &&
-        app.status.toUpperCase() == 'OFFERED' &&
-        _loadedOfferForAppId != app.id &&
-        !appProvider.isLoadingOfferDetail) {
-      _loadedOfferForAppId = app.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          context.read<ApplicationProvider>().fetchOfferDetail(app.id);
-        }
-      });
-    }
-
-    if (appProvider.isLoading || app == null) {
+    if (_initialLoad || appProvider.isLoadingApplicationDetail) {
       return Scaffold(
         appBar: AppBar(title: const Text('Chi tiết đơn ứng tuyển')),
         body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (app == null || app.id != widget.applicationId) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Chi tiết đơn ứng tuyển')),
+        body: Center(child: SingleChildScrollView(child: EmptyState(
+          icon: Icons.assignment_late_outlined,
+          title: 'Chưa tải được đơn ứng tuyển',
+          description: appProvider.applicationDetailError ??
+              'Vui lòng tải lại để xem đúng đơn đã chọn.',
+          buttonText: 'Thử lại',
+          onButtonPressed: _loadDetail,
+        ))),
       );
     }
 

@@ -19,6 +19,11 @@ class ApplicationProvider extends ChangeNotifier {
   OfferDetailDto? _selectedOfferDetail;
 
   bool _isLoading = false;
+  bool _isLoadingApplicationDetail = false;
+  String? _applicationDetailError;
+  String? _applicationsError;
+  String? _offersError;
+  int _applicationRequest = 0;
   bool _isLoadingConfirmed = false;
   bool _isLoadingOffers = false;
   bool _isLoadingOfferDetail = false;
@@ -32,8 +37,10 @@ class ApplicationProvider extends ChangeNotifier {
   // Wake the UI only at the next change of eligibility, without polling.
   void _scheduleOfferBoundary() {
     _offerBoundary?.cancel();
-    final delays = <OfferTiming>[..._offers, ?_selectedOfferDetail]
-        .expand((o) => o.upcomingBoundaries).toList()..sort();
+    final delays = <OfferTiming>[
+      ..._offers,
+      ?_selectedOfferDetail,
+    ].expand((o) => o.upcomingBoundaries).toList()..sort();
     if (delays.isEmpty) return;
     _offerBoundary = Timer(delays.first, () {
       _scheduleOfferBoundary();
@@ -56,6 +63,10 @@ class ApplicationProvider extends ChangeNotifier {
   ApplicationDetailDto? get selectedApplication => _selectedApplication;
   OfferDetailDto? get selectedOfferDetail => _selectedOfferDetail;
   bool get isLoading => _isLoading;
+  bool get isLoadingApplicationDetail => _isLoadingApplicationDetail;
+  String? get applicationDetailError => _applicationDetailError;
+  String? get applicationsError => _applicationsError;
+  String? get offersError => _offersError;
   bool get isLoadingConfirmed => _isLoadingConfirmed;
   bool get isLoadingOffers => _isLoadingOffers;
   bool get isLoadingOfferDetail => _isLoadingOfferDetail;
@@ -73,6 +84,10 @@ class ApplicationProvider extends ChangeNotifier {
     _selectedApplication = null;
     _selectedOfferDetail = null;
     _isLoading = false;
+    _isLoadingApplicationDetail = false;
+    _applicationDetailError = null;
+    _applicationsError = null;
+    _offersError = null;
     _isLoadingConfirmed = false;
     _isLoadingOffers = false;
     _isLoadingOfferDetail = false;
@@ -137,7 +152,7 @@ class ApplicationProvider extends ChangeNotifier {
   Future<void> fetchMyApplications({String? statusFilter}) async {
     final epoch = _sessionEpoch;
     _isLoading = true;
-    _errorMessage = null;
+    _applicationsError = null;
     notifyListeners();
 
     try {
@@ -171,7 +186,7 @@ class ApplicationProvider extends ChangeNotifier {
       }
     } catch (e) {
       if (epoch != _sessionEpoch) return;
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      _applicationsError = ApiClient.extractErrorMessage(e);
       _applications = [];
     } finally {
       if (epoch == _sessionEpoch) {
@@ -185,7 +200,7 @@ class ApplicationProvider extends ChangeNotifier {
   Future<void> fetchMyOffers({String? statusFilter}) async {
     final epoch = _sessionEpoch;
     _isLoadingOffers = true;
-    _errorMessage = null;
+    _offersError = null;
     notifyListeners();
 
     try {
@@ -218,7 +233,7 @@ class ApplicationProvider extends ChangeNotifier {
       }
     } catch (e) {
       if (epoch != _sessionEpoch) return;
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      _offersError = ApiClient.extractErrorMessage(e);
       _offers = [];
     } finally {
       if (epoch == _sessionEpoch) {
@@ -241,8 +256,9 @@ class ApplicationProvider extends ChangeNotifier {
       final response = await _dio.get(ApiEndpoints.offerDetail(applicationId));
       if (request != _detailRequest) return null;
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        _selectedOfferDetail =
-            OfferDetailDto.fromJson(response.data as Map<String, dynamic>);
+        _selectedOfferDetail = OfferDetailDto.fromJson(
+          response.data as Map<String, dynamic>,
+        );
       }
     } catch (e) {
       if (request != _detailRequest) return null;
@@ -259,9 +275,16 @@ class ApplicationProvider extends ChangeNotifier {
 
   /// Lấy chi tiết đơn ứng tuyển
   Future<void> fetchApplicationDetail(int applicationId) async {
-    _isLoading = true;
+    final epoch = _sessionEpoch;
+    final request = ++_applicationRequest;
+    bool current() => epoch == _sessionEpoch && request == _applicationRequest;
+    _isLoadingApplicationDetail = true;
+    _applicationDetailError = null;
+    _detailRequest++;
+    _selectedOfferDetail = null;
+    _isLoadingOfferDetail = false;
+    _scheduleOfferBoundary();
     _selectedApplication = null;
-    _errorMessage = null;
     notifyListeners();
 
     try {
@@ -269,16 +292,23 @@ class ApplicationProvider extends ChangeNotifier {
         ApiEndpoints.applicationDetail(applicationId),
       );
 
-      if (response.statusCode == 200 && response.data != null) {
-        _selectedApplication = ApplicationDetailDto.fromJson(
-          response.data as Map<String, dynamic>,
-        );
+      if (!current()) return;
+      final detail =
+          response.statusCode == 200 && response.data is Map<String, dynamic>
+          ? ApplicationDetailDto.fromJson(response.data as Map<String, dynamic>)
+          : null;
+      if (detail == null || detail.id != applicationId) {
+        _applicationDetailError = 'Không tìm thấy đơn ứng tuyển này.';
+      } else {
+        _selectedApplication = detail;
       }
     } catch (e) {
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      if (current()) _applicationDetailError = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoading = false;
-      notifyListeners();
+      if (current()) {
+        _isLoadingApplicationDetail = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -287,16 +317,20 @@ class ApplicationProvider extends ChangeNotifier {
     int applicationId, {
     bool download = false,
   }) async {
+    final epoch = _sessionEpoch;
+    final request = _applicationRequest;
     try {
       final response = await _dio.get(
         ApiEndpoints.applicationCvAccess(applicationId),
         queryParameters: {'download': download},
       );
+      if (epoch != _sessionEpoch || request != _applicationRequest) return null;
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         final data = response.data as Map<String, dynamic>;
         return (data['accessUrl'] ?? data['url'])?.toString();
       }
     } catch (e) {
+      if (epoch != _sessionEpoch || request != _applicationRequest) return null;
       _errorMessage = ApiClient.extractErrorMessage(e);
       notifyListeners();
     }
@@ -311,6 +345,7 @@ class ApplicationProvider extends ChangeNotifier {
     String? coverLetter,
     bool attachCurrentCv = true,
   }) async {
+    final epoch = _sessionEpoch;
     _isSubmitting = true;
     _errorMessage = null;
     notifyListeners();
@@ -329,6 +364,7 @@ class ApplicationProvider extends ChangeNotifier {
         },
       );
 
+      if (epoch != _sessionEpoch) return false;
       if (response.statusCode == 200 || response.statusCode == 201) {
         _isSubmitting = false;
         notifyListeners();
@@ -338,6 +374,7 @@ class ApplicationProvider extends ChangeNotifier {
 
       _errorMessage = 'Ứng tuyển không thành công.';
     } catch (e) {
+      if (epoch != _sessionEpoch) return false;
       _errorMessage = ApiClient.extractErrorMessage(e);
     }
 
@@ -348,6 +385,8 @@ class ApplicationProvider extends ChangeNotifier {
 
   /// Rút đơn ứng tuyển khi còn đang PENDING
   Future<bool> withdrawApplication(int applicationId) async {
+    final epoch = _sessionEpoch;
+    final request = _applicationRequest;
     _isSubmitting = true;
     _errorMessage = null;
     notifyListeners();
@@ -356,14 +395,19 @@ class ApplicationProvider extends ChangeNotifier {
       final response = await _dio.post(
         ApiEndpoints.withdrawApplication(applicationId),
       );
+      if (epoch != _sessionEpoch) return false;
       if (response.statusCode == 200 || response.statusCode == 204) {
         _isSubmitting = false;
         notifyListeners();
-        await fetchApplicationDetail(applicationId);
-        await fetchMyApplications();
+        await Future.wait([
+          if (request == _applicationRequest)
+            fetchApplicationDetail(applicationId),
+          fetchMyApplications(),
+        ]);
         return true;
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return false;
       _errorMessage = ApiClient.extractErrorMessage(e);
     }
 
@@ -378,52 +422,39 @@ class ApplicationProvider extends ChangeNotifier {
     required bool accept,
     String? impactVersionOverride,
   }) async {
+    final epoch = _sessionEpoch;
+    final request = _applicationRequest;
     _isSubmitting = true;
     _errorMessage = null;
     _lastErrorCode = null;
     notifyListeners();
 
     try {
-      if (accept) {
-        final impactVersion = (impactVersionOverride ?? '').trim();
-        if (impactVersion.isEmpty) {
-          _errorMessage =
-              'Chưa tải xong thông tin ảnh hưởng lịch trình. Vui lòng tải lại trước khi xác nhận Offer.';
-          _isSubmitting = false;
-          notifyListeners();
-          return false;
-        }
-
-        final response = await _dio.post(
-          ApiEndpoints.confirmOffer(applicationId),
-          data: {'impactVersion': impactVersion},
-        );
-        if (response.statusCode == 200) {
-          _isSubmitting = false;
-          notifyListeners();
-          await Future.wait([
-            fetchApplicationDetail(applicationId),
-            fetchMyApplications(),
-            fetchMyOffers(),
-          ]);
-          return true;
-        }
+      final version = (impactVersionOverride ?? '').trim();
+      if (accept && version.isEmpty) {
+        _errorMessage =
+            'Chưa tải xong thông tin ảnh hưởng lịch trình. Vui lòng tải lại trước khi xác nhận Offer.';
       } else {
-        final response = await _dio.post(
-          ApiEndpoints.declineOffer(applicationId),
-        );
+        final response = accept
+            ? await _dio.post(
+                ApiEndpoints.confirmOffer(applicationId),
+                data: {'impactVersion': version},
+              )
+            : await _dio.post(ApiEndpoints.declineOffer(applicationId));
+        if (epoch != _sessionEpoch) return false;
         if (response.statusCode == 200) {
           _isSubmitting = false;
-          notifyListeners();
           await Future.wait([
-            fetchApplicationDetail(applicationId),
+            if (request == _applicationRequest)
+              fetchApplicationDetail(applicationId),
             fetchMyApplications(),
             fetchMyOffers(),
           ]);
-          return true;
+          return epoch == _sessionEpoch;
         }
       }
     } catch (e) {
+      if (epoch != _sessionEpoch) return false;
       _lastErrorCode = ApiClient.extractErrorCode(e);
       _errorMessage = ApiClient.extractErrorMessage(e);
     }

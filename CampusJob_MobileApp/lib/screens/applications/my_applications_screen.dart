@@ -50,7 +50,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
       initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAll();
+      if (mounted) _loadAll();
     });
   }
 
@@ -79,17 +79,29 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     }
   }
 
-  void _loadAll() {
-    _loadApplications();
-    context.read<ApplicationProvider>().fetchMyOffers();
-    _maybeJobProvider(context, listen: false)?.fetchSavedJobs();
+  Future<void> _loadAll() async {
+    final jobs = _maybeJobProvider(context, listen: false);
+    await Future.wait([
+      _loadApplications(),
+      context.read<ApplicationProvider>().fetchMyOffers(),
+      if (jobs != null) jobs.fetchSavedJobs(),
+    ]);
   }
 
-  void _loadApplications() {
-    context.read<ApplicationProvider>().fetchMyApplications(
-          statusFilter: _selectedStatus == 'ALL' ? null : _selectedStatus,
-        );
+  Widget _loadError(String title, String message, VoidCallback retry) {
+    return Center(child: SingleChildScrollView(child: EmptyState(
+      icon: Icons.cloud_off_outlined,
+      title: title,
+      description: message,
+      buttonText: 'Thử lại',
+      onButtonPressed: retry,
+    )));
   }
+
+  Future<void> _loadApplications() =>
+      context.read<ApplicationProvider>().fetchMyApplications(
+        statusFilter: _selectedStatus == 'ALL' ? null : _selectedStatus,
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -171,9 +183,12 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                   ),
                   Expanded(
                     child: RefreshIndicator(
-                      onRefresh: () async => _loadAll(),
+                      onRefresh: _loadAll,
                       child: appProvider.isLoading
                           ? const Center(child: CircularProgressIndicator())
+                          : appProvider.applicationsError != null
+                              ? _loadError('Chưa tải được danh sách đơn',
+                                  appProvider.applicationsError!, _loadApplications)
                           : appProvider.applications.isEmpty
                               ? EmptyState(
                                   icon: Icons.assignment_outlined,
@@ -304,6 +319,9 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                     context.read<ApplicationProvider>().fetchMyOffers(),
                 child: appProvider.isLoadingOffers
                     ? const Center(child: CircularProgressIndicator())
+                    : appProvider.offersError != null
+                        ? _loadError('Chưa tải được lời mời',
+                            appProvider.offersError!, () => appProvider.fetchMyOffers())
                     : appProvider.offers.isEmpty
                         ? EmptyState(
                             icon: Icons.mark_email_unread_outlined,
