@@ -84,7 +84,7 @@ function startStaticAndMockApiServer(apiHandler) {
   })
 }
 
-async function withHomeMap(run) {
+async function withHomeMap(run, { webgl = false } = {}) {
   const searches = []
   const counts = []
   const { server, baseUrl } = await startStaticAndMockApiServer(async (_, res, url, body) => {
@@ -111,11 +111,25 @@ async function withHomeMap(run) {
   })
   let browser
   try {
-    browser = await puppeteer.launch({ executablePath: CHROME_PATH, headless: true })
+    browser = await puppeteer.launch({ executablePath: CHROME_PATH, headless: true,
+      args: webgl ? ["--enable-unsafe-swiftshader"] : [] })
     const page = await browser.newPage()
     page.setDefaultTimeout(7000)
     await page.setViewport({ width: 1440, height: 900 })
-    await page.evaluateOnNewDocument(() => { window.__CJS_FORCE_DISABLE_WEBGL = true })
+    if (webgl) {
+      // Exercise real MapLibre camera events with offline tiles.
+      await page.setRequestInterception(true)
+      page.on("request", req => {
+        if (req.url().startsWith(baseUrl) || !req.url().startsWith("http")) return req.continue()
+        if (req.url().includes("google.com/vt")) return req.respond({
+          contentType: "image/png", headers: { "Access-Control-Allow-Origin": "*" },
+          body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=", "base64"),
+        })
+        return req.abort()
+      })
+    } else {
+      await page.evaluateOnNewDocument(() => { window.__CJS_FORCE_DISABLE_WEBGL = true })
+    }
     await page.goto(baseUrl + "/home", { waitUntil: "domcontentloaded" })
     await page.locator('button[aria-haspopup="dialog"]::-p-text(Xem bản đồ)').click()
     await page.waitForFunction(() => document.querySelector('[data-testid="dialog-list-count"]')?.textContent.includes("1 việc làm"))
@@ -146,6 +160,77 @@ test("Home map: quick filter and drawer send matching job types for jobs and are
       }
     }
   }))
+
+test("Home map: preserve nationwide and provincial filters after reset, clear wide regions and resume", () =>
+  withHomeMap(async ({ page, searches, choose }) => {
+    const province = '[data-testid="map-province-select"]'
+    const reset = '[data-testid="map-reset-viewport-btn"]'
+    const wide = '[data-testid="map-zoom-required"]'
+    const move = (size) => page.evaluate((span) => window.__CJS_MAP_TEST_API.triggerViewportMove({
+      minLat: 16, minLng: 108, maxLat: 16 + span, maxLng: 108 + span,
+    }, false), size)
+    const nextSearch = () => page.waitForResponse(res => res.url().endsWith("/job-discovery/search"))
+    for (const [name, code] of [["Toàn quốc", undefined], ["Hà Nội", "01"]]) {
+      await Promise.all([nextSearch(), choose(province, name)])
+      assert.equal(searches.at(-1).filters.provinceCode, code)
+      await Promise.all([nextSearch(), move(0.1)])
+      assert.equal(searches.at(-1).geoMode, "Viewport")
+      const before = searches.length
+      await move(5)
+      await page.waitForSelector(wide)
+      await page.waitForFunction(() => document.querySelector('[data-testid="dialog-list-count"]').textContent.includes("Phóng to"))
+      assert.equal(searches.length, before)
+      await Promise.all([nextSearch(), move(0.2)])
+      await page.waitForSelector(wide, { hidden: true })
+      assert.equal(searches.at(-1).viewport.maxLat, 16.2)
+      await Promise.all([nextSearch(), page.click(reset)])
+      assert.equal(searches.at(-1).geoMode, "AdminArea")
+      assert.equal(searches.at(-1).filters.provinceCode, code)
+      assert.ok((await page.$eval(province, el => el.textContent)).includes(name))
+    }
+  }))
+
+test("Home map: moving the map preserves the campus radius until explicit confirmation", () =>
+  withHomeMap(async ({ page, searches }) => {
+    await page.click('[data-testid="map-chip-campus"]')
+    await Promise.all([
+      page.waitForResponse(res => res.url().endsWith("/job-discovery/search")),
+      page.locator('button::-p-text(ĐH FPT Hà Nội - Hòa Lạc)').click(),
+    ])
+    assert.equal(searches.at(-1).radiusCenter.radiusKm, 3)
+    const before = searches.length
+    const searchHere = '[data-testid="map-search-this-area"]'
+    await page.evaluate(() => window.__CJS_MAP_TEST_API.triggerViewportMove({
+      minLat: 21, minLng: 105.5, maxLat: 21.03, maxLng: 105.54,
+    }, false))
+    await page.waitForSelector(searchHere)
+    await new Promise(resolve => setTimeout(resolve, 650))
+    assert.equal(searches.length, before)
+    await Promise.all([
+      page.waitForResponse(res => res.url().endsWith("/job-discovery/search")),
+      page.click(searchHere),
+    ])
+    assert.equal(searches.at(-1).geoMode, "Viewport")
+    assert.equal(searches.at(-1).radiusCenter, null)
+  }))
+
+test("Home map: MapLibre zoom buttons update the viewport and respect an active radius", () =>
+  withHomeMap(async ({ page, searches }) => {
+    const zoom = 'button[aria-label="Phóng to bản đồ"]'
+    await page.waitForSelector(".maplibregl-canvas", { visible: true })
+    await page.waitForFunction(() => !document.body.innerText.includes("Đang khởi tạo bản đồ"))
+    await Promise.all([page.waitForResponse(res => res.url().endsWith("/job-discovery/search")), page.click(zoom)])
+    assert.equal(searches.at(-1).geoMode, "Viewport")
+    await page.click('[data-testid="map-chip-campus"]')
+    await Promise.all([
+      page.waitForResponse(res => res.url().endsWith("/job-discovery/search")),
+      page.locator('button::-p-text(ĐH FPT Hà Nội - Hòa Lạc)').click(),
+    ])
+    await new Promise(resolve => setTimeout(resolve, 650))
+    await page.click(zoom)
+    await page.waitForSelector('[data-testid="map-search-this-area"]', { visible: true })
+    assert.equal(searches.at(-1).geoMode, "Radius")
+  }, { webgl: true }))
 
 test("Browser E2E: Out-of-order response from Region A arriving AFTER Region B never overwrites Region B pins, totals, or list", async () => {
   assert.ok(CHROME_PATH, "Chrome/Edge executable must exist on test machine")

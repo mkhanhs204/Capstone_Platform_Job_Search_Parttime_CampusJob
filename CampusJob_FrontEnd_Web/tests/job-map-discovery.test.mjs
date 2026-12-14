@@ -193,6 +193,8 @@ test("jobDiscoveryApi posts search with includeMapFeatures=false on page 2 and r
 
   assert.match(getTrackAsiaVectorStyleUrl(), /key=test-key-from-env/)
   assert.deepEqual(resolveInitialDiscoveryCamera("79").center, [106.6881, 10.7769])
+  assert.deepEqual(resolveInitialDiscoveryCamera(), resolveInitialDiscoveryCamera("all"))
+  assert.ok(resolveInitialDiscoveryCamera().zoom < resolveInitialDiscoveryCamera("01").zoom)
 })
 
 test("Milestone 2: buildDiscoveryFilterFromUi enforces mutual exclusivity between legacyDistrictCode and wardCode", () => {
