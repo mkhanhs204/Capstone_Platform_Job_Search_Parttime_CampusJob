@@ -46,6 +46,7 @@ test("notification UI: four roles, unread page, failed reads, replay and account
           import {apiClient} from '/src/api/client.ts';
           import {initRealtimeNotifications,stopRealtimeNotifications} from '/src/services/realtimeNotifications.ts';
           import {notificationTarget} from '/src/utils/notificationTarget.ts';
+          import ManagerJobs from '/src/pages/manager/Jobs.tsx';
           window.target=notificationTarget;
           window.testItems=[{id:100,title:'Newest read',content:'Read notice',isRead:true,createdAtUtc:'2026-11-10T08:00:00Z'}];
           window.testUnread=[{id:1,title:'Older unread',content:'Older notice',isRead:false,createdAtUtc:'2026-11-01T08:00:00Z'}];
@@ -53,6 +54,12 @@ test("notification UI: four roles, unread page, failed reads, replay and account
           window.addEventListener('cjs-notification-received',()=>window.toastEvents++);
           apiClient.defaults.adapter=async config=>{
             let data={}; const url=config.url;
+            if (url==='/moderation/jobs') {
+              data={items:config.params?.jobId===91 ? [{id:91, title:'Test moderation 91', jobType:1,
+                companyName:'Test company',categoryName:'Test',address:'Hanoi',description:'Test',
+                status:'OPEN',aiModerationStatus:'FLAGGED',managerModerationStatus:'PENDING',
+                createdAtUtc:'2026-12-14T09:00:00Z'}] : []};
+            }
             if(url.endsWith('/unread-count')) data={unreadCount:window.testCount};
             else if(url.endsWith('/mark-read')) {
               if(window.testFailRead) throw new Error('offline');
@@ -67,7 +74,9 @@ test("notification UI: four roles, unread page, failed reads, replay and account
             initRealtimeNotifications(id); await actions.fetchNotifications();
           };
           window.testActions=actions; window.stopTest=stopRealtimeNotifications;
-          createRoot(document.getElementById('root')).render(React.createElement(React.Fragment,null,React.createElement(Notifications),React.createElement(RealtimeNotificationToast)));
+          const root=createRoot(document.getElementById('root'));
+          window.renderManager=jobId=>root.render(React.createElement(ManagerJobs,{notificationJobId:jobId}));
+          root.render(React.createElement(React.Fragment,null,React.createElement(Notifications),React.createElement(RealtimeNotificationToast)));
           await window.switchAccount('a'); window.testReady=true;
         `
       },
@@ -135,6 +144,19 @@ test("notification UI: four roles, unread page, failed reads, replay and account
     await clickText("Xem thông báo")
     await page.waitForFunction(()=>location.pathname+location.search==='/applications?tab=offers&applicationId=119')
     await page.waitForFunction(n=>window.testCount===n-1,{},previousCount)
+    assert.equal(await target("manager","JOB_MODERATION",null),"/manager/jobs")
+    assert.equal(await target("recruiter","JOB_MODERATION",{jobId:91,status:"CHANGES_REQUESTED"}),"/r/edit/91")
+    await page.evaluate(()=>window.switchAccount('mgr','manager'))
+    await page.evaluate(()=>window.testHubs.at(-1).receive({id:189,title:'Moderate 91',message:'Review',
+      notificationType:'JOB_MODERATION',payload:{jobId:91,status:'PENDING'}}))
+    await page.waitForFunction(()=>document.querySelector('aside[aria-label="Thông báo mới nhận"]')?.textContent.includes('Moderate 91'))
+    await clickText("Xem thông báo")
+    await page.waitForFunction(()=>location.pathname+location.search==='/manager/jobs?jobId=91')
+    await page.evaluate(()=>window.renderManager(91))
+    await page.waitForFunction(()=>document.body.textContent.includes("Test moderation 91"),{timeout:6000})
+    await page.evaluate(()=>window.renderManager(999))
+    await page.waitForFunction(()=>document.body.textContent.includes("Tin không còn trong danh sách kiểm duyệt."),{timeout:6000})
+    assert.equal(await page.evaluate(()=>document.body.textContent.includes("Test moderation 91")),false)
     await page.evaluate(()=>window.stopTest())
     assert.deepEqual(errors,[])
   } finally {

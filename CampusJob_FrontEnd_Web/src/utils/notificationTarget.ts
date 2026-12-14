@@ -26,6 +26,9 @@ export function notificationTarget(role: Role | undefined, kind: string | undefi
   const job = positiveId(p.jobId)
   const id = positiveId(p.applicationId)
   const expired = type === "JOB_OFFER_EXPIRED" || type === "APPLICATION_OFFER_EXPIRED"
+  if (role === "manager" && type === "JOB_MODERATION") {
+    return job ? `/manager/jobs?jobId=${job}` : "/manager/jobs"
+  }
   if (role === "recruiter") {
     if (type === "NEW_APPLICATION") return job ? `/r/job/${job}` : "/r/candidates"
     if (expired || recruiterEvents.has(type ?? "")) {

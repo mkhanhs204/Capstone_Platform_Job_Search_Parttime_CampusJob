@@ -520,7 +520,7 @@ export default function App() {
     case "manager":
       switch (s.arg) {
         case "jobs":
-          page = <MJobs />
+          page = <MJobs notificationJobId={Number(s.params.get("jobId"))} />
           break
 
         case "reports":
