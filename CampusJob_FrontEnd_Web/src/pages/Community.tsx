@@ -834,9 +834,9 @@ function CommunityContent() {
 
     try {
       if (wasLiked) {
-        await apiClient.post(`/community/posts/${postId}/unlike`)
+        await apiClient.delete(`/community/posts/${postId}/unlike`)
       } else {
-        await apiClient.post(`/community/posts/${postId}/like`)
+        await apiClient.put(`/community/posts/${postId}/like`)
       }
     } catch (err) {
       // Rollback nếu thất bại
