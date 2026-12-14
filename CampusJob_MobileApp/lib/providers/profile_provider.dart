@@ -133,15 +133,42 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
+  // The API accepts numeric enums; the workspace exposes their display keys.
+  static int? _proficiencyCode(String? value) => switch (value) {
+    null => null,
+    'BEGINNER' => 0,
+    'INTERMEDIATE' => 1,
+    'ADVANCED' => 2,
+    _ => throw ArgumentError.value(value, 'proficiencyLevel'),
+  };
+
+  static int _employmentCode(String value) => switch (value) {
+    'FULL_TIME' => 0,
+    'PART_TIME' => 1,
+    'INTERNSHIP' => 2,
+    'VOLUNTEER' => 3,
+    'OTHER' => 4,
+    _ => throw ArgumentError.value(value, 'employmentType'),
+  };
+
   /// Cập nhật danh sách kỹ năng kèm trình độ (BEGINNER / INTERMEDIATE / ADVANCED)
   Future<bool> updateSkills(List<Map<String, dynamic>> skillsPayload) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
     try {
       await _dio.put(
         ApiEndpoints.profileSkills,
-        data: {'skills': skillsPayload},
+        data: {
+          'skills': [
+            for (final skill in skillsPayload)
+              {
+                'skillId': skill['skillId'],
+                'proficiencyLevel': _proficiencyCode(skill['proficiencyLevel']),
+              },
+          ],
+        },
       );
       await fetchProfile();
       return true;
@@ -298,7 +325,12 @@ class ProfileProvider extends ChangeNotifier {
           data: {
             'skills': skillIds
                 .map(
-                  (id) => {'skillId': id, 'proficiencyLevel': 'INTERMEDIATE'},
+                  (id) => {
+                    'skillId': id,
+                    'proficiencyLevel': _proficiencyCode(_profile?.skills
+                        .where((s) => s.skillId == id)
+                        .firstOrNull?.proficiencyLevel),
+                  },
                 )
                 .toList(),
           },
@@ -457,6 +489,7 @@ class ProfileProvider extends ChangeNotifier {
     String? recurringShift,
     String? description,
   }) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
@@ -466,7 +499,7 @@ class ProfileProvider extends ChangeNotifier {
         data: {
           'role': role.trim(),
           'organization': organization.trim(),
-          'employmentType': employmentType,
+          'employmentType': _employmentCode(employmentType),
           'startDate': startDate,
           'endDate': isCurrent
               ? null
@@ -506,6 +539,7 @@ class ProfileProvider extends ChangeNotifier {
     String? recurringShift,
     String? description,
   }) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
@@ -516,7 +550,7 @@ class ProfileProvider extends ChangeNotifier {
           'version': version,
           'role': role.trim(),
           'organization': organization.trim(),
-          'employmentType': employmentType,
+          'employmentType': _employmentCode(employmentType),
           'startDate': startDate,
           'endDate': isCurrent
               ? null
@@ -548,6 +582,7 @@ class ProfileProvider extends ChangeNotifier {
     required int id,
     required String version,
   }) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
