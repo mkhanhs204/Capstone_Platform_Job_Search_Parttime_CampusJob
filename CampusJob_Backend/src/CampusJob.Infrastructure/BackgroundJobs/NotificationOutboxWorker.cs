@@ -196,7 +196,7 @@ public class NotificationOutboxWorker : BackgroundService
 
         var result = await services.GetRequiredService<IPushSender>().SendMulticastAsync(
             devices.Select(d => d.DeviceToken).ToList(), claim.Notification.Title,
-            claim.Notification.Message, BuildPushData(claim.Notification), token);
+            claim.Notification.Message, BuildPushData(claim.Notification, claim.RecipientUserId), token);
         token.ThrowIfCancellationRequested();
         if (result.SkippedNotConfigured)
             return new(false, NotificationDispatchOutcome.PushNotConfigured);
@@ -219,10 +219,11 @@ public class NotificationOutboxWorker : BackgroundService
         return new(result.SuccessCount > 0 || accepted.Count > 0);
     }
 
-    private static Dictionary<string, string> BuildPushData(RealtimeNotificationEvent notification)
+    private static Dictionary<string, string> BuildPushData(RealtimeNotificationEvent notification, string recipientUserId)
     {
         var data = new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            ["recipientUserId"] = recipientUserId,
             ["notificationId"] = notification.Id.ToString(),
             ["eventId"] = notification.EventId,
             ["notificationType"] = notification.NotificationType
@@ -232,6 +233,7 @@ public class NotificationOutboxWorker : BackgroundService
         {
             foreach (var prop in payloadElement.EnumerateObject())
             {
+                if (data.ContainsKey(prop.Name)) continue;
                 if (prop.Value.ValueKind == JsonValueKind.String)
                     data[prop.Name] = prop.Value.GetString() ?? string.Empty;
                 else if (prop.Value.ValueKind == JsonValueKind.Number || prop.Value.ValueKind == JsonValueKind.True || prop.Value.ValueKind == JsonValueKind.False)

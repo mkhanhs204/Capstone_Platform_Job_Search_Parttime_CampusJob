@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
 import '../core/services/firebase_google_auth_service.dart';
+import '../core/services/push_notification_service.dart';
 import '../core/storage/secure_storage.dart';
 import '../core/utils/external_url_opener.dart';
 import '../models/user_model.dart';
@@ -1069,6 +1070,10 @@ class AuthProvider extends ChangeNotifier {
 
   /// Đăng xuất & xóa Session (hỗ trợ đăng xuất thiết bị hiện tại hoặc tất cả thiết bị)
   Future<void> logout({bool allDevices = false}) async {
+    // The device endpoint needs the still-authenticated session.
+    final push = PushNotificationService.instance;
+    push.clearSession();
+    await push.unregisterDeviceToken(dio: _dio).timeout(const Duration(seconds: 5), onTimeout: () {});
     try {
       await _dio.post(
         allDevices ? ApiEndpoints.logoutAll : ApiEndpoints.logout,

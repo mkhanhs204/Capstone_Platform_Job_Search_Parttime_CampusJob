@@ -364,6 +364,8 @@ public sealed class NotificationDispatchMySqlTests(ApplicationMySqlTestDatabase 
             IDictionary<string, string>? data = null, CancellationToken cancellationToken = default)
         {
             Assert.DoesNotContain("_acceptedDeviceIds", data!.Keys);
+            Assert.StartsWith("owner_", data["recipientUserId"]);
+            Assert.Equal("notification:" + data["notificationId"], data["eventId"]);
             Calls.Add(deviceTokens);
             return Task.FromResult(Result);
         }

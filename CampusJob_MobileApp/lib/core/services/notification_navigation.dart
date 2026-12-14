@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/notification_model.dart';
@@ -33,29 +32,6 @@ class NotificationNavigationHelper {
       },
       fallbackToNotifications: false,
     );
-  }
-
-  static void openFromEncodedPayload(String? rawPayload) {
-    final nav = rootNavigatorKey.currentState;
-    if (nav == null) return;
-    if (rawPayload == null || rawPayload.trim().isEmpty) {
-      nav.push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
-      return;
-    }
-
-    try {
-      final decoded = jsonDecode(rawPayload);
-      if (decoded is Map) {
-        openFromDataMap(
-          nav,
-          decoded.map((k, v) => MapEntry(k.toString(), v)),
-          fallbackToNotifications: true,
-        );
-        return;
-      }
-    } catch (_) {}
-
-    nav.push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
   }
 
   /// Prefer structured IDs over URLs, including for notifications created before deep links.
@@ -94,6 +70,7 @@ class NotificationNavigationHelper {
 
     final user = nav.context.read<AuthProvider>().currentUser;
     if (user == null || !user.isAllowedLoginRole) return;
+    if (data['recipientUserId'] != null && data['recipientUserId'].toString() != user.id) return;
     final application = applicationTarget(data, recruiter: user.isRecruiter);
     if (application != null) {
       nav.push(MaterialPageRoute(builder: (_) => application));
