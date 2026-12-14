@@ -12,6 +12,9 @@ import 'package:provider/provider.dart';
 
 class ProfileFixture {
   final dio = Dio();
+  int previewReads = 0;
+  bool failPreview = false;
+  Completer<void>? delayNextPreview;
   final writes = <RequestOptions>[];
   final workspace = <String, dynamic>{
     'selfIntroduction': 'Bản cũ',
@@ -69,6 +72,16 @@ class ProfileFixture {
           } else if (request.path == ApiEndpoints.profileWorkspace ||
               request.path == ApiEndpoints.profilePreview) {
             data = jsonDecode(jsonEncode(workspace));
+            if (request.path == ApiEndpoints.profilePreview) {
+              previewReads++;
+              final delay = delayNextPreview;
+              delayNextPreview = null;
+              if (delay != null) await delay.future;
+              if (failPreview) {
+                handler.reject(DioException(requestOptions: request));
+                return;
+              }
+            }
           }
           handler.resolve(
             Response(
@@ -109,6 +122,76 @@ Future<void> tap(WidgetTester t, Finder finder) async {
 }
 
 void main() {
+  test(
+    'late preview cannot replace a newer revision or cross sessions',
+    () async {
+      final f = ProfileFixture();
+      final wait = Completer<void>();
+      f.delayNextPreview = wait;
+      final old = f.profile.fetchPublicPreview();
+      await Future<void>.delayed(Duration.zero);
+      await f.profile.updateSelfIntroduction('Đã sửa');
+      final current = f.profile.fetchPublicPreview();
+      expect((await current).selfIntroduction, 'Đã sửa');
+      wait.complete();
+      expect((await old).selfIntroduction, 'Bản cũ');
+      expect(f.profile.fetchPublicPreview(), same(current));
+      f.profile.clearState();
+      f.workspace['selfIntroduction'] = 'Phiên mới';
+      expect(
+        (await f.profile.fetchPublicPreview()).selfIntroduction,
+        'Phiên mới',
+      );
+    },
+  );
+  testWidgets('preview reloads once after saving intro, skill and experience', (
+    t,
+  ) async {
+    final f = ProfileFixture();
+    await f.open(t, tab: 0);
+    await tap(t, find.text('Xem trước'));
+    expect(find.text('Bản cũ'), findsOneWidget);
+    await tap(t, find.widgetWithText(Tab, 'Giới thiệu'));
+    await t.enterText(find.byType(TextField).first, 'Bản mới');
+    await tap(t, find.text('Lưu giới thiệu'));
+    await tap(t, find.text('Xem trước'));
+    expect(find.text('Bản mới'), findsOneWidget);
+    expect(find.text('Bản cũ'), findsNothing);
+    expect(f.previewReads, 2);
+    await tap(t, find.text('Kỹ năng & Kinh nghiệm'));
+    await tap(t, find.byType(DropdownButtonFormField<int>));
+    await tap(t, find.text('Dart').last);
+    await tap(t, find.text('Thêm / Cập nhật kỹ năng'));
+    await tap(t, find.byIcon(Icons.edit_outlined));
+    await t.enterText(
+      find
+          .descendant(
+            of: find.byType(AlertDialog),
+            matching: find.byType(TextField),
+          )
+          .first,
+      'Gia sư',
+    );
+    await tap(t, find.text('Lưu'));
+    await tap(t, find.text('Xem trước'));
+    expect(find.textContaining('Dart'), findsWidgets);
+    expect(find.textContaining('Gia sư'), findsWidgets);
+  });
+  testWidgets('preview retry does not erase the draft or reuse old data', (
+    t,
+  ) async {
+    final f = ProfileFixture()..failPreview = true;
+    await f.open(t, tab: 0);
+    await t.enterText(find.byType(TextField).first, 'Chưa lưu');
+    await tap(t, find.text('Xem trước'));
+    expect(find.text('Thử lại'), findsOneWidget);
+    f.failPreview = false;
+    await tap(t, find.text('Thử lại'));
+    expect(find.text('Bản cũ'), findsOneWidget);
+    await tap(t, find.widgetWithText(Tab, 'Giới thiệu'));
+    expect(find.text('Chưa lưu'), findsOneWidget);
+    expect(f.writes, isEmpty);
+  });
   testWidgets('add and update skill without rewriting the ungraded Web skill', (
     t,
   ) async {

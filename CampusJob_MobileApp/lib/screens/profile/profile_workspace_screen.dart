@@ -38,16 +38,19 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final profileProvider = context.read<ProfileProvider>();
       final userId = context.read<AuthProvider>().currentUser?.id;
-      await profileProvider.fetchProfile();
-      await profileProvider.fetchPublicPreview();
-      if (userId != null && userId.isNotEmpty) {
+      await _loadWorkspace(profileProvider);
+      if (mounted && userId != null && userId.isNotEmpty &&
+          context.read<AuthProvider>().currentUser?.id == userId) {
         await profileProvider.fetchMyReviews(userId);
       }
-      if (mounted && !_introLoaded) {
-        _introCtrl.text = profileProvider.profile?.selfIntroduction ?? '';
-        _introLoaded = true;
-      }
     });
+  }
+
+  Future<void> _loadWorkspace(ProfileProvider provider) async {
+    await provider.fetchProfile();
+    if (!mounted || _introLoaded || provider.profile == null) return;
+    _introCtrl.text = provider.profile!.selfIntroduction ?? '';
+    _introLoaded = true;
   }
 
   @override
@@ -254,8 +257,9 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                               if (picked != null && ctx.mounted) {
                                 setModalState(() {
                                   startDate = picked;
-                                  if (endDate?.isBefore(picked) ?? false)
+                                  if (endDate?.isBefore(picked) ?? false) {
                                     endDate = null;
+                                  }
                                 });
                               }
                             },
@@ -609,7 +613,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                     description: profileProvider.errorMessage ??
                         'Vui lòng kiểm tra kết nối và thử lại.',
                     buttonText: 'Thử lại',
-                    onButtonPressed: () => profileProvider.fetchProfile(),
+                    onButtonPressed: () => _loadWorkspace(profileProvider),
                   )
                 : ResponsiveContainer(
                     maxWidth: 960,
@@ -619,7 +623,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                         _buildReviewsTab(profileProvider),
                         _buildSkillsAndExpTab(profile, profileProvider),
                         _buildCvAndPortfolioTab(profile, profileProvider),
-                        _buildPreviewTab(profileProvider),
+                        Builder(builder: (_) => _buildPreviewTab(profileProvider)),
                       ],
                     ),
                   ),
@@ -655,6 +659,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _introCtrl,
+                  onChanged: (_) => _introLoaded = true,
                   maxLines: 5,
                   maxLength: 1000,
                   decoration: const InputDecoration(
@@ -1610,13 +1615,35 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   }
 
   Widget _buildPreviewTab(ProfileProvider provider) {
-    final preview = provider.publicPreview;
-    final profile = provider.profile;
-    final name = preview?.displayName ?? profile?.displayName ?? 'Sinh viên';
-    final bio = preview?.selfIntroduction ?? profile?.selfIntroduction ?? '';
-    final skills = preview?.skills ?? profile?.skills ?? const [];
-    final experiences =
-        preview?.workExperiences ?? profile?.workExperiences ?? const [];
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return FutureBuilder<PublicProfilePreviewDto>(
+      future: provider.fetchPublicPreview(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (!snapshot.hasData) {
+          return EmptyState(
+            icon: Icons.refresh,
+            title: 'Không tải được bản xem trước',
+            description: 'Vui lòng kiểm tra kết nối và thử lại.',
+            buttonText: 'Thử lại',
+            onButtonPressed: provider.invalidatePreview,
+          );
+        }
+        return _previewContent(snapshot.requireData, provider);
+      },
+    );
+  }
+
+  Widget _previewContent(
+      PublicProfilePreviewDto preview, ProfileProvider provider) {
+    final name = preview.displayName ?? 'Sinh viên';
+    final bio = preview.selfIntroduction ?? '';
+    final skills = preview.skills;
+    final experiences = preview.workExperiences;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1635,10 +1662,10 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                     color: AppColors.navy,
                   ),
                 ),
-                if ((preview?.address ?? profile?.address ?? '').isNotEmpty) ...[
+                if ((preview.address ?? '').isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    preview?.address ?? profile!.address!,
+                    preview.address!,
                     style: const TextStyle(color: AppColors.textSecondary),
                   ),
                 ],
