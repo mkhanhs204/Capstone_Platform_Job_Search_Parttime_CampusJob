@@ -9,6 +9,7 @@ import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/report_dialog.dart';
 import '../../widgets/status_badge.dart';
+import 'offer_impact_item.dart';
 
 class ApplicationDetailScreen extends StatefulWidget {
   final int applicationId;
@@ -38,89 +39,82 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     });
   }
 
-  void _respondOffer(bool accept, OfferDetailDto? offerDetail) {
+  Future<void> _respondOffer(bool accept, OfferDetailDto? offerDetail) async {
+    final provider = context.read<ApplicationProvider>();
     final affected = offerDetail?.affectedApplications ?? const [];
-    final title = accept ? 'Đồng ý nhận việc?' : 'Từ chối lời mời?';
-    final desc = accept
-        ? (affected.isNotEmpty
-            ? 'Xác nhận nhận Offer này sẽ tự động rút/hủy ${affected.length} đơn trùng lịch bên dưới. Bạn chắc chắn muốn tiếp tục?'
-            : 'Bạn xác nhận sẽ tham gia làm việc? Hệ thống sẽ chốt lịch tự động.')
-        : 'Bạn có chắc chắn muốn từ chối Offer này không?';
-
-    showDialog(
+    final needsConsent = accept && affected.isNotEmpty;
+    final version = offerDetail?.impactVersion;
+    var agreed = false;
+    final approved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(desc),
-            if (accept && affected.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              ...affected.take(4).map(
-                    (c) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        '• ${c.jobTitle} (${DateFormatter.formatDate(c.workDate)})',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, update) => AlertDialog(
+          scrollable: true,
+          title: Text(accept ? 'Đồng ý nhận việc?' : 'Từ chối lời mời?'),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (needsConsent) ...[
+                Text('Nếu nhận việc, hệ thống sẽ tự động rút hoặc hủy ${affected.length} đơn trùng lịch sau đây.'),
+                for (final item in affected) OfferImpactItem(item),
+                CheckboxListTile(
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  value: agreed,
+                  onChanged: (value) => update(() => agreed = value == true),
+                  title: const Text('Tôi đồng ý rút hoặc hủy các đơn trùng lịch nêu trên.'),
+                ),
+              ] else
+                Text(accept
+                    ? 'Bạn xác nhận sẽ tham gia làm việc? Hệ thống sẽ chốt lịch tự động.'
+                    : 'Bạn có chắc chắn muốn từ chối lời mời này không?'),
             ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Xem lại'),
+            ),
+            ElevatedButton(
+              onPressed: needsConsent && !agreed
+                  ? null
+                  : () => Navigator.pop(ctx, true),
+              child: Text(accept ? 'Đồng ý' : 'Từ chối'),
+            ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Xem lại'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: accept ? AppColors.primary : AppColors.error,
-            ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final appProvider = context.read<ApplicationProvider>();
-              final success = await appProvider.respondToOffer(
-                applicationId: widget.applicationId,
-                accept: accept,
-                impactVersionOverride: offerDetail?.impactVersion,
-              );
-              if (!mounted) return;
-              if (success) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(accept
-                        ? 'Đã đồng ý nhận Offer thành công!'
-                        : 'Đã từ chối Offer.'),
-                    backgroundColor:
-                        accept ? AppColors.success : AppColors.warning,
-                  ),
-                );
-              } else {
-                final errorCode = appProvider.lastErrorCode;
-                final errorMsg = appProvider.errorMessage;
-                if (accept && errorCode == 3030) {
-                  await appProvider.fetchOfferDetail(widget.applicationId);
-                  if (!mounted) return;
-                }
-                if (errorMsg != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(errorMsg),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                }
-              }
-            },
-            child: Text(accept ? 'Đồng ý' : 'Từ chối'),
-          ),
-        ],
+      ),
+    );
+    if (!mounted || approved != true || provider.isSubmitting) return;
+    final current = provider.selectedOfferDetail;
+    if (current == null || current.applicationId != widget.applicationId) return;
+    // Consent applies exclusively to the impact version the user just read.
+    final changed = accept && current.impactVersion != version;
+    final success = !changed && await provider.respondToOffer(
+      applicationId: widget.applicationId,
+      accept: accept,
+      impactVersionOverride: version,
+    );
+    if (!mounted) return;
+    String message;
+    if (success) {
+      message = accept ? 'Đã nhận việc thành công!' : 'Đã từ chối lời mời.';
+    } else if (changed || (accept && provider.lastErrorCode == 3030)) {
+      final refreshed = await provider.fetchOfferDetail(widget.applicationId);
+      if (!mounted) return;
+      message = refreshed == null
+          ? 'Chưa tải được danh sách mới. Vui lòng mở lại chi tiết đơn.'
+          : 'Danh sách trùng lịch đã thay đổi. Vui lòng xem lại trước khi xác nhận.';
+    } else {
+      message = provider.errorMessage ?? 'Chưa thể phản hồi lời mời.';
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: success
+            ? (accept ? AppColors.success : AppColors.warning)
+            : AppColors.error,
       ),
     );
   }
@@ -212,7 +206,10 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
 
     final isProject = app.jobType == 3;
     final isRecurring = app.jobType == 2;
-    final offerDetail = appProvider.selectedOfferDetail;
+    final selected = appProvider.selectedOfferDetail;
+    final offerDetail = selected?.applicationId == widget.applicationId
+        ? selected
+        : null;
     final hasBlockingConflict =
         (offerDetail?.blockingConfirmedApplications.isNotEmpty ?? false);
     final canConfirmOffer = offerDetail != null &&
@@ -477,7 +474,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Lưu ý: Khi xác nhận nhận Offer, ${offerDetail.affectedApplications.length} đơn trùng lịch dưới đây sẽ tự động được rút/hủy:',
+                                  'Nếu nhận việc, hệ thống sẽ tự động rút hoặc hủy ${offerDetail.affectedApplications.length} đơn trùng lịch sau đây.',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
@@ -485,15 +482,8 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                ...offerDetail.affectedApplications.map(
-                                  (a) => Text(
-                                    '• ${a.jobTitle} (${DateFormatter.formatDate(a.workDate)})',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
+                                for (final item in offerDetail.affectedApplications)
+                                  OfferImpactItem(item),
                               ],
                             ),
                           ),
@@ -507,7 +497,8 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                                   foregroundColor: AppColors.error,
                                   side: const BorderSide(color: AppColors.error),
                                 ),
-                                onPressed: appProvider.isSubmitting
+                                onPressed: appProvider.isSubmitting ||
+                                        offerDetail?.canDecline != true
                                     ? null
                                     : () => _respondOffer(false, offerDetail),
                                 child: const Text('Từ chối'),

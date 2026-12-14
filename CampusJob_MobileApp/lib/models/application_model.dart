@@ -346,6 +346,9 @@ class OfferConflictItemDto {
   final String endTime;
   final String status;
   final String? resultingStatus;
+  final String? recurringDaysOfWeek;
+  final String? recurringStartDate;
+  final String? recurringEndDate;
 
   OfferConflictItemDto({
     required this.applicationId,
@@ -357,6 +360,9 @@ class OfferConflictItemDto {
     required this.endTime,
     required this.status,
     this.resultingStatus,
+    this.recurringDaysOfWeek,
+    this.recurringStartDate,
+    this.recurringEndDate,
   });
 
   factory OfferConflictItemDto.fromJson(Map<String, dynamic> json) {
@@ -369,6 +375,9 @@ class OfferConflictItemDto {
       startTime: (json['startTime'] ?? '').toString(),
       endTime: (json['endTime'] ?? '').toString(),
       status: _parseApplicationStatus(json['status']),
+      recurringDaysOfWeek: json['recurringDaysOfWeek']?.toString(),
+      recurringStartDate: json['recurringStartDate']?.toString(),
+      recurringEndDate: json['recurringEndDate']?.toString(),
       resultingStatus: json['resultingStatus'] != null
           ? _parseApplicationStatus(json['resultingStatus'])
           : null,
