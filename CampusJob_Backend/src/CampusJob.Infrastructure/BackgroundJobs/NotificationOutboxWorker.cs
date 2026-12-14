@@ -13,6 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 using CampusJob.Application.Abstractions.ExternalServices;
 using System.Text.Json;
+using CampusJob.Infrastructure.Integrations.Firebase;
 
 namespace CampusJob.Infrastructure.BackgroundJobs;
 
@@ -124,19 +125,31 @@ public class NotificationOutboxWorker : BackgroundService
     private async Task<NotificationDispatchOutcome> DeliverAsync(NotificationOutboxClaimDto claim, CancellationToken cancellationToken)
     {
         var outcome = NotificationDispatchOutcome.Delivered;
-        async Task DeliverChannelAsync(NotificationDeliveryChannel channel, Func<IServiceProvider, CancellationToken, Task> send)
+        async Task DeliverChannelAsync(NotificationDeliveryChannel channel, Func<IServiceProvider, CancellationToken, Task>? send = null)
         {
             using var deliveryTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             deliveryTimeout.CancelAfter(TimeSpan.FromSeconds(_options.DeliveryTimeoutSeconds));
             try
             {
+                IReadOnlyList<long>? partial = null;
                 await using (var scope = _scopeFactory.CreateAsyncScope())
-                    await send(scope.ServiceProvider, deliveryTimeout.Token).WaitAsync(deliveryTimeout.Token);
+                {
+                    if (channel == NotificationDeliveryChannel.Push)
+                    {
+                        var push = await SendPushToUserDevicesAsync(scope.ServiceProvider, claim, deliveryTimeout.Token)
+                            .WaitAsync(deliveryTimeout.Token);
+                        if (push.Failure is { } failure) outcome = failure;
+                        if (!push.Checkpoint) return;
+                        partial = push.Partial;
+                    }
+                    else
+                        await send!(scope.ServiceProvider, deliveryTimeout.Token).WaitAsync(deliveryTimeout.Token);
+                }
                 using var checkpointTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
                 checkpointTimeout.CancelAfter(TimeSpan.FromSeconds(_options.CompletionTimeoutSeconds));
                 await using var checkpoint = _scopeFactory.CreateAsyncScope();
                 if (!await checkpoint.ServiceProvider.GetRequiredService<RecordNotificationChannelDeliveryHandler>()
-                    .HandleAsync(new(claim.OutboxId, claim.ClaimToken, channel), checkpointTimeout.Token))
+                    .HandleAsync(new(claim.OutboxId, claim.ClaimToken, channel, partial), checkpointTimeout.Token))
                     outcome = NotificationDispatchOutcome.TransientFailure;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
@@ -164,37 +177,46 @@ public class NotificationOutboxWorker : BackgroundService
                         claim.Notification.Message, claim.EventType ?? claim.Notification.NotificationType), token));
 
         if (_options.EnablePushDelivery && !claim.PushDelivered)
-            await DeliverChannelAsync(NotificationDeliveryChannel.Push, (services, token) => SendPushToUserDevicesAsync(services, claim, token));
+            await DeliverChannelAsync(NotificationDeliveryChannel.Push);
 
         return outcome;
     }
 
-    private static async Task SendPushToUserDevicesAsync(IServiceProvider services, NotificationOutboxClaimDto claim, CancellationToken token)
+    private sealed record PushProgress(bool Checkpoint, NotificationDispatchOutcome? Failure = null,
+        IReadOnlyList<long>? Partial = null);
+
+    private static async Task<PushProgress> SendPushToUserDevicesAsync(IServiceProvider services, NotificationOutboxClaimDto claim, CancellationToken token)
     {
-        var pushSender = services.GetService<IPushSender>();
-        var tokenRepo = services.GetService<IUserDeviceTokenRepository>();
-        if (pushSender is null || tokenRepo is null)
-            return;
+        if (services.GetService<IOptions<FirebaseOptions>>()?.Value.Enabled == false) return new(false);
+        var tokenRepo = services.GetRequiredService<IUserDeviceTokenRepository>();
+        var accepted = claim.AcceptedDeviceIds?.ToHashSet() ?? [];
+        var devices = (await tokenRepo.GetActiveByUserIdAsync(claim.RecipientUserId, token))
+            .Where(d => !accepted.Contains(d.Id) && !string.IsNullOrWhiteSpace(d.DeviceToken)).ToArray();
+        if (devices.Length == 0) return new(accepted.Count > 0);
 
-        var devices = await tokenRepo.GetActiveByUserIdAsync(claim.RecipientUserId, token);
-        if (devices.Count == 0)
-            return;
-
-        var data = BuildPushData(claim.Notification);
-        var result = await pushSender.SendMulticastAsync(
-            devices.Select(d => d.DeviceToken).ToList(),
-            claim.Notification.Title,
-            claim.Notification.Message,
-            data,
-            token);
+        var result = await services.GetRequiredService<IPushSender>().SendMulticastAsync(
+            devices.Select(d => d.DeviceToken).ToList(), claim.Notification.Title,
+            claim.Notification.Message, BuildPushData(claim.Notification), token);
+        token.ThrowIfCancellationRequested();
+        if (result.SkippedNotConfigured)
+            return new(false, NotificationDispatchOutcome.PushNotConfigured);
 
         if (result.InvalidTokens.Count > 0)
         {
             await tokenRepo.DeactivateTokensAsync(result.InvalidTokens, token);
-            var unitOfWork = services.GetService<IUnitOfWork>();
-            if (unitOfWork is not null)
-                await unitOfWork.SaveChangesAsync(token);
+            await services.GetRequiredService<IUnitOfWork>().SaveChangesAsync(token);
         }
+
+        if (result.SuccessCount + result.FailureCount != devices.Length || result.FailureCount > result.InvalidTokens.Count)
+        {
+            var successes = result.AcceptedTokens.ToHashSet(StringComparer.Ordinal);
+            accepted.UnionWith(devices.Where(d => successes.Contains(d.DeviceToken)).Select(d => d.Id));
+            // Save only device row IDs under the current lease. Leave the channel open for retry.
+            return new(successes.Count > 0, NotificationDispatchOutcome.PushTransientFailure, accepted.ToArray());
+        }
+
+        // No valid device is a skip. Only an FCM acknowledgement earns a push timestamp.
+        return new(result.SuccessCount > 0 || accepted.Count > 0);
     }
 
     private static Dictionary<string, string> BuildPushData(RealtimeNotificationEvent notification)
