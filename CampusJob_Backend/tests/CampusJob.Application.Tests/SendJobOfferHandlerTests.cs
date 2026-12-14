@@ -539,6 +539,7 @@ public class SendJobOfferHandlerTests
         Assert.Equal(100, root.GetProperty("jobId").GetInt64());
         Assert.Equal(10, root.GetProperty("jobTimeSlotId").GetInt64());
         Assert.Equal("OFFERED", root.GetProperty("newStatus").GetString());
+        Assert.Equal("/applications?tab=offers&applicationId=77", root.GetProperty("targetUrl").GetString());
         Assert.True(root.TryGetProperty("offerExpiresAtUtc", out var expiresElem));
         Assert.NotNull(expiresElem.GetString());
     }

@@ -195,9 +195,11 @@ class JobDiscoveryApi {
             'latitude': afterShift.destination!.latitude,
             'longitude': afterShift.destination!.longitude,
           },
-          'mustArriveByAt': afterShift.mustArriveByAt.trim().isEmpty
-              ? null
-              : _formatAfterShiftDeadline(workDate, afterShift.mustArriveByAt),
+          'mustArriveByAt': resolveJourneyDeadline(
+            workDate,
+            departTime,
+            afterShift.mustArriveByAt,
+          ),
           'deadlineMode': afterShift.deadlineMode,
           'bufferMinutes': afterShift.bufferMinutes,
         },
@@ -212,19 +214,10 @@ class JobDiscoveryApi {
   }
 
   Future<GeocodeResultDto> geocodeAddress(String address) async {
-    final res = await _dio.get<dynamic>(
+    final res = await _dio.post<dynamic>(
       ApiEndpoints.geocodeAddress,
-      queryParameters: {'address': address.trim()},
+      data: {'address': address.trim()},
     );
     return GeocodeResultDto.fromJson(res.data as Map<String, dynamic>);
-  }
-
-  static String _formatAfterShiftDeadline(String workDate, String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.contains('T')) return trimmed;
-    if (trimmed.length == 5 && trimmed.contains(':')) {
-      return '${workDate}T$trimmed:00';
-    }
-    return trimmed;
   }
 }

@@ -38,16 +38,19 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       final profileProvider = context.read<ProfileProvider>();
       final userId = context.read<AuthProvider>().currentUser?.id;
-      await profileProvider.fetchProfile();
-      await profileProvider.fetchPublicPreview();
-      if (userId != null && userId.isNotEmpty) {
+      await _loadWorkspace(profileProvider);
+      if (mounted && userId != null && userId.isNotEmpty &&
+          context.read<AuthProvider>().currentUser?.id == userId) {
         await profileProvider.fetchMyReviews(userId);
       }
-      if (mounted && !_introLoaded) {
-        _introCtrl.text = profileProvider.profile?.selfIntroduction ?? '';
-        _introLoaded = true;
-      }
     });
+  }
+
+  Future<void> _loadWorkspace(ProfileProvider provider) async {
+    await provider.fetchProfile();
+    if (!mounted || _introLoaded || provider.profile == null) return;
+    _introCtrl.text = provider.profile!.selfIntroduction ?? '';
+    _introLoaded = true;
   }
 
   @override
@@ -68,6 +71,8 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
 
   String _proficiencyLabel(String? level) {
     switch ((level ?? '').toUpperCase()) {
+      case '':
+        return 'Chưa chọn';
       case 'BEGINNER':
         return 'Cơ bản';
       case 'ADVANCED':
@@ -81,8 +86,8 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
     switch (type.toUpperCase()) {
       case 'INTERNSHIP':
         return 'Thực tập';
-      case 'FREELANCE':
-        return 'Dự án / Freelance';
+      case 'OTHER':
+        return 'Khác';
       case 'FULL_TIME':
         return 'Toàn thời gian';
       case 'VOLUNTEER':
@@ -98,8 +103,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
     final current = List<Map<String, dynamic>>.from(
       profile.skills.map((s) => {
             'skillId': s.skillId,
-            'proficiencyLevel':
-                (s.proficiencyLevel ?? 'INTERMEDIATE').toUpperCase(),
+            'proficiencyLevel': s.proficiencyLevel,
           }),
     );
     final idx = current.indexWhere((e) => e['skillId'] == _pickedSkillId);
@@ -138,8 +142,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
         .where((s) => s.skillId != skillId)
         .map((s) => {
               'skillId': s.skillId,
-              'proficiencyLevel':
-                  (s.proficiencyLevel ?? 'INTERMEDIATE').toUpperCase(),
+              'proficiencyLevel': s.proficiencyLevel,
             })
         .toList();
     final provider = context.read<ProfileProvider>();
@@ -155,16 +158,17 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
 
   // ---- Work Experience modal ----
   Future<void> _openExperienceDialog({WorkExperienceDto? existing}) async {
-    final roleCtrl = TextEditingController(text: existing?.role ?? '');
-    final orgCtrl = TextEditingController(text: existing?.organization ?? '');
-    final shiftCtrl =
-        TextEditingController(text: existing?.recurringShift ?? '');
-    final descCtrl = TextEditingController(text: existing?.description ?? '');
-    String empType =
-        existing?.employmentType.toUpperCase() ?? 'PART_TIME';
+    var role = existing?.role ?? '';
+    var organization = existing?.organization ?? '';
+    var shift = existing?.recurringShift ?? '';
+    var description = existing?.description ?? '';
+    var saving = false;
+    String? error;
+    final provider = context.read<ProfileProvider>();
+    var empType = existing?.employmentType ?? 'PART_TIME';
     DateTime startDate = existing != null
         ? (DateTime.tryParse(existing.startDate.split('T').first) ??
-            DateTime.now())
+              DateTime.now())
         : DateTime(DateTime.now().year, DateTime.now().month, 1);
     DateTime? endDate = existing?.endDate != null
         ? DateTime.tryParse(existing!.endDate!.split('T').first)
@@ -176,167 +180,228 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
 
     await showDialog<void>(
       context: context,
+      barrierDismissible: false,
       builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => AlertDialog(
-          title: Text(
-            existing == null ? 'Thêm kinh nghiệm làm việc' : 'Sửa kinh nghiệm',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: roleCtrl,
-                  decoration: const InputDecoration(labelText: 'Vị trí / Vai trò *'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: orgCtrl,
-                  decoration:
-                      const InputDecoration(labelText: 'Đơn vị / Cửa hàng *'),
-                ),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<String>(
-                  initialValue: empType,
-                  decoration: const InputDecoration(labelText: 'Hình thức'),
-                  items: const [
-                    DropdownMenuItem(value: 'PART_TIME', child: Text('Bán thời gian')),
-                    DropdownMenuItem(value: 'INTERNSHIP', child: Text('Thực tập')),
-                    DropdownMenuItem(value: 'FREELANCE', child: Text('Dự án / Freelance')),
-                    DropdownMenuItem(value: 'FULL_TIME', child: Text('Toàn thời gian')),
-                    DropdownMenuItem(value: 'VOLUNTEER', child: Text('Tình nguyện')),
-                  ],
-                  onChanged: (v) {
-                    if (v != null) setModalState(() => empType = v);
-                  },
-                ),
-                const SizedBox(height: 10),
-                Row(
+        builder: (ctx, setModalState) => PopScope(
+          canPop: !saving,
+          child: AlertDialog(
+            title: Text(
+              existing == null
+                  ? 'Thêm kinh nghiệm làm việc'
+                  : 'Sửa kinh nghiệm',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+            ),
+            content: AbsorbPointer(
+              absorbing: saving,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate: startDate,
-                            firstDate: DateTime(2015),
-                            lastDate: DateTime.now(),
-                          );
-                          if (picked != null) {
-                            setModalState(() => startDate = picked);
-                          }
-                        },
-                        child: Text('Từ: ${fmtIso(startDate)}'),
+                    TextFormField(
+                      initialValue: role,
+                      onChanged: (value) => role = value,
+                      decoration: const InputDecoration(
+                        labelText: 'Vị trí / Vai trò *',
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: isCurrent
-                            ? null
-                            : () async {
-                                final picked = await showDatePicker(
-                                  context: ctx,
-                                  initialDate: endDate ?? DateTime.now(),
-                                  firstDate: startDate,
-                                  lastDate: DateTime.now(),
-                                );
-                                if (picked != null) {
-                                  setModalState(() => endDate = picked);
-                                }
-                              },
-                        child: Text(isCurrent
-                            ? 'Hiện tại'
-                            : (endDate != null ? 'Đến: ${fmtIso(endDate!)}' : 'Chọn ngày kết thúc')),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      initialValue: organization,
+                      onChanged: (value) => organization = value,
+                      decoration: const InputDecoration(
+                        labelText: 'Đơn vị / Cửa hàng *',
                       ),
                     ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      initialValue: empType,
+                      isExpanded: true,
+                      decoration: const InputDecoration(labelText: 'Hình thức'),
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'PART_TIME',
+                          child: Text('Bán thời gian'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'INTERNSHIP',
+                          child: Text('Thực tập'),
+                        ),
+                        DropdownMenuItem(value: 'OTHER', child: Text('Khác')),
+                        DropdownMenuItem(
+                          value: 'FULL_TIME',
+                          child: Text('Toàn thời gian'),
+                        ),
+                        DropdownMenuItem(
+                          value: 'VOLUNTEER',
+                          child: Text('Tình nguyện'),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setModalState(() => empType = v);
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () async {
+                              final picked = await showDatePicker(
+                                context: ctx,
+                                initialDate: startDate,
+                                firstDate: startDate.year < 2015
+                                    ? startDate
+                                    : DateTime(2015),
+                                lastDate: DateTime.now(),
+                              );
+                              if (picked != null && ctx.mounted) {
+                                setModalState(() {
+                                  startDate = picked;
+                                  if (endDate?.isBefore(picked) ?? false) {
+                                    endDate = null;
+                                  }
+                                });
+                              }
+                            },
+                            child: Text('Từ: ${fmtIso(startDate)}'),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: isCurrent
+                                ? null
+                                : () async {
+                                    final picked = await showDatePicker(
+                                      context: ctx,
+                                      initialDate: endDate ?? DateTime.now(),
+                                      firstDate: startDate,
+                                      lastDate: DateTime.now(),
+                                    );
+                                    if (picked != null && ctx.mounted) {
+                                      setModalState(() => endDate = picked);
+                                    }
+                                  },
+                            child: Text(
+                              isCurrent
+                                  ? 'Hiện tại'
+                                  : (endDate != null
+                                        ? 'Đến: ${fmtIso(endDate!)}'
+                                        : 'Chọn ngày kết thúc'),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      value: isCurrent,
+                      onChanged: (v) => setModalState(() {
+                        isCurrent = v ?? false;
+                        if (isCurrent) endDate = null;
+                      }),
+                      title: const Text('Đang làm việc tại đây'),
+                    ),
+                    TextFormField(
+                      initialValue: shift,
+                      onChanged: (value) => shift = value,
+                      decoration: const InputDecoration(
+                        labelText: 'Ca làm việc (tùy chọn)',
+                        hintText: 'VD: T2, T4, T6 tối',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      initialValue: description,
+                      onChanged: (value) => description = value,
+                      maxLines: 3,
+                      decoration: const InputDecoration(
+                        labelText: 'Mô tả công việc',
+                      ),
+                    ),
+                    if (error != null)
+                      Text(
+                        error!,
+                        style: const TextStyle(color: AppColors.error),
+                      ),
                   ],
                 ),
-                CheckboxListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  value: isCurrent,
-                  onChanged: (v) => setModalState(() {
-                    isCurrent = v ?? false;
-                    if (isCurrent) endDate = null;
-                  }),
-                  title: const Text('Đang làm việc tại đây'),
-                ),
-                TextField(
-                  controller: shiftCtrl,
-                  decoration: const InputDecoration(
-                      labelText: 'Ca làm việc (tùy chọn)',
-                      hintText: 'VD: T2, T4, T6 tối'),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: descCtrl,
-                  maxLines: 3,
-                  decoration:
-                      const InputDecoration(labelText: 'Mô tả công việc'),
-                ),
-              ],
+              ),
             ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(ctx),
+                child: const Text('Hủy'),
+              ),
+              ElevatedButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (saving) return;
+                        if (role.trim().isEmpty ||
+                            organization.trim().isEmpty) {
+                          setModalState(
+                            () => error = 'Vui lòng nhập vị trí và tên đơn vị.',
+                          );
+                          return;
+                        }
+                        if (!isCurrent && endDate == null) {
+                          setModalState(
+                            () => error = 'Vui lòng chọn ngày kết thúc.',
+                          );
+                          return;
+                        }
+                        setModalState(() {
+                          saving = true;
+                          error = null;
+                        });
+                        bool ok;
+                        if (existing == null) {
+                          ok = await provider.createWorkExperience(
+                            role: role,
+                            organization: organization,
+                            employmentType: empType,
+                            startDate: fmtIso(startDate),
+                            endDate: endDate != null ? fmtIso(endDate!) : null,
+                            isCurrent: isCurrent,
+                            recurringShift: shift,
+                            description: description,
+                          );
+                        } else {
+                          ok = await provider.updateWorkExperience(
+                            id: existing.id,
+                            version: existing.version,
+                            role: role,
+                            organization: organization,
+                            employmentType: empType,
+                            startDate: fmtIso(startDate),
+                            endDate: endDate != null ? fmtIso(endDate!) : null,
+                            isCurrent: isCurrent,
+                            recurringShift: shift,
+                            description: description,
+                          );
+                        }
+                        if (!ctx.mounted) return;
+                        if (ok) {
+                          Navigator.pop(ctx);
+                          _snack('Đã lưu kinh nghiệm làm việc.');
+                        } else {
+                          setModalState(() {
+                            saving = false;
+                            error =
+                                provider.errorMessage ??
+                                'Không thể lưu kinh nghiệm.';
+                          });
+                        }
+                      },
+                child: const Text('Lưu'),
+              ),
+            ],
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Hủy'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (roleCtrl.text.trim().isEmpty ||
-                    orgCtrl.text.trim().isEmpty) {
-                  _snack('Vui lòng nhập vị trí và tên đơn vị.', error: true);
-                  return;
-                }
-                final provider = context.read<ProfileProvider>();
-                bool ok;
-                if (existing == null) {
-                  ok = await provider.createWorkExperience(
-                    role: roleCtrl.text,
-                    organization: orgCtrl.text,
-                    employmentType: empType,
-                    startDate: fmtIso(startDate),
-                    endDate: endDate != null ? fmtIso(endDate!) : null,
-                    isCurrent: isCurrent,
-                    recurringShift: shiftCtrl.text,
-                    description: descCtrl.text,
-                  );
-                } else {
-                  ok = await provider.updateWorkExperience(
-                    id: existing.id,
-                    version: existing.version,
-                    role: roleCtrl.text,
-                    organization: orgCtrl.text,
-                    employmentType: empType,
-                    startDate: fmtIso(startDate),
-                    endDate: endDate != null ? fmtIso(endDate!) : null,
-                    isCurrent: isCurrent,
-                    recurringShift: shiftCtrl.text,
-                    description: descCtrl.text,
-                  );
-                }
-                if (!ctx.mounted) return;
-                if (ok) Navigator.pop(ctx);
-                _snack(
-                  ok
-                      ? 'Đã lưu kinh nghiệm làm việc.'
-                      : (provider.errorMessage ?? 'Không thể lưu kinh nghiệm.'),
-                  error: !ok,
-                );
-              },
-              child: const Text('Lưu'),
-            ),
-          ],
         ),
       ),
     );
-    roleCtrl.dispose();
-    orgCtrl.dispose();
-    shiftCtrl.dispose();
-    descCtrl.dispose();
   }
 
   // ---- CV PDF Upload ----
@@ -548,7 +613,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                     description: profileProvider.errorMessage ??
                         'Vui lòng kiểm tra kết nối và thử lại.',
                     buttonText: 'Thử lại',
-                    onButtonPressed: () => profileProvider.fetchProfile(),
+                    onButtonPressed: () => _loadWorkspace(profileProvider),
                   )
                 : ResponsiveContainer(
                     maxWidth: 960,
@@ -558,7 +623,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                         _buildReviewsTab(profileProvider),
                         _buildSkillsAndExpTab(profile, profileProvider),
                         _buildCvAndPortfolioTab(profile, profileProvider),
-                        _buildPreviewTab(profileProvider),
+                        Builder(builder: (_) => _buildPreviewTab(profileProvider)),
                       ],
                     ),
                   ),
@@ -594,6 +659,7 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: _introCtrl,
+                  onChanged: (_) => _introLoaded = true,
                   maxLines: 5,
                   maxLength: 1000,
                   decoration: const InputDecoration(
@@ -1549,13 +1615,35 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
   }
 
   Widget _buildPreviewTab(ProfileProvider provider) {
-    final preview = provider.publicPreview;
-    final profile = provider.profile;
-    final name = preview?.displayName ?? profile?.displayName ?? 'Sinh viên';
-    final bio = preview?.selfIntroduction ?? profile?.selfIntroduction ?? '';
-    final skills = preview?.skills ?? profile?.skills ?? const [];
-    final experiences =
-        preview?.workExperiences ?? profile?.workExperiences ?? const [];
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    return FutureBuilder<PublicProfilePreviewDto>(
+      future: provider.fetchPublicPreview(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        if (!snapshot.hasData) {
+          return EmptyState(
+            icon: Icons.refresh,
+            title: 'Không tải được bản xem trước',
+            description: 'Vui lòng kiểm tra kết nối và thử lại.',
+            buttonText: 'Thử lại',
+            onButtonPressed: provider.invalidatePreview,
+          );
+        }
+        return _previewContent(snapshot.requireData, provider);
+      },
+    );
+  }
+
+  Widget _previewContent(
+      PublicProfilePreviewDto preview, ProfileProvider provider) {
+    final name = preview.displayName ?? 'Sinh viên';
+    final bio = preview.selfIntroduction ?? '';
+    final skills = preview.skills;
+    final experiences = preview.workExperiences;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -1574,10 +1662,10 @@ class _ProfileWorkspaceScreenState extends State<ProfileWorkspaceScreen> {
                     color: AppColors.navy,
                   ),
                 ),
-                if ((preview?.address ?? profile?.address ?? '').isNotEmpty) ...[
+                if ((preview.address ?? '').isNotEmpty) ...[
                   const SizedBox(height: 4),
                   Text(
-                    preview?.address ?? profile!.address!,
+                    preview.address!,
                     style: const TextStyle(color: AppColors.textSecondary),
                   ),
                 ],

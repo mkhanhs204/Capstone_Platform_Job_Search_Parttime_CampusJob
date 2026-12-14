@@ -1,5 +1,6 @@
 import { normalizeWork, type ApplicationWork } from './applicationWork'
 import axios from "axios"
+import { parseUtcDate } from "./users"
 import { apiClient } from "./client"
 import {
   type ApplicationStatus,
@@ -8,6 +9,20 @@ import {
   mapApplicationStatusToQueryParam,
   normalizeApplicationStatus,
 } from "./applications"
+
+export function formatOfferDeadlineVi(iso?: string | null, includeSeconds = false): string {
+  const date = parseUtcDate(iso)
+  if (!date) return "—"
+  const timeZone = "Asia/Ho_Chi_Minh"
+  const clock = date.toLocaleTimeString("vi-VN", {
+    timeZone, hourCycle: "h23", hour: "2-digit", minute: "2-digit",
+    second: includeSeconds ? "2-digit" : undefined,
+  })
+  const day = date.toLocaleDateString("vi-VN", {
+    timeZone, day: "2-digit", month: "2-digit", year: "numeric",
+  })
+  return `${clock} · ${day}`
+}
 
 export type OfferInboxFilterStatus =
   | ""
@@ -37,6 +52,9 @@ export interface OfferInboxItemDto extends ApplicationWork {
   hasValidOfferTerms: boolean
   isExpired: boolean
   hasConfirmedShiftConflict: boolean
+  serverTimeUtc?: string | null
+  recruitmentExpiresAtUtc?: string | null
+  confirmBlockedReason?: string | null
   canConfirm: boolean
   canDecline: boolean
   companyLogoUrl?: string | null
@@ -85,6 +103,8 @@ export interface OfferDetailDto extends ApplicationWork {
   status: ApplicationStatus
   effectiveDeadlineUtc: string | null
   serverTimeUtc: string
+  recruitmentExpiresAtUtc?: string | null
+  confirmBlockedReason?: string | null
   hasValidOfferTerms: boolean
   isExpired: boolean
   canConfirm: boolean
@@ -155,6 +175,9 @@ function normalizeOfferInboxItemDto(raw: any): OfferInboxItemDto {
     hasValidOfferTerms: Boolean(raw.hasValidOfferTerms),
     isExpired: Boolean(raw.isExpired),
     hasConfirmedShiftConflict: Boolean(raw.hasConfirmedShiftConflict),
+    serverTimeUtc: raw.serverTimeUtc ?? null,
+    recruitmentExpiresAtUtc: raw.recruitmentExpiresAtUtc ?? null,
+    confirmBlockedReason: raw.confirmBlockedReason ?? null,
     canConfirm: Boolean(raw.canConfirm),
     canDecline: Boolean(raw.canDecline),
     companyLogoUrl: raw.companyLogoUrl ?? raw.companyAvatarUrl ?? null,
@@ -208,6 +231,8 @@ function normalizeOfferDetailDto(raw: any): OfferDetailDto {
     status: normalizeApplicationStatus(raw.status),
     effectiveDeadlineUtc: raw.effectiveDeadlineUtc ?? null,
     serverTimeUtc: raw.serverTimeUtc ?? new Date().toISOString(),
+    recruitmentExpiresAtUtc: raw.recruitmentExpiresAtUtc ?? null,
+    confirmBlockedReason: raw.confirmBlockedReason ?? null,
     hasValidOfferTerms: Boolean(raw.hasValidOfferTerms),
     isExpired: Boolean(raw.isExpired),
     canConfirm: Boolean(raw.canConfirm),
@@ -261,12 +286,13 @@ export function computeEffectiveOfferServerNowMs(
 ): number {
   const elapsedMs = Math.max(0, currentClientMs - loadedAtClientMs)
   if (!serverTimeUtc) return currentClientMs
-  const baseServerMs = new Date(serverTimeUtc).getTime()
+  const baseServerMs = parseUtcDate(serverTimeUtc)?.getTime() ?? NaN
   if (Number.isNaN(baseServerMs)) return currentClientMs
   return baseServerMs + elapsedMs
 }
 
 export interface LiveOfferWindowState {
+  notice: string | null
   serverNowMs: number
   isExpired: boolean
   canConfirm: boolean
@@ -274,10 +300,19 @@ export interface LiveOfferWindowState {
   countdownText: string | null
 }
 
+const blockMessages: Record<string, string> = {
+  JOB_EXPIRED: "Tin đã hết hạn tuyển nên bạn không thể nhận việc.",
+  JOB_CLOSED: "Nhà tuyển dụng đã đóng tin nên bạn không thể nhận việc.",
+  JOB_REJECTED: "Tin không còn đáp ứng điều kiện kiểm duyệt nên bạn không thể nhận việc.",
+  CONFIRMED_SHIFT_CONFLICT: "Bạn đã nhận một ca khác trùng lịch.",
+  INVALID_OFFER_TERMS: "Thời hạn lời mời chưa hợp lệ.",
+}
+
 export function evaluateLiveOfferWindow(
   detail: Pick<
-    OfferDetailDto,
+    OfferInboxItemDto,
     "isExpired" | "canConfirm" | "canDecline" | "effectiveDeadlineUtc" | "serverTimeUtc"
+    | "recruitmentExpiresAtUtc" | "confirmBlockedReason"
   > | null,
   loadedAtClientMs: number,
   currentClientMs: number = Date.now(),
@@ -285,6 +320,7 @@ export function evaluateLiveOfferWindow(
   if (!detail) {
     return {
       serverNowMs: currentClientMs,
+      notice: null,
       isExpired: false,
       canConfirm: false,
       canDecline: false,
@@ -296,16 +332,27 @@ export function evaluateLiveOfferWindow(
     loadedAtClientMs,
     currentClientMs,
   )
-  const deadlineMs = detail.effectiveDeadlineUtc
-    ? new Date(detail.effectiveDeadlineUtc).getTime()
-    : NaN
+  const deadlineMs = parseUtcDate(detail.effectiveDeadlineUtc)?.getTime() ?? NaN
   const reachedDeadline = !Number.isNaN(deadlineMs) && serverNowMs >= deadlineMs
   const isExpired = Boolean(detail.isExpired) || reachedDeadline
+  // Recruitment closes new applications. The API already caps a project's
+  // effective response deadline and reports any other confirmation blocks.
+  const reason = detail.confirmBlockedReason
+  const canConfirm = detail.canConfirm && !reason && !isExpired
+  const canDecline = detail.canDecline && !isExpired
+  let notice = null
+  if (!canConfirm && !isExpired) {
+    const message = blockMessages[reason ?? ""] ?? "Hiện bạn không thể xác nhận nhận việc."
+    notice = canDecline
+      ? `${message} Bạn vẫn có thể từ chối trước ${formatOfferDeadlineVi(detail.effectiveDeadlineUtc)}.`
+      : message
+  }
   return {
     serverNowMs,
+    notice,
     isExpired,
-    canConfirm: Boolean(detail.canConfirm) && !isExpired,
-    canDecline: Boolean(detail.canDecline) && !isExpired,
+    canConfirm,
+    canDecline,
     countdownText: detail.effectiveDeadlineUtc
       ? formatOfferRemainingVi(detail.effectiveDeadlineUtc, serverNowMs)
       : null,

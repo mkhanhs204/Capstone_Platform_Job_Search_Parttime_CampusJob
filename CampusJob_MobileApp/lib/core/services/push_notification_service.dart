@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
+import 'dart:ui' show Color;
 import 'package:dio/dio.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -9,6 +10,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../constants/api_endpoints.dart';
 import '../network/api_client.dart';
 import 'notification_navigation.dart';
+import 'notification_session.dart';
 
 /// Top-level background handler bắt buộc cho Firebase Cloud Messaging khi app bị đóng/background.
 @pragma('vm:entry-point')
@@ -43,7 +45,27 @@ class PushNotificationService {
   bool _fcmListenersBound = false;
   String? _registeredToken;
   StreamSubscription<String>? _tokenRefreshSub;
-  final Set<String> _shownKeys = <String>{};
+  NotificationSession? _session;
+  Map<String, dynamic>? _pendingOpen;
+
+  void beginSession(String userId) {
+    clearSession();
+    _session = NotificationSession(userId);
+    final initial = _pendingOpen;
+    _pendingOpen = null;
+    if (initial != null) _openMessage(initial);
+  }
+
+  void _openMessage(Map<String, dynamic> data) {
+    final session = _session;
+    if (session == null || rootNavigatorKey.currentState == null) {
+      _pendingOpen = data;
+      return;
+    }
+    if (session.accepts(data['recipientUserId'])) {
+      NotificationNavigationHelper.openFromDataMap(rootNavigatorKey.currentState, data);
+    }
+  }
 
   bool get isFirebaseReady => _firebaseInitialized;
 
@@ -56,7 +78,7 @@ class PushNotificationService {
     if (_localInitialized || kIsWeb) return;
     try {
       const androidSettings =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
+          AndroidInitializationSettings('@drawable/ic_stat_campusjob');
       const darwinSettings = DarwinInitializationSettings(
         requestAlertPermission: false,
         requestBadgePermission: false,
@@ -71,7 +93,7 @@ class PushNotificationService {
       await _localNotifications.initialize(
         settings: initSettings,
         onDidReceiveNotificationResponse: (NotificationResponse response) {
-          NotificationNavigationHelper.openFromEncodedPayload(response.payload);
+          _openLocalPayload(response.payload);
         },
       );
 
@@ -91,8 +113,22 @@ class PushNotificationService {
       }
 
       _localInitialized = true;
+      final launch = await _localNotifications.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true) {
+        _openLocalPayload(launch?.notificationResponse?.payload);
+      }
     } catch (e) {
       debugPrint('[PushNotificationService] Local notification init error: $e');
+    }
+  }
+
+  void _openLocalPayload(String? payload) {
+    if (payload == null) return;
+    try {
+      final data = jsonDecode(payload);
+      if (data is Map<String, dynamic>) _openMessage(data);
+    } on FormatException {
+      // Ignore stale payloads from unsupported app versions.
     }
   }
 
@@ -114,36 +150,23 @@ class PushNotificationService {
           final title =
               notif?.title ?? message.data['title']?.toString() ?? 'CampusJob';
           final body = notif?.body ?? message.data['body']?.toString() ?? '';
-          final id = int.tryParse(message.data['notificationId']?.toString() ?? '') ??
-              DateTime.now().millisecondsSinceEpoch.remainder(100000);
-          showLocalNotification(
-            id: id,
+          unawaited(showLocalNotification(
+            id: int.tryParse(message.data['notificationId']?.toString() ?? '') ?? 0,
             title: title,
             body: body,
             payload: message.data,
-            dedupKey: message.data['notificationId']?.toString() ??
-                message.messageId,
-          );
+            eventId: message.data['eventId']?.toString() ?? message.messageId,
+          ));
         });
 
         FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
-          NotificationNavigationHelper.openFromDataMap(
-            rootNavigatorKey.currentState,
-            message.data,
-            fallbackToNotifications: true,
-          );
+          _openMessage(message.data);
         });
 
         final initialMessage =
             await FirebaseMessaging.instance.getInitialMessage();
         if (initialMessage != null) {
-          Future<void>.delayed(const Duration(milliseconds: 600), () {
-            NotificationNavigationHelper.openFromDataMap(
-              rootNavigatorKey.currentState,
-              initialMessage.data,
-              fallbackToNotifications: true,
-            );
-          });
+          _openMessage(initialMessage.data);
         }
       }
     } catch (e) {
@@ -201,23 +224,26 @@ class PushNotificationService {
 
   /// Đăng ký FCM device token với Backend sau khi đăng nhập (nếu Firebase đã cấu hình).
   Future<void> syncDeviceTokenWithBackend({Dio? dio}) async {
-    if (kIsWeb) return;
+    final session = _session;
+    if (kIsWeb || session == null) return;
     await _tryInitFirebase();
-    if (!_firebaseInitialized) return;
+    if (!_firebaseInitialized || session != _session) return;
 
     final client = dio ?? ApiClient().dio;
     try {
       // ignore: deprecated_member_use
       final token = await FirebaseMessaging.instance.getToken();
+      if (session != _session) return;
       if (token != null && token.isNotEmpty) {
-        await _postDeviceToken(client, token);
+        await _postDeviceToken(client, token, session);
       }
+      if (session != _session) return;
 
       _tokenRefreshSub ??=
           // ignore: deprecated_member_use
           FirebaseMessaging.instance.onTokenRefresh.listen((newToken) {
-        if (newToken.isNotEmpty) {
-          _postDeviceToken(ApiClient().dio, newToken);
+        if (newToken.isNotEmpty && session == _session) {
+          unawaited(_postDeviceToken(client, newToken, session));
         }
       });
     } catch (e) {
@@ -225,7 +251,7 @@ class PushNotificationService {
     }
   }
 
-  Future<void> _postDeviceToken(Dio client, String token) async {
+  Future<void> _postDeviceToken(Dio client, String token, NotificationSession session) async {
     try {
       final platform = Platform.isIOS ? 'ios' : 'android';
       await client.post(
@@ -235,7 +261,7 @@ class PushNotificationService {
           'platform': platform,
         },
       );
-      _registeredToken = token;
+      if (_session == session) _registeredToken = token;
     } catch (e) {
       debugPrint('[PushNotificationService] Register device token failed: $e');
     }
@@ -264,25 +290,19 @@ class PushNotificationService {
     required String title,
     required String body,
     Map<String, dynamic>? payload,
-    String? dedupKey,
+    String? eventId,
   }) async {
-    if (kIsWeb) return;
-    if (!_localInitialized) {
-      await _initLocalNotifications();
-    }
-    if (!_localInitialized) return;
-
-    final key = dedupKey ?? 'notif:$id';
-    if (_shownKeys.contains(key)) return;
-    _shownKeys.add(key);
-    if (_shownKeys.length > 500) {
-      _shownKeys.remove(_shownKeys.first);
-    }
+    final session = _session;
+    if (kIsWeb || session == null || !session.accepts(payload?['recipientUserId'])) return;
+    if (!_localInitialized) await _initLocalNotifications();
+    if (!_localInitialized || session != _session) return;
 
     const androidDetails = AndroidNotificationDetails(
       highMatchChannelId,
       highMatchChannelName,
       channelDescription: highMatchChannelDescription,
+      icon: '@drawable/ic_stat_campusjob',
+      color: Color(0xFF1D4ED8),
       importance: Importance.high,
       priority: Priority.high,
       ticker: 'CampusJob',
@@ -301,12 +321,17 @@ class PushNotificationService {
     );
 
     try {
-      await _localNotifications.show(
-        id: id > 0 ? id : DateTime.now().millisecondsSinceEpoch.remainder(100000),
-        title: title,
-        body: body,
-        notificationDetails: details,
-        payload: payload != null ? jsonEncode(payload) : null,
+      await session.display(
+        id: id,
+        eventId: eventId,
+        recipient: payload?['recipientUserId'],
+        show: () => _localNotifications.show(
+          id: id > 0 && id <= 0x7fffffff ? id : (Object.hash(id, eventId) & 0x7fffffff),
+          title: title,
+          body: body,
+          notificationDetails: details,
+          payload: jsonEncode({...?payload, 'recipientUserId': session.owner}),
+        ),
       );
     } catch (e) {
       debugPrint('[PushNotificationService] Show local notification error: $e');
@@ -314,6 +339,9 @@ class PushNotificationService {
   }
 
   void clearSession() {
-    _shownKeys.clear();
+    _session?.close();
+    _session = null;
+    unawaited(_tokenRefreshSub?.cancel());
+    _tokenRefreshSub = null;
   }
 }

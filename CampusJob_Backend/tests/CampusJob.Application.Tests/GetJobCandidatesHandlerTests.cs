@@ -30,6 +30,8 @@ public class GetJobCandidatesHandlerTests
             : null;
         _jobRepo.JobToReturn = job;
         var application = CreateApplication(1, job.Id, 0, "seeker_1", ApplicationStatus.Confirmed);
+        application.OfferedAtUtc = new DateTime(2026, 11, 28, 11, 12, 40, DateTimeKind.Unspecified);
+        application.OfferExpiresAtUtc = application.OfferedAtUtc.Value.AddHours(12);
         application.Job = job;
         application.JobTimeSlotId = null;
         job.Applications.Add(application);
@@ -53,6 +55,8 @@ public class GetJobCandidatesHandlerTests
         Assert.True(result.IsSuccess);
         Assert.Equal(groupId, _appRepo.CapturedJobRecurringShiftId);
         var candidate = Assert.Single(result.Value.Items);
+        Assert.Equal(DateTimeKind.Utc, candidate.OfferedAtUtc?.Kind);
+        Assert.Equal(DateTimeKind.Utc, candidate.OfferExpiresAtUtc?.Kind);
         Assert.Equal(jobType, candidate.JobType);
         Assert.Null(candidate.JobTimeSlotId);
         Assert.Equal(groupId, candidate.JobRecurringShiftId);

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CampusJob.Application.Features.Notifications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -70,6 +71,7 @@ public class SendJobOfferHandler(ICurrentUser currentUser, IJobRepository jobs, 
                 EventKey = $"APP_STATUS:{application.Id}:OFFERED", EventType = "APPLICATION_OFFERED",
                 RecipientUserId = application.JobSeekerId, ApplicationId = application.Id,
                 Payload = JsonSerializer.Serialize(new { applicationId = application.Id, jobId = job.Id,
+                    targetUrl = ApplicationNotificationLinks.Offer(application.Id),
                     jobTimeSlotId = application.JobTimeSlotId, jobRecurringShiftId = application.JobRecurringShiftId, newStatus = "OFFERED", offerExpiresAtUtc = application.OfferExpiresAtUtc }),
                 DeliveryStatus = NotificationOutboxDeliveryStatus.Pending, CreatedAtUtc = now
             }, cancellationToken);

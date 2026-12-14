@@ -270,6 +270,21 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
   const [mapAppliedScopeLabel, setMapAppliedScopeLabel] = useState<string>("")
   const [page, setPage] = useState(1)
   const [more, setMore] = useState(false)
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false)
+
+  useEffect(() => {
+    if (!mobileFilterOpen) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = "hidden"
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileFilterOpen(false)
+    }
+    window.addEventListener("keydown", handleKeyDown)
+    return () => {
+      document.body.style.overflow = prevOverflow
+      window.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [mobileFilterOpen])
 
   const [categoriesList, setCategoriesList] = useState<CategoryDto[]>([])
   const [jobItems, setJobItems] = useState<JobSummaryDto[]>([])
@@ -646,7 +661,15 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return "createdAt"
   }, [sort, activeTab])
 
-  const handleMapDiscoverySnapshot = (res: SearchJobDiscoveryResponse) => {
+  const handleMapDiscoverySnapshot = (res: SearchJobDiscoveryResponse | null) => {
+    if (!res) {
+      setJobItems([])
+      setTotalCount(0)
+      setTotalPages(1)
+      setMapAppliedScopeLabel("Cần phóng to bản đồ")
+      setLoading(false)
+      return
+    }
     const nextTotalPages = Math.max(1, res.listPage.totalPages || Math.ceil(res.listPage.totalCount / PER))
     setTotalCount(res.listPage.totalCount)
     setTotalPages(nextTotalPages)
@@ -1311,13 +1334,196 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     )
   }
 
+  const activeFilterCount =
+    (onlyUrgent ? 1 : 0) +
+    (jobKind ? 1 : 0) +
+    (remoteFilter === "remote" ? 1 : 0) +
+    selectedCatIds.length +
+    (pay ? 1 : 0)
+
+  const filterGroupsContent = (
+    <>
+      {/* Tùy chọn nhanh: Tuyển gấp & Online/Từ xa dạng Toggle Switch hiện đại */}
+      <FilterGroup title="Tùy chọn nhanh">
+        <div className="space-y-2">
+          <label
+            className={`relative flex cursor-pointer items-center justify-between gap-2 rounded-2xl border px-2.5 py-2.5 transition-all duration-150 select-none ${
+              onlyUrgent
+                ? "border-rose-200 bg-rose-50/90 text-rose-700 shadow-2xs"
+                : "border-rule/80 bg-snow/70 text-navy hover:border-rose-200/80 hover:bg-rose-50/35"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={onlyUrgent}
+              onChange={() => {
+                const next = !onlyUrgent
+                setOnlyUrgent(next)
+                if (next) setActiveTab("urgent")
+                else if (activeTab === "urgent") setActiveTab("all")
+                setPage(1)
+              }}
+              className="sr-only"
+            />
+            <span className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`grid size-7 shrink-0 place-items-center rounded-xl transition-colors ${
+                  onlyUrgent ? "bg-rose-500 text-white shadow-2xs" : "bg-rose-100/85 text-rose-600"
+                }`}
+              >
+                <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
+                  <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
+                </svg>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold leading-tight">Tin tuyển gấp</span>
+                <span className={`mt-0.5 block text-[10.5px] leading-tight ${onlyUrgent ? "text-rose-600/85" : "text-ink-soft/80"}`}>
+                  Cần đi làm sớm
+                </span>
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                onlyUrgent ? "bg-rose-500" : "bg-slate-200"
+              }`}
+            >
+              <span
+                className={`size-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                  onlyUrgent ? "translate-x-[16px]" : "translate-x-[2px]"
+                }`}
+              />
+            </span>
+          </label>
+
+          <label
+            className={`relative flex cursor-pointer items-center justify-between gap-2 rounded-2xl border px-2.5 py-2.5 transition-all duration-150 select-none ${
+              remoteFilter === "remote"
+                ? "border-emerald-200 bg-emerald-50/90 text-emerald-800 shadow-2xs"
+                : "border-rule/80 bg-snow/70 text-navy hover:border-emerald-200/80 hover:bg-emerald-50/35"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={remoteFilter === "remote"}
+              onChange={() => {
+                setRemoteFilter(remoteFilter === "remote" ? "" : "remote")
+                setPage(1)
+              }}
+              className="sr-only"
+            />
+            <span className="flex items-center gap-2.5 min-w-0">
+              <span
+                className={`grid size-7 shrink-0 place-items-center rounded-xl transition-colors ${
+                  remoteFilter === "remote"
+                    ? "bg-emerald-600 text-white shadow-2xs"
+                    : "bg-emerald-100/85 text-emerald-700"
+                }`}
+              >
+                <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+                </svg>
+              </span>
+              <span className="min-w-0">
+                <span className="block text-xs font-bold leading-tight">Online / Từ xa</span>
+                <span className={`mt-0.5 block text-[10.5px] leading-tight ${remoteFilter === "remote" ? "text-emerald-700/85" : "text-ink-soft/80"}`}>
+                  Làm việc linh hoạt
+                </span>
+              </span>
+            </span>
+            <span
+              aria-hidden="true"
+              className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors duration-200 ${
+                remoteFilter === "remote" ? "bg-emerald-500" : "bg-slate-200"
+              }`}
+            >
+              <span
+                className={`size-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                  remoteFilter === "remote" ? "translate-x-[16px]" : "translate-x-[2px]"
+                }`}
+              />
+            </span>
+          </label>
+        </div>
+      </FilterGroup>
+
+      <FilterGroup title="Hình thức tuyển dụng">
+        {jobKinds.map(([k, l]) => (
+          <FilterCheck
+            key={k}
+            radio
+            on={jobKind === k}
+            onChange={() => {
+              setJobKind(k)
+              setPage(1)
+            }}
+            label={l}
+          />
+        ))}
+      </FilterGroup>
+
+      <FilterGroup title="Ngành nghề">
+        {visibleCats.map((c) => {
+          const isSelected = selectedCatIds.includes(c.id)
+          return (
+            <FilterCheck
+              key={c.id}
+              on={isSelected}
+              onChange={() => toggleCategory(c)}
+              label={c.name}
+              right={
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
+                    isSelected
+                      ? "bg-white text-brand shadow-2xs"
+                      : "bg-slate-100 text-slate-500"
+                  }`}
+                >
+                  {c.totalActiveJobs}
+                </span>
+              }
+            />
+          )
+        })}
+        {categoriesList.length > 6 && (
+          <button
+            type="button"
+            onClick={() => setMore((prev) => !prev)}
+            className="mt-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold text-brand hover:bg-sky/50 transition cursor-pointer"
+          >
+            {more ? "Thu gọn" : `+ Xem thêm (${categoriesList.length - 6})`}
+          </button>
+        )}
+      </FilterGroup>
+
+      <FilterGroup title="Mức lương (theo giờ)">
+        <p className="px-1 pb-1.5 text-[11px] leading-snug text-ink-soft/75">
+          Lọc theo mức quy đổi tương đương (VNĐ/giờ)
+        </p>
+        {pays.map(([k, l]) => (
+          <FilterCheck
+            key={k}
+            radio
+            on={pay === k}
+            onChange={() => {
+              setPay(pay === k ? "" : k)
+              setPage(1)
+            }}
+            label={l}
+          />
+        ))}
+      </FilterGroup>
+    </>
+  )
+
   return (
     <div className="min-h-screen bg-[#F8FAFD] pb-16">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 pt-6">
         {/* ============================================================== */}
         {/* HERO BANNER - THEO PHONG CÁCH FIGMA MOCKUP                      */}
         {/* ============================================================== */}
-        <section className="relative z-30 rounded-[28px] border border-blue-100/70 bg-gradient-to-r from-[#eef4ff] via-[#f1f6ff] to-[#f7faff] p-6 sm:p-8 md:p-10 shadow-xs mb-8">
+        <section className="relative z-30 rounded-[28px] border border-blue-100/70 bg-gradient-to-r from-[#eef4ff] via-[#f1f6ff] to-[#f7faff] p-5 sm:p-8 md:p-10 shadow-xs mb-6 lg:mb-8">
           <div className="relative z-10 max-w-3xl lg:max-w-[750px] xl:max-w-[830px]">
             <h1 className="text-xl sm:text-2xl md:text-3xl lg:text-[28px] xl:text-[32px] font-extrabold tracking-tight text-[#0f172a] whitespace-normal sm:whitespace-nowrap">
               Tìm việc làm part-time phù hợp với sinh viên
@@ -1394,226 +1600,79 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
         {/* ============================================================== */}
         {/* MAIN 2-COLUMN LAYOUT (BỘ LỌC CŨ + NỘI DUNG CHÍNH)             */}
         {/* ============================================================== */}
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[260px_1fr] items-start">
-          {/* ==================== BỘ LỌC (STICKY SIDEBAR) ==================== */}
-          <aside className="sticky top-[88px] flex flex-col max-h-[calc(100vh-104px)] rounded-3xl border border-rule/80 bg-white/95 backdrop-blur-md p-4 sm:p-5 shadow-[0_12px_32px_-20px_rgba(11,26,74,0.18)] overflow-clip">
-            {(() => {
-              const activeFilterCount =
-                (onlyUrgent ? 1 : 0) +
-                (jobKind ? 1 : 0) +
-                (remoteFilter === "remote" ? 1 : 0) +
-                selectedCatIds.length +
-                (pay ? 1 : 0)
-              return (
-                <div className="flex shrink-0 items-center justify-between gap-2 pb-3.5 border-b border-rule/60">
-                  <div className="flex items-center gap-2">
-                    <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-sky/80 text-brand">
-                      <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
-                      </svg>
-                    </span>
-                    <h2 className="font-display text-base font-bold text-navy">Bộ lọc</h2>
-                    {activeFilterCount > 0 && (
-                      <span className="grid min-w-5 h-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-extrabold text-white tabular-nums">
-                        {activeFilterCount}
-                      </span>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={clear}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                      activeFilterCount > 0
-                        ? "bg-sky/60 text-brand hover:bg-sky"
-                        : "text-ink-soft/75 hover:bg-snow hover:text-navy"
-                    }`}
-                  >
-                    Đặt lại
-                  </button>
-                </div>
-              )
-            })()}
+        <div className="grid grid-cols-1 gap-6 lg:gap-8 lg:grid-cols-[260px_1fr] items-start">
+          {/* ==================== BỘ LỌC (DESKTOP STICKY SIDEBAR) ==================== */}
+          <aside className="hidden lg:flex lg:sticky lg:top-[88px] flex-col lg:max-h-[calc(100vh-104px)] rounded-3xl border border-rule/80 bg-white/95 backdrop-blur-md p-4 sm:p-5 shadow-[0_12px_32px_-20px_rgba(11,26,74,0.18)] overflow-clip">
+            <div className="flex shrink-0 items-center justify-between gap-2 pb-3.5 border-b border-rule/60">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-sky/80 text-brand">
+                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                </span>
+                <h2 className="font-display text-base font-bold text-navy">Bộ lọc</h2>
+                {activeFilterCount > 0 && (
+                  <span className="grid min-w-5 h-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-extrabold text-white tabular-nums">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={clear}
+                className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                  activeFilterCount > 0
+                    ? "bg-sky/60 text-brand hover:bg-sky"
+                    : "text-ink-soft/75 hover:bg-snow hover:text-navy"
+                }`}
+              >
+                Đặt lại
+              </button>
+            </div>
 
             <div
               className="flex-1 overflow-y-auto pr-1 pt-4 space-y-4 custom-scrollbar"
               style={{ overflowAnchor: "none" }}
             >
-              {/* Tùy chọn nhanh: Tuyển gấp & Online/Từ xa dạng Toggle Switch hiện đại */}
-              <FilterGroup title="Tùy chọn nhanh">
-                <div className="space-y-2">
-                  <label
-                    className={`relative flex cursor-pointer items-center justify-between gap-2 rounded-2xl border px-2.5 py-2.5 transition-all duration-150 select-none ${
-                      onlyUrgent
-                        ? "border-rose-200 bg-rose-50/90 text-rose-700 shadow-2xs"
-                        : "border-rule/80 bg-snow/70 text-navy hover:border-rose-200/80 hover:bg-rose-50/35"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={onlyUrgent}
-                      onChange={() => {
-                        const next = !onlyUrgent
-                        setOnlyUrgent(next)
-                        if (next) setActiveTab("urgent")
-                        else if (activeTab === "urgent") setActiveTab("all")
-                        setPage(1)
-                      }}
-                      className="sr-only"
-                    />
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`grid size-7 shrink-0 place-items-center rounded-xl transition-colors ${
-                          onlyUrgent ? "bg-rose-500 text-white shadow-2xs" : "bg-rose-100/85 text-rose-600"
-                        }`}
-                      >
-                        <svg viewBox="0 0 24 24" className="size-3.5" fill="currentColor" aria-hidden="true">
-                          <path d="M13 2 3 14h7l-1 8 10-12h-7l1-8z" />
-                        </svg>
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-bold leading-tight">Tin tuyển gấp</span>
-                        <span className={`mt-0.5 block text-[10.5px] leading-tight ${onlyUrgent ? "text-rose-600/85" : "text-ink-soft/80"}`}>
-                          Cần đi làm sớm
-                        </span>
-                      </span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors duration-200 ${
-                        onlyUrgent ? "bg-rose-500" : "bg-slate-200"
-                      }`}
-                    >
-                      <span
-                        className={`size-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
-                          onlyUrgent ? "translate-x-[16px]" : "translate-x-[2px]"
-                        }`}
-                      />
-                    </span>
-                  </label>
-
-                  <label
-                    className={`relative flex cursor-pointer items-center justify-between gap-2 rounded-2xl border px-2.5 py-2.5 transition-all duration-150 select-none ${
-                      remoteFilter === "remote"
-                        ? "border-emerald-200 bg-emerald-50/90 text-emerald-800 shadow-2xs"
-                        : "border-rule/80 bg-snow/70 text-navy hover:border-emerald-200/80 hover:bg-emerald-50/35"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={remoteFilter === "remote"}
-                      onChange={() => {
-                        setRemoteFilter(remoteFilter === "remote" ? "" : "remote")
-                        setPage(1)
-                      }}
-                      className="sr-only"
-                    />
-                    <span className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`grid size-7 shrink-0 place-items-center rounded-xl transition-colors ${
-                          remoteFilter === "remote"
-                            ? "bg-emerald-600 text-white shadow-2xs"
-                            : "bg-emerald-100/85 text-emerald-700"
-                        }`}
-                      >
-                        <svg viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                          <circle cx="12" cy="12" r="9" />
-                          <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-                        </svg>
-                      </span>
-                      <span className="min-w-0">
-                        <span className="block text-xs font-bold leading-tight">Online / Từ xa</span>
-                        <span className={`mt-0.5 block text-[10.5px] leading-tight ${remoteFilter === "remote" ? "text-emerald-700/85" : "text-ink-soft/80"}`}>
-                          Làm việc linh hoạt
-                        </span>
-                      </span>
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className={`relative inline-flex h-[18px] w-8 shrink-0 items-center rounded-full transition-colors duration-200 ${
-                        remoteFilter === "remote" ? "bg-emerald-500" : "bg-slate-200"
-                      }`}
-                    >
-                      <span
-                        className={`size-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
-                          remoteFilter === "remote" ? "translate-x-[16px]" : "translate-x-[2px]"
-                        }`}
-                      />
-                    </span>
-                  </label>
-                </div>
-              </FilterGroup>
-
-              <FilterGroup title="Hình thức tuyển dụng">
-                {jobKinds.map(([k, l]) => (
-                  <FilterCheck
-                    key={k}
-                    radio
-                    on={jobKind === k}
-                    onChange={() => {
-                      setJobKind(k)
-                      setPage(1)
-                    }}
-                    label={l}
-                  />
-                ))}
-              </FilterGroup>
-
-              <FilterGroup title="Ngành nghề">
-                {visibleCats.map((c) => {
-                  const isSelected = selectedCatIds.includes(c.id)
-                  return (
-                    <FilterCheck
-                      key={c.id}
-                      on={isSelected}
-                      onChange={() => toggleCategory(c)}
-                      label={c.name}
-                      right={
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums transition-colors ${
-                            isSelected
-                              ? "bg-white text-brand shadow-2xs"
-                              : "bg-slate-100 text-slate-500"
-                          }`}
-                        >
-                          {c.totalActiveJobs}
-                        </span>
-                      }
-                    />
-                  )
-                })}
-                {categoriesList.length > 6 && (
-                  <button
-                    type="button"
-                    onClick={() => setMore((prev) => !prev)}
-                    className="mt-1 inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold text-brand hover:bg-sky/50 transition cursor-pointer"
-                  >
-                    {more ? "Thu gọn" : `+ Xem thêm (${categoriesList.length - 6})`}
-                  </button>
-                )}
-              </FilterGroup>
-
-              <FilterGroup title="Mức lương (theo giờ)">
-                <p className="px-1 pb-1.5 text-[11px] leading-snug text-ink-soft/75">
-                  Lọc theo mức quy đổi tương đương (VNĐ/giờ)
-                </p>
-                {pays.map(([k, l]) => (
-                  <FilterCheck
-                    key={k}
-                    radio
-                    on={pay === k}
-                    onChange={() => {
-                      setPay(pay === k ? "" : k)
-                      setPage(1)
-                    }}
-                    label={l}
-                  />
-                ))}
-              </FilterGroup>
+              {filterGroupsContent}
             </div>
           </aside>
 
           {/* ==================== NỘI DUNG CHÍNH (RIGHT MAIN CONTENT) ==================== */}
-          <main className="space-y-8 min-w-0">
+          <main className="space-y-6 sm:space-y-8 min-w-0">
+            {/* THANH MỞ BỘ LỌC TRÊN ĐIỆN THOẠI / TABLET NHỎ */}
+            <div className="flex items-center justify-between gap-2 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(true)}
+                aria-expanded={mobileFilterOpen}
+                aria-controls="mobile-jobs-filter-drawer"
+                className={`inline-flex items-center gap-2 rounded-2xl border px-3.5 py-2 text-xs font-bold shadow-2xs transition cursor-pointer ${
+                  activeFilterCount > 0
+                    ? "border-brand/40 bg-sky/70 text-brand"
+                    : "border-rule/80 bg-white text-navy hover:border-brand/40"
+                }`}
+              >
+                <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                </svg>
+                <span>Bộ lọc</span>
+                {activeFilterCount > 0 && (
+                  <span className="grid min-w-5 h-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-extrabold text-white tabular-nums">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </button>
+              {activeFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={clear}
+                  className="rounded-full px-3 py-1.5 text-xs font-bold text-brand hover:bg-sky/50 transition cursor-pointer"
+                >
+                  Đặt lại bộ lọc
+                </button>
+              )}
+            </div>
             {/* THANH TAB PHÂN LOẠI CÔNG VIỆC TRÊN CÙNG */}
             <div className="flex flex-wrap items-center gap-2">
               {/* Tab 1: Tất cả việc làm */}
@@ -1959,7 +2018,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                         style={previewState ? { animationPlayState: "paused" } : undefined}
                       >
                         {marqueeJobs.map((job) => (
-                          <div key={job.marqueeKey} className="w-[345px] sm:w-[365px] shrink-0">
+                          <div key={job.marqueeKey} className="w-[285px] sm:w-[365px] shrink-0">
                             <HomeStyleJobCard
                               job={job}
                               onHoverStart={handleCardHoverStart}
@@ -1982,7 +2041,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 {/* KHỐI 2: HAI KHỐI 50% - 50% (NỔI BẬT & GỢI Ý CHO BẠN) */}
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                   {/* KHỐI NỔI BẬT (LEFT) */}
-                  <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                  <section className="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-sm">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2">
                         <h2 className="text-base font-bold text-slate-900">Công việc nổi bật</h2>
@@ -2058,7 +2117,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   </section>
 
                   {/* KHỐI GỢI Ý CHO BẠN (RIGHT) */}
-                  <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+                  <section className="rounded-3xl border border-slate-200/80 bg-white p-4 sm:p-6 shadow-sm">
                     <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                       <div className="flex items-center gap-2">
                         <h2 className="text-base font-bold text-slate-900">Công việc gợi ý cho bạn</h2>
@@ -2244,7 +2303,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       onDiscoverySnapshot={handleMapDiscoverySnapshot}
                       onJourneyEvaluationChange={setJourneyEvaluation}
                       onAdminAreaSelect={(sel: AdminAreaSelectionChange) => {
-                        setProvinceCode(sel.provinceCode || "01")
+                        setProvinceCode(sel.provinceCode === "all" ? "" : sel.provinceCode)
                         if (sel.legacyDistrictCode) {
                           setLegacyDistrictCode(sel.legacyDistrictCode)
                           setLegacyDistrictName(sel.legacyDistrictName || "")
@@ -2569,6 +2628,77 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
           </main>
         </div>
       </div>
+
+      {/* ==================== MOBILE FILTER DRAWER (< lg) ==================== */}
+      {mobileFilterOpen && (
+        <div
+          id="mobile-jobs-filter-drawer"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Bộ lọc tìm kiếm việc làm"
+          className="fixed inset-0 z-50 flex items-end sm:items-center sm:justify-center lg:hidden"
+        >
+          <div
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-xs"
+            onClick={() => setMobileFilterOpen(false)}
+            aria-hidden="true"
+          />
+          <div className="relative z-10 flex w-full max-h-[85vh] flex-col rounded-t-3xl sm:max-w-md sm:rounded-3xl border border-rule/80 bg-white shadow-2xl overflow-hidden">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-rule/60 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-sky/80 text-brand">
+                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+                  </svg>
+                </span>
+                <h2 className="font-display text-base font-bold text-navy">Bộ lọc</h2>
+                {activeFilterCount > 0 && (
+                  <span className="grid min-w-5 h-5 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-extrabold text-white tabular-nums">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={clear}
+                  className={`rounded-full px-2.5 py-1 text-xs font-bold transition cursor-pointer ${
+                    activeFilterCount > 0
+                      ? "bg-sky/60 text-brand hover:bg-sky"
+                      : "text-ink-soft/75 hover:bg-snow hover:text-navy"
+                  }`}
+                >
+                  Đặt lại
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setMobileFilterOpen(false)}
+                  aria-label="Đóng bộ lọc"
+                  className="grid size-8 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-navy transition cursor-pointer"
+                >
+                  <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 custom-scrollbar">
+              {filterGroupsContent}
+            </div>
+
+            <div className="shrink-0 border-t border-rule/60 bg-white px-5 py-3.5">
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen(false)}
+                className="w-full rounded-2xl bg-brand py-2.5 text-sm font-bold text-white shadow-xs hover:bg-brand/90 active:scale-[0.99] transition cursor-pointer"
+              >
+                Xem kết quả{activeTotalCount > 0 ? ` (${activeTotalCount})` : ""}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {previewState && (
         <JobQuickPreviewPopover

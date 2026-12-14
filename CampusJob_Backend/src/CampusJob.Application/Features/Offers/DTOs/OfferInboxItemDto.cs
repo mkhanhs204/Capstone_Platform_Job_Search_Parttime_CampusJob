@@ -27,4 +27,7 @@ public sealed record OfferInboxItemDto(
     bool CanConfirm,
     bool CanDecline,
     string? CompanyLogoUrl = null,
-    string? Address = null) : ApplicationWorkDetailsDto;
+    string? Address = null,
+    string? ConfirmBlockedReason = null,
+    DateTime? RecruitmentExpiresAtUtc = null,
+    DateTime? ServerTimeUtc = null) : ApplicationWorkDetailsDto;

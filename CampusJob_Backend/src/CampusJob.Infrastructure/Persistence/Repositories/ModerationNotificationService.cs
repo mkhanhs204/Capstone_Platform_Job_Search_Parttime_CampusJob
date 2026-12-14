@@ -111,10 +111,13 @@ public class ModerationNotificationService : IModerationNotificationService
                 ? $"Hệ thống AI (Gemini) tạm thời gặp sự cố khi quét tin \"{cleanTitle}\". Tin đã được chuyển vào hàng chờ để Quản lý kiểm duyệt thủ công."
                 : $"Nhà tuyển dụng vừa gửi tin \"{cleanTitle}\". Vui lòng kiểm tra và phê duyệt nội dung.";
 
+            var payload = new { jobId, target = "job", status = "PENDING", targetUrl = $"/manager/jobs?jobId={jobId}" };
+            var payloadJson = JsonSerializer.Serialize(payload);
             var notifications = managerIds.Select(uid => new Notification
             {
                 UserId = uid,
                 NotificationType = "JOB_MODERATION",
+                Payload = payloadJson,
                 Title = title,
                 Content = content,
                 IsRead = false,
@@ -132,7 +135,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             foreach (var n in notifications)
             {
-                await SendRealtimeSafelyAsync(notifier, n.UserId, n, new { jobId, target = "job", status = "PENDING" }, _logger, cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, payload, _logger, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -205,10 +208,13 @@ public class ModerationNotificationService : IModerationNotificationService
                 statusStr = "PENDING";
             }
 
+            var payload = new { jobId, target = "job", status = statusStr, aiStatus = aiStatus.ToString(), managerStatus = managerStatus.ToString(), targetUrl = $"/manager/jobs?jobId={jobId}" };
+            var payloadJson = JsonSerializer.Serialize(payload);
             var notifications = managerIds.Select(uid => new Notification
             {
                 UserId = uid,
                 NotificationType = "JOB_MODERATION",
+                Payload = payloadJson,
                 Title = title,
                 Content = content,
                 IsRead = false,
@@ -226,7 +232,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             foreach (var n in notifications)
             {
-                await SendRealtimeSafelyAsync(notifier, n.UserId, n, new { jobId, target = "job", status = statusStr, aiStatus = aiStatus.ToString(), managerStatus = managerStatus.ToString() }, _logger, cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, payload, _logger, cancellationToken);
             }
         }
         catch (Exception ex)

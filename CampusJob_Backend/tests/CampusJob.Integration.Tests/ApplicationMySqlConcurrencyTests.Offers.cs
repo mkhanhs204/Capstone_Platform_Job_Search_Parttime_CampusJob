@@ -50,7 +50,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.True(dto.HasValidOfferTerms);
         Assert.Equal(ApplicationStatus.Offered, dto.Status);
         Assert.Equal(1, await context.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == id));
-        Assert.False(await context.NotificationOutboxes.AnyAsync(item => item.ApplicationId == id));
+        await AssertOfferEventsAsync(context, id);
         Assert.False(await context.Notifications.AnyAsync(item => item.UserId == owner.Owner));
     }
 

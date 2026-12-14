@@ -19,7 +19,9 @@ class NotificationProvider extends ChangeNotifier {
   String? _activeUserId;
   HubConnection? _hubConnection;
   Timer? _pollTimer;
-  bool _startingHub = false;
+  int _session = 0;
+  int _request = 0;
+  int? _startingHub;
   final Set<int> _knownNotificationIds = <int>{};
   bool _hasSeededKnownIds = false;
 
@@ -30,10 +32,6 @@ class NotificationProvider extends ChangeNotifier {
 
   void clearState() {
     unawaited(stopRealtimeSync(unregisterDevice: false));
-    _notifications = [];
-    _serverUnreadCount = null;
-    _knownNotificationIds.clear();
-    _hasSeededKnownIds = false;
     notifyListeners();
   }
 
@@ -45,13 +43,16 @@ class NotificationProvider extends ChangeNotifier {
       return;
     }
 
-    await stopRealtimeSync(unregisterDevice: false);
+    final stopping = stopRealtimeSync(unregisterDevice: false);
+    final session = _session;
+    await stopping;
+    if (_session != session) return;
     _activeUserId = userId;
-    _hasSeededKnownIds = false;
-    _knownNotificationIds.clear();
+    PushNotificationService.instance.beginSession(userId);
 
     // Tải danh sách hiện có trước để làm baseline (không bắn lại local push cho các thông báo cũ)
     await fetchNotifications(triggerLocalPushForNew: false);
+    if (_session != session) return;
 
     // Đồng bộ FCM device token (nếu đã cấu hình Firebase)
     unawaited(
@@ -64,7 +65,7 @@ class NotificationProvider extends ChangeNotifier {
     // Fallback polling mỗi 20 giây phòng trường hợp WebSocket bị ngắt trên mạng di động
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(const Duration(seconds: 20), (_) {
-      if (_activeUserId != userId) return;
+      if (_session != session || _activeUserId != userId) return;
       if (_hubConnection == null ||
           _hubConnection!.state == HubConnectionState.Disconnected) {
         unawaited(_connectSignalR(userId));
@@ -74,7 +75,16 @@ class NotificationProvider extends ChangeNotifier {
   }
 
   Future<void> stopRealtimeSync({bool unregisterDevice = true}) async {
+    _session++;
     _activeUserId = null;
+    _notifications = [];
+    _serverUnreadCount = null;
+    _knownNotificationIds.clear();
+    _hasSeededKnownIds = false;
+    _isLoading = false;
+    final push = PushNotificationService.instance;
+    push.clearSession();
+    if (unregisterDevice) unawaited(push.unregisterDeviceToken(dio: _apiDio));
     _pollTimer?.cancel();
     _pollTimer = null;
 
@@ -85,21 +95,15 @@ class NotificationProvider extends ChangeNotifier {
         await conn.stop();
       } catch (_) {}
     }
-
-    if (unregisterDevice) {
-      unawaited(
-        PushNotificationService.instance.unregisterDeviceToken(dio: _apiDio),
-      );
-    }
-    PushNotificationService.instance.clearSession();
   }
 
   Future<void> _connectSignalR(String userId) async {
-    if (_startingHub || _activeUserId != userId) return;
-    _startingHub = true;
+    final session = _session;
+    if (_startingHub == session || _activeUserId != userId) return;
+    _startingHub = session;
     try {
       final token = await ApiClient().getAccessToken();
-      if (token == null || token.isEmpty || _activeUserId != userId) return;
+      if (token == null || token.isEmpty || _session != session || _activeUserId != userId) return;
 
       final hubUrl = ApiEndpoints.notificationHubUrl(_apiDio.options.baseUrl);
       final connection = HubConnectionBuilder()
@@ -114,28 +118,28 @@ class NotificationProvider extends ChangeNotifier {
           .build();
 
       connection.on('ReceiveNotification', (List<Object?>? args) {
-        if (_activeUserId != userId || args == null || args.isEmpty) return;
+        if (_session != session || _activeUserId != userId || args == null || args.isEmpty) return;
         final raw = args.first;
         if (raw is Map) {
           final map = raw.map((k, v) => MapEntry(k.toString(), v));
-          _handleIncomingRealtimeEvent(map);
+          handleIncomingRealtimeEvent(map);
         } else {
           unawaited(fetchNotifications(silent: true, triggerLocalPushForNew: true));
         }
       });
 
       connection.on('NotificationsUpdated', (_) {
-        if (_activeUserId != userId) return;
+        if (_session != session || _activeUserId != userId) return;
         unawaited(fetchNotifications(silent: true, triggerLocalPushForNew: false));
       });
 
       connection.on('NotificationRead', (_) {
-        if (_activeUserId != userId) return;
+        if (_session != session || _activeUserId != userId) return;
         unawaited(fetchNotifications(silent: true, triggerLocalPushForNew: false));
       });
 
       await connection.start();
-      if (_activeUserId != userId) {
+      if (_session != session || _activeUserId != userId) {
         await connection.stop();
         return;
       }
@@ -145,11 +149,12 @@ class NotificationProvider extends ChangeNotifier {
         '[NotificationProvider] SignalR connect skipped (fallback polling active): $e',
       );
     } finally {
-      _startingHub = false;
+      if (_startingHub == session) _startingHub = null;
     }
   }
 
-  void _handleIncomingRealtimeEvent(Map<String, dynamic> map) {
+  @visibleForTesting
+  void handleIncomingRealtimeEvent(Map<String, dynamic> map) {
     final normalized = <String, dynamic>{
       'id': map['id'] ?? map['Id'] ?? 0,
       'title': map['title'] ?? map['Title'] ?? 'Thông báo mới',
@@ -163,9 +168,8 @@ class NotificationProvider extends ChangeNotifier {
     };
 
     final dto = NotificationDto.fromJson(normalized);
-    if (dto.id > 0 && !_notifications.any((n) => n.id == dto.id)) {
+    if (dto.id > 0 && _knownNotificationIds.add(dto.id)) {
       _notifications = [dto, ..._notifications];
-      _knownNotificationIds.add(dto.id);
       if (_serverUnreadCount != null) {
         _serverUnreadCount = _serverUnreadCount! + 1;
       }
@@ -175,7 +179,7 @@ class NotificationProvider extends ChangeNotifier {
     // Hiện thông báo hệ thống ngoài màn hình điện thoại ngay lập tức
     unawaited(
       PushNotificationService.instance.showLocalNotification(
-        id: dto.id > 0 ? dto.id : DateTime.now().millisecondsSinceEpoch.remainder(100000),
+        id: dto.id,
         title: dto.title,
         body: dto.content,
         payload: {
@@ -184,7 +188,7 @@ class NotificationProvider extends ChangeNotifier {
           if (dto.type != null) 'notificationType': dto.type,
           if (dto.id > 0) 'notificationId': dto.id,
         },
-        dedupKey: dto.id > 0 ? 'notif:${dto.id}' : null,
+        eventId: (map['eventId'] ?? map['EventId'])?.toString(),
       ),
     );
 
@@ -195,6 +199,9 @@ class NotificationProvider extends ChangeNotifier {
     bool silent = false,
     bool triggerLocalPushForNew = false,
   }) async {
+    final session = _session;
+    final request = ++_request;
+    bool current() => session == _session && request == _request;
     if (!silent) {
       _isLoading = true;
       notifyListeners();
@@ -205,6 +212,7 @@ class NotificationProvider extends ChangeNotifier {
         ApiEndpoints.notifications,
         queryParameters: {'pageNumber': 1, 'pageSize': 30},
       );
+      if (!current()) return;
       if (response.statusCode == 200 && response.data != null) {
         final items =
             (response.data['items'] ?? response.data) as List<dynamic>;
@@ -228,7 +236,6 @@ class NotificationProvider extends ChangeNotifier {
                   if (n.type != null) 'notificationType': n.type,
                   'notificationId': n.id,
                 },
-                dedupKey: 'notif:${n.id}',
               ),
             );
           }
@@ -243,6 +250,7 @@ class NotificationProvider extends ChangeNotifier {
       try {
         final countResp =
             await _apiDio.get(ApiEndpoints.unreadNotificationsCount);
+        if (!current()) return;
         if (countResp.statusCode == 200 && countResp.data is Map) {
           final rawCount = (countResp.data as Map)['unreadCount'];
           if (rawCount is num) {
@@ -251,14 +259,14 @@ class NotificationProvider extends ChangeNotifier {
         }
       } catch (_) {}
     } catch (_) {
-      if (!silent) {
+      if (current() && !silent) {
         _notifications = [];
       }
     } finally {
-      if (!silent) {
+      if (current()) {
         _isLoading = false;
+        notifyListeners();
       }
-      notifyListeners();
     }
   }
 
@@ -291,6 +299,8 @@ class NotificationProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _session++;
+    _activeUserId = null;
     _pollTimer?.cancel();
     final conn = _hubConnection;
     _hubConnection = null;

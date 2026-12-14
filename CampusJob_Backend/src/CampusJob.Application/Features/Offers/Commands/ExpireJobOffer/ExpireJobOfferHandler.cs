@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CampusJob.Application.Features.Notifications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
@@ -63,6 +64,9 @@ public class ExpireJobOfferHandler(IApplicationRepository applications, IUnitOfW
                     EventKey = $"OFFER_EXPIRATION:{item.Id}:{recipient}", EventType = "APPLICATION_OFFER_EXPIRED",
                     RecipientUserId = recipient, ApplicationId = item.Id,
                     Payload = JsonSerializer.Serialize(new { applicationId = item.Id, jobId = item.JobId,
+                        targetUrl = recipient == item.JobSeekerId
+                            ? ApplicationNotificationLinks.ApplicationDetail(item.Id)
+                            : ApplicationNotificationLinks.Candidate(item.JobId, item.Id),
                         jobTimeSlotId = item.JobTimeSlotId, newStatus = "OFFER_EXPIRED", expiredAtUtc = now,
                         offerExpiresAtUtc = window.EffectiveDeadlineUtc }),
                     DeliveryStatus = NotificationOutboxDeliveryStatus.Pending, CreatedAtUtc = now

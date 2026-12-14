@@ -107,7 +107,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var check = database.Context();
         Assert.Equal(ApplicationStatus.Offered, (await check.Applications.FindAsync(id))!.Status);
         Assert.Equal(2, await check.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == id));
-        Assert.Equal("APPLICATION_OFFERED", (await check.NotificationOutboxes.SingleAsync(item => item.ApplicationId == id)).EventType);
+        await AssertOfferEventsAsync(check, id, "APPLICATION_OFFERED");
         Assert.Equal(1, await check.Notifications.CountAsync(item => item.UserId == scenario.Owner));
     }
 
@@ -219,13 +219,16 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(2, history.Length);
         Assert.Equal("WITHDRAWN", history[1].NewStatus);
         Assert.Equal("MANUAL_WITHDRAWAL", history[1].ReasonCode);
-        var outbox = await read.NotificationOutboxes.SingleAsync(item => item.ApplicationId == id);
+        await AssertOfferEventsAsync(read, id, "APPLICATION_WITHDRAWN");
+        var outbox = await read.NotificationOutboxes.SingleAsync(item => item.ApplicationId == id &&
+            item.EventType == "APPLICATION_WITHDRAWN");
         Assert.Equal("APPLICATION_WITHDRAWN", outbox.EventType);
         Assert.Equal(NotificationOutboxDeliveryStatus.Pending, outbox.DeliveryStatus);
         Assert.Equal(ApplicationMySqlTestDatabase.Now, outbox.CreatedAtUtc);
         var recruiterId = await RecruiterIdAsync(scenario);
         Assert.Equal(recruiterId, outbox.RecipientUserId);
-        Assert.Equal(1, await read.Notifications.CountAsync(item => item.UserId == recruiterId));
+        Assert.Equal(new[] { "NEW_APPLICATION", "APPLICATION_WITHDRAWN" }, await read.Notifications
+            .Where(item => item.UserId == recruiterId).OrderBy(item => item.Id).Select(item => item.NotificationType).ToArrayAsync());
         Assert.Equal(1, (await read.JobTimeSlots.FindAsync(scenario.FirstShift))!.Vacancies);
         Assert.Equal(1, await read.AiScreeningTasks.CountAsync(item => item.ApplicationId == id));
         Assert.Empty(_storage.Deleted);
@@ -237,9 +240,9 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Pending, (await read.Applications.FindAsync(id))!.Status);
         Assert.Equal(scenario.OriginalCv, (await read.Applications.FindAsync(id))!.CvSnapshotUrl);
         Assert.Equal(1, await read.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == id));
-        Assert.Equal(0, await read.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
+        await AssertOfferEventsAsync(read, id);
         var recruiterId = await RecruiterIdAsync(scenario);
-        Assert.Equal(0, await read.Notifications.CountAsync(item => item.UserId == recruiterId));
+        Assert.Equal("NEW_APPLICATION", (await read.Notifications.SingleAsync(item => item.UserId == recruiterId)).NotificationType);
     }
 
 }

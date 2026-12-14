@@ -1,6 +1,7 @@
 import { normalizeWork, type ApplicationWork } from './applicationWork'
 import axios from "axios"
 import { apiClient, getErrorMessage } from "./client"
+import { parseUtcDate } from "./users"
 import { jobsApi } from "./jobs"
 import { isOvernightShift, getNextWorkDateShortVi } from "../utils/shiftTimeHelper"
 
@@ -508,17 +509,16 @@ export function formatOfferRemainingVi(
   offerExpiresAtUtc?: string | null,
   nowMs: number = Date.now(),
 ): string | null {
-  if (!offerExpiresAtUtc) return null
-  const expiresMs = new Date(offerExpiresAtUtc).getTime()
-  if (Number.isNaN(expiresMs)) return null
-  const diffMs = expiresMs - nowMs
+  const deadline = parseUtcDate(offerExpiresAtUtc)
+  if (!deadline) return null
+  const diffMs = deadline.getTime() - nowMs
   if (diffMs <= 0) return "Lời mời đã hết hạn phản hồi"
   const hours = Math.floor(diffMs / 3600000)
-  const minutes = Math.max(1, Math.floor((diffMs % 3600000) / 60000))
+  const minutes = Math.floor((diffMs % 3600000) / 60000)
   if (hours > 0) {
     return `Còn ${hours} giờ ${minutes} phút để phản hồi lời mời`
   }
-  return `Còn ${minutes} phút để phản hồi lời mời`
+  return minutes > 0 ? `Còn ${minutes} phút để phản hồi lời mời` : "Còn dưới 1 phút để phản hồi lời mời"
 }
 
 function normalizeTimeString(raw: unknown): string {

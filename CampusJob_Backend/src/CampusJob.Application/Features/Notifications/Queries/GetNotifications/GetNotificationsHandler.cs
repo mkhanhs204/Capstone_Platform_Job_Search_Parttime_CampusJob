@@ -51,10 +51,24 @@ public class GetNotificationsHandler
             n.Content,
             n.IsRead,
             DateTime.SpecifyKind(n.CreatedAtUtc, DateTimeKind.Utc),
-            n.Payload
+            ResolvePayload(n)
         )).ToList();
 
         var paginated = new PaginatedResult<NotificationDto>(dtos, totalCount, pageNumber, pageSize);
         return Result<PaginatedResult<NotificationDto>>.Success(paginated);
+    }
+    private static string? ResolvePayload(CampusJob.Domain.Entities.Notification notice)
+    {
+        if (!string.IsNullOrWhiteSpace(notice.Payload) || notice.NotificationType != "JOB_MODERATION")
+            return notice.Payload;
+
+        // Legacy manager notifications have no JSON payload, but the producer stored a versioned key.
+        var parts = notice.SourceEventKey?.Split(':');
+        if (parts is not ["JOB_MOD", var rawId, "PENDING" or "UPDATED", var recipient, var version] ||
+            recipient != notice.UserId || !Guid.TryParseExact(version, "N", out _) ||
+            !long.TryParse(rawId, out var jobId) || jobId <= 0)
+            return null;
+
+        return System.Text.Json.JsonSerializer.Serialize(new { jobId, target = "job", targetUrl = $"/manager/jobs?jobId={jobId}" });
     }
 }
