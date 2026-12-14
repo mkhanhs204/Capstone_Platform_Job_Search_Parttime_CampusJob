@@ -152,10 +152,15 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
               });
             }
             if (url === '/offers/301') {
+              const refreshed = window.ui.calls.filter(c => c.url === url).length > 1;
+              if (refreshed) Object.assign(inbox[2], {
+                canConfirm: false, confirmBlockedReason: 'JOB_EXPIRED', serverTimeUtc: '2099-12-30T12:00:02Z'
+              });
               return response({
                 ...inbox[2],
                 address: 'Thanh Xuan, Ha Noi',
-                serverTimeUtc: nowServer,
+                recruitmentExpiresAtUtc: '2099-12-30T12:00:02Z',
+                serverTimeUtc: inbox[2].serverTimeUtc || nowServer,
                 impact: { impactVersion: v301, affectedApplications: [], blockingConfirmedApplications: [] }
               });
             }
@@ -219,8 +224,8 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
       await page.waitForFunction(title => document.body.innerText.includes(title), {}, title)
       await page.evaluate(title => {
         const cards = [...document.querySelectorAll('li')];
-        const card = cards.find(el => el.textContent?.includes(title) && [...el.querySelectorAll('button')].some(b => b.textContent?.includes('Xem & Phản hồi lời mời') || b.textContent?.includes('Chi tiết lời mời & Tác động')));
-        const btn = [...card.querySelectorAll('button')].find(b => b.textContent?.includes('Xem & Phản hồi lời mời') || b.textContent?.includes('Chi tiết lời mời & Tác động'));
+        const card = cards.find(el => el.textContent?.includes(title));
+        const btn = [...card.querySelectorAll('button')].find(b => b.textContent?.includes('lời mời'));
         btn.click();
       }, title)
       await page.waitForSelector(modal)
@@ -247,7 +252,7 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
     // Scenario A: 101 receives 3030, reloads with 0 remaining conflicts, allows confirm without checkbox
     await openOfferCard('Offer A Chi Con Minh No')
     await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes('Offer B Het Han'), {}, modal)
-    assert.match(await page.$eval(modal, el => el.textContent), /Hạn chót hiệu lực:\s*07:00 · 31\/12\/2099/)
+    assert.match(await page.$eval(modal, el => el.textContent), /Hạn phản hồi:\s*07:00 · 31\/12\/2099/)
     await page.click(modal + ' input[type="checkbox"]')
     await clickModalBtn('Xác nhận nhận ca')
     await page.waitForFunction((sel) => {
@@ -279,6 +284,14 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
 
     // Scenario C: Decline & Expired regression
     await openOfferCard('Offer E Tu Choi')
+    await page.waitForFunction(sel => document.querySelector(sel)?.innerText.includes('trước khi tin hết hạn tuyển'), {}, modal)
+    await page.waitForFunction(sel => document.querySelector(sel)?.innerText.includes('Tin đã hết hạn tuyển')
+      && window.ui.calls.filter(c => c.url === '/offers/301').length === 2, {}, modal)
+    const blocked = await page.$eval(modal, el => el.innerText)
+    assert.match(blocked, /vẫn có thể từ chối trước/)
+    assert.doesNotMatch(blocked, /Xác nhận nhận ca|Không có đơn ứng tuyển đang chờ/)
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('li')].some(el =>
+      el.innerText.includes('Offer E Tu Choi') && el.innerText.includes('Tin đã hết hạn tuyển'))))
     await clickModalBtn('Từ chối lời mời')
     await clickModalBtn('Xác nhận từ chối')
     await page.waitForFunction(() => document.body.textContent.includes('Đã từ chối lời mời nhận ca làm việc.'))

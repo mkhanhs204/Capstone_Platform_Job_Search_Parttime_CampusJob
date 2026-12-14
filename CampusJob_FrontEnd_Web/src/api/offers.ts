@@ -52,6 +52,9 @@ export interface OfferInboxItemDto extends ApplicationWork {
   hasValidOfferTerms: boolean
   isExpired: boolean
   hasConfirmedShiftConflict: boolean
+  serverTimeUtc?: string | null
+  recruitmentExpiresAtUtc?: string | null
+  confirmBlockedReason?: string | null
   canConfirm: boolean
   canDecline: boolean
   companyLogoUrl?: string | null
@@ -100,6 +103,8 @@ export interface OfferDetailDto extends ApplicationWork {
   status: ApplicationStatus
   effectiveDeadlineUtc: string | null
   serverTimeUtc: string
+  recruitmentExpiresAtUtc?: string | null
+  confirmBlockedReason?: string | null
   hasValidOfferTerms: boolean
   isExpired: boolean
   canConfirm: boolean
@@ -170,6 +175,9 @@ function normalizeOfferInboxItemDto(raw: any): OfferInboxItemDto {
     hasValidOfferTerms: Boolean(raw.hasValidOfferTerms),
     isExpired: Boolean(raw.isExpired),
     hasConfirmedShiftConflict: Boolean(raw.hasConfirmedShiftConflict),
+    serverTimeUtc: raw.serverTimeUtc ?? null,
+    recruitmentExpiresAtUtc: raw.recruitmentExpiresAtUtc ?? null,
+    confirmBlockedReason: raw.confirmBlockedReason ?? null,
     canConfirm: Boolean(raw.canConfirm),
     canDecline: Boolean(raw.canDecline),
     companyLogoUrl: raw.companyLogoUrl ?? raw.companyAvatarUrl ?? null,
@@ -223,6 +231,8 @@ function normalizeOfferDetailDto(raw: any): OfferDetailDto {
     status: normalizeApplicationStatus(raw.status),
     effectiveDeadlineUtc: raw.effectiveDeadlineUtc ?? null,
     serverTimeUtc: raw.serverTimeUtc ?? new Date().toISOString(),
+    recruitmentExpiresAtUtc: raw.recruitmentExpiresAtUtc ?? null,
+    confirmBlockedReason: raw.confirmBlockedReason ?? null,
     hasValidOfferTerms: Boolean(raw.hasValidOfferTerms),
     isExpired: Boolean(raw.isExpired),
     canConfirm: Boolean(raw.canConfirm),
@@ -282,6 +292,7 @@ export function computeEffectiveOfferServerNowMs(
 }
 
 export interface LiveOfferWindowState {
+  notice: string | null
   serverNowMs: number
   isExpired: boolean
   canConfirm: boolean
@@ -289,10 +300,19 @@ export interface LiveOfferWindowState {
   countdownText: string | null
 }
 
+const blockMessages: Record<string, string> = {
+  JOB_EXPIRED: "Tin đã hết hạn tuyển nên bạn không thể nhận việc.",
+  JOB_CLOSED: "Nhà tuyển dụng đã đóng tin nên bạn không thể nhận việc.",
+  JOB_REJECTED: "Tin không còn đáp ứng điều kiện kiểm duyệt nên bạn không thể nhận việc.",
+  CONFIRMED_SHIFT_CONFLICT: "Bạn đã nhận một ca khác trùng lịch.",
+  INVALID_OFFER_TERMS: "Thời hạn lời mời chưa hợp lệ.",
+}
+
 export function evaluateLiveOfferWindow(
   detail: Pick<
-    OfferDetailDto,
+    OfferInboxItemDto,
     "isExpired" | "canConfirm" | "canDecline" | "effectiveDeadlineUtc" | "serverTimeUtc"
+    | "recruitmentExpiresAtUtc" | "confirmBlockedReason"
   > | null,
   loadedAtClientMs: number,
   currentClientMs: number = Date.now(),
@@ -300,6 +320,7 @@ export function evaluateLiveOfferWindow(
   if (!detail) {
     return {
       serverNowMs: currentClientMs,
+      notice: null,
       isExpired: false,
       canConfirm: false,
       canDecline: false,
@@ -314,11 +335,25 @@ export function evaluateLiveOfferWindow(
   const deadlineMs = parseUtcDate(detail.effectiveDeadlineUtc)?.getTime() ?? NaN
   const reachedDeadline = !Number.isNaN(deadlineMs) && serverNowMs >= deadlineMs
   const isExpired = Boolean(detail.isExpired) || reachedDeadline
+  const cutoff = parseUtcDate(detail.recruitmentExpiresAtUtc)?.getTime() ?? NaN
+  const reason = detail.confirmBlockedReason ?? (serverNowMs >= cutoff ? "JOB_EXPIRED" : null)
+  const canConfirm = detail.canConfirm && !reason && !isExpired
+  const canDecline = detail.canDecline && !isExpired
+  let notice = null
+  if (canConfirm && cutoff < deadlineMs) {
+    notice = `Để nhận việc, hãy xác nhận trước khi tin hết hạn tuyển lúc ${formatOfferDeadlineVi(detail.recruitmentExpiresAtUtc)}.`
+  } else if (!canConfirm && !isExpired) {
+    const message = blockMessages[reason ?? ""] ?? "Hiện bạn không thể xác nhận nhận việc."
+    notice = canDecline
+      ? `${message} Bạn vẫn có thể từ chối trước ${formatOfferDeadlineVi(detail.effectiveDeadlineUtc)}.`
+      : message
+  }
   return {
     serverNowMs,
+    notice,
     isExpired,
-    canConfirm: Boolean(detail.canConfirm) && !isExpired,
-    canDecline: Boolean(detail.canDecline) && !isExpired,
+    canConfirm,
+    canDecline,
     countdownText: detail.effectiveDeadlineUtc
       ? formatOfferRemainingVi(detail.effectiveDeadlineUtc, serverNowMs)
       : null,
