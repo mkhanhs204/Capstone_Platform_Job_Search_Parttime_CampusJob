@@ -11,4 +11,5 @@ public sealed record OfferImpactDto(string ImpactVersion, IReadOnlyList<OfferCon
 public sealed record OfferDetailDto(long ApplicationId, long JobId, long? JobTimeSlotId, string JobTitle,
     string CompanyName, string Address, DateOnly WorkDate, TimeSpan StartTime, TimeSpan EndTime,
     ApplicationStatus Status, DateTime? EffectiveDeadlineUtc, DateTime ServerTimeUtc,
-    bool HasValidOfferTerms, bool IsExpired, bool CanConfirm, bool CanDecline, OfferImpactDto Impact) : ApplicationWorkDetailsDto;
+    bool HasValidOfferTerms, bool IsExpired, bool CanConfirm, bool CanDecline, OfferImpactDto Impact,
+    string? ConfirmBlockedReason = null, DateTime? RecruitmentExpiresAtUtc = null) : ApplicationWorkDetailsDto;

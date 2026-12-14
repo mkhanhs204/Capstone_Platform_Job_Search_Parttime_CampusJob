@@ -47,7 +47,11 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Pending, (await check.Applications.FindAsync(adjacent))!.Status);
         Assert.Equal(ApplicationStatus.Pending, (await check.Applications.FindAsync(foreign))!.Status);
         Assert.Equal("CANCELLED_CONFLICT", (await check.ApplicationStatusHistories.Where(item => item.ApplicationId == offered).OrderByDescending(item => item.Id).FirstAsync()).NewStatus);
-        Assert.Equal(3, await check.NotificationOutboxes.CountAsync(item => new[] { chosen, pending, offered }.Contains(item.ApplicationId!.Value)));
+        await AssertOfferEventsAsync(check, chosen, "OFFER_CONFIRMED");
+        await AssertOfferEventsAsync(check, pending, "AUTO_WITHDRAWN_CONFLICT");
+        await AssertOfferEventsAsync(check, offered, "AUTO_CANCELLED_CONFLICT");
+        await AssertOfferEventsAsync(check, adjacent);
+        await AssertOfferEventsAsync(check, foreign);
         Assert.Equal(1, await check.AiScreeningTasks.CountAsync(item => item.ApplicationId == chosen));
         Assert.Equal(1, (await check.JobTimeSlots.FindAsync(a.FirstShift))!.Vacancies);
     }
@@ -65,7 +69,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var replay = (await Respond(retry, a, clock: new OfferClock(ApplicationMySqlTestDatabase.Now.AddDays(3))).DeclineAsync(id)).Value;
         Assert.True(replay.IsReplay);
         Assert.Equal(result.RespondedAtUtc, replay.RespondedAtUtc);
-        Assert.Equal(1, await retry.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
+        await AssertOfferEventsAsync(retry, id, "OFFER_DECLINED");
         Assert.Equal(2, await retry.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == id));
         Assert.Equal(ApplicationStatus.Pending, (await retry.Applications.FindAsync(other))!.Status);
     }
@@ -80,7 +84,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var result = (await Respond(retry, a, clock: new OfferClock(ApplicationMySqlTestDatabase.Now.AddDays(3))).ConfirmAsync(id, null)).Value;
         Assert.True(result.IsReplay);
         Assert.Equal(ApplicationStatus.Confirmed, result.Status);
-        Assert.Equal(1, await retry.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
+        await AssertOfferEventsAsync(retry, id, "OFFER_CONFIRMED");
         Assert.Equal(2, await retry.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == id));
     }
 
@@ -94,6 +98,41 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var context = database.Context();
         Assert.Same(ErrorCode.OfferImpactChanged, (await Assert.ThrowsAsync<AppException>(() => Respond(context, a).ConfirmAsync(id, version))).ErrorCode);
         await AssertUnansweredAsync(a, id);
+    }
+
+    [ApplicationMySqlFact]
+    public async Task OfferResponse_PostingExpiresWhileConfirmWaitsForJobLock_ConfirmsActiveShiftOffer()
+    {
+        var (a, id) = await SeedResponseAsync();
+        var clock = new PostingClock();
+        var cutoff = clock.UtcNow.AddMinutes(1);
+        await using var editor = database.Context();
+        (await editor.Jobs.FindAsync(a.JobId))!.ExpiredAtUtc = cutoff;
+        await editor.SaveChangesAsync();
+        var version = await OfferPreviewAsync(editor, a, id);
+        using var timeout = Timeout();
+        await using var transaction = await editor.Database.BeginTransactionAsync(timeout.Token);
+        await editor.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {a.JobId} FOR UPDATE")
+            .ToListAsync(timeout.Token);
+        await using var candidate = database.Context();
+        var confirm = Respond(candidate, a, clock: clock).ConfirmAsync(id, version, timeout.Token);
+        try
+        {
+            await database.WaitForRowLockAsync(candidate, timeout.Token, "jobs");
+            clock.UtcNow = cutoff;
+        }
+        finally { await transaction.RollbackAsync(); }
+        var result = (await confirm).Value;
+        Assert.Equal(ApplicationStatus.Confirmed, result.Status);
+        Assert.Equal(cutoff, result.ConfirmedAtUtc);
+        await using var check = database.Context();
+        Assert.Equal(ApplicationStatus.Confirmed, (await check.Applications.FindAsync(id))!.Status);
+        await AssertOfferEventsAsync(check, id, "OFFER_CONFIRMED");
+    }
+
+    private sealed class PostingClock : IClock
+    {
+        public DateTime UtcNow { get; set; } = ApplicationMySqlTestDatabase.Now;
     }
 
     [ApplicationMySqlFact]
@@ -155,7 +194,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await AssertUnansweredAsync(a, id);
         await using var retry = database.Context();
         Assert.Equal(ApplicationStatus.Pending, (await retry.Applications.FindAsync(other))!.Status);
-        Assert.False(await retry.NotificationOutboxes.AnyAsync(item => item.ApplicationId == other));
+        await AssertOfferEventsAsync(retry, other);
         Assert.True((await Respond(retry, a).ConfirmAsync(id, await OfferPreviewAsync(retry, a, id))).IsSuccess);
     }
 
@@ -241,7 +280,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var results = await Task.WhenAll(Respond(first, a).ConfirmAsync(id, version), Respond(second, a).ConfirmAsync(id, version));
         Assert.Single(results.Where(result => result.Value.IsReplay));
         await using var check = database.Context();
-        Assert.Equal(1, await check.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
+        await AssertOfferEventsAsync(check, id, "OFFER_CONFIRMED");
         Assert.Equal(2, await check.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == id));
     }
 
@@ -266,7 +305,7 @@ public partial class ApplicationMySqlConcurrencyTests
             Assert.Equal(confirmFirst ? ApplicationStatus.Confirmed : ApplicationStatus.Declined, (await first).Value.Status);
             Assert.Same(ErrorCode.ApplicationInvalidStateTransition, (await Assert.ThrowsAsync<AppException>(() => second)).ErrorCode);
             await using var check = database.Context();
-            Assert.Equal(1, await check.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
+            await AssertOfferEventsAsync(check, id, confirmFirst ? "OFFER_CONFIRMED" : "OFFER_DECLINED");
         }
     }
 
@@ -317,6 +356,16 @@ public partial class ApplicationMySqlConcurrencyTests
         item.OfferExpiresAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(12);
         await context.SaveChangesAsync();
     }
+    // ApplyForShift queues NEW_APPLICATION even when the offer is later seeded directly.
+    private static async Task AssertOfferEventsAsync(CampusJobDbContext context, long id, params string[] subsequentEvents)
+    {
+        // Apply creates the first event. MakeOfferAsync sets the status directly without publishing an offer.
+        var events = await context.NotificationOutboxes.Where(row => row.ApplicationId == id)
+            .OrderBy(row => row.Id).Select(row => row.EventType).ToListAsync();
+        string[] expected = ["NEW_APPLICATION", .. subsequentEvents];
+        Assert.Equal(expected, events);
+    }
+
     private async Task AssertUnansweredAsync(ApplicationScenario a, long id)
     {
         await using var check = database.Context();
@@ -324,7 +373,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Offered, item.Status);
         Assert.Null(item.RespondedAtUtc);
         Assert.Null(item.ConfirmedAtUtc);
-        Assert.False(await check.NotificationOutboxes.AnyAsync(row => row.ApplicationId == id));
+        await AssertOfferEventsAsync(check, id);
         Assert.Equal(1, await check.ApplicationStatusHistories.CountAsync(row => row.ApplicationId == id));
     }
     private sealed class OfferClock(DateTime now) : IClock { public DateTime UtcNow => now; }

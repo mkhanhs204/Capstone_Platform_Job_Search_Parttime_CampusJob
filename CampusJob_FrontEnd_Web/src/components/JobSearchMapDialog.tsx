@@ -274,6 +274,7 @@ export function JobSearchMapDialog({
 
   const [items, setItems] = useState<JobSummaryDto[]>([])
   const [totalCount, setTotalCount] = useState(0)
+  const [zoomRequired, setZoomRequired] = useState(false)
   const [remoteJobCount, setRemoteJobCount] = useState(0)
   const [totalPages, setTotalPages] = useState(1)
   const [journeyEvaluation, setJourneyEvaluation] = useState<EvaluateJourneyResponse | null>(null)
@@ -583,7 +584,15 @@ export function JobSearchMapDialog({
     setPage(1)
   }
 
-  const handleDiscoverySnapshot = (res: SearchJobDiscoveryResponse) => {
+  const handleDiscoverySnapshot = (res: SearchJobDiscoveryResponse | null) => {
+    setZoomRequired(!res)
+    if (!res) {
+      setItems([])
+      setTotalCount(0)
+      setRemoteJobCount(0)
+      setTotalPages(1)
+      return
+    }
     setItems(res.listPage.items)
     setTotalCount(res.listPage.totalCount)
     setRemoteJobCount(res.totals.remoteJobCount)
@@ -591,7 +600,7 @@ export function JobSearchMapDialog({
   }
 
   const handleAdminAreaSelect = (sel: AdminAreaSelectionChange) => {
-    setProvinceCode(sel.provinceCode || "01")
+    setProvinceCode(sel.provinceCode || "all")
     if (sel.legacyDistrictCode) {
       setLegacyDistrictCode(sel.legacyDistrictCode)
       setLegacyDistrictName(sel.legacyDistrictName || "")
@@ -1390,7 +1399,7 @@ export function JobSearchMapDialog({
               </div>
             ) : (
               <p data-testid="dialog-list-count" className="text-center text-sm font-extrabold text-slate-900">
-                {totalCount} việc làm trong khu vực này
+                {zoomRequired ? "Phóng to bản đồ để tìm việc" : `${totalCount} việc làm trong khu vực này`}
                 {remoteJobCount > 0 && (
                   <span className="ml-2 inline-flex items-center rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 align-middle">
                     +{remoteJobCount} Online
@@ -1471,7 +1480,7 @@ export function JobSearchMapDialog({
               <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pt-1 pb-4">
                 {displayedItems.length === 0 ? (
                   <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/60 py-10 text-center text-xs text-slate-500">
-                    Chưa có việc làm còn chỗ khớp với điều kiện đang chọn trong vùng này.
+                    {zoomRequired ? "Chọn vùng nhỏ hơn để xem việc làm." : "Chưa có việc làm còn chỗ khớp với điều kiện đang chọn trong vùng này."}
                   </div>
                 ) : (
                   displayedItems.map((job) => (

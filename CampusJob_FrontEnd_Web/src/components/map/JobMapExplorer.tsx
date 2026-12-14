@@ -209,7 +209,7 @@ declare global {
     __CJS_FORCE_DISABLE_WEBGL?: boolean
     __CJS_FORCE_GRID_MODE?: boolean
     __CJS_MAP_TEST_API?: {
-      triggerViewportMove: (bounds: ViewportBoundsDto) => void
+      triggerViewportMove: (bounds: ViewportBoundsDto, manual?: boolean) => void
       selectLocationPin: (locationKey: string) => void
       setCustomOrigin: (lat: number, lng: number, label: string, radiusKm?: number) => void
     }
@@ -225,7 +225,8 @@ export interface JobMapExplorerProps {
   onPageChange: (nextPage: number) => void
   hoveredJobId?: number | null
   visibleListJobIds?: number[]
-  onDiscoverySnapshot?: (response: SearchJobDiscoveryResponse, locations: MapLocationPinDto[]) => void
+  // A null snapshot clears the previous area while the viewport is too wide to query.
+  onDiscoverySnapshot?: (response: SearchJobDiscoveryResponse | null, locations: MapLocationPinDto[]) => void
   onJourneyEvaluationChange?: (response: EvaluateJourneyResponse | null) => void
   onAdminAreaSelect?: (selection: AdminAreaSelectionChange) => void
   heightClassName?: string
@@ -348,12 +349,14 @@ export function JobMapExplorer({
   const searchTrackerRef = useRef(createSequencedRequestTracker())
   const locationTrackerRef = useRef(createSequencedRequestTracker())
   const journeyTrackerRef = useRef(createSequencedRequestTracker())
-  const suppressNextMovePromptRef = useRef(false)
   const manualPendingViewportRef = useRef(false)
 
   const [geoMode, setGeoMode] = useState<JobDiscoveryGeoMode>("AdminArea")
   const [appliedViewport, setAppliedViewport] = useState<ViewportBoundsDto | null>(null)
   const [pendingViewport, setPendingViewport] = useState<ViewportBoundsDto | null>(null)
+  const tooWide = geoMode === "Viewport" && isWideViewport(appliedViewport)
+  const pendingTooWide = isWideViewport(pendingViewport)
+  const needsConfirmation = geoMode === "Radius" || manualPendingViewportRef.current
   const [currentZoom, setCurrentZoom] = useState<number>(12.0)
   const [showDetailTags, setShowDetailTags] = useState<boolean>(false)
   const showDetailTagsRef = useRef<boolean>(false)
@@ -742,7 +745,7 @@ export function JobMapExplorer({
   // Tải danh sách cổng trường & gợi ý khu vực theo tỉnh
   useEffect(() => {
     let active = true
-    const prov = effectiveFilters.provinceCode && effectiveFilters.provinceCode !== "all" ? effectiveFilters.provinceCode : "01"
+    const prov = effectiveFilters.provinceCode || "all"
     jobDiscoveryApi
       .getReferenceAreas({ provinceCode: prov, q: areaSearchText.trim() || undefined })
       .then((res) => {
@@ -768,7 +771,12 @@ export function JobMapExplorer({
   useEffect(() => {
     if (geoMode !== "AdminArea") return
     let active = true
-    const prov = effectiveFilters.provinceCode && effectiveFilters.provinceCode !== "all" ? effectiveFilters.provinceCode : "01"
+    const prov = effectiveFilters.provinceCode
+    // Area counts require a province. Omitting it on the API defaults to Hà Nội.
+    if (!prov || prov === "all") {
+      setAreaCounts([])
+      return
+    }
     jobDiscoveryApi
       .getAreaCounts({
         provinceCode: prov,
@@ -824,20 +832,26 @@ export function JobMapExplorer({
       setSelectedPinDetail(null)
 
       const map = mapRef.current
-      if (map && mapStatus === "ready") {
+      if (map && mapStatus === "ready" && filters.provinceCode) {
         const preset = resolveInitialDiscoveryCamera(filters.provinceCode)
-        suppressNextMovePromptRef.current = true
         map.easeTo({ center: preset.center, zoom: preset.zoom, duration: 500 })
       }
     }
   }, [filters.provinceCode, filters.wardCode, filters.legacyDistrictCode, mapStatus])
 
+  // Reset a nationwide search even when only the mode changed (no new province).
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || mapStatus !== "ready" || geoMode !== "AdminArea" || effectiveFilters.provinceCode) return
+    map.fitBounds([[102, 8], [110, 23.5]], { padding: 30, duration: 450 })
+  }, [mapStatus, geoMode, effectiveFilters.provinceCode])
+
   // Căn camera theo vòng bán kính mỗi khi tâm hoặc bán kính đổi
   useEffect(() => {
     if (geoMode !== "Radius" || !activeRadiusCenter) return
+    setPendingViewport(null)
     const map = mapRef.current
     if (map && mapStatus === "ready") {
-      suppressNextMovePromptRef.current = true
       map.easeTo({
         center: [activeRadiusCenter.longitude, activeRadiusCenter.latitude],
         zoom: resolveRadiusZoom(activeRadiusCenter.radiusKm),
@@ -848,6 +862,24 @@ export function JobMapExplorer({
 
   // Thực thi truy vấn đồng bộ Bản đồ + Danh sách (có khóa thứ tự chống phản hồi cũ đè phản hồi mới)
   useEffect(() => {
+    if (tooWide) {
+      searchTrackerRef.current.abortAll()
+      locationTrackerRef.current.abortAll()
+      setSearching(false)
+      setSearchError(null)
+      setLoadingPinDetail(false)
+      setSelectedPinDetail(null)
+      setSelectedLocationKey(null)
+      setJourneyLinkedJob(null)
+      locationsRef.current = []
+      gridCellsRef.current = []
+      setLocations([])
+      setGridCells([])
+      setTotals({ locationCount: 0, jobCount: 0, openShiftCount: 0, openVacancies: 0, remoteJobCount: 0 })
+      setAppliedScope({ geoMode: "Viewport", scopeLabel: "Cần phóng to bản đồ" })
+      onDiscoverySnapshot?.(null, [])
+      return
+    }
     // P2-6: Khi ở chế độ Nhà / Trọ hoặc GPS nhưng người dùng chưa có tọa độ tâm ->
     // giữ nguyên kết quả trước đó và KHÔNG tự động chạy tìm quanh cổng trường.
     if (geoMode === "Radius" && !activeRadiusCenter) {
@@ -911,10 +943,8 @@ export function JobMapExplorer({
           locationsRef.current = res.locations
           setLocations(res.locations)
 
-          if (geoMode === "AdminArea" && res.locations.length > 0 && mapRef.current && mapStatus === "ready") {
-            fitMapToLocations(mapRef.current, res.locations, () => {
-              suppressNextMovePromptRef.current = true
-            })
+          if (geoMode === "AdminArea" && effectiveFilters.provinceCode && res.locations.length > 0 && mapRef.current && mapStatus === "ready") {
+            fitMapToLocations(mapRef.current, res.locations)
           }
         }
 
@@ -938,7 +968,7 @@ export function JobMapExplorer({
           setSearching(false)
         }
       })
-  }, [scopeAndFiltersKey, filtersKey, radiusKey, geoMode, appliedViewport, sortBy, sortOrder, page, pageSize])
+  }, [scopeAndFiltersKey, filtersKey, radiusKey, geoMode, appliedViewport, tooWide, sortBy, sortOrder, page, pageSize])
 
   const openLocationPin = useCallback(
     (locationKey: string) => {
@@ -993,10 +1023,10 @@ export function JobMapExplorer({
   )
 
   useEffect(() => {
-    if (selectedLocationKey) {
+    if (selectedLocationKey && !tooWide) {
       openLocationPin(selectedLocationKey)
     }
-  }, [filtersKey, radiusKey, selectedLocationKey, openLocationPin])
+  }, [filtersKey, radiusKey, selectedLocationKey, openLocationPin, tooWide])
 
   const closeLocationPin = () => {
     locationTrackerRef.current.begin()
@@ -1007,6 +1037,10 @@ export function JobMapExplorer({
   }
 
   const handleSelectAreaSuggestion = (sel: AdminAreaSelectionChange) => {
+    if (geoMode !== "AdminArea" && sel.provinceCode !== "all" && mapStatus === "ready") {
+      const preset = resolveInitialDiscoveryCamera(sel.provinceCode)
+      mapRef.current?.easeTo({ center: preset.center, zoom: preset.zoom, duration: 450 })
+    }
     setGeoMode("AdminArea")
     setAppliedViewport(null)
     setPendingViewport(null)
@@ -1142,15 +1176,16 @@ export function JobMapExplorer({
     map.setStyle(nextStyle)
   }
 
-  const handleZoomDelta = (delta: number) => {
+  const handleZoomDelta = (delta: number, originalEvent: MouseEvent) => {
     const map = mapRef.current
     if (!map || mapStatus !== "ready") return
-    suppressNextMovePromptRef.current = true
-    map.easeTo({ zoom: Math.max(4.5, Math.min(19, map.getZoom() + delta)), duration: 240 })
+    map.easeTo({ zoom: Math.max(map.getMinZoom(), Math.min(19, map.getZoom() + delta)), duration: 240 }, { originalEvent })
   }
 
   const handleSearchInCurrentArea = useCallback(() => {
     if (!pendingViewport) return
+    locationTrackerRef.current.abortAll()
+    setLoadingPinDetail(false)
     manualPendingViewportRef.current = false
     setSelectedLocationKey(null)
     setSelectedPinDetail(null)
@@ -1164,39 +1199,19 @@ export function JobMapExplorer({
 
   // Tự động tải lại việc làm & ghim trên bản đồ sau khi người dùng dừng kéo/zoom chuột (debounce 380ms)
   useEffect(() => {
-    if (!pendingViewport || manualPendingViewportRef.current) return
+    if (!pendingViewport || needsConfirmation) return
     if (pickingHomeOnMap || pickingJourneyOriginOnMap || pickingJourneyDestinationOnMap) return
-
-    const toRad = (deg: number) => (deg * Math.PI) / 180
-    const dLat = toRad(pendingViewport.maxLat - pendingViewport.minLat)
-    const dLng = toRad(pendingViewport.maxLng - pendingViewport.minLng)
-    const lat1 = toRad(pendingViewport.minLat)
-    const lat2 = toRad(pendingViewport.maxLat)
-    const a =
-      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2)
-    const diagonalKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
-    if (diagonalKm > 340) return
-
-    const timerId = window.setTimeout(() => {
-      setSelectedLocationKey(null)
-      setSelectedPinDetail(null)
-      setAppliedViewport(pendingViewport)
-      setGeoMode("Viewport")
-      setPendingViewport(null)
-      if (page !== 1) {
-        onPageChange(1)
-      }
-    }, 380)
+    const timerId = window.setTimeout(handleSearchInCurrentArea, pendingTooWide ? 0 : 380)
 
     return () => window.clearTimeout(timerId)
   }, [
     pendingViewport,
+    pendingTooWide,
+    needsConfirmation,
+    handleSearchInCurrentArea,
     pickingHomeOnMap,
     pickingJourneyOriginOnMap,
     pickingJourneyDestinationOnMap,
-    page,
-    onPageChange,
   ])
 
   const handleResetToAdminArea = useCallback(() => {
@@ -1259,7 +1274,7 @@ export function JobMapExplorer({
       resetScope: () => {
         setOriginNotice(null)
         handleSelectAreaSuggestion({
-          provinceCode: effectiveFilters.provinceCode || "01",
+          provinceCode: effectiveFilters.provinceCode || "all",
         })
       },
       toggleJourney: () => {
@@ -1339,8 +1354,8 @@ export function JobMapExplorer({
   useEffect(() => {
     if (typeof window === "undefined") return
     window.__CJS_MAP_TEST_API = {
-      triggerViewportMove: (bounds: ViewportBoundsDto) => {
-        manualPendingViewportRef.current = true
+      triggerViewportMove: (bounds: ViewportBoundsDto, manual = true) => {
+        manualPendingViewportRef.current = manual
         setPendingViewport(bounds)
       },
       selectLocationPin: (locationKey: string) => {
@@ -1403,7 +1418,7 @@ export function JobMapExplorer({
         style: buildGoogleRasterStyle(trackAsiaGlyphsRef.current),
         center: initialCamera.center,
         zoom: initialCamera.zoom,
-        minZoom: 4.5,
+        minZoom: 3,
         maxZoom: 19,
         attributionControl: false,
       })
@@ -1437,10 +1452,8 @@ export function JobMapExplorer({
         setShowDetailTags(initialShowTags)
         setMapStatus("ready")
 
-        if (locationsRef.current.length > 0 && geoMode === "AdminArea") {
-          fitMapToLocations(map, locationsRef.current, () => {
-            suppressNextMovePromptRef.current = true
-          })
+        if (locationsRef.current.length > 0 && geoMode === "AdminArea" && effectiveFilters.provinceCode) {
+          fitMapToLocations(map, locationsRef.current)
         }
       })
 
@@ -1511,7 +1524,6 @@ export function JobMapExplorer({
         try {
           const expansionZoom = await source.getClusterExpansionZoom(Number(clusterId))
           const nextZoom = Math.min(Math.max(expansionZoom, map.getZoom() + 1.5), 16.5)
-          suppressNextMovePromptRef.current = true
           map.easeTo({
             center: clusterFeature.geometry.coordinates as [number, number],
             zoom: nextZoom,
@@ -1531,7 +1543,6 @@ export function JobMapExplorer({
         const maxLat = Number(f.properties.maxLat)
         const maxLng = Number(f.properties.maxLng)
         if (Number.isFinite(minLat) && Number.isFinite(maxLat)) {
-          suppressNextMovePromptRef.current = true
           map.fitBounds(
             [
               [minLng, minLat],
@@ -1548,7 +1559,6 @@ export function JobMapExplorer({
         const locKey = feature?.properties?.locationKey as string | undefined
         if (locKey) {
           if (map && feature?.geometry?.type === "Point" && map.getZoom() < DETAIL_TAG_ZOOM) {
-            suppressNextMovePromptRef.current = true
             map.easeTo({
               center: feature.geometry.coordinates as [number, number],
               zoom: Math.max(map.getZoom(), 14.6),
@@ -1602,10 +1612,7 @@ export function JobMapExplorer({
         if (nextShowTags) {
           setTagViewportVersion((v) => v + 1)
         }
-        if (suppressNextMovePromptRef.current) {
-          suppressNextMovePromptRef.current = false
-          return
-        }
+        // Only user gestures and explicit zoom controls change the search area.
         if (!ev.originalEvent) return
 
         const b = map.getBounds()
@@ -1702,7 +1709,6 @@ export function JobMapExplorer({
     })
     const bounds = positions.reduce((area, position) => area.extend(position), new maplibregl.LngLatBounds())
     if (map.getCanvas().clientHeight > 68 && map.getCanvas().clientWidth > 68) {
-      suppressNextMovePromptRef.current = true
       map.fitBounds(bounds, { padding: 34, maxZoom: 16, duration: 0 })
     }
     return () => markers.forEach((marker) => marker.remove())
@@ -2317,12 +2323,12 @@ export function JobMapExplorer({
                 data-testid="map-reset-scope-btn"
                 onClick={() =>
                   handleSelectAreaSuggestion({
-                    provinceCode: effectiveFilters.provinceCode || "01",
+                    provinceCode: effectiveFilters.provinceCode || "all",
                   })
                 }
                 className="shrink-0 inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[10px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
               >
-                × Toàn tỉnh
+                × {effectiveFilters.provinceCode ? "Toàn tỉnh" : "Toàn quốc"}
               </button>
             )}
 
@@ -2596,15 +2602,22 @@ export function JobMapExplorer({
             </div>
           )}
 
-          {pendingViewport && manualPendingViewportRef.current && !showJourneyLink && !pickingHomeOnMap && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap && (
-            <div className="pointer-events-none absolute inset-x-0 top-3 z-30 flex justify-end px-3 sm:justify-center">
+          {(tooWide || pendingTooWide) && !pickingHomeOnMap && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap && (
+            <div role="status" data-testid="map-zoom-required" className={`pointer-events-none absolute inset-x-3 ${isFullscreen ? topOverlayInsetClassName : "top-3"} z-35 flex justify-center`}>
+              <span className="rounded-xl bg-amber-50 px-4 py-2 text-center text-xs font-semibold text-amber-950 shadow">
+                {geoMode === "Radius" ? "Vẫn đang lọc theo bán kính. Hãy phóng to để tìm theo vùng mới." : "Khu vực quá rộng. Hãy phóng to hoặc chọn tỉnh/thành phố để tìm việc."}
+              </span>
+            </div>
+          )}
+          {pendingViewport && !pendingTooWide && needsConfirmation && !showJourneyLink && !pickingHomeOnMap && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap && (
+            <div className={`pointer-events-none absolute inset-x-0 ${isFullscreen ? topOverlayInsetClassName : "top-3"} z-30 flex justify-end px-3 sm:justify-center`}>
               <button
                 type="button"
                 data-testid="map-search-this-area"
                 onClick={handleSearchInCurrentArea}
                 className="pointer-events-auto inline-flex items-center gap-2 rounded-full border border-[#ff6300]/50 bg-white px-5 py-2.5 text-sm font-bold text-[#ea580c] shadow-lg transition hover:bg-[#ff6300] hover:text-white cursor-pointer"
               >
-                <span>↻ Tìm lại ở bản đồ này</span>
+                <span>{geoMode === "Radius" ? "Bỏ bán kính và tìm ở vùng này" : "↻ Tìm lại ở bản đồ này"}</span>
               </button>
             </div>
           )}
@@ -2725,7 +2738,6 @@ export function JobMapExplorer({
                   onClick={() => {
                     openLocationPin(loc.locationKey)
                     if (mapRef.current) {
-                      suppressNextMovePromptRef.current = true
                       mapRef.current.easeTo({
                         center: [loc.longitude, loc.latitude],
                         zoom: Math.max(mapRef.current.getZoom(), 15.5),
@@ -2767,7 +2779,6 @@ export function JobMapExplorer({
                   data-testid={`map-grid-chip-${cell.cellKey}`}
                   onClick={() => {
                     if (mapRef.current) {
-                      suppressNextMovePromptRef.current = true
                       mapRef.current.fitBounds(
                         [
                           [cell.minLng, cell.minLat],
@@ -3036,7 +3047,7 @@ export function JobMapExplorer({
                 <button
                   type="button"
                   aria-label="Phóng to bản đồ"
-                  onClick={() => handleZoomDelta(1)}
+                  onClick={(e) => handleZoomDelta(1, e.nativeEvent)}
                   className="grid size-10 place-items-center text-base font-bold text-slate-700 hover:bg-slate-100 hover:text-[#1847c6] cursor-pointer"
                   title="Phóng to"
                 >
@@ -3045,7 +3056,7 @@ export function JobMapExplorer({
                 <button
                   type="button"
                   aria-label="Thu nhỏ bản đồ"
-                  onClick={() => handleZoomDelta(-1)}
+                  onClick={(e) => handleZoomDelta(-1, e.nativeEvent)}
                   className="grid size-10 place-items-center border-t border-slate-100 text-base font-bold text-slate-700 hover:bg-slate-100 hover:text-[#1847c6] cursor-pointer"
                   title="Thu nhỏ"
                 >
@@ -3272,14 +3283,23 @@ function setupDiscoveryLayers(
   })
 }
 
+function isWideViewport(bounds: ViewportBoundsDto | null) {
+  if (!bounds) return false
+  const rad = Math.PI / 180
+  const dLat = (bounds.maxLat - bounds.minLat) * rad
+  const dLng = (bounds.maxLng - bounds.minLng) * rad
+  const a = Math.sin(dLat / 2) ** 2 +
+    Math.cos(bounds.minLat * rad) * Math.cos(bounds.maxLat * rad) * Math.sin(dLng / 2) ** 2
+  // Keep the existing margin below the backend's 350 km limit.
+  return 6371 * 2 * Math.asin(Math.sqrt(Math.min(1, a))) > 340
+}
+
 function fitMapToLocations(
   map: maplibregl.Map,
   locations: MapLocationPinDto[],
-  markProgrammaticMove: () => void,
 ) {
   if (locations.length === 0) return
   if (locations.length === 1) {
-    markProgrammaticMove()
     map.easeTo({
       center: [locations[0].longitude, locations[0].latitude],
       zoom: 14.8,
@@ -3292,7 +3312,6 @@ function fitMapToLocations(
   for (const loc of locations) {
     bounds.extend([loc.longitude, loc.latitude])
   }
-  markProgrammaticMove()
   map.fitBounds(bounds, {
     padding: { top: 64, bottom: 72, left: 48, right: 48 },
     maxZoom: 15,

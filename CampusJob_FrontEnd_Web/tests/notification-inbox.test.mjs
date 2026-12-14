@@ -6,11 +6,15 @@ import ts from "typescript"
 
 // Exercise the real store against controlled API replies, including delayed/stale requests.
 const sourceUrl = new URL("../src/store.ts", import.meta.url).href
+const targetUrl = new URL("../src/utils/notificationTarget.ts", import.meta.url).href
 registerHooks({ load(url, context, next) {
-  if (url !== sourceUrl) return next(url, context)
+  if (url !== sourceUrl && url !== targetUrl) return next(url, context)
   const source = readFileSync(new URL(url), "utf8")
     .replace('import { useSyncExternalStore } from "react"', 'const useSyncExternalStore = (_, get) => get()')
-    .replace(/import \{[\s\S]*?\} from "\.\/api"/, 'const { notificationsApi, formatUtcDateVi, formatUtcDateTimeVi } = globalThis.inboxApi')
+    .replace('import { getErrorMessage } from "./api/client"', 'const getErrorMessage = e => e.message')
+    .replace('import { navigate } from "./routing"', 'const navigate = () => {}')
+    .replace('from "./utils/notificationTarget"', 'from "./utils/notificationTarget.ts"')
+    .replace(/import \{[^}]*\} from "\.\/api"/, 'const { notificationsApi, formatUtcDateVi, formatUtcDateTimeVi } = globalThis.inboxApi')
   return { format: "module", shortCircuit: true, source: ts.transpileModule(source,
     { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText }
 } })
@@ -44,6 +48,21 @@ beforeEach(() => {
   getItems=getCount=markRead=markAll=undefined
   unreadItems=undefined
   login()
+})
+
+test("inbox and realtime application results both open the owned application", async () => {
+  for (const [index, notificationType] of [
+    "APPLICATION_REJECTED", "APPLICATION_NO_SHOW", "SHIFT_COMPLETED", "APPLICATION_COMPLETED",
+  ].entries()) {
+    const id = 100 + index
+    const payload = { applicationId: "119", jobId: 2, targetUrl: "/job/2" }
+    items = [{ ...dto(id), notificationType, payload: JSON.stringify(payload) }]
+    await actions.fetchNotifications(false)
+    const expected = "/applications?tab=applied&applicationId=119"
+    assert.equal(snapshot().notifs.find(n => n.id === id)?.href, expected)
+    actions.addRealtimeNotification({ id: id + 10, notificationType, payload, title: "Result", body: "" }, snapshot().user.id)
+    assert.equal(snapshot().notifs.find(n => n.id === id + 10)?.href, expected)
+  }
 })
 
 test("badges use the server total beyond the loaded page, and inbox contains each ID once", async () => {

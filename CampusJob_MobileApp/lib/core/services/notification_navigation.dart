@@ -1,6 +1,10 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import '../../models/notification_model.dart';
+import '../../providers/auth_provider.dart';
+import '../../screens/applications/application_detail_screen.dart';
+import '../../screens/applications/my_applications_screen.dart';
+import '../../screens/recruiter/recruiter_candidate_detail_screen.dart';
 import '../../screens/jobs/job_detail_screen.dart';
 import '../../screens/jobs/job_discovery_screen.dart';
 import '../../screens/notifications/notifications_screen.dart';
@@ -30,27 +34,41 @@ class NotificationNavigationHelper {
     );
   }
 
-  static void openFromEncodedPayload(String? rawPayload) {
-    final nav = rootNavigatorKey.currentState;
-    if (nav == null) return;
-    if (rawPayload == null || rawPayload.trim().isEmpty) {
-      nav.push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
-      return;
+  /// Prefer structured IDs over URLs, including for notifications created before deep links.
+  static Widget? applicationTarget(Map<String, dynamic> data, {required bool recruiter}) {
+    final type = (data['notificationType'] ?? data['eventType'] ?? '').toString().trim().toUpperCase();
+    final job = _parseInt(data['jobId']);
+    final rawId = data['applicationId'];
+    final id = rawId is int || rawId is String ? int.tryParse(rawId.toString()) : null;
+    const results = {
+      'APPLICATION_REJECTED', 'APPLICATION_NO_SHOW',
+      'SHIFT_COMPLETED', 'APPLICATION_COMPLETED',
+    };
+    if (!recruiter && results.contains(type)) {
+      return id != null && id > 0
+          ? ApplicationDetailScreen(applicationId: id)
+          : const MyApplicationsScreen();
     }
-
-    try {
-      final decoded = jsonDecode(rawPayload);
-      if (decoded is Map) {
-        openFromDataMap(
-          nav,
-          decoded.map((k, v) => MapEntry(k.toString(), v)),
-          fallbackToNotifications: true,
-        );
-        return;
+    const responses = {
+      'APPLICATION_WITHDRAWN', 'OFFER_CONFIRMED', 'OFFER_DECLINED',
+      'AUTO_CANCELLED_CONFLICT', 'AUTO_WITHDRAWN_CONFLICT',
+    };
+    final expired = type == 'JOB_OFFER_EXPIRED' || type == 'APPLICATION_OFFER_EXPIRED';
+    final received = type == 'JOB_OFFER_RECEIVED' || type == 'APPLICATION_OFFERED';
+    if (expired || received || responses.contains(type) || type == 'NEW_APPLICATION') {
+      if (recruiter) {
+        if (received || job == null || job <= 0) return const RecruiterCandidatesScreen();
+        if (type != 'NEW_APPLICATION' && id != null && id > 0) {
+          return RecruiterCandidateDetailScreen(jobId: job, applicationId: id);
+        }
+        return RecruiterJobDetailScreen(jobId: job);
       }
-    } catch (_) {}
-
-    nav.push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+      if ((expired || received) && id != null && id > 0) {
+        return ApplicationDetailScreen(applicationId: id);
+      }
+      return MyApplicationsScreen(initialTabIndex: received ? 1 : 0);
+    }
+    return null;
   }
 
   static void openFromDataMap(
@@ -59,6 +77,15 @@ class NotificationNavigationHelper {
     bool fallbackToNotifications = true,
   }) {
     if (nav == null) return;
+
+    final user = nav.context.read<AuthProvider>().currentUser;
+    if (user == null || !user.isAllowedLoginRole) return;
+    if (data['recipientUserId'] != null && data['recipientUserId'].toString() != user.id) return;
+    final application = applicationTarget(data, recruiter: user.isRecruiter);
+    if (application != null) {
+      nav.push(MaterialPageRoute(builder: (_) => application));
+      return;
+    }
 
     final alertMode = data['alertMode']?.toString().toLowerCase();
     final notifType = data['notificationType']?.toString().toUpperCase() ?? '';
@@ -106,15 +133,8 @@ class NotificationNavigationHelper {
     }
 
     // 2. Recruiter application / job notifications -> Mở màn hình chi tiết tin / ứng viên của NTD
-    final notificationType =
-        (data['notificationType'] ?? data['eventType'] ?? '')
-            .toString()
-            .trim()
-            .toUpperCase();
-    final isRecruiterTarget = targetUrl.contains('/r/job/') ||
-        targetUrl.contains('/r/candidates') ||
-        notificationType == 'NEW_APPLICATION' ||
-        notificationType == 'APPLICATION_WITHDRAWN';
+    final isRecruiterTarget = user.isRecruiter &&
+        (targetUrl.startsWith('/r/job/') || targetUrl.startsWith('/r/candidates') || jobId != null);
     final resolvedJobId = jobId ?? _extractJobIdFromUrl(targetUrl);
 
     if (isRecruiterTarget) {

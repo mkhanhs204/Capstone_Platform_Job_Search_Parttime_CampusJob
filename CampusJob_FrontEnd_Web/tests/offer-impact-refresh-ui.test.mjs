@@ -68,6 +68,7 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
           const inbox = [
             {
               applicationId: 101, jobId: 1, jobTimeSlotId: 10, jobType: 1,
+              recruitmentExpiresAtUtc: '2099-12-30T11:59:00Z', serverTimeUtc: nowServer,
               jobTitle: 'Offer A Chi Con Minh No', companyName: 'Quan Ca Phe A',
               workDate: '2099-12-31', startTime: '08:00:00', endTime: '12:00:00',
               salary: 35000, status: 'OFFERED', offeredAtUtc: '2099-12-30T10:00:00Z',
@@ -88,6 +89,7 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
             },
             {
               applicationId: 301, jobId: 5, jobTimeSlotId: 50, jobType: 1,
+              recruitmentExpiresAtUtc: nowServer, serverTimeUtc: nowServer,
               jobTitle: 'Offer E Tu Choi', companyName: 'Studio E',
               workDate: '2099-12-31', startTime: '14:00:00', endTime: '18:00:00',
               salary: 40000, status: 'OFFERED', offeredAtUtc: '2099-12-30T10:00:00Z',
@@ -155,7 +157,6 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
               return response({
                 ...inbox[2],
                 address: 'Thanh Xuan, Ha Noi',
-                serverTimeUtc: nowServer,
                 impact: { impactVersion: v301, affectedApplications: [], blockingConfirmedApplications: [] }
               });
             }
@@ -192,7 +193,7 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
             return response([]);
           };
 
-          createRoot(document.getElementById('root')).render(React.createElement(Applications, { initialTab: 'offers' }));
+          createRoot(document.getElementById('root')).render(React.createElement(Applications, { initialTab: 'offers', notificationApplicationId: Number(new URLSearchParams(location.search).get('applicationId')) }));
         `
       },
       configureServer(vite) {
@@ -219,8 +220,8 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
       await page.waitForFunction(title => document.body.innerText.includes(title), {}, title)
       await page.evaluate(title => {
         const cards = [...document.querySelectorAll('li')];
-        const card = cards.find(el => el.textContent?.includes(title) && [...el.querySelectorAll('button')].some(b => b.textContent?.includes('Xem & Phản hồi lời mời') || b.textContent?.includes('Chi tiết lời mời & Tác động')));
-        const btn = [...card.querySelectorAll('button')].find(b => b.textContent?.includes('Xem & Phản hồi lời mời') || b.textContent?.includes('Chi tiết lời mời & Tác động'));
+        const card = cards.find(el => el.textContent?.includes(title));
+        const btn = [...card.querySelectorAll('button')].find(b => b.textContent?.includes('lời mời'));
         btn.click();
       }, title)
       await page.waitForSelector(modal)
@@ -238,11 +239,16 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
       }, modal, text)
     }
 
+    await page.emulateTimezone("America/New_York")
+    await page.goto(root + "?applicationId=101")
+    await page.waitForSelector(modal)
+    assert.equal(await page.evaluate(() => location.pathname + location.search), "/applications?tab=offers")
     await page.goto(root)
 
     // Scenario A: 101 receives 3030, reloads with 0 remaining conflicts, allows confirm without checkbox
     await openOfferCard('Offer A Chi Con Minh No')
     await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes('Offer B Het Han'), {}, modal)
+    assert.match(await page.$eval(modal, el => el.textContent), /Hạn phản hồi:\s*07:00 · 31\/12\/2099/)
     await page.click(modal + ' input[type="checkbox"]')
     await clickModalBtn('Xác nhận nhận ca')
     await page.waitForFunction((sel) => {
@@ -274,6 +280,12 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
 
     // Scenario C: Decline & Expired regression
     await openOfferCard('Offer E Tu Choi')
+    await page.waitForFunction(sel => document.querySelector(sel)?.innerText.includes('Xác nhận nhận ca'), {}, modal)
+    const active = await page.$eval(modal, el => el.innerText)
+    assert.match(active, /Từ chối lời mời/)
+    assert.doesNotMatch(active, /hết hạn tuyển/)
+    assert.ok(await page.evaluate(() => [...document.querySelectorAll('li')].some(el =>
+      el.innerText.includes('Offer E Tu Choi') && !el.innerText.includes('hết hạn tuyển'))))
     await clickModalBtn('Từ chối lời mời')
     await clickModalBtn('Xác nhận từ chối')
     await page.waitForFunction(() => document.body.textContent.includes('Đã từ chối lời mời nhận ca làm việc.'))

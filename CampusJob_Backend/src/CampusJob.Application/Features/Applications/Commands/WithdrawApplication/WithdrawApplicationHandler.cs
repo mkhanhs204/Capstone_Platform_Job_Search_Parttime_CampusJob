@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CampusJob.Application.Features.Notifications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -61,6 +62,7 @@ public class WithdrawApplicationHandler(
                 EventType = "APPLICATION_WITHDRAWN", RecipientUserId = recruiterId, ApplicationId = application.Id,
                 Payload = JsonSerializer.Serialize(new
                 {
+                    targetUrl = ApplicationNotificationLinks.Candidate(application.JobId, application.Id),
                     applicationId = application.Id, jobId = application.JobId, jobTimeSlotId = application.JobTimeSlotId,
                     oldStatus = "PENDING", newStatus = "WITHDRAWN", reasonCode = "MANUAL_WITHDRAWAL", occurredAtUtc = now
                 }),

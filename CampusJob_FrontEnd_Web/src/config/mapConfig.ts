@@ -34,7 +34,8 @@ export const DEFAULT_DISCOVERY_CAMERA: CameraPreset = {
 }
 
 export function resolveInitialDiscoveryCamera(provinceCode?: string | null): CameraPreset {
-  if (provinceCode && provinceCode !== "all" && PROVINCE_CAMERAS[provinceCode]) {
+  if (!provinceCode || provinceCode === "all") return { center: [106, 16], zoom: 4.5 }
+  if (PROVINCE_CAMERAS[provinceCode]) {
     return PROVINCE_CAMERAS[provinceCode]
   }
   return DEFAULT_DISCOVERY_CAMERA

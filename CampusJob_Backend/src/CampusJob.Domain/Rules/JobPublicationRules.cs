@@ -27,7 +27,17 @@ public static class JobPublicationRules
         && HasModerationApproval(job);
 
     public static bool CanConfirmOffer(Job job, DateTime nowUtc) =>
-        (job.Status == JobStatus.Open || job.Status == JobStatus.Expired)
-        && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected
-        && job.AiModerationStatus != JobAiModerationStatus.Rejected;
+        ConfirmationBlock(job, nowUtc) is null;
+
+    // Recruitment expiry stops new offers. Existing shift offers retain their own
+    // response window, even on hidden postings. Projects also require an open posting.
+    public static string? ConfirmationBlock(Job job, DateTime nowUtc)
+    {
+        if (job.Status == JobStatus.Closed) return "JOB_CLOSED";
+        if (job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
+            job.AiModerationStatus == JobAiModerationStatus.Rejected) return "JOB_REJECTED";
+        if (job.JobType == JobType.ProjectDeadline &&
+            (job.Status == JobStatus.Expired || job.ExpiredAtUtc <= nowUtc)) return "JOB_EXPIRED";
+        return job.Status is JobStatus.Open or JobStatus.Expired ? null : "JOB_UNAVAILABLE";
+    }
 }

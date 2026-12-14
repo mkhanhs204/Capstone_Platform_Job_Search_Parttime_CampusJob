@@ -116,7 +116,9 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(attached ? data.OriginalCv : null,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(2,await check.NotificationOutboxes.CountAsync(h=>h.ApplicationId==id));
+        Assert.Equal(new[] { "NEW_APPLICATION", "APPLICATION_OFFERED", "OFFER_CONFIRMED" },
+            await check.NotificationOutboxes.Where(h => h.ApplicationId == id)
+                .OrderBy(h => h.Id).Select(h => h.EventType).ToArrayAsync());
         var finalRepository = new JobRepository(check);
         Assert.DoesNotContain(await finalRepository.GetActiveJobsAsync(), j => j.Id == data.JobId);
         Assert.False(Assert.Single(await finalRepository.GetFeaturedScoreInputsAsync(DateTime.UtcNow, data.JobId - 1, 1)).HasAvailableShift);
@@ -225,6 +227,7 @@ public class ThreeTypeRecruitmentHttpTests(ApplicationMySqlTestDatabase database
         builder.Services.AddApplication(); builder.Services.AddJwtAuthentication(builder.Configuration); builder.Services.AddTestJwtSession(); builder.Services.AddCustomAuthorization();
         builder.Services.AddHttpContextAccessor(); builder.Services.AddScoped<ICurrentUser,CurrentUser>();
         builder.Services.AddScoped(_=>database.Context()); builder.Services.AddScoped<IJobRepository,JobRepository>();
+        builder.Services.AddScoped<ICandidateScoringSettingsRepository, CandidateScoringSettingsRepository>();
         builder.Services.AddScoped<IApplicationRepository,ApplicationRepository>(); builder.Services.AddScoped<IUserRepository,UserRepository>();
         builder.Services.AddScoped<IShiftRepository,ShiftRepository>(); builder.Services.AddScoped<IJobSeekerCvRepository,JobSeekerCvRepository>();
         builder.Services.AddScoped<IUnitOfWork,EfUnitOfWork>(); builder.Services.AddSingleton<IClock,Clock>();

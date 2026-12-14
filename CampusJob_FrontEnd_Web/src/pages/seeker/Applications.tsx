@@ -11,6 +11,7 @@ import {
   applicationsApi,
   canViewRecruiterContact,
   canWithdrawApplication,
+  formatOfferDeadlineVi,
   formatOfferRemainingVi,
   formatShiftSalaryVi,
   formatShiftWindowVi,
@@ -44,7 +45,9 @@ type WithdrawTarget = Pick<ApplicationSummaryDto, "id" | "jobTitle" | "companyNa
 
 export default function Applications({
   initialTab,
+  notificationApplicationId = 0,
 }: {
+  notificationApplicationId?: number
   initialTab: "applied" | "offers" | "saved"
 }) {
   const { user, saved, savedItems, savedStatus, savedError } = useStore()
@@ -104,6 +107,7 @@ export default function Applications({
 
   // 11.01 — Paginated job offer inbox state
   const [offerItems, setOfferItems] = useState<OfferInboxItemDto[]>([])
+  const [inboxReceivedAt, setInboxReceivedAt] = useState(Date.now)
   const [offerPageNumber, setOfferPageNumber] = useState(1)
   const [offerTotalCount, setOfferTotalCount] = useState(0)
   const [offerTotalPages, setOfferTotalPages] = useState(0)
@@ -232,6 +236,7 @@ export default function Applications({
         }
 
         setOfferItems(page.items)
+        setInboxReceivedAt(Date.now())
         setOfferPageNumber(page.pageNumber)
         setOfferTotalCount(page.totalCount)
         setOfferTotalPages(page.totalPages)
@@ -479,11 +484,20 @@ export default function Applications({
     setConfirmingDecline(false)
   }
 
+  // Open by ID even when the notified application is not on the first list page.
+  useEffect(() => {
+    if (!userId || !Number.isSafeInteger(notificationApplicationId) || notificationApplicationId < 1) return
+    if (initialTab === "offers") openOfferModal(notificationApplicationId)
+    else if (initialTab === "applied") openDetailModal(notificationApplicationId)
+    // Consume the link so opening the same notification again is possible after closing.
+    navigate("/applications?tab=" + initialTab, true)
+  }, [notificationApplicationId, initialTab, userId])
+
   const handleConfirmOffer = async () => {
     if (!offerDetail || offerRespondLockRef.current || loadingOfferDetail) return
     const liveWindow = evaluateLiveOfferWindow(offerDetail, offerLoadedAtClientMs, Date.now())
     if (liveWindow.isExpired || !liveWindow.canConfirm) {
-      setOfferActionError("Lời mời nhận ca đã hết thời hạn phản hồi hoặc không còn khả dụng.")
+      setOfferActionError(liveWindow.notice ?? "Lời mời nhận ca đã hết thời hạn phản hồi hoặc không còn khả dụng.")
       return
     }
     const impactVersion = offerDetail.impact.impactVersion
@@ -728,6 +742,20 @@ export default function Applications({
     nowTickMs,
   )
   const currentOfferImpactVersion = offerDetail?.impact.impactVersion ?? ""
+  // Recheck once at the offer deadline, even if an old response arrives again.
+  const refreshedBoundary = useRef("")
+  useEffect(() => {
+    if (!selectedOfferId || !offerDetail || offerDetail.applicationId !== selectedOfferId ||
+        loadingOfferDetail || offerActionType || offerDetail.status !== "OFFERED") return
+    const cutoff = liveOfferWindow.isExpired && !offerDetail.isExpired
+      ? offerDetail.effectiveDeadlineUtc : null
+    const key = `${selectedOfferId}:${cutoff}`
+    if (!cutoff || refreshedBoundary.current === key) return
+    refreshedBoundary.current = key
+    void loadOfferDetail(selectedOfferId)
+    void loadOffers(offerPageNumber, offerStatusFilter)
+  }, [selectedOfferId, offerDetail, loadingOfferDetail, offerActionType, liveOfferWindow.isExpired,
+    loadOfferDetail, loadOffers, offerPageNumber, offerStatusFilter])
   const isOfferImpactAcknowledged = isConflictImpactAcknowledged(
     acknowledgedImpactVersion,
     currentOfferImpactVersion,
@@ -972,14 +1000,14 @@ export default function Applications({
                         {offerCountdown && (
                           <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-butter px-4 py-2.5 text-xs font-semibold text-[#8a6a00]">
                             <span>
-                              ⏳ {offerCountdown} (Hạn phản hồi: {formatUtcDateTimeVi(item.offerExpiresAtUtc)})
+                              ⏳ {offerCountdown} (Hạn phản hồi: {formatOfferDeadlineVi(item.offerExpiresAtUtc)})
                             </span>
                             <button
                               type="button"
                               onClick={() => openOfferModal(item.id)}
                               className="rounded-full bg-navy px-3.5 py-1 font-bold text-white transition hover:bg-brand"
                             >
-                              Xác nhận ngay →
+                              Xem lời mời →
                             </button>
                           </div>
                         )}
@@ -994,7 +1022,7 @@ export default function Applications({
                                 onClick={() => openOfferModal(item.id)}
                                 className="rounded-full bg-butter px-3.5 py-1 text-xs font-bold text-[#8a6a00] hover:bg-butter/80"
                               >
-                                Phản hồi lời mời
+                                Xem lời mời
                               </button>
                             )}
                             <button
@@ -1131,17 +1159,7 @@ export default function Applications({
               <ul className="space-y-4">
                 {offerItems.map((offer) => {
                   const meta = APPLICATION_STATUS_META[offer.status]
-                  const offerDeadlineMs = offer.effectiveDeadlineUtc
-                    ? new Date(offer.effectiveDeadlineUtc).getTime()
-                    : NaN
-                  const isCardOfferExpired =
-                    offer.isExpired ||
-                    (!Number.isNaN(offerDeadlineMs) && nowTickMs >= offerDeadlineMs)
-                  const deadlineText = offer.effectiveDeadlineUtc
-                    ? formatOfferRemainingVi(offer.effectiveDeadlineUtc, nowTickMs)
-                    : null
-                  const canRespondNow =
-                    !isCardOfferExpired && (offer.canConfirm || offer.canDecline)
+                  const card = evaluateLiveOfferWindow(offer, inboxReceivedAt, nowTickMs)
                   const fallbackJob = jobsById.get(offer.jobId)
                   const logoUrl = offer.companyLogoUrl || fallbackJob?.companyAvatarUrl || null
                   const addressText = offer.address || fallbackJob?.address || null
@@ -1150,7 +1168,7 @@ export default function Applications({
                     <li key={offer.applicationId}>
                       <Card
                         className={`!p-5 transition hover:border-brand/35 hover:shadow-md ${
-                          canRespondNow ? "border-2 border-[#f59e0b]/45" : ""
+                          card.canConfirm ? "border-2 border-[#f59e0b]/45" : ""
                         }`}
                       >
                         <div className="flex flex-wrap items-start gap-4">
@@ -1223,24 +1241,20 @@ export default function Applications({
                           offer.effectiveDeadlineUtc && (
                             <p
                               className={`mt-3.5 rounded-2xl px-4 py-2.5 text-xs font-semibold ${
-                                isCardOfferExpired
+                                card.isExpired || !card.canConfirm
                                   ? "bg-peach text-[#a24b00]"
                                   : "bg-butter text-[#8a6a00]"
                               }`}
                             >
-                              ⏳{" "}
-                              {isCardOfferExpired
+                              {card.canConfirm && "⏳ "}
+                              {card.isExpired
                                 ? "Lời mời đã quá thời hạn phản hồi"
-                                : deadlineText}{" "}
-                              (Hạn hiệu lực: {formatUtcDateTimeVi(offer.effectiveDeadlineUtc)})
+                                : card.canConfirm && card.countdownText}{" "}
+                              {card.canConfirm && <> (Hạn phản hồi: {formatOfferDeadlineVi(offer.effectiveDeadlineUtc)})</>}
+                              {card.notice && <span className="block">{card.notice}</span>}
                             </p>
                           )}
 
-                        {offer.hasConfirmedShiftConflict && offer.status === "OFFERED" && (
-                          <p className="mt-2.5 rounded-2xl bg-danger/10 px-3.5 py-2 text-xs font-semibold text-danger">
-                            ⚠️ Ca làm việc này bị trùng khung giờ với một ca khác bạn đã chốt — bạn chỉ có thể xem chi tiết hoặc từ chối lời mời.
-                          </p>
-                        )}
 
                         <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-rule/70 pt-3 text-xs text-ink-soft">
                           {offer.offeredAtUtc && (
@@ -1260,13 +1274,13 @@ export default function Applications({
                             </button>
                             <Button
                               type="button"
-                              variant={canRespondNow ? "primary" : "ghost"}
+                              variant={card.canConfirm ? "primary" : "ghost"}
                               onClick={() => openOfferModal(offer.applicationId)}
                               className="!px-4 !py-1.5 text-xs"
                             >
-                              {canRespondNow
+                              {card.canConfirm
                                 ? "Xem & Phản hồi lời mời"
-                                : "Chi tiết lời mời & Tác động"}
+                                : "Xem lời mời"}
                             </Button>
                           </div>
                         </div>
@@ -1648,7 +1662,7 @@ export default function Applications({
                   <div>
                     <p>{formatOfferRemainingVi(detail.offerExpiresAtUtc, nowTickMs)}</p>
                     <p className="mt-0.5 font-normal">
-                      Hạn chót phản hồi: {formatUtcDateTimeVi(detail.offerExpiresAtUtc)}
+                      Hạn chót phản hồi: {formatOfferDeadlineVi(detail.offerExpiresAtUtc)}
                     </p>
                   </div>
                   <Button
@@ -1656,7 +1670,7 @@ export default function Applications({
                     onClick={() => openOfferModal(detail.id)}
                     className="!px-4 !py-1.5 text-xs"
                   >
-                    Phản hồi lời mời →
+                    Xem lời mời →
                   </Button>
                 </div>
               )}
@@ -1866,7 +1880,7 @@ export default function Applications({
                       onClick={() => openOfferModal(detail.id)}
                       className="!px-4 !py-2 text-xs"
                     >
-                      Phản hồi lời mời
+                      Xem lời mời
                     </Button>
                   )}
                   {canWithdrawApplication(detail.status) && (
@@ -1964,12 +1978,17 @@ export default function Applications({
                     <p>
                       {liveOfferWindow.isExpired
                         ? "Lời mời nhận ca đã hết thời hạn phản hồi"
-                        : liveOfferWindow.countdownText}
+                        : liveOfferWindow.canConfirm && liveOfferWindow.countdownText}
                     </p>
                   )}
-                  <p className={offerDetail.status === "OFFERED" ? "mt-0.5 font-normal" : ""}>
-                    Hạn chót hiệu lực: {formatUtcDateTimeVi(offerDetail.effectiveDeadlineUtc)}
-                  </p>
+                  {offerDetail.status === "OFFERED" && liveOfferWindow.notice && (
+                    <p role="status">{liveOfferWindow.notice}</p>
+                  )}
+                  {(liveOfferWindow.canConfirm || offerDetail.status !== "OFFERED") && (
+                    <p className="mt-0.5 font-normal">
+                      Hạn phản hồi: {formatOfferDeadlineVi(offerDetail.effectiveDeadlineUtc)}
+                    </p>
+                  )}
                 </div>
               ) : null}
 
@@ -1992,7 +2011,7 @@ export default function Applications({
               </dl>
 
               {/* Blocking Confirmed Applications Alert (11.02) */}
-              {offerDetail.impact.blockingConfirmedApplications.length > 0 && (
+              {liveOfferWindow.canDecline && offerDetail.impact.blockingConfirmedApplications.length > 0 && (
                 <div
                   role="alert"
                   className="rounded-2xl border border-danger/30 bg-danger/10 p-4 text-sm text-danger"
@@ -2032,7 +2051,7 @@ export default function Applications({
               )}
 
               {/* Affected Overlapping Applications Preview (11.02 & 11.05) */}
-              <div>
+              {liveOfferWindow.canConfirm && <div>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-ink-soft">
                     Đánh giá tác động trùng lịch ca làm việc
@@ -2138,7 +2157,7 @@ export default function Applications({
                     khung giờ với ca làm việc này.
                   </div>
                 )}
-              </div>
+              </div>}
 
               {offerActionError && (
                 <div

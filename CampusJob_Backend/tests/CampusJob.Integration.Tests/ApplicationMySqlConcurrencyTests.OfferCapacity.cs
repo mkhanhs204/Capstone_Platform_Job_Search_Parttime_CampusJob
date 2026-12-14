@@ -41,7 +41,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var check = database.Context();
         Assert.Equal(1, await check.Applications.CountAsync(item => item.JobTimeSlotId == a.FirstShift && item.Status == ApplicationStatus.Offered));
         Assert.Equal(ApplicationStatus.Pending, (await check.Applications.FindAsync(secondId))!.Status);
-        Assert.False(await check.NotificationOutboxes.AnyAsync(item => item.ApplicationId == secondId));
+        await AssertOfferEventsAsync(check, secondId);
     }
 
     [ApplicationMySqlFact]
@@ -91,7 +91,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var check = database.Context();
         Assert.Equal(ApplicationStatus.Pending, (await check.Applications.FindAsync(id))!.Status);
         Assert.Equal(1, await check.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == id));
-        Assert.False(await check.NotificationOutboxes.AnyAsync(item => item.ApplicationId == id));
+        await AssertOfferEventsAsync(check, id);
         Assert.True((await SendOffer(check, a).HandleAsync(new(a.JobId, id))).IsSuccess);
     }
 

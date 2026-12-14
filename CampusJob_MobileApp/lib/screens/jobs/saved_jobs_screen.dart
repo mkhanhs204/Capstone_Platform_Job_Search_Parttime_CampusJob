@@ -103,6 +103,16 @@ class _SavedJobsBodyState extends State<SavedJobsBody> {
       onRefresh: () => jobProvider.fetchSavedJobs(),
       child: jobProvider.isLoadingSaved && allSaved.isEmpty
           ? const Center(child: CircularProgressIndicator())
+          : jobProvider.savedError != null
+              ? ListView(children: [
+                  EmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Chưa tải được tin đã lưu',
+                    description: jobProvider.savedError!,
+                    buttonText: 'Thử lại',
+                    onButtonPressed: jobProvider.fetchSavedJobs,
+                  ),
+                ])
           : allSaved.isEmpty
               ? ListView(
                   physics: const AlwaysScrollableScrollPhysics(),

@@ -64,7 +64,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       if (auth.isAuthenticated && (auth.currentUser?.isJobSeeker ?? false)) ...[
         if (context.read<ProfileProvider>().profile == null)
           context.read<ProfileProvider>().fetchProfile(),
-        context.read<ApplicationProvider>().fetchMyApplications(),
+        context.read<ApplicationProvider>().fetchJobApplications(widget.jobId),
       ],
     ];
     if (futures.isNotEmpty) {
@@ -212,7 +212,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       return;
     }
 
-    final myApps = context.read<ApplicationProvider>().applications;
+    final applications = context.read<ApplicationProvider>();
+    final myApps = applications.applicationsForJob(job.id);
+    if (myApps == null) {
+      if (!applications.checkingJob(job.id)) applications.fetchJobApplications(job.id);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Đang kiểm tra các đơn đã nộp. Vui lòng thử lại sau.')),
+      );
+      return;
+    }
     final appliedMap = _appliedShiftMap(job, myApps);
     final isProject = job.jobType == 3;
     final isRecurring = job.jobType == 2;
@@ -694,7 +702,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                       context
                                           .read<JobProvider>()
                                           .fetchJobDetail(widget.jobId),
-                                      appProvider.fetchMyApplications(),
+                                      appProvider.fetchJobApplications(widget.jobId),
                                     ]);
                                   } else if (appProvider.errorMessage != null) {
                                     ScaffoldMessenger.of(context).showSnackBar(
@@ -736,7 +744,10 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final jobProvider = context.watch<JobProvider>();
-    final myApps = context.watch<ApplicationProvider>().applications;
+    final applications = context.watch<ApplicationProvider>();
+    final isSeeker = context.watch<AuthProvider>().currentUser?.isJobSeeker ?? false;
+    final history = applications.applicationsForJob(widget.jobId);
+    final myApps = history ?? const <ApplicationSummaryDto>[];
     final job = jobProvider.selectedJobDetail;
 
     if (jobProvider.isLoadingDetail) {
@@ -746,7 +757,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
       );
     }
 
-    if (job == null) {
+    if (job == null || job.id != widget.jobId) {
       return Scaffold(
         appBar: AppBar(title: const Text('Chi tiết việc làm')),
         body: Center(
@@ -766,7 +777,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                 ),
                 const SizedBox(height: 14),
                 ElevatedButton.icon(
-                  onPressed: () => jobProvider.fetchJobDetail(widget.jobId),
+                  onPressed: _loadInitialData,
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: const Text('Thử lại'),
                 ),
@@ -939,7 +950,16 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                   ),
                   const SizedBox(width: 16),
                   Expanded(
-                    child: ElevatedButton.icon(
+                    child: isSeeker && history == null
+                        ? ElevatedButton(
+                            onPressed: applications.checkingJob(job.id)
+                                ? null
+                                : () => applications.fetchJobApplications(job.id),
+                            child: Text(applications.checkingJob(job.id)
+                                ? 'Đang kiểm tra đơn…'
+                                : 'Tải lại đơn đã nộp'),
+                          )
+                        : ElevatedButton.icon(
                       onPressed: allApplied || !hasAvailableSlot
                           ? null
                           : () => _openApplySheet(job),

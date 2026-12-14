@@ -11,6 +11,7 @@ import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/status_badge.dart';
 import '../jobs/saved_jobs_screen.dart';
 import 'application_detail_screen.dart';
+import 'offer_notice.dart';
 
 class MyApplicationsScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -29,7 +30,6 @@ class MyApplicationsScreen extends StatefulWidget {
 class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  String _selectedStatus = 'ALL';
 
   final List<Map<String, String>> _statusFilters = const [
     {'key': 'ALL', 'label': 'Tất cả'},
@@ -49,7 +49,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
       initialIndex: widget.initialTabIndex.clamp(0, 2),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _loadAll();
+      if (mounted) _loadAll();
     });
   }
 
@@ -78,24 +78,34 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     }
   }
 
-  void _loadAll() {
-    _loadApplications();
-    context.read<ApplicationProvider>().fetchMyOffers();
-    _maybeJobProvider(context, listen: false)?.fetchSavedJobs();
+  Future<void> _loadAll() async {
+    final jobs = _maybeJobProvider(context, listen: false);
+    await Future.wait([
+      _loadApplications(),
+      context.read<ApplicationProvider>().fetchMyOffers(),
+      if (jobs != null) jobs.fetchSavedJobs(),
+    ]);
   }
 
-  void _loadApplications() {
-    context.read<ApplicationProvider>().fetchMyApplications(
-          statusFilter: _selectedStatus == 'ALL' ? null : _selectedStatus,
-        );
+  Widget _loadError(String title, String message, VoidCallback retry) {
+    return Center(child: SingleChildScrollView(child: EmptyState(
+      icon: Icons.cloud_off_outlined,
+      title: title,
+      description: message,
+      buttonText: 'Thử lại',
+      onButtonPressed: retry,
+    )));
   }
+
+  Future<void> _loadApplications() =>
+      context.read<ApplicationProvider>().refreshApplications();
 
   @override
   Widget build(BuildContext context) {
     final appProvider = context.watch<ApplicationProvider>();
     final jobProvider = _maybeJobProvider(context);
     final activeOfferCount = appProvider.offers
-        .where((o) => o.status.toUpperCase() == 'OFFERED' && !o.isExpired)
+        .where((o) => o.canAcceptNow || o.canDeclineNow)
         .length;
     final savedCount = jobProvider?.savedJobs.length ?? 0;
 
@@ -139,7 +149,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                       itemCount: _statusFilters.length,
                       itemBuilder: (context, index) {
                         final filter = _statusFilters[index];
-                        final isSelected = filter['key'] == _selectedStatus;
+                        final isSelected = filter['key'] == (appProvider.statusFilter ?? 'ALL');
 
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -160,8 +170,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                               ),
                             ),
                             onSelected: (_) {
-                              setState(() => _selectedStatus = filter['key']!);
-                              _loadApplications();
+                              appProvider.fetchMyApplications(statusFilter: filter['key']);
                             },
                           ),
                         );
@@ -170,9 +179,12 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                   ),
                   Expanded(
                     child: RefreshIndicator(
-                      onRefresh: () async => _loadAll(),
+                      onRefresh: _loadAll,
                       child: appProvider.isLoading
                           ? const Center(child: CircularProgressIndicator())
+                          : appProvider.applicationsError != null
+                              ? _loadError('Chưa tải được danh sách đơn',
+                                  appProvider.applicationsError!, _loadApplications)
                           : appProvider.applications.isEmpty
                               ? EmptyState(
                                   icon: Icons.assignment_outlined,
@@ -303,6 +315,9 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                     context.read<ApplicationProvider>().fetchMyOffers(),
                 child: appProvider.isLoadingOffers
                     ? const Center(child: CircularProgressIndicator())
+                    : appProvider.offersError != null
+                        ? _loadError('Chưa tải được lời mời',
+                            appProvider.offersError!, () => appProvider.fetchMyOffers())
                     : appProvider.offers.isEmpty
                         ? EmptyState(
                             icon: Icons.mark_email_unread_outlined,
@@ -319,9 +334,8 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                             itemCount: appProvider.offers.length,
                             itemBuilder: (context, index) {
                               final offer = appProvider.offers[index];
-                              final isActiveOffer =
-                                  offer.status.toUpperCase() == 'OFFERED' &&
-                                      !offer.isExpired;
+                              final isActiveOffer = offer.canAcceptNow || offer.canDeclineNow;
+                              final notice = offerNotice(offer);
                               return Card(
                                 margin: const EdgeInsets.only(bottom: 12),
                                 shape: RoundedRectangleBorder(
@@ -394,12 +408,10 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                                                 ),
                                               ),
                                             ),
-                                            if (offer.effectiveDeadlineUtc !=
-                                                null)
+                                            if (offer.effectiveDeadlineUtc != null &&
+                                                (notice == null || offer.canAcceptNow))
                                               Text(
-                                                offer.isExpired
-                                                    ? 'Đã hết hạn'
-                                                    : 'Hạn: ${DateFormatter.formatDateTime(offer.effectiveDeadlineUtc)}',
+                                                'Hạn: ${offerTime(offer.effectiveDeadlineUtc)}',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w700,
@@ -410,7 +422,15 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                                               ),
                                           ],
                                         ),
-                                        if (offer.hasConfirmedShiftConflict)
+                                        if (notice != null)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 8),
+                                            child: Text(notice, style: const TextStyle(
+                                              color: AppColors.navy, fontWeight: FontWeight.w600,
+                                            )),
+                                          ),
+                                        if (offer.hasConfirmedShiftConflict && offer.canDeclineNow &&
+                                            offer.confirmBlockedReason == null)
                                           Padding(
                                             padding:
                                                 const EdgeInsets.only(top: 8),

@@ -381,6 +381,7 @@ export default function App() {
       page = (
         <Applications
           key={s.params.get("tab")}
+          notificationApplicationId={Number(s.params.get("applicationId"))}
           initialTab={
             s.params.get("tab") === "saved"
               ? "saved"
@@ -519,7 +520,7 @@ export default function App() {
     case "manager":
       switch (s.arg) {
         case "jobs":
-          page = <MJobs />
+          page = <MJobs notificationJobId={Number(s.params.get("jobId"))} />
           break
 
         case "reports":

@@ -91,6 +91,23 @@ test("buildDiscoveryFilterFromUi maps administrative districtCode to wardCode an
   assert.equal(filter.jobType, 1)
 })
 
+test("map dialog job kinds reach both search and area counts as valid job types", async () => {
+  apiClient.defaults.adapter = async (config) => {
+    recordedCalls.push(config.method === "post" ? JSON.parse(config.data).filters : config.params)
+    return { data: {}, config, status: 200, statusText: "OK", headers: {} }
+  }
+  for (const [jobKind, expected] of [
+    ["short", 1], ["recurring", 2], ["project", 3],
+    ["1", 1], ["2", 2], ["3", 3], ["", undefined], ["unknown", undefined],
+  ]) {
+    const filters = buildDiscoveryFilterFromUi({ jobKind })
+    await jobDiscoveryApi.search({ filters })
+    await jobDiscoveryApi.getAreaCounts({ jobType: filters.jobType })
+    assert.equal(recordedCalls.at(-2).jobType, expected, jobKind)
+    assert.equal(recordedCalls.at(-1).jobType, expected, jobKind)
+  }
+})
+
 test("buildLocationsGeoJson emits [lng, lat] coordinates and preserves jobCount/openVacancies for cluster summation", () => {
   const geo = buildLocationsGeoJson([
     {
@@ -176,6 +193,8 @@ test("jobDiscoveryApi posts search with includeMapFeatures=false on page 2 and r
 
   assert.match(getTrackAsiaVectorStyleUrl(), /key=test-key-from-env/)
   assert.deepEqual(resolveInitialDiscoveryCamera("79").center, [106.6881, 10.7769])
+  assert.deepEqual(resolveInitialDiscoveryCamera(), resolveInitialDiscoveryCamera("all"))
+  assert.ok(resolveInitialDiscoveryCamera().zoom < resolveInitialDiscoveryCamera("01").zoom)
 })
 
 test("Milestone 2: buildDiscoveryFilterFromUi enforces mutual exclusivity between legacyDistrictCode and wardCode", () => {

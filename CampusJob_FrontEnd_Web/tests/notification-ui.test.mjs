@@ -45,12 +45,21 @@ test("notification UI: four roles, unread page, failed reads, replay and account
           import {update,actions} from '/src/store.ts';
           import {apiClient} from '/src/api/client.ts';
           import {initRealtimeNotifications,stopRealtimeNotifications} from '/src/services/realtimeNotifications.ts';
+          import {notificationTarget} from '/src/utils/notificationTarget.ts';
+          import ManagerJobs from '/src/pages/manager/Jobs.tsx';
+          window.target=notificationTarget;
           window.testItems=[{id:100,title:'Newest read',content:'Read notice',isRead:true,createdAtUtc:'2026-11-10T08:00:00Z'}];
           window.testUnread=[{id:1,title:'Older unread',content:'Older notice',isRead:false,createdAtUtc:'2026-11-01T08:00:00Z'}];
           window.testCount=75; window.testFailRead=false; window.toastEvents=0;
           window.addEventListener('cjs-notification-received',()=>window.toastEvents++);
           apiClient.defaults.adapter=async config=>{
             let data={}; const url=config.url;
+            if (url==='/moderation/jobs') {
+              data={items:config.params?.jobId===91 ? [{id:91, title:'Test moderation 91', jobType:1,
+                companyName:'Test company',categoryName:'Test',address:'Hanoi',description:'Test',
+                status:'OPEN',aiModerationStatus:'FLAGGED',managerModerationStatus:'PENDING',
+                createdAtUtc:'2026-12-14T09:00:00Z'}] : []};
+            }
             if(url.endsWith('/unread-count')) data={unreadCount:window.testCount};
             else if(url.endsWith('/mark-read')) {
               if(window.testFailRead) throw new Error('offline');
@@ -65,7 +74,9 @@ test("notification UI: four roles, unread page, failed reads, replay and account
             initRealtimeNotifications(id); await actions.fetchNotifications();
           };
           window.testActions=actions; window.stopTest=stopRealtimeNotifications;
-          createRoot(document.getElementById('root')).render(React.createElement(React.Fragment,null,React.createElement(Notifications),React.createElement(RealtimeNotificationToast)));
+          const root=createRoot(document.getElementById('root'));
+          window.renderManager=jobId=>root.render(React.createElement(ManagerJobs,{notificationJobId:jobId}));
+          root.render(React.createElement(React.Fragment,null,React.createElement(Notifications),React.createElement(RealtimeNotificationToast)));
           await window.switchAccount('a'); window.testReady=true;
         `
       },
@@ -114,6 +125,49 @@ test("notification UI: four roles, unread page, failed reads, replay and account
     assert.equal(await page.$eval('aside[aria-label="Thông báo mới nhận"]',e=>e.textContent.includes('Next toast')),true)
     await page.evaluate(()=>window.switchAccount('b'))
     await page.waitForFunction(()=>!document.querySelector('aside[aria-label="Thông báo mới nhận"]'))
+    const target = (role, kind, payload) => page.evaluate((...args) => window.target(...args), role, kind, payload)
+    const candidate = { jobId:24, applicationId:118 }
+    for (const kind of ["OFFER_CONFIRMED","OFFER_DECLINED","AUTO_WITHDRAWN_CONFLICT","AUTO_CANCELLED_CONFLICT","APPLICATION_WITHDRAWN","JOB_OFFER_EXPIRED"]) {
+      assert.equal(await target("recruiter",kind,JSON.stringify(candidate)), "/r/candidate/24/118")
+    }
+    assert.equal(await target("recruiter","NEW_APPLICATION",candidate), "/r/job/24")
+    assert.equal(await target("seeker","JOB_OFFER_EXPIRED",candidate), "/applications?tab=applied&applicationId=118")
+    for (const kind of ["APPLICATION_REJECTED", "APPLICATION_NO_SHOW", "SHIFT_COMPLETED", "APPLICATION_COMPLETED"]) {
+      assert.equal(await target("seeker", kind, JSON.stringify({ ...candidate, targetUrl: "/job/24" })),
+        "/applications?tab=applied&applicationId=118")
+      assert.equal(await target("seeker", kind, { jobId: 24, applicationId: -1 }), "/applications?tab=applied")
+      assert.equal(await target("recruiter", kind, candidate), "/r/job/24")
+    }
+    assert.equal(await target("seeker","HIGH_MATCH_JOB_ALERT",{jobId:2}), "/job/2")
+    assert.equal(await target("seeker","HIGH_MATCH_JOB_ALERT",{alertMode:"digest",minScore:85,jobIds:[2,3]}), "/jobs?tab=matching&minScore=85&alertJobs=2%2C3")
+    for (const targetUrl of ["https://bad.test","//bad.test","/r/job/24","/manager/jobs","/job/../admin"]) {
+      assert.equal(await target("seeker","SYSTEM",{targetUrl}), undefined)
+    }
+    await page.evaluate(()=>window.testHubs.at(-1).receive({id:186,title:'Offer 119',message:'Open me',
+      notificationType:'JOB_OFFER_RECEIVED',payload:{jobId:2,applicationId:119}}))
+    await page.waitForSelector('aside[aria-label="Thông báo mới nhận"]')
+    const previousCount = await page.evaluate(()=>window.testCount)
+    await clickText("Xem thông báo")
+    await page.waitForFunction(()=>location.pathname+location.search==='/applications?tab=offers&applicationId=119')
+    await page.waitForFunction(n=>window.testCount===n-1,{},previousCount)
+    await page.evaluate(()=>window.testHubs.at(-1).receive({id:188,title:'Application 119',message:'Outcome',
+      notificationType:'APPLICATION_REJECTED',payload:{jobId:2,applicationId:119}}))
+    await page.waitForFunction(()=>document.querySelector('aside[aria-label="Thông báo mới nhận"]')?.textContent.includes('Application 119'))
+    await clickText("Xem thông báo")
+    await page.waitForFunction(()=>location.pathname+location.search==='/applications?tab=applied&applicationId=119')
+    assert.equal(await target("manager","JOB_MODERATION",null),"/manager/jobs")
+    assert.equal(await target("recruiter","JOB_MODERATION",{jobId:91,status:"CHANGES_REQUESTED"}),"/r/edit/91")
+    await page.evaluate(()=>window.switchAccount('mgr','manager'))
+    await page.evaluate(()=>window.testHubs.at(-1).receive({id:189,title:'Moderate 91',message:'Review',
+      notificationType:'JOB_MODERATION',payload:{jobId:91,status:'PENDING'}}))
+    await page.waitForFunction(()=>document.querySelector('aside[aria-label="Thông báo mới nhận"]')?.textContent.includes('Moderate 91'))
+    await clickText("Xem thông báo")
+    await page.waitForFunction(()=>location.pathname+location.search==='/manager/jobs?jobId=91')
+    await page.evaluate(()=>window.renderManager(91))
+    await page.waitForFunction(()=>document.body.textContent.includes("Test moderation 91"),{timeout:6000})
+    await page.evaluate(()=>window.renderManager(999))
+    await page.waitForFunction(()=>document.body.textContent.includes("Tin không còn trong danh sách kiểm duyệt."),{timeout:6000})
+    assert.equal(await page.evaluate(()=>document.body.textContent.includes("Test moderation 91")),false)
     await page.evaluate(()=>window.stopTest())
     assert.deepEqual(errors,[])
   } finally {

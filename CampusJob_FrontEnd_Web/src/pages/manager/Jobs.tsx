@@ -19,6 +19,7 @@ import { Button } from "../../components/ui"
 import { apiClient, getErrorMessage } from "../../api"
 import { avatarTone, initials } from "../../components/seeker"
 import { actions } from "../../store"
+import { navigate } from "../../routing"
 import { onRealtimeNotification } from "../../services/realtimeNotifications"
 import { useBodyScrollLock } from "../../utils/useBodyScrollLock"
 
@@ -2857,7 +2858,7 @@ function FilterSearchInput({
 
 /* ==================== MAIN COMPONENT ==================== */
 
-export default function Jobs() {
+export default function Jobs({ notificationJobId = 0 }: { notificationJobId?: number }) {
   const [mainTab, setMainTab] = useState<"jobs" | "posts">("jobs")
 
   // Phần 1: Tin tuyển dụng
@@ -2937,6 +2938,39 @@ export default function Jobs() {
 
   // ==================== API PHẦN 1: TIN TUYỂN DỤNG ====================
   const jobsApiStatus = jobFilter && jobFilter !== "AUTO" ? jobFilter : ""
+
+  // A notification can point outside the current filter or the first 50 results.
+  useEffect(() => {
+    if (!Number.isSafeInteger(notificationJobId) || notificationJobId < 1) return
+    const controller = new AbortController()
+    setMainTab("jobs")
+    setViewingJob(null)
+    setAskJob(null)
+    setConfirmApproveJob(null)
+    setViewingPost(null)
+    const openNotificationJob = async () => {
+      try {
+        const { data } = await apiClient.get<{ items: ModerationJobDto[] }>("/moderation/jobs", {
+          signal: controller.signal,
+          params: { jobId: notificationJobId, limit: 1 },
+        })
+        if (controller.signal.aborted) return
+        const job = data.items.find(item => item.id === notificationJobId)
+        if (job) setViewingJob(job)
+        else setToast({ type: "reject", title: "Tin không còn trong danh sách kiểm duyệt." })
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setToast({ type: "reject", title: getErrorMessage(error) || "Không thể mở tin kiểm duyệt. Vui lòng thử lại." })
+        }
+      } finally {
+        if (!controller.signal.aborted && new URLSearchParams(window.location.search).get("jobId") === String(notificationJobId)) {
+          navigate("/manager/jobs", true)
+        }
+      }
+    }
+    void openNotificationJob()
+    return () => controller.abort()
+  }, [notificationJobId])
 
   const loadJobs = useCallback(async (opts?: { forceSilent?: boolean }) => {
     const cacheKey = `${jobsApiStatus || "ALL"}|${debouncedJobSearch}`
