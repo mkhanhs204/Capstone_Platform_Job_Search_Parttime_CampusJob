@@ -11,7 +11,7 @@ namespace CampusJob.Application.Features.Moderation.Commands.DecideJobModeration
 
 public sealed class DecideJobModerationHandler
 {
-    public const int MaxJobRejectionWarnings = 5;
+    public const int MaxJobRejectionWarnings = User.MaxWarnings;
 
     private readonly IJobModerationDecisionRepository _repository;
     private readonly IUnitOfWork _unitOfWork;
@@ -62,7 +62,7 @@ public sealed class DecideJobModerationHandler
         bool quotaRefunded = false;
         string? refundedQuotaType = null;
         bool warningIssued = false;
-        int warningCount = job.Recruiter?.JobRejectionWarningCount ?? 0;
+        int warningCount = job.Recruiter?.User?.WarningCount ?? 0;
         bool accountLocked = false;
         string? accountLockReason = null;
         User? lockedUser = null;
@@ -229,30 +229,26 @@ public sealed class DecideJobModerationHandler
                         quotaRefunded = true;
                     }
 
-                    // 2. Ghi nhận cảnh cáo vi phạm cho nhà tuyển dụng; đủ 5 lần tự động khóa tài khoản
-                    if (job.Recruiter is not null)
+                    // Không tính hai lần khi AI đã cảnh cáo cho cùng tin tuyển dụng.
+                    if (job.Recruiter?.User is { } author
+                        && !await _repository.HasAiWarningAsync(job.Id, cancellationToken))
                     {
-                        job.Recruiter.JobRejectionWarningCount += 1;
+                        var previousAccountStatus = author.AccountStatus;
+                        accountLocked = author.RecordWarning(nowUtc);
                         warningIssued = true;
-                        warningCount = job.Recruiter.JobRejectionWarningCount;
+                        warningCount = author.WarningCount;
 
-                        if (warningCount >= MaxJobRejectionWarnings
-                            && job.Recruiter.User is not null
-                            && job.Recruiter.User.AccountStatus != AccountStatus.Blocked)
+                        if (accountLocked)
                         {
-                            lockedUser = job.Recruiter.User;
-                            var previousAccountStatus = lockedUser.AccountStatus;
+                            lockedUser = author;
 
                             if (_authSessionService is not null)
                             {
                                 await _authSessionService.IncrementUserAuthVersionAsync(lockedUser.Id, cancellationToken);
                             }
 
-                            lockedUser.AccountStatus = AccountStatus.Blocked;
-                            lockedUser.UpdatedAtUtc = nowUtc;
-                            accountLocked = true;
                             accountLockReason =
-                                $"Hệ thống tự động khóa tài khoản do tin tuyển dụng bị từ chối thẳng vi phạm {warningCount}/{MaxJobRejectionWarnings} lần (tin gần nhất #{job.Id} - \"{job.Title}\". Lý do: {trimmedNote}).";
+                                $"Hệ thống tự động khóa tài khoản do đã nhận {warningCount}/{MaxJobRejectionWarnings} cảnh cáo vi phạm (tin gần nhất #{job.Id} - \"{job.Title}\". Lý do: {trimmedNote}).";
 
                             await _repository.AddModerationActionAsync(new ModerationAction
                             {
@@ -356,6 +352,10 @@ public sealed class DecideJobModerationHandler
             message = quotaRefunded
                 ? $"Đã từ chối thẳng tin #{job.Id}, hoàn +1 lượt {quotaLabel} và ghi nhận cảnh cáo lần {warningCount}/{MaxJobRejectionWarnings}."
                 : $"Đã từ chối thẳng tin #{job.Id} và ghi nhận cảnh cáo lần {warningCount}/{MaxJobRejectionWarnings}.";
+        }
+        else if (quotaRefunded)
+        {
+            message = $"Đã từ chối tin #{job.Id} và hoàn 1 lượt đăng {quotaLabel}. AI đã cảnh cáo tin này trước đó.";
         }
         else
         {

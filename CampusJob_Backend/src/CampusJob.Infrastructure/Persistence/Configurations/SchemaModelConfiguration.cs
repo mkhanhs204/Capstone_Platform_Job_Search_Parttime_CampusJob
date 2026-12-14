@@ -37,6 +37,9 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Gender).HasColumnName("gender").HasColumnType("enum('MALE','FEMALE','OTHER')").HasConversion(new DatabaseEnumConverter<Gender>());
             builder.Property(e => e.AvatarUrl).HasColumnName("avatar_url").HasColumnType("varchar(500)").HasMaxLength(500);
             builder.Property(e => e.AccountStatus).HasColumnName("account_status").HasColumnType("enum('PENDING_VERIFICATION','ACTIVE','SUSPENDED','BLOCKED','DEACTIVATED')").IsRequired().HasConversion(new DatabaseEnumConverter<AccountStatus>()).HasDefaultValue(AccountStatus.PendingVerification);
+            builder.Property(e => e.WarningCount).HasColumnName("warning_count").HasColumnType("int").IsRequired().HasDefaultValue(0).IsConcurrencyToken();
+            builder.Property(e => e.NextWarningDecayAtUtc).HasColumnName("next_warning_decay_at").HasColumnType("datetime(6)").IsConcurrencyToken();
+            builder.HasIndex(e => e.NextWarningDecayAtUtc).HasDatabaseName("idx_users_warning_decay");
             builder.Property(e => e.EmailVerifiedAtUtc).HasColumnName("email_verified_at").HasColumnType("datetime");
             builder.Property(e => e.RoleId).HasColumnName("role_id").HasColumnType("bigint").IsRequired();
             builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
@@ -127,7 +130,6 @@ public static class SchemaModelConfiguration
                 .HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
             builder.Property(e => e.PrivacyConsentAtUtc).HasColumnName("privacy_consent_at").HasColumnType("datetime")
                 .HasConversion(v => v, v => v.HasValue ? DateTime.SpecifyKind(v.Value, DateTimeKind.Utc) : null);
-            builder.Property(e => e.JobRejectionWarningCount).HasColumnName("job_rejection_warning_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
             builder.HasIndex(e => e.CitizenIdHash).IsUnique().HasDatabaseName("uq_recruiter_citizen_id_hash");
             builder.HasIndex(e => e.Location).HasDatabaseName("idx_recruiter_location");
             builder.HasOne(e => e.User).WithOne(e => e.Recruiter)

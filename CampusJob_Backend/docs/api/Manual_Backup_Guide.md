@@ -93,6 +93,14 @@ Content-Type: application/json
 
 Đọc `GET /api/admin/backups/42` hoặc theo header `Location` để theo dõi `QUEUED → CREATING → COMPLETED/FAILED`. API lịch sử và summary lấy trạng thái thật từ database. Chi tiết bao gồm `requestedByUserId`, `reason`, các thời điểm, `sizeBytes`, `sha256`, `attemptCount` và `errorMessage`; không trả đường dẫn credentials hoặc nội dung stderr. Tên backup trùng trả HTTP 409.
 
+## Kiểm tra bản khôi phục trên trang quản trị
+
+Chọn **Khôi phục vào Database kiểm tra độc lập** để kiểm tra bản sao lưu. Sau khi xác minh dung lượng, SHA-256 và GZip, worker tạo database mới, nhập dữ liệu và kiểm tra quyền đọc các bảng `roles`, `users`, `jobs`, `backup_records` và `restore_history`. Bước này không đối chiếu từng bản ghi. Bản sao lưu tạo từ `schema.sql` có thể thiếu `__EFMigrationsHistory` và vẫn qua kiểm tra độc lập. Khi áp dụng vào database chính, worker vẫn yêu cầu bảng lịch sử này trước khi thay đổi dữ liệu.
+
+Nếu khôi phục thất bại, mở **Chi tiết khôi phục** và sự kiện `RESTORE_FAILED` trong **Nhật ký hệ thống**. Các lỗi từ MySQL có thông tin về bước tạo database, nhập dữ liệu hoặc kiểm tra sau khi nhập. Khi công cụ MySQL trả về mã lỗi, hệ thống hiển thị mã đó kèm tên bảng đang kiểm tra hoặc số dòng nhập nếu xác định được. Ví dụ, lỗi `1146` ở bước kiểm tra bảng `jobs` cho biết database vừa nhập thiếu bảng này. Lỗi `1142` cho biết tài khoản khôi phục không đủ quyền thực hiện thao tác.
+
+Sau khi xử lý nguyên nhân, tạo yêu cầu kiểm tra độc lập mới. Mỗi yêu cầu dùng một database đích riêng để tránh ghi đè lên dữ liệu đã nhập dở.
+
 ## Kiểm thử
 
 Kiểm thử mặc định không cần MySQL và không chạy backup database thật:

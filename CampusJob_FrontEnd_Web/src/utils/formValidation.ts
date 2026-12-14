@@ -14,7 +14,7 @@ export function validatePolicy(form: {
   const errors: FieldErrors<typeof form> = {}
   const name = requiredText(form.ruleName, "tên quy tắc", 150)
   if (name) errors.ruleName = name
-  if (!["JOB", "POST", "COMMENT", "REVIEW", "ALL"].includes(form.ruleScope)) errors.ruleScope = "Vui lòng chọn phạm vi hợp lệ."
+  if (!["JOB", "POST", "ALL"].includes(form.ruleScope)) errors.ruleScope = "Vui lòng chọn phạm vi hợp lệ."
   const raw = String(form.confidenceThreshold).trim()
   const threshold = Number(raw)
   if (!raw || !Number.isFinite(threshold)) errors.confidenceThreshold = "Vui lòng nhập ngưỡng tin cậy."

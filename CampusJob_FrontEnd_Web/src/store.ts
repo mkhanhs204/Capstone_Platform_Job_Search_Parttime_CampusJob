@@ -24,7 +24,7 @@ import {
   formatUtcDateTimeVi,
   type UserAccountDto,
   aiModerationPoliciesApi,
-  normalizePolicyScope,
+  type PolicyScope,
   normalizePolicyAction,
   type AIModerationPolicyDto,
   type PolicyModerationAction,
@@ -109,7 +109,7 @@ export type Role = "seeker" | "recruiter" | "admin" | "manager"
 export type LoginMethod = "password" | "google"
 export type AcctStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "BLOCKED" | "DEACTIVATED"
 export type SysUser = { id: string; username: string; name: string; email: string; phone: string; role: "JOBSEEKER" | "RECRUITER" | "MANAGER"; status: AcctStatus; created: string; detail: string; reason?: string }
-export type Scope = "JOB" | "POST" | "COMMENT" | "REVIEW" | "ALL"
+export type Scope = PolicyScope
 export type RuleAction = "FLAG" | "HIDE" | "REVIEW" | "PENDING_REVIEW"
 export type Rule = {
   id: number
@@ -226,7 +226,7 @@ export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
   return {
     id: dto.id,
-    scope: normalizePolicyScope(dto.ruleScope),
+    scope: dto.ruleScope,
     pattern: dto.ruleName,
     confidenceThreshold: dto.confidenceThreshold,
     moderationAction: normalizePolicyAction(dto.moderationAction),
@@ -1241,7 +1241,7 @@ const wordsOf = (scope: Scope[]) => state.admin.rules.filter((r) => r.active && 
 
 export const cactions = {
   add(text: string, parent?: number): boolean {
-    const hit = wordsOf(["ALL", parent ? "COMMENT" : "POST"]).some((w) => text.toLowerCase().includes(w.toLowerCase()))
+    const hit = parent == null && wordsOf(["ALL", "POST"]).some((w) => text.toLowerCase().includes(w.toLowerCase()))
     update((s) => ({ ...s, manager: { ...s.manager, community: [{ id: Math.max(0, ...s.manager.community.map((c) => c.id)) + 1, parent, kind: parent ? "COMMENT" : "POST", author: s.user?.name ?? "Ẩn danh", text, at: today(), reports: 0, reasons: hit ? ["AI phát hiện từ khóa nghi vấn"] : [], vis: hit ? "PENDING_REVIEW" : "VISIBLE" }, ...s.manager.community] } }))
     return hit
   },
