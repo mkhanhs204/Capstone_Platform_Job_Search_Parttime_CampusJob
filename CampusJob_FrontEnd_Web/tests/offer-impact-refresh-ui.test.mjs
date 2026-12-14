@@ -238,11 +238,13 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
       }, modal, text)
     }
 
+    await page.emulateTimezone("America/New_York")
     await page.goto(root)
 
     // Scenario A: 101 receives 3030, reloads with 0 remaining conflicts, allows confirm without checkbox
     await openOfferCard('Offer A Chi Con Minh No')
     await page.waitForFunction((sel) => document.querySelector(sel)?.textContent.includes('Offer B Het Han'), {}, modal)
+    assert.match(await page.$eval(modal, el => el.textContent), /Hạn chót hiệu lực:\s*07:00 · 31\/12\/2099/)
     await page.click(modal + ' input[type="checkbox"]')
     await clickModalBtn('Xác nhận nhận ca')
     await page.waitForFunction((sel) => {

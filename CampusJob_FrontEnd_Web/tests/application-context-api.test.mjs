@@ -86,3 +86,23 @@ test("invalid job identifiers do not send a request", async () => {
     await assert.rejects(applicationsApi.getApplicationsForJob(id))
   assert.equal(calls.length, 0)
 })
+
+test("offer #114 uses the same Vietnam deadline and countdown for legacy UTC, Z and offsets", async () => {
+  const { formatOfferRemainingVi } = await import("../src/api/applications.ts")
+  const { formatOfferDeadlineVi, evaluateLiveOfferWindow } = await import("../src/api/offers.ts")
+  const now = Date.parse("2026-12-14T18:38:40+07:00")
+  for (const deadline of ["2026-12-14T23:12:40", "2026-12-14T23:12:40Z", "2026-12-15T06:12:40+07:00"]) {
+    assert.equal(formatOfferRemainingVi(deadline, now), "Còn 11 giờ 34 phút để phản hồi lời mời")
+    assert.equal(formatOfferDeadlineVi(deadline), "06:12 · 15/12/2026")
+    assert.equal(formatOfferDeadlineVi(deadline, true), "06:12:40 · 15/12/2026")
+    const offer = { effectiveDeadlineUtc: deadline, serverTimeUtc: "2026-12-14T23:12:39",
+      canConfirm: true, canDecline: true, isExpired: false }
+    assert.equal(evaluateLiveOfferWindow(offer, now, now).canConfirm, true)
+    assert.equal(evaluateLiveOfferWindow(offer, now, now + 1000).isExpired, true)
+  }
+  assert.equal(formatOfferRemainingVi("2026-12-14T12:38:40Z", now), "Còn 1 giờ 0 phút để phản hồi lời mời")
+  assert.equal(formatOfferRemainingVi("2026-12-14T11:38:42Z", now), "Còn dưới 1 phút để phản hồi lời mời")
+  assert.equal(formatOfferRemainingVi("invalid", now), null)
+  assert.equal(formatOfferRemainingVi(null, now), null)
+  assert.equal(formatOfferRemainingVi("2026-12-14T23:12:40Z", Date.parse("2026-12-14T23:12:40Z")), "Lời mời đã hết hạn phản hồi")
+})

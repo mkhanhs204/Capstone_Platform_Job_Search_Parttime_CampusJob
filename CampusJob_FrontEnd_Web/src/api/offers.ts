@@ -1,5 +1,6 @@
 import { normalizeWork, type ApplicationWork } from './applicationWork'
 import axios from "axios"
+import { parseUtcDate } from "./users"
 import { apiClient } from "./client"
 import {
   type ApplicationStatus,
@@ -8,6 +9,20 @@ import {
   mapApplicationStatusToQueryParam,
   normalizeApplicationStatus,
 } from "./applications"
+
+export function formatOfferDeadlineVi(iso?: string | null, includeSeconds = false): string {
+  const date = parseUtcDate(iso)
+  if (!date) return "—"
+  const timeZone = "Asia/Ho_Chi_Minh"
+  const clock = date.toLocaleTimeString("vi-VN", {
+    timeZone, hourCycle: "h23", hour: "2-digit", minute: "2-digit",
+    second: includeSeconds ? "2-digit" : undefined,
+  })
+  const day = date.toLocaleDateString("vi-VN", {
+    timeZone, day: "2-digit", month: "2-digit", year: "numeric",
+  })
+  return `${clock} · ${day}`
+}
 
 export type OfferInboxFilterStatus =
   | ""
@@ -261,7 +276,7 @@ export function computeEffectiveOfferServerNowMs(
 ): number {
   const elapsedMs = Math.max(0, currentClientMs - loadedAtClientMs)
   if (!serverTimeUtc) return currentClientMs
-  const baseServerMs = new Date(serverTimeUtc).getTime()
+  const baseServerMs = parseUtcDate(serverTimeUtc)?.getTime() ?? NaN
   if (Number.isNaN(baseServerMs)) return currentClientMs
   return baseServerMs + elapsedMs
 }
@@ -296,9 +311,7 @@ export function evaluateLiveOfferWindow(
     loadedAtClientMs,
     currentClientMs,
   )
-  const deadlineMs = detail.effectiveDeadlineUtc
-    ? new Date(detail.effectiveDeadlineUtc).getTime()
-    : NaN
+  const deadlineMs = parseUtcDate(detail.effectiveDeadlineUtc)?.getTime() ?? NaN
   const reachedDeadline = !Number.isNaN(deadlineMs) && serverNowMs >= deadlineMs
   const isExpired = Boolean(detail.isExpired) || reachedDeadline
   return {

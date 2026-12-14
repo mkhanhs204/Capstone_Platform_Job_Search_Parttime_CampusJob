@@ -11,7 +11,9 @@ import {
   applicationsApi,
   canViewRecruiterContact,
   canWithdrawApplication,
+  formatOfferDeadlineVi,
   formatOfferRemainingVi,
+  parseUtcDate,
   formatShiftSalaryVi,
   formatShiftWindowVi,
   formatStatusReasonVi,
@@ -972,7 +974,7 @@ export default function Applications({
                         {offerCountdown && (
                           <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-butter px-4 py-2.5 text-xs font-semibold text-[#8a6a00]">
                             <span>
-                              ⏳ {offerCountdown} (Hạn phản hồi: {formatUtcDateTimeVi(item.offerExpiresAtUtc)})
+                              ⏳ {offerCountdown} (Hạn phản hồi: {formatOfferDeadlineVi(item.offerExpiresAtUtc)})
                             </span>
                             <button
                               type="button"
@@ -1131,9 +1133,7 @@ export default function Applications({
               <ul className="space-y-4">
                 {offerItems.map((offer) => {
                   const meta = APPLICATION_STATUS_META[offer.status]
-                  const offerDeadlineMs = offer.effectiveDeadlineUtc
-                    ? new Date(offer.effectiveDeadlineUtc).getTime()
-                    : NaN
+                  const offerDeadlineMs = parseUtcDate(offer.effectiveDeadlineUtc)?.getTime() ?? NaN
                   const isCardOfferExpired =
                     offer.isExpired ||
                     (!Number.isNaN(offerDeadlineMs) && nowTickMs >= offerDeadlineMs)
@@ -1232,7 +1232,7 @@ export default function Applications({
                               {isCardOfferExpired
                                 ? "Lời mời đã quá thời hạn phản hồi"
                                 : deadlineText}{" "}
-                              (Hạn hiệu lực: {formatUtcDateTimeVi(offer.effectiveDeadlineUtc)})
+                              (Hạn hiệu lực: {formatOfferDeadlineVi(offer.effectiveDeadlineUtc)})
                             </p>
                           )}
 
@@ -1648,7 +1648,7 @@ export default function Applications({
                   <div>
                     <p>{formatOfferRemainingVi(detail.offerExpiresAtUtc, nowTickMs)}</p>
                     <p className="mt-0.5 font-normal">
-                      Hạn chót phản hồi: {formatUtcDateTimeVi(detail.offerExpiresAtUtc)}
+                      Hạn chót phản hồi: {formatOfferDeadlineVi(detail.offerExpiresAtUtc)}
                     </p>
                   </div>
                   <Button
@@ -1968,7 +1968,7 @@ export default function Applications({
                     </p>
                   )}
                   <p className={offerDetail.status === "OFFERED" ? "mt-0.5 font-normal" : ""}>
-                    Hạn chót hiệu lực: {formatUtcDateTimeVi(offerDetail.effectiveDeadlineUtc)}
+                    Hạn chót hiệu lực: {formatOfferDeadlineVi(offerDetail.effectiveDeadlineUtc)}
                   </p>
                 </div>
               ) : null}

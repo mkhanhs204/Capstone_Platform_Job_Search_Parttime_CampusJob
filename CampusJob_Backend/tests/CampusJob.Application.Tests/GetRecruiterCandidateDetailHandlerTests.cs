@@ -237,6 +237,24 @@ public class GetRecruiterCandidateDetailHandlerTests
     }
 
     [Fact]
+    public async Task CandidateOfferTimes_RestoreUtcKindWithoutChangingTheStoredClock()
+    {
+        _currentUser.UserId = "recruiter_test_1";
+        _jobRepo.JobToReturn = CreateSampleJob(recruiterId: "recruiter_test_1");
+        var application = CreateSampleApplication(1, 100);
+        var expires = new DateTime(2026, 12, 14, 23, 12, 40, DateTimeKind.Unspecified);
+        application.OfferedAtUtc = expires.AddHours(-12);
+        application.OfferExpiresAtUtc = expires;
+        _appRepo.CandidateDetailToReturn = application;
+
+        var detail = (await CreateHandler().HandleAsync(new GetRecruiterCandidateDetailQuery(100, 1))).Value;
+
+        Assert.Equal(DateTimeKind.Utc, detail.OfferedAtUtc?.Kind);
+        Assert.Equal(DateTimeKind.Utc, detail.OfferExpiresAtUtc?.Kind);
+        Assert.Equal(expires.Ticks, detail.OfferExpiresAtUtc?.Ticks);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldSucceed_WhenRecruiterIdMatchesCaseInsensitively()
     {
         // Arrange

@@ -117,6 +117,25 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task HistoryAndDetail_SerializeMySqlOfferTimesWithUtcSuffix()
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+        var application = await context.Applications.SingleAsync(a => a.Id == 5);
+        application.OfferedAtUtc = new DateTime(2026, 12, 14, 11, 12, 40, DateTimeKind.Unspecified);
+        application.OfferExpiresAtUtc = application.OfferedAtUtc.Value.AddHours(12);
+        await context.SaveChangesAsync();
+
+        Authenticate("seeker-a");
+        using var page = await GetPageAsync();
+        var row = page.RootElement.GetProperty("items").EnumerateArray().Single(a => a.GetProperty("id").GetInt64() == 5);
+        using var detail = JsonDocument.Parse(await _client.GetStringAsync("/api/applications/5"));
+        Assert.Equal("2026-12-14T23:12:40Z", row.GetProperty("offerExpiresAtUtc").GetString());
+        Assert.Equal("2026-12-14T11:12:40Z", detail.RootElement.GetProperty("offeredAtUtc").GetString());
+        Assert.Equal("2026-12-14T23:12:40Z", detail.RootElement.GetProperty("offerExpiresAtUtc").GetString());
+    }
+
+    [Fact]
     public async Task History_UsesTokenOwnerEvenWhenQueryTriesAnotherAccount()
     {
         Authenticate("seeker-a");
@@ -136,7 +155,7 @@ public partial class MyApplicationHistoryTests : IAsyncLifetime
         var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
         var updateProfile = new UpdateMyRecruiterProfileHandler(
             new RecruiterRepository(context), new EfUnitOfWork(context), new TestCurrentUser(true, "recruiter"));
-        var profile = new UpdateMyRecruiterProfileCommand("Company", "Hanoi", null, null);
+        var profile = new UpdateMyRecruiterProfileCommand("Company", "Hanoi", "Campus staffing", null);
         var invalid = await Assert.ThrowsAsync<ValidationException>(() => updateProfile.HandleAsync(
             profile with { ContactPhone = "---", ContactEmail = "invalid" }));
         Assert.Contains(nameof(profile.ContactPhone), invalid.Errors.Keys);
