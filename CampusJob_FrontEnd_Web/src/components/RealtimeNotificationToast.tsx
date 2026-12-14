@@ -2,7 +2,8 @@ import { useEffect, useState } from "react"
 import { formatUtcDateTimeVi } from "../api"
 import { onRealtimeNotification, type RealtimeNotificationEvent } from "../services/realtimeNotifications"
 import { navigate } from "../routing"
-import { ractions, useStore } from "../store"
+import { actions, ractions, useStore } from "../store"
+import { notificationTarget } from "../utils/notificationTarget"
 
 export function RealtimeNotificationToast() {
   const { user } = useStore()
@@ -42,30 +43,11 @@ export function RealtimeNotificationToast() {
 
   if (!currentToast || currentToast.ownerId !== user?.id) return null
 
-  const resolveToastTarget = (event: RealtimeNotificationEvent): string => {
-    const p = event.payload
-    if (p && typeof p === "object") {
-      if (typeof p.targetUrl === "string" && p.targetUrl.trim()) return p.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
-      if (typeof p.url === "string" && p.url.trim()) return p.url.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
-      if (p.alertMode === "digest" && p.minScore != null) {
-        const ids = Array.isArray(p.jobIds) ? p.jobIds.join(",") : ""
-        return `/jobs?tab=matching&minScore=${p.minScore}${ids ? `&alertJobs=${ids}` : ""}`
-      }
-      if (p.jobId != null) {
-        if (user?.role === "recruiter" && event.notificationType === "JOB_MODERATION") {
-          const decision = String(p.decision ?? p.status ?? "").toUpperCase()
-          return decision === "CHANGES_REQUESTED"
-            ? `/r/edit/${p.jobId}`
-            : `/r/job/${p.jobId}`
-        }
-        return `/job/${p.jobId}`
-      }
-    }
-    return "/notifications"
-  }
-
   const handleOpenNotifications = () => {
-    const target = resolveToastTarget(currentToast)
+    const target = notificationTarget(user?.role, currentToast.notificationType, currentToast.payload)
+      ?? (user?.role === "manager" ? "/manager/notifications" : user?.role === "admin" ? "/admin/notifications" : "/notifications")
+    const id = Number(currentToast.id)
+    if (Number.isSafeInteger(id) && id > 0) void actions.read(id)
     setVisible(false)
     setCurrentToast(null)
     navigate(target)

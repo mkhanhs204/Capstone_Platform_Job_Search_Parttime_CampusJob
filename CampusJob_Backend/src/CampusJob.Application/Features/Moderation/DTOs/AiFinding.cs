@@ -6,5 +6,9 @@ using System.Threading.Tasks;
 
 namespace CampusJob.Application.Features.Moderation.DTOs
 {
-    public sealed record AiFinding(string Category, decimal Confidence, string Evidence);
+    public sealed record AiFinding(string Category, decimal Confidence, string Evidence)
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool IsTechnicalFallback { get; init; }
+    }
 }

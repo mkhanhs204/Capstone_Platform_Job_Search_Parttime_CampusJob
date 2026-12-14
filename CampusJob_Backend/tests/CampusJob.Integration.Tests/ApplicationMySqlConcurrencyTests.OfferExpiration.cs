@@ -86,7 +86,7 @@ public partial class ApplicationMySqlConcurrencyTests
             Assert.False((await worker).Value);
             await using var check = database.Context();
             Assert.Equal(confirm ? ApplicationStatus.Confirmed : ApplicationStatus.Declined, (await check.Applications.FindAsync(id))!.Status);
-            Assert.Equal(1, await check.NotificationOutboxes.CountAsync(item => item.ApplicationId == id));
+            await AssertOfferEventsAsync(check, id, confirm ? "OFFER_CONFIRMED" : "OFFER_DECLINED");
             Assert.False(await check.ApplicationStatusHistories.AnyAsync(item => item.ApplicationId == id && item.NewStatus == "OFFER_EXPIRED"));
         }
     }
@@ -255,7 +255,9 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(2, history.Length);
         Assert.Null(history[1].ActorUserId);
         Assert.Equal("OFFER_EXPIRED", history[1].NewStatus);
-        var outbox = await check.NotificationOutboxes.Where(row => row.ApplicationId == id).ToArrayAsync();
+        await AssertOfferEventsAsync(check, id, "APPLICATION_OFFER_EXPIRED", "APPLICATION_OFFER_EXPIRED");
+        var outbox = await check.NotificationOutboxes.Where(row => row.ApplicationId == id &&
+            row.EventType == "APPLICATION_OFFER_EXPIRED").ToArrayAsync();
         Assert.Equal(2, outbox.Length);
         Assert.Equal(2, outbox.Select(row => row.RecipientUserId).Distinct().Count());
         Assert.All(outbox, row => Assert.Equal(NotificationOutboxDeliveryStatus.Pending, row.DeliveryStatus));

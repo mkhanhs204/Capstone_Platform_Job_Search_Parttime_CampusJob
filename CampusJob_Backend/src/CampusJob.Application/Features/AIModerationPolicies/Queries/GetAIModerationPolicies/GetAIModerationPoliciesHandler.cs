@@ -53,20 +53,7 @@ public class GetAIModerationPoliciesHandler
         _validator.Validate(query);
 
         // 4. Chuyển scope và hành động từ chuỗi sang enum.
-        ModerationRuleRuleScope? scope = null;
-
-        if (!string.IsNullOrWhiteSpace(query.Scope))
-        {
-            scope = query.Scope.Trim().ToUpperInvariant() switch
-            {
-                "JOB" => ModerationRuleRuleScope.Job,
-                "POST" => ModerationRuleRuleScope.Post,
-                "COMMENT" => ModerationRuleRuleScope.Comment,
-                "REVIEW" => ModerationRuleRuleScope.Review,
-                "ALL" => ModerationRuleRuleScope.All,
-                _ => throw new InvalidOperationException("Invalid scope after validation.")
-            };
-        }
+        var scope = AIModerationScope.Parse(query.Scope);
 
         ModerationRuleModerationAction? moderationAction = null;
 

@@ -99,6 +99,29 @@ public class NotificationHandlerTests
             handler.HandleAsync(new GetNotificationsQuery()));
     }
 
+    [Theory]
+    [InlineData("JOB_MOD:91:PENDING:user_1:0123456789abcdef0123456789abcdef", true)]
+    [InlineData("JOB_MOD:91:UPDATED:user_1:0123456789abcdef0123456789abcdef", true)]
+    [InlineData("JOB_MOD:91:PENDING:other:0123456789abcdef0123456789abcdef", false)]
+    [InlineData("malformed", false)]
+    [InlineData(null, false)]
+    public async Task LegacyModerationTargetsUseOnlyStructuredRecipientKeys(string? key, bool recoverable)
+    {
+        var repo = new FakeNotificationRepository();
+        var item = new Notification { Id = 189, UserId = "user_1", NotificationType = "JOB_MODERATION",
+            Title = "Job #999", Content = "Test", SourceEventKey = key, CreatedAtUtc = DateTime.UtcNow };
+        repo.Notifications.Add(item);
+        var handler = new GetNotificationsHandler(repo, new FakeCurrentUser { UserId = "user_1" });
+        var dto = Assert.Single((await handler.HandleAsync(new())).Value.Items);
+        if (recoverable)
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(dto.Payload!);
+            Assert.Equal("/manager/jobs?jobId=91", doc.RootElement.GetProperty("targetUrl").GetString());
+        }
+        else Assert.Null(dto.Payload);
+        Assert.Null(item.Payload);
+    }
+
     [Fact]
     public async Task GetNotifications_ReturnsUserNotificationsOnly()
     {

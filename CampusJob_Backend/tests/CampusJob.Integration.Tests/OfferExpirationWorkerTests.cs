@@ -183,7 +183,7 @@ public class OfferExpirationWorkerTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfrastructure(new ConfigurationBuilder().Build());
+        services.AddInfrastructure(WorkerConfiguration().Build());
         using var provider = services.BuildServiceProvider();
         Assert.Equal(50, provider.GetRequiredService<IOptions<OfferExpirationOptions>>().Value.BatchSize);
         Assert.Equal(TimeSpan.FromSeconds(60), OfferExpirationWorker.ScanInterval);
@@ -199,11 +199,17 @@ public class OfferExpirationWorkerTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        services.AddInfrastructure(WorkerConfiguration().AddInMemoryCollection(new Dictionary<string, string?>
         { ["OfferExpiration:BatchSize"] = size.ToString() }).Build());
         using var provider = services.BuildServiceProvider();
         Assert.Throws<OptionsValidationException>(() => provider.GetRequiredService<IOptions<OfferExpirationOptions>>().Value);
     }
+
+    private static IConfigurationBuilder WorkerConfiguration() =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:MyCnn"] = "Server=localhost;Database=unused;"
+        });
 
     private static JobApplication Item(long id, ApplicationStatus status = ApplicationStatus.Offered)
     {

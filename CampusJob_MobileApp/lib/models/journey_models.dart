@@ -553,6 +553,22 @@ String normalizeDepartTimeToApi(String hhmm) {
   return trimmed;
 }
 
+// Work with calendar dates only. The API expects Vietnam wall time without a zone suffix.
+String nextJourneyDate(String workDate) {
+  final date = DateTime.parse('${workDate}T00:00:00Z');
+  return date.add(const Duration(days: 1)).toIso8601String().split('T').first;
+}
+
+String? resolveJourneyDeadline(String workDate, String departTime, String raw) {
+  final value = raw.trim();
+  if (value.isEmpty) return null;
+  // Preserve an explicit day, including an invalid same-day choice for validation.
+  if (value.contains('T')) return value;
+  final arrival = normalizeDepartTimeToApi(value);
+  final nextDay = arrival.compareTo(normalizeDepartTimeToApi(departTime)) <= 0;
+  return '${nextDay ? nextJourneyDate(workDate) : workDate}T$arrival';
+}
+
 String defaultLocalDateIso() {
   final now = DateTime.now();
   final y = now.year.toString().padLeft(4, '0');

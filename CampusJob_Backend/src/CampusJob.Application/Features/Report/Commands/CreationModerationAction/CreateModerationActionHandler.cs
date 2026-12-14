@@ -181,8 +181,7 @@ namespace CampusJob.Application.Features.Report.Commands.CreationModerationActio
             };
             return ChangeStatus(user.AccountStatus.ToString(), status.ToString(), command.NewStatus, () =>
             {
-                user.AccountStatus = status;
-                user.UpdatedAtUtc = DateTime.UtcNow;
+                user.ChangeAccountStatus(status, DateTime.UtcNow);
             });
         }
 

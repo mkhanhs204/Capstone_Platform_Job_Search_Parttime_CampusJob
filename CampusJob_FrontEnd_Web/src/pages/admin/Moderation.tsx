@@ -6,7 +6,6 @@ import { Button, Field } from "../../components/ui"
 import {
   aiModerationPoliciesApi,
   getErrorMessage,
-  normalizePolicyScope,
   normalizePolicyAction,
   formatUtcDateVi,
   type AIModerationPolicyDto,
@@ -17,11 +16,9 @@ import { adminApi, type ModerationSummary } from "../../api/admin"
 import { aactions } from "../../store"
 
 const scopeBadgeConfig: Record<PolicyScope, { label: string; bg: string; text: string; border: string }> = {
-  ALL: { label: "Tất cả nội dung", bg: "bg-sky", text: "text-brand", border: "border-blue-200/90" },
+  ALL: { label: "Tin tuyển dụng và bài viết", bg: "bg-sky", text: "text-brand", border: "border-blue-200/90" },
   JOB: { label: "Tin tuyển dụng", bg: "bg-[#e0ecff]", text: "text-[#1e40af]", border: "border-blue-200/90" },
   POST: { label: "Bài viết", bg: "bg-mint/75", text: "text-[#12793a]", border: "border-emerald-200/90" },
-  COMMENT: { label: "Bình luận", bg: "bg-butter", text: "text-[#8a6a00]", border: "border-amber-200/90" },
-  REVIEW: { label: "Đánh giá", bg: "bg-lilac", text: "text-[#5b34c9]", border: "border-violet-200/90" },
 }
 
 const actionBadgeConfig: Record<PolicyModerationAction, { label: string; bg: string; text: string; border: string }> = {
@@ -47,7 +44,7 @@ const actionBadgeConfig: Record<PolicyModerationAction, { label: string; bg: str
 
 const actionDescription: Record<PolicyModerationAction, string> = {
   PENDING_REVIEW: "chuyển vào hàng đợi chờ Quản lý duyệt thủ công",
-  FLAG: "tự động gắn cờ cảnh báo tài khoản người đăng (vi phạm quá 5 lần sẽ bị khóa vĩnh viễn)",
+  FLAG: "gửi cảnh cáo cho người đăng và cộng một lần vi phạm vào tài khoản",
   HIDE: "tự động ẩn nội dung khỏi danh sách hiển thị công khai",
 }
 
@@ -73,11 +70,8 @@ export default function Moderation() {
   const scopeFilterOptions: DropdownOption<"" | PolicyScope>[] = useMemo(
     () => [
       { value: "", label: "Mọi phạm vi" },
-      { value: "ALL", label: "Tất cả nội dung" },
-      { value: "JOB", label: "Tin tuyển dụng" },
-      { value: "POST", label: "Bài viết" },
-      { value: "COMMENT", label: "Bình luận" },
-      { value: "REVIEW", label: "Đánh giá" },
+      { value: "JOB", label: scopeBadgeConfig.JOB.label },
+      { value: "POST", label: scopeBadgeConfig.POST.label },
     ],
     [],
   )
@@ -240,7 +234,7 @@ export default function Moderation() {
     <AdminShell
       active="moderation"
       title="Quy tắc AI"
-      intro="Quản lý quy tắc và ngưỡng độ tin cậy AI để tự động sàng lọc nội dung. Tài khoản bị cảnh báo vi phạm quá 5 lần sẽ tự động bị khóa vĩnh viễn."
+      intro="Bài viết và tin tuyển dụng dùng chung số lần cảnh cáo. Sau mỗi 3 ngày không có cảnh cáo mới, số lần cảnh cáo giảm 1. Tài khoản tự động bị khóa khi đủ 5 lần."
     >
       {/* KPI Stats Cards - Pastel Bento đồng bộ Admin & Manager */}
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -495,9 +489,8 @@ export default function Moderation() {
       ) : visibleRows.length > 0 ? (
         <div className="space-y-3.5">
           {visibleRows.map((r) => {
-            const sc = normalizePolicyScope(r.ruleScope)
             const act = normalizePolicyAction(r.moderationAction)
-            const scopeConf = scopeBadgeConfig[sc] || scopeBadgeConfig.ALL
+            const scopeConf = scopeBadgeConfig[r.ruleScope]
             const actionConf = actionBadgeConfig[act] || actionBadgeConfig.PENDING_REVIEW
 
             return (
@@ -758,16 +751,14 @@ export default function Moderation() {
 }
 
 const modalScopeOptions: DropdownOption<PolicyScope>[] = [
-  { value: "ALL", label: "Tất cả nội dung" },
-  { value: "JOB", label: "Tin tuyển dụng" },
-  { value: "POST", label: "Bài viết" },
-  { value: "COMMENT", label: "Bình luận" },
-  { value: "REVIEW", label: "Đánh giá" },
+  { value: "JOB", label: scopeBadgeConfig.JOB.label },
+  { value: "POST", label: scopeBadgeConfig.POST.label },
+  { value: "ALL", label: scopeBadgeConfig.ALL.label },
 ]
 
 const modalActionOptions: DropdownOption<PolicyModerationAction>[] = [
   { value: "PENDING_REVIEW", label: "Chờ Quản lý duyệt thủ công" },
-  { value: "FLAG", label: "Cảnh báo tài khoản người đăng (quá 5 lần khóa vĩnh viễn)" },
+  { value: "FLAG", label: "Cảnh báo tài khoản người đăng (khóa khi đủ 5 lần)" },
   { value: "HIDE", label: "Tự động ẩn nội dung" },
 ]
 
@@ -781,7 +772,7 @@ function PolicyForm({
   onSaved: (isNew: boolean) => Promise<void>
 }) {
   const [ruleName, setRuleName] = useState(policy?.ruleName ?? "")
-  const [scope, setScope] = useState<PolicyScope>(policy ? normalizePolicyScope(policy.ruleScope) : "ALL")
+  const [scope, setScope] = useState<PolicyScope>(policy?.ruleScope ?? "ALL")
   const [threshold, setThreshold] = useState(String(policy?.confidenceThreshold ?? 80))
   const [action, setAction] = useState<PolicyModerationAction>(policy ? normalizePolicyAction(policy.moderationAction) : "PENDING_REVIEW")
   const [active, setActive] = useState(policy?.isActive ?? true)

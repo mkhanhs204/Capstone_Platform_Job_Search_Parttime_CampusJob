@@ -66,11 +66,17 @@ CREATE TABLE users (
 
    email_verified_at DATETIME NULL,
 
+   warning_count INT NOT NULL DEFAULT 0,
+
+   next_warning_decay_at DATETIME(6) NULL,
+
    role_id BIGINT NOT NULL,
 
    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+   KEY idx_users_warning_decay (next_warning_decay_at),
 
    CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT
 
@@ -163,8 +169,6 @@ CREATE TABLE recruiter (
    verified_at DATETIME NULL,
 
    privacy_consent_at DATETIME NULL,
-
-   job_rejection_warning_count INT NOT NULL DEFAULT 0,
 
    UNIQUE KEY uq_recruiter_citizen_id_hash (citizen_id_hash),
 

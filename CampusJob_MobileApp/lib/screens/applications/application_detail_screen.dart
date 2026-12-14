@@ -8,7 +8,10 @@ import '../../providers/application_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/report_dialog.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
+import 'offer_impact_item.dart';
+import 'offer_notice.dart';
 
 class ApplicationDetailScreen extends StatefulWidget {
   final int applicationId;
@@ -21,111 +24,179 @@ class ApplicationDetailScreen extends StatefulWidget {
 }
 
 class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
-  int? _loadedOfferForAppId;
+  bool _initialLoad = true;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
+    _lifecycle = AppLifecycleListener(onResume: () {
       final provider = context.read<ApplicationProvider>();
-      await provider.fetchApplicationDetail(widget.applicationId);
-      if (!mounted) return;
-      final detail = provider.selectedApplication;
-      if (detail != null && detail.status.toUpperCase() == 'OFFERED') {
-        _loadedOfferForAppId = detail.id;
-        await provider.fetchOfferDetail(detail.id);
+      if (provider.selectedApplication?.id == widget.applicationId &&
+          !provider.isSubmitting && !provider.isLoadingApplicationDetail) {
+        _refreshStatus();
       }
+    });
+    _scheduleLoad();
+  }
+
+  Future<void> _refreshStatus() async {
+    final provider = context.read<ApplicationProvider>();
+    await Future.wait([
+      _loadDetail(),
+      provider.refreshApplications(),
+      provider.fetchMyOffers(),
+    ]);
+  }
+
+  void _scheduleLoad() {
+    _initialLoad = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _initialLoad) _loadDetail();
     });
   }
 
-  void _respondOffer(bool accept, OfferDetailDto? offerDetail) {
-    final affected = offerDetail?.affectedApplications ?? const [];
-    final title = accept ? 'Đồng ý nhận việc?' : 'Từ chối lời mời?';
-    final desc = accept
-        ? (affected.isNotEmpty
-            ? 'Xác nhận nhận Offer này sẽ tự động rút/hủy ${affected.length} đơn trùng lịch bên dưới. Bạn chắc chắn muốn tiếp tục?'
-            : 'Bạn xác nhận sẽ tham gia làm việc? Hệ thống sẽ chốt lịch tự động.')
-        : 'Bạn có chắc chắn muốn từ chối Offer này không?';
+  Future<void> _loadDetail() async {
+    _initialLoad = false;
+    final provider = context.read<ApplicationProvider>();
+    final id = widget.applicationId;
+    await provider.fetchApplicationDetail(id);
+    if (!mounted || id != widget.applicationId) return;
+    final detail = provider.selectedApplication;
+    if (detail != null && detail.id == id && detail.status == 'OFFERED') {
+      await provider.fetchOfferDetail(id);
+    }
+  }
 
-    showDialog(
+  @override
+  void didUpdateWidget(covariant ApplicationDetailScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.applicationId != oldWidget.applicationId) _scheduleLoad();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  bool _allowed(OfferDetailDto offer, bool accept) => accept
+      ? offer.canAcceptNow && offer.blockingConfirmedApplications.isEmpty &&
+          offer.impactVersion.trim().isNotEmpty
+      : offer.canDeclineNow;
+
+  Future<void> _respondOffer(bool accept, OfferDetailDto? offerDetail) async {
+    if (offerDetail == null || !_allowed(offerDetail, accept)) return;
+    final provider = context.read<ApplicationProvider>();
+    final affected = offerDetail.affectedApplications;
+    final needsConsent = accept && affected.isNotEmpty;
+    final version = offerDetail.impactVersion;
+    var agreed = false;
+    final approved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(desc),
-            if (accept && affected.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              ...affected.take(4).map(
-                    (c) => Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        '• ${c.jobTitle} (${DateFormatter.formatDate(c.workDate)})',
-                        style: const TextStyle(
-                          fontSize: 12.5,
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
+      builder: (ctx) => ListenableBuilder(
+        listenable: provider,
+        builder: (_, _) {
+          final latest = provider.selectedOfferDetail;
+          if (latest == null || latest.applicationId != widget.applicationId ||
+              !_allowed(latest, accept) || (accept && latest.impactVersion != version)) {
+            return AlertDialog(
+              title: const Text('Lời mời đã thay đổi'),
+              content: Text(latest?.applicationId == widget.applicationId
+                  ? offerNotice(latest!) ?? 'Vui lòng kiểm tra lại thông tin trước khi phản hồi.'
+                  : 'Vui lòng kiểm tra lại thông tin trước khi phản hồi.'),
+              actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Xem lại'))],
+            );
+          }
+          return StatefulBuilder(
+            builder: (ctx, update) => AlertDialog(
+              scrollable: true,
+              title: Text(accept ? 'Đồng ý nhận việc?' : 'Từ chối lời mời?'),
+              content: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (needsConsent) ...[
+                    Text('Nếu nhận việc, hệ thống sẽ tự động rút hoặc hủy ${affected.length} đơn trùng lịch sau đây.'),
+                    for (final item in affected) OfferImpactItem(item),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: agreed,
+                      onChanged: (value) => update(() => agreed = value == true),
+                      title: const Text('Tôi đồng ý rút hoặc hủy các đơn trùng lịch nêu trên.'),
                     ),
-                  ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Xem lại'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: accept ? AppColors.primary : AppColors.error,
+                  ] else
+                    Text(accept
+                        ? 'Bạn xác nhận sẽ tham gia làm việc? Hệ thống sẽ chốt lịch tự động.'
+                        : 'Bạn có chắc chắn muốn từ chối lời mời này không?'),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('Xem lại'),
+                ),
+                ElevatedButton(
+                  onPressed: needsConsent && !agreed
+                      ? null
+                      : () => Navigator.pop(ctx, true),
+                  child: Text(accept ? 'Đồng ý' : 'Từ chối'),
+                ),
+              ],
             ),
-            onPressed: () async {
-              Navigator.pop(ctx);
-              final appProvider = context.read<ApplicationProvider>();
-              final success = await appProvider.respondToOffer(
-                applicationId: widget.applicationId,
-                accept: accept,
-                impactVersionOverride: offerDetail?.impactVersion,
-              );
-              if (!mounted) return;
-              if (success) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(accept
-                        ? 'Đã đồng ý nhận Offer thành công!'
-                        : 'Đã từ chối Offer.'),
-                    backgroundColor:
-                        accept ? AppColors.success : AppColors.warning,
-                  ),
-                );
-              } else {
-                final errorCode = appProvider.lastErrorCode;
-                final errorMsg = appProvider.errorMessage;
-                if (accept && errorCode == 3030) {
-                  await appProvider.fetchOfferDetail(widget.applicationId);
-                  if (!mounted) return;
-                }
-                if (errorMsg != null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(errorMsg),
-                      backgroundColor: AppColors.error,
-                    ),
-                  );
-                }
-              }
-            },
-            child: Text(accept ? 'Đồng ý' : 'Từ chối'),
-          ),
-        ],
+          );
+        },
+      ),
+    );
+    if (!mounted || approved != true || provider.isSubmitting) return;
+    final current = provider.selectedOfferDetail;
+    if (current == null || current.applicationId != widget.applicationId) return;
+    if (!_allowed(current, accept)) {
+      await provider.fetchOfferDetail(widget.applicationId);
+      return;
+    }
+    // Consent applies exclusively to the impact version the user just read.
+    final changed = accept && current.impactVersion != version;
+    final success = !changed && await provider.respondToOffer(
+      applicationId: widget.applicationId,
+      accept: accept,
+      impactVersionOverride: version,
+    );
+    if (!mounted) return;
+    String message;
+    if (success) {
+      message = accept ? 'Đã nhận việc thành công!' : 'Đã từ chối lời mời.';
+    } else if (changed || (accept && provider.lastErrorCode == 3030)) {
+      final refreshed = await provider.fetchOfferDetail(widget.applicationId);
+      if (!mounted) return;
+      message = refreshed == null
+          ? 'Chưa tải được danh sách mới. Vui lòng mở lại chi tiết đơn.'
+          : 'Danh sách trùng lịch đã thay đổi. Vui lòng xem lại trước khi xác nhận.';
+    } else {
+      message = provider.errorMessage ?? 'Chưa thể phản hồi lời mời.';
+      if (provider.lastErrorCode == 3035 || provider.lastErrorCode == 3029) {
+        await _refreshStatus();
+        if (!mounted) return;
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: success
+            ? (accept ? AppColors.success : AppColors.warning)
+            : AppColors.error,
       ),
     );
   }
 
   void _confirmWithdraw() {
+    final provider = context.read<ApplicationProvider>();
+    final original = provider.selectedApplication;
+    if (original == null || original.id != widget.applicationId ||
+        original.status != 'PENDING') {
+      return;
+    }
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -142,9 +213,12 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
             style: ElevatedButton.styleFrom(backgroundColor: AppColors.error),
             onPressed: () async {
               Navigator.pop(ctx);
-              final ok = await context
-                  .read<ApplicationProvider>()
-                  .withdrawApplication(widget.applicationId);
+              if (!mounted || provider.isSubmitting ||
+                  !identical(original, provider.selectedApplication) ||
+                  original.id != widget.applicationId) {
+                return;
+              }
+              final ok = await provider.withdrawApplication(widget.applicationId);
               if (!mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
@@ -191,35 +265,37 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     final appProvider = context.watch<ApplicationProvider>();
     final app = appProvider.selectedApplication;
 
-    if (app != null &&
-        app.status.toUpperCase() == 'OFFERED' &&
-        _loadedOfferForAppId != app.id &&
-        !appProvider.isLoadingOfferDetail) {
-      _loadedOfferForAppId = app.id;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          context.read<ApplicationProvider>().fetchOfferDetail(app.id);
-        }
-      });
-    }
-
-    if (appProvider.isLoading || app == null) {
+    if (_initialLoad || appProvider.isLoadingApplicationDetail) {
       return Scaffold(
         appBar: AppBar(title: const Text('Chi tiết đơn ứng tuyển')),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
+    if (app == null || app.id != widget.applicationId) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Chi tiết đơn ứng tuyển')),
+        body: Center(child: SingleChildScrollView(child: EmptyState(
+          icon: Icons.assignment_late_outlined,
+          title: 'Chưa tải được đơn ứng tuyển',
+          description: appProvider.applicationDetailError ??
+              'Vui lòng tải lại để xem đúng đơn đã chọn.',
+          buttonText: 'Thử lại',
+          onButtonPressed: _loadDetail,
+        ))),
+      );
+    }
 
     final isProject = app.jobType == 3;
     final isRecurring = app.jobType == 2;
-    final offerDetail = appProvider.selectedOfferDetail;
+    final selected = appProvider.selectedOfferDetail;
+    final offerDetail = selected?.applicationId == widget.applicationId
+        ? selected
+        : null;
     final hasBlockingConflict =
         (offerDetail?.blockingConfirmedApplications.isNotEmpty ?? false);
     final canConfirmOffer = offerDetail != null &&
-        !appProvider.isLoadingOfferDetail &&
-        offerDetail.impactVersion.trim().isNotEmpty &&
-        offerDetail.canConfirm &&
-        !hasBlockingConflict;
+        !appProvider.isLoadingOfferDetail && _allowed(offerDetail, true);
+    final notice = offerDetail == null ? null : offerNotice(offerDetail);
 
     return Scaffold(
       appBar: AppBar(
@@ -425,13 +501,17 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        Text(
-                          offerDetail?.effectiveDeadlineUtc != null
-                              ? 'Hạn phản hồi: ${DateFormatter.formatDateTime(offerDetail!.effectiveDeadlineUtc)}'
-                              : 'Nhà tuyển dụng đã chấp thuận đơn của bạn. Vui lòng phản hồi trước khi Offer hết hạn.',
-                          style: const TextStyle(color: AppColors.textSecondary),
-                        ),
-                        if (hasBlockingConflict) ...[
+                        if (offerDetail == null && !appProvider.isLoadingOfferDetail)
+                          TextButton(
+                            onPressed: () => appProvider.fetchOfferDetail(app.id),
+                            child: const Text('Chưa tải được lời mời. Thử lại'),
+                          ),
+                        if (notice != null)
+                          Text(notice, style: const TextStyle(color: AppColors.navy, fontWeight: FontWeight.w600)),
+                        if (offerDetail?.effectiveDeadlineUtc != null && (notice == null || canConfirmOffer))
+                          Text('Hạn phản hồi: ${offerTime(offerDetail!.effectiveDeadlineUtc)}',
+                              style: const TextStyle(color: AppColors.textSecondary)),
+                        if (hasBlockingConflict && offerDetail?.canDeclineNow == true) ...[
                           const SizedBox(height: 12),
                           Container(
                             padding: const EdgeInsets.all(12),
@@ -464,7 +544,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                               ],
                             ),
                           ),
-                        ] else if (offerDetail != null &&
+                        ] else if (canConfirmOffer &&
                             offerDetail.affectedApplications.isNotEmpty) ...[
                           const SizedBox(height: 12),
                           Container(
@@ -477,7 +557,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Lưu ý: Khi xác nhận nhận Offer, ${offerDetail.affectedApplications.length} đơn trùng lịch dưới đây sẽ tự động được rút/hủy:',
+                                  'Nếu nhận việc, hệ thống sẽ tự động rút hoặc hủy ${offerDetail.affectedApplications.length} đơn trùng lịch sau đây.',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w700,
@@ -485,15 +565,8 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                ...offerDetail.affectedApplications.map(
-                                  (a) => Text(
-                                    '• ${a.jobTitle} (${DateFormatter.formatDate(a.workDate)})',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.textSecondary,
-                                    ),
-                                  ),
-                                ),
+                                for (final item in offerDetail.affectedApplications)
+                                  OfferImpactItem(item),
                               ],
                             ),
                           ),
@@ -507,7 +580,8 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                                   foregroundColor: AppColors.error,
                                   side: const BorderSide(color: AppColors.error),
                                 ),
-                                onPressed: appProvider.isSubmitting
+                                onPressed: appProvider.isSubmitting ||
+                                        offerDetail?.canDeclineNow != true
                                     ? null
                                     : () => _respondOffer(false, offerDetail),
                                 child: const Text('Từ chối'),

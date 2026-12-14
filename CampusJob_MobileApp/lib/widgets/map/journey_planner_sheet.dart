@@ -86,7 +86,8 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
           final origin = p.journeyOrigin;
           final afterShift = p.journeyAfterShift;
           final counts = p.journeyVerdictCounts;
-          final ready = afterShift == null || afterShift.destination != null;
+          final ready = afterShift == null ||
+              (afterShift.destination != null && p.journeyDeadlineError == null);
 
           final matchedCampus = origin != null
               ? p.campuses
@@ -183,6 +184,7 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                           ),
                           const SizedBox(height: 8),
                           DropdownButtonFormField<String>(
+                            isExpanded: true,
                             initialValue: matchedCampus?.code ?? '__custom__',
                             decoration: _boxDeco(),
                             items: [
@@ -401,12 +403,14 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                     color: AppColors.primary,
                                   ),
                                   const SizedBox(width: 4),
-                                  Text(
-                                    'Tùy chọn nâng cao (dự phòng ${p.journeyBufferMinutes}p · chặng sau ca)',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppColors.primary,
+                                  Expanded(
+                                    child: Text(
+                                      'Tùy chọn nâng cao (dự phòng ${p.journeyBufferMinutes}p · chặng sau ca)',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primary,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -516,57 +520,7 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                       ),
                                     ),
                                     const SizedBox(height: 8),
-                                    InkWell(
-                                      onTap: () => _pickTime(
-                                        context,
-                                        currentHHmm: afterShift
-                                                .mustArriveByAt.isNotEmpty
-                                            ? afterShift.mustArriveByAt
-                                            : '22:00',
-                                        onPicked: (hhmm) =>
-                                            p.updateJourneyAfterShift(
-                                          afterShift.copyWith(
-                                            mustArriveByAt: hhmm,
-                                          ),
-                                        ),
-                                      ),
-                                      child: InputDecorator(
-                                        decoration: _boxDeco(
-                                          label:
-                                              'Phải tới điểm B trước (tùy chọn)',
-                                        ),
-                                        child: Row(
-                                          mainAxisAlignment:
-                                              MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Text(
-                                              afterShift
-                                                      .mustArriveByAt.isNotEmpty
-                                                  ? afterShift.mustArriveByAt
-                                                  : 'Không đặt giới hạn',
-                                              style: const TextStyle(
-                                                fontSize: 12.5,
-                                                fontWeight: FontWeight.w600,
-                                              ),
-                                            ),
-                                            if (afterShift
-                                                .mustArriveByAt.isNotEmpty)
-                                              GestureDetector(
-                                                onTap: () =>
-                                                    p.updateJourneyAfterShift(
-                                                  afterShift.copyWith(
-                                                    mustArriveByAt: '',
-                                                  ),
-                                                ),
-                                                child: const Icon(
-                                                  Icons.close_rounded,
-                                                  size: 16,
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
+                                    _arrivalDeadline(p, afterShift),
                                   ],
                                 ],
                               ),
@@ -744,6 +698,67 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
           );
         },
       ),
+    );
+  }
+
+  Widget _arrivalDeadline(JobMapDiscoveryProvider p, JourneyAfterShiftDraft draft) {
+    final deadline = p.journeyDeadline;
+    final time = formatLocalTimeHHmm(deadline);
+    final today = p.journeyWorkDate;
+    final tomorrow = nextJourneyDate(today);
+    final toSchool = draft.direction == 'home-to-school';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        InkWell(
+          key: const Key('journey-arrival-time'),
+          onTap: () => _pickTime(
+            context,
+            currentHHmm: deadline == null ? '22:00' : time,
+            onPicked: (hhmm) => p.setJourneyDeadline(hhmm),
+          ),
+          child: InputDecorator(
+            decoration: _boxDeco(
+              label: toSchool
+                  ? 'Cần tới trường trước (tùy chọn)'
+                  : 'Cần về nhà trước (tùy chọn)',
+            ).copyWith(errorText: p.journeyDeadlineError, errorMaxLines: 3),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    deadline == null
+                        ? 'Không đặt giới hạn'
+                        : '$time · ${deadline.split('T').first.split('-').reversed.join('/')}',
+                    style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                if (deadline != null)
+                  IconButton(
+                    tooltip: 'Xóa hạn đến',
+                    onPressed: () => p.setJourneyDeadline(''),
+                    icon: const Icon(Icons.close_rounded, size: 18),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        if (deadline != null)
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final day in [today, tomorrow])
+                ChoiceChip(
+                  label: Text(
+                    '${day == today ? "Cùng ngày" : "Hôm sau"} · ${formatShortDateDdMm(day)}',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                  selected: deadline.startsWith('${day}T'),
+                  onSelected: (_) => p.setJourneyDeadline(time, date: day),
+                ),
+            ],
+          ),
+      ],
     );
   }
 

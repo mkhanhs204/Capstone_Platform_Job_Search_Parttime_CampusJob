@@ -661,7 +661,15 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
     return "createdAt"
   }, [sort, activeTab])
 
-  const handleMapDiscoverySnapshot = (res: SearchJobDiscoveryResponse) => {
+  const handleMapDiscoverySnapshot = (res: SearchJobDiscoveryResponse | null) => {
+    if (!res) {
+      setJobItems([])
+      setTotalCount(0)
+      setTotalPages(1)
+      setMapAppliedScopeLabel("Cần phóng to bản đồ")
+      setLoading(false)
+      return
+    }
     const nextTotalPages = Math.max(1, res.listPage.totalPages || Math.ceil(res.listPage.totalCount / PER))
     setTotalCount(res.listPage.totalCount)
     setTotalPages(nextTotalPages)
@@ -2295,7 +2303,7 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                       onDiscoverySnapshot={handleMapDiscoverySnapshot}
                       onJourneyEvaluationChange={setJourneyEvaluation}
                       onAdminAreaSelect={(sel: AdminAreaSelectionChange) => {
-                        setProvinceCode(sel.provinceCode || "01")
+                        setProvinceCode(sel.provinceCode === "all" ? "" : sel.provinceCode)
                         if (sel.legacyDistrictCode) {
                           setLegacyDistrictCode(sel.legacyDistrictCode)
                           setLegacyDistrictName(sel.legacyDistrictName || "")

@@ -43,7 +43,7 @@ public class ModerationNotificationService : IModerationNotificationService
         return text;
     }
 
-    private static async Task SendRealtimeSafelyAsync(
+    internal static async Task SendRealtimeSafelyAsync(
         IRealtimeNotifier? notifier,
         string userId,
         Notification notification,
@@ -111,10 +111,13 @@ public class ModerationNotificationService : IModerationNotificationService
                 ? $"Hệ thống AI (Gemini) tạm thời gặp sự cố khi quét tin \"{cleanTitle}\". Tin đã được chuyển vào hàng chờ để Quản lý kiểm duyệt thủ công."
                 : $"Nhà tuyển dụng vừa gửi tin \"{cleanTitle}\". Vui lòng kiểm tra và phê duyệt nội dung.";
 
+            var payload = new { jobId, target = "job", status = "PENDING", targetUrl = $"/manager/jobs?jobId={jobId}" };
+            var payloadJson = JsonSerializer.Serialize(payload);
             var notifications = managerIds.Select(uid => new Notification
             {
                 UserId = uid,
                 NotificationType = "JOB_MODERATION",
+                Payload = payloadJson,
                 Title = title,
                 Content = content,
                 IsRead = false,
@@ -132,7 +135,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             foreach (var n in notifications)
             {
-                await SendRealtimeSafelyAsync(notifier, n.UserId, n, new { jobId, target = "job", status = "PENDING" }, _logger, cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, payload, _logger, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -205,10 +208,13 @@ public class ModerationNotificationService : IModerationNotificationService
                 statusStr = "PENDING";
             }
 
+            var payload = new { jobId, target = "job", status = statusStr, aiStatus = aiStatus.ToString(), managerStatus = managerStatus.ToString(), targetUrl = $"/manager/jobs?jobId={jobId}" };
+            var payloadJson = JsonSerializer.Serialize(payload);
             var notifications = managerIds.Select(uid => new Notification
             {
                 UserId = uid,
                 NotificationType = "JOB_MODERATION",
+                Payload = payloadJson,
                 Title = title,
                 Content = content,
                 IsRead = false,
@@ -226,7 +232,7 @@ public class ModerationNotificationService : IModerationNotificationService
 
             foreach (var n in notifications)
             {
-                await SendRealtimeSafelyAsync(notifier, n.UserId, n, new { jobId, target = "job", status = statusStr, aiStatus = aiStatus.ToString(), managerStatus = managerStatus.ToString() }, _logger, cancellationToken);
+                await SendRealtimeSafelyAsync(notifier, n.UserId, n, payload, _logger, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -573,7 +579,7 @@ public class ModerationNotificationService : IModerationNotificationService
                     else
                     {
                         var remaining = Math.Max(0, maxWarnings - warningCount);
-                        parts.Add($"Hệ thống ghi nhận cảnh cáo lần {warningCount}/{maxWarnings} (còn {remaining} lần; đạt {maxWarnings} lần tài khoản sẽ bị tự động khóa).");
+                        parts.Add($"Đây là cảnh cáo lần {warningCount}/{maxWarnings}. Sau mỗi 3 ngày không có cảnh cáo mới, số lần cảnh cáo giảm 1. Tài khoản sẽ bị khóa nếu nhận thêm {remaining} cảnh cáo trước khi được giảm.");
                     }
 
                     content = string.Join(" ", parts);
@@ -582,6 +588,8 @@ public class ModerationNotificationService : IModerationNotificationService
                 {
                     title = "Tin tuyển dụng bị từ chối kiểm duyệt";
                     content = $"Tin tuyển dụng \"{jobTitle}\" của bạn đã bị từ chối kiểm duyệt. Lý do: {reasonText}";
+                    if (details?.QuotaRefunded == true)
+                        content += $" Hệ thống đã hoàn lại 1 lượt đăng {quotaLabel}.";
                 }
             }
             else if (dec == "CHANGES_REQUESTED" || dec == "CHANGES")

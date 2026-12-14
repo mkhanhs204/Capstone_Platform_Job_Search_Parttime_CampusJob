@@ -38,15 +38,18 @@ public sealed class CompleteNotificationOutboxHandler(INotificationOutboxReposit
             }
             else
             {
-                var safeCode = command.Outcome == NotificationDispatchOutcome.TimedOut
-                    ? "DELIVERY_TIMEOUT"
-                    : command.Outcome == NotificationDispatchOutcome.EmailTransientFailure
-                        ? "EMAIL_DELIVERY_FAILED"
-                        : command.Outcome == NotificationDispatchOutcome.PushTransientFailure
-                            ? "PUSH_DELIVERY_FAILED"
-                            : "REALTIME_DELIVERY_FAILED";
+                var safeCode = command.Outcome switch
+                {
+                    NotificationDispatchOutcome.PushNotConfigured => "PUSH_NOT_CONFIGURED",
+                    NotificationDispatchOutcome.TimedOut => "DELIVERY_TIMEOUT",
+                    NotificationDispatchOutcome.EmailTransientFailure => "EMAIL_DELIVERY_FAILED",
+                    NotificationDispatchOutcome.PushTransientFailure => "PUSH_DELIVERY_FAILED",
+                    _ => "REALTIME_DELIVERY_FAILED"
+                };
                 NotificationDispatchPolicy.Fail(row, now, safeCode,
-                    command.Outcome is NotificationDispatchOutcome.TransientFailure or NotificationDispatchOutcome.TimedOut or NotificationDispatchOutcome.EmailTransientFailure or NotificationDispatchOutcome.PushTransientFailure, command.MaxAttempts);
+                    command.Outcome is NotificationDispatchOutcome.TransientFailure or NotificationDispatchOutcome.TimedOut
+                        or NotificationDispatchOutcome.EmailTransientFailure or NotificationDispatchOutcome.PushTransientFailure
+                        or NotificationDispatchOutcome.PushNotConfigured, command.MaxAttempts);
             }
             await unitOfWork.CommitTransactionAsync(cancellationToken);
             return Result<bool>.Success(true);

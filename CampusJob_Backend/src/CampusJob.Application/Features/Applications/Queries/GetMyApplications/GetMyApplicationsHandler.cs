@@ -56,7 +56,7 @@ public class GetMyApplicationsHandler
                 job?.Salary,
                 a.Status,
                 a.AppliedAtUtc,
-                a.OfferExpiresAtUtc,
+                ApplicationWorkMapping.AsUtc(a.OfferExpiresAtUtc),
                 recruiter?.LogoUrl ?? recruiter?.User?.AvatarUrl,
                 job?.Address ?? recruiter?.CompanyAddress,
                 ApplicationContactPolicy.GetRecruiterContact(a.Status, recruiter)

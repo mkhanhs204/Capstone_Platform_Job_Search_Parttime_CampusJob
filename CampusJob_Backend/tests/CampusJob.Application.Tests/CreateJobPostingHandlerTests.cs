@@ -743,6 +743,10 @@ public class CreateJobPostingHandlerTests
     [InlineData(ModerationRuleRuleScope.Post, true, 75, ModerationRuleModerationAction.Hide, false)]
     [InlineData(ModerationRuleRuleScope.Job, true, 76, ModerationRuleModerationAction.Hide, false)]
     [InlineData(ModerationRuleRuleScope.Job, true, 75, ModerationRuleModerationAction.Flag, false)]
+    [InlineData(ModerationRuleRuleScope.All, true, 75, ModerationRuleModerationAction.Flag, false)]
+    [InlineData(ModerationRuleRuleScope.Job, false, 75, ModerationRuleModerationAction.Flag, false)]
+    [InlineData(ModerationRuleRuleScope.Job, true, 76, ModerationRuleModerationAction.Flag, false)]
+    [InlineData(ModerationRuleRuleScope.Post, true, 75, ModerationRuleModerationAction.Flag, false)]
     [InlineData(ModerationRuleRuleScope.Job, true, 75, ModerationRuleModerationAction.PendingReview, false)]
     public async Task Publish_AppliesMatchingHidePoliciesAndSavesRuleEvidence(
         ModerationRuleRuleScope scope, bool enabled, int threshold,
@@ -764,6 +768,8 @@ public class CreateJobPostingHandlerTests
         var matched = stored.RootElement.GetProperty("matchedRules");
         var matches = enabled && (scope is ModerationRuleRuleScope.Job or ModerationRuleRuleScope.All) && threshold <= 75;
         Assert.Equal(matches ? 1 : 0, matched.GetArrayLength());
+        Assert.Equal(matches && action == ModerationRuleModerationAction.Flag,
+            job.DomainEvents.OfType<CampusJob.Domain.Events.AiModerationWarning>().Any());
         if (matches)
             Assert.Equal(91, matched[0].GetProperty("Id").GetInt64());
     }

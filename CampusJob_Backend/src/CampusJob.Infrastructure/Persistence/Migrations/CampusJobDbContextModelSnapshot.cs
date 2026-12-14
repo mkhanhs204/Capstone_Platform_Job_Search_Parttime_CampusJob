@@ -2229,12 +2229,6 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("is_verified");
 
-                    b.Property<int>("JobRejectionWarningCount")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("int")
-                        .HasDefaultValue(0)
-                        .HasColumnName("job_rejection_warning_count");
-
                     b.Property<Point>("Location")
                         .IsRequired()
                         .HasColumnType("point")
@@ -3105,6 +3099,11 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(255)")
                         .HasColumnName("google_subject");
 
+                    b.Property<DateTime?>("NextWarningDecayAtUtc")
+                        .IsConcurrencyToken()
+                        .HasColumnType("datetime(6)")
+                        .HasColumnName("next_warning_decay_at");
+
                     b.Property<string>("PasswordHash")
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)")
@@ -3133,6 +3132,13 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnType("varchar(50)")
                         .HasColumnName("username");
 
+                    b.Property<int>("WarningCount")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0)
+                        .HasColumnName("warning_count");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")
@@ -3140,6 +3146,9 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("GoogleSubject")
                         .IsUnique();
+
+                    b.HasIndex("NextWarningDecayAtUtc")
+                        .HasDatabaseName("idx_users_warning_decay");
 
                     b.HasIndex("RoleId");
 

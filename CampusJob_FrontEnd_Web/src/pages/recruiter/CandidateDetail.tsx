@@ -6,6 +6,7 @@ import { formatAiMatchPercentage, useAutoDismiss } from "../../utils/recruiterHe
 import { Card, Modal, SafeAvatar, areaCls, initials } from "../../components/seeker"
 import { Button } from "../../components/ui"
 import ReportIncidentModal from "../../components/ReportIncidentModal"
+import { formatOfferDeadlineVi } from "../../api/offers"
 import { useCandidateCvAccess } from "./useCandidateCvAccess"
 import WorkExperienceDetails from "../../components/WorkExperienceDetails"
 import {
@@ -85,16 +86,7 @@ function formatHistoryDetails(details?: string | null, reasonCode?: string | nul
   if (text.startsWith("Job offer issued. Expires at")) {
     const timeMatch = text.match(/Expires at\s+([^\s]+)/i)
     if (timeMatch && timeMatch[1]) {
-      const dt = new Date(timeMatch[1])
-      const timeStr = !isNaN(dt.getTime())
-        ? dt.toLocaleString("vi-VN", {
-            day: "2-digit",
-            month: "2-digit",
-            year: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          })
-        : timeMatch[1]
+      const timeStr = formatOfferDeadlineVi(timeMatch[1])
       return `Đã gửi lời mời nhận việc. Hạn phản hồi: ${timeStr}.`
     }
     return "Đã gửi lời mời nhận việc cho ứng viên."
@@ -1666,7 +1658,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                   {detail.offerExpiresAtUtc && (
                     <span className="block mt-1">
                       Hạn phản hồi:{" "}
-                      <b>{new Date(detail.offerExpiresAtUtc).toLocaleString("vi-VN")}</b>
+                      <b>{formatOfferDeadlineVi(detail.offerExpiresAtUtc, true)}</b>
                     </span>
                   )}
                 </div>

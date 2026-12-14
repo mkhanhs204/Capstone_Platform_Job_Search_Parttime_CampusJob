@@ -51,7 +51,10 @@ public partial class ApplicationMySqlConcurrencyTests
         var stored=(await check.Applications.FindAsync(id))!;
         Assert.Equal(status,stored.Status);Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
         Assert.Equal(flow=="withdraw"?2:3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(flow=="expire"?2:1,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        if (flow == "expire")
+            await AssertOfferEventsAsync(check, id, "APPLICATION_OFFER_EXPIRED", "APPLICATION_OFFER_EXPIRED");
+        else
+            await AssertOfferEventsAsync(check, id, flow == "withdraw" ? "APPLICATION_WITHDRAWN" : "OFFER_DECLINED");
     }
 
     [ApplicationMySqlTheory]
@@ -95,7 +98,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(1,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        await AssertOfferEventsAsync(check, id, "OFFER_CONFIRMED");
     }
 
     [ApplicationMySqlTheory]
@@ -320,7 +323,7 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(ApplicationStatus.Confirmed,stored.Status);
         Assert.Equal(a.OriginalCv,stored.CvSnapshotUrl);
         Assert.Equal(3,await check.ApplicationStatusHistories.CountAsync(h=>h.ApplicationId==id));
-        Assert.Equal(2,await check.NotificationOutboxes.CountAsync(n=>n.ApplicationId==id));
+        await AssertOfferEventsAsync(check, id, "APPLICATION_OFFERED", "OFFER_CONFIRMED");
     }
 
 

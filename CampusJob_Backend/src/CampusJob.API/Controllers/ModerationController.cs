@@ -128,7 +128,8 @@ public class ModerationController : ControllerBase
         [FromQuery] string? status,
         [FromQuery] string? search,
         [FromQuery] int limit = 50,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        [FromQuery] long? jobId = null)
     {
         var nonDraftJobs = _context.Jobs.Where(j => j.Status != JobStatus.Draft);
 
@@ -148,6 +149,7 @@ public class ModerationController : ControllerBase
         var allCount = await nonDraftJobs.CountAsync(cancellationToken);
 
         IQueryable<Job> query = baseQuery;
+        if (jobId.HasValue) query = query.Where(j => j.Id == jobId.Value);
 
         // Lọc theo trạng thái kiểm duyệt (Mặc định: PENDING nếu truyền PENDING)
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("ALL", StringComparison.OrdinalIgnoreCase))
@@ -340,7 +342,7 @@ public class ModerationController : ControllerBase
                 CreatedAtUtc = j.CreatedAtUtc,
                 ExpiredAtUtc = j.ExpiredAtUtc,
                 ModNote = note,
-                RecruiterWarningCount = j.Recruiter?.JobRejectionWarningCount ?? 0,
+                RecruiterWarningCount = j.Recruiter?.User?.WarningCount ?? 0,
                 MaxJobRejectionWarnings = DecideJobModerationHandler.MaxJobRejectionWarnings,
                 QuotaRefunded = refundedJobIds.Contains(j.Id),
                 RecruiterAccountStatus = j.Recruiter?.User?.AccountStatus.ToString() ?? string.Empty

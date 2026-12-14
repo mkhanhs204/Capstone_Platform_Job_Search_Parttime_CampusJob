@@ -108,11 +108,12 @@ export default function Notifications() {
                 key={n.id}
                 onClick={() => {
                   if (!n.read) actions.read(n.id)
-                  if (isSeekerReviewNotif) {
+                  if (n.href) navigate(n.href)
+                  else if (isSeekerReviewNotif) {
                     navigate("/me?tab=reviews")
                   }
                 }}
-                className={!n.read || isSeekerReviewNotif ? "cursor-pointer" : ""}
+                className={!n.read || n.href || isSeekerReviewNotif ? "cursor-pointer" : ""}
               >
                 <Card
                   className={`!p-5 transition hover:shadow-sm ${
@@ -149,7 +150,11 @@ export default function Notifications() {
                             href={n.href}
                             onClick={(e) => {
                               e.stopPropagation()
-                              actions.read(n.id)
+                              if (!n.read) void actions.read(n.id)
+                              if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+                                e.preventDefault()
+                                if (n.href) navigate(n.href)
+                              }
                             }}
                             className="font-semibold text-brand hover:underline"
                           >

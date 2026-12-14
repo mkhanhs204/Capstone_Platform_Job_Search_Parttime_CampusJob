@@ -21,7 +21,8 @@ class ProfileProvider extends ChangeNotifier {
   bool _hasMoreReviews = false;
   bool _isLoadingReviews = false;
   bool _isLoadingMoreReviews = false;
-  PublicProfilePreviewDto? _publicPreview;
+  Future<PublicProfilePreviewDto>? _previewRequest;
+  int _profileRequest = 0;
 
   bool _isLoading = false;
   bool _isMutating = false;
@@ -48,7 +49,6 @@ class ProfileProvider extends ChangeNotifier {
   bool get hasMoreReviews => _hasMoreReviews;
   bool get isLoadingReviews => _isLoadingReviews;
   bool get isLoadingMoreReviews => _isLoadingMoreReviews;
-  PublicProfilePreviewDto? get publicPreview => _publicPreview;
   bool get isLoading => _isLoading;
   bool get isMutating => _isMutating;
   String? get errorMessage => _errorMessage;
@@ -64,7 +64,8 @@ class ProfileProvider extends ChangeNotifier {
     _hasMoreReviews = false;
     _isLoadingReviews = false;
     _isLoadingMoreReviews = false;
-    _publicPreview = null;
+    _previewRequest = null;
+    _profileRequest++;
     _isLoading = false;
     _isMutating = false;
     _errorMessage = null;
@@ -73,14 +74,15 @@ class ProfileProvider extends ChangeNotifier {
 
   /// Lấy hồ sơ sinh viên (/api/job-seekers/me/profile)
   Future<void> fetchProfile() async {
-    final epoch = _sessionEpoch;
+    final request = ++_profileRequest;
+    _previewRequest = null;
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
       final response = await _dio.get(ApiEndpoints.profileWorkspace);
-      if (epoch != _sessionEpoch) return;
+      if (request != _profileRequest) return;
       if (response.statusCode == 200 && response.data != null) {
         _profile = JobSeekerProfileDto.fromJson(
           response.data as Map<String, dynamic>,
@@ -88,10 +90,10 @@ class ProfileProvider extends ChangeNotifier {
       }
       await fetchSkillOptions();
     } catch (e) {
-      if (epoch != _sessionEpoch) return;
+      if (request != _profileRequest) return;
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      if (epoch == _sessionEpoch) {
+      if (request == _profileRequest) {
         _isLoading = false;
         notifyListeners();
       }
@@ -133,15 +135,42 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
+  // The API accepts numeric enums; the workspace exposes their display keys.
+  static int? _proficiencyCode(String? value) => switch (value) {
+    null => null,
+    'BEGINNER' => 0,
+    'INTERMEDIATE' => 1,
+    'ADVANCED' => 2,
+    _ => throw ArgumentError.value(value, 'proficiencyLevel'),
+  };
+
+  static int _employmentCode(String value) => switch (value) {
+    'FULL_TIME' => 0,
+    'PART_TIME' => 1,
+    'INTERNSHIP' => 2,
+    'VOLUNTEER' => 3,
+    'OTHER' => 4,
+    _ => throw ArgumentError.value(value, 'employmentType'),
+  };
+
   /// Cập nhật danh sách kỹ năng kèm trình độ (BEGINNER / INTERMEDIATE / ADVANCED)
   Future<bool> updateSkills(List<Map<String, dynamic>> skillsPayload) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
     try {
       await _dio.put(
         ApiEndpoints.profileSkills,
-        data: {'skills': skillsPayload},
+        data: {
+          'skills': [
+            for (final skill in skillsPayload)
+              {
+                'skillId': skill['skillId'],
+                'proficiencyLevel': _proficiencyCode(skill['proficiencyLevel']),
+              },
+          ],
+        },
       );
       await fetchProfile();
       return true;
@@ -298,7 +327,12 @@ class ProfileProvider extends ChangeNotifier {
           data: {
             'skills': skillIds
                 .map(
-                  (id) => {'skillId': id, 'proficiencyLevel': 'INTERMEDIATE'},
+                  (id) => {
+                    'skillId': id,
+                    'proficiencyLevel': _proficiencyCode(_profile?.skills
+                        .where((s) => s.skillId == id)
+                        .firstOrNull?.proficiencyLevel),
+                  },
                 )
                 .toList(),
           },
@@ -457,6 +491,7 @@ class ProfileProvider extends ChangeNotifier {
     String? recurringShift,
     String? description,
   }) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
@@ -466,7 +501,7 @@ class ProfileProvider extends ChangeNotifier {
         data: {
           'role': role.trim(),
           'organization': organization.trim(),
-          'employmentType': employmentType,
+          'employmentType': _employmentCode(employmentType),
           'startDate': startDate,
           'endDate': isCurrent
               ? null
@@ -506,6 +541,7 @@ class ProfileProvider extends ChangeNotifier {
     String? recurringShift,
     String? description,
   }) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
@@ -516,7 +552,7 @@ class ProfileProvider extends ChangeNotifier {
           'version': version,
           'role': role.trim(),
           'organization': organization.trim(),
-          'employmentType': employmentType,
+          'employmentType': _employmentCode(employmentType),
           'startDate': startDate,
           'endDate': isCurrent
               ? null
@@ -548,6 +584,7 @@ class ProfileProvider extends ChangeNotifier {
     required int id,
     required String version,
   }) async {
+    if (_isMutating) return false;
     _isMutating = true;
     _errorMessage = null;
     notifyListeners();
@@ -725,19 +762,25 @@ class ProfileProvider extends ChangeNotifier {
     return false;
   }
 
-  /// Tải bản xem trước hồ sơ
-  Future<void> fetchPublicPreview() async {
-    final epoch = _sessionEpoch;
-    try {
-      final response = await _dio.get(ApiEndpoints.profilePreview);
-      if (epoch != _sessionEpoch) return;
-      if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
-        _publicPreview = PublicProfilePreviewDto.fromJson(
-          response.data as Map<String, dynamic>,
-        );
-        notifyListeners();
-      }
-    } catch (_) {}
+  // Reuse one request per workspace revision. A late response only completes
+  // its own Future and cannot overwrite a newer preview or a different session.
+  void invalidatePreview() {
+    _previewRequest = null;
+    notifyListeners();
+  }
+
+  Future<PublicProfilePreviewDto> fetchPublicPreview() {
+    return _previewRequest ??= _loadPreview();
+  }
+
+  Future<PublicProfilePreviewDto> _loadPreview() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      ApiEndpoints.profilePreview,
+    );
+    if (response.statusCode != 200 || response.data == null) {
+      throw const FormatException('Không tải được bản xem trước.');
+    }
+    return PublicProfilePreviewDto.fromJson(response.data!);
   }
 
   /// Tải các đánh giá từ Nhà tuyển dụng & chỉ số uy tín dành cho sinh viên hiện tại

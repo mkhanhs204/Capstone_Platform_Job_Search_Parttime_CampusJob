@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
+import '../core/network/paged_items.dart';
 import '../models/job_model.dart';
 import '../models/preference_model.dart';
 
@@ -28,6 +29,7 @@ class JobProvider extends ChangeNotifier {
   bool _isLoadingSearch = false;
   bool _isLoadingMore = false;
   bool _isLoadingSaved = false;
+  int _savedRequest = 0;
   bool _isLoadingMatching = false;
   bool _isLoadingDetail = false;
   String? _errorMessage;
@@ -692,25 +694,26 @@ class JobProvider extends ChangeNotifier {
   /// Danh sách công việc đã lưu
   Future<void> fetchSavedJobs() async {
     final epoch = _sessionEpoch;
+    final request = ++_savedRequest;
+    bool current() => epoch == _sessionEpoch && request == _savedRequest;
     _isLoadingSaved = true;
     _savedError = null;
     notifyListeners();
 
     try {
-      final response = await _apiDio.get(
-        ApiEndpoints.savedJobs,
-        queryParameters: {'page': 1, 'pageSize': 50},
-      );
-      if (epoch != _sessionEpoch) return;
-
-      if (response.statusCode == 200 && response.data != null) {
-        final items = (response.data['items'] ?? []) as List<dynamic>;
-        _savedJobs = items.map((e) {
-          final raw = Map<String, dynamic>.from(e as Map<String, dynamic>);
+      // Local search, categories and bookmark flags need all pages.
+      final jobs = await readPagedItems<JobSummaryDto>(
+        dio: _apiDio, path: ApiEndpoints.savedJobs, pageKey: 'page',
+        current: current, id: (job) => job.id,
+        parse: (entry) {
+          final raw = Map<String, dynamic>.from(entry);
           raw['id'] ??= raw['jobId'];
           raw['isSaved'] ??= true;
           return JobSummaryDto.fromJson(raw);
-        }).toList();
+        },
+      );
+      if (current() && jobs != null) {
+        _savedJobs = jobs;
         _savedJobIds
           ..clear()
           ..addAll(_savedJobs.map((j) => j.id));
@@ -725,10 +728,10 @@ class JobProvider extends ChangeNotifier {
         }
       }
     } catch (e) {
-      if (epoch != _sessionEpoch) return;
+      if (!current()) return;
       _savedError = ApiClient.extractErrorMessage(e);
     } finally {
-      if (epoch == _sessionEpoch) {
+      if (current()) {
         _isLoadingSaved = false;
         notifyListeners();
       }

@@ -18,9 +18,8 @@ public sealed class RespondToJobOfferHandlerTests
 
     [Theory]
     [InlineData(JobStatus.Closed)]
-    [InlineData(JobStatus.Expired)]
     [InlineData(JobStatus.Draft)]
-    public async Task ConfirmAsync_WhenJobIsNotOpen_ThrowsJobNoLongerAcceptingOffers(JobStatus jobStatus)
+    public async Task ConfirmAsync_WhenJobIsClosedOrDraft_ThrowsJobNoLongerAcceptingOffers(JobStatus jobStatus)
     {
         var store = new Store(CreateOfferedApplication(jobStatus, isHidden: false));
         var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
@@ -81,19 +80,37 @@ public sealed class RespondToJobOfferHandlerTests
         Assert.Equal(0, store.Commits);
     }
 
-    [Fact]
-    public async Task ConfirmAsync_WhenOpenJobHasExpiredByTimestamp_ThrowsJobNoLongerAcceptingOffers()
+    [Theory]
+    [InlineData(JobStatus.Open, JobType.SpecificShift)]
+    [InlineData(JobStatus.Expired, JobType.SpecificShift)]
+    [InlineData(JobStatus.Open, JobType.RecurringParttime)]
+    [InlineData(JobStatus.Expired, JobType.RecurringParttime)]
+    public async Task ConfirmAsync_WhenShiftJobHasExpiredByRecruitmentDeadline_StillSucceeds(JobStatus jobStatus, JobType type)
     {
-        var offered = CreateOfferedApplication(JobStatus.Open, isHidden: false);
+        var offered = CreateOfferedApplication(jobStatus, isHidden: false);
+        if (type == JobType.RecurringParttime)
+        {
+            offered.Job.JobType = type;
+            offered.JobTimeSlotId = null;
+            offered.JobTimeSlot = null;
+            offered.JobRecurringShiftId = 3;
+            offered.JobRecurringShift = new JobRecurringShift
+            {
+                Id = 3, JobId = offered.JobId, DaysOfWeek = "[1]",
+                StartDate = new(2026, 11, 16), EndDate = new(2026, 12, 14),
+                StartTime = TimeSpan.FromHours(8), EndTime = TimeSpan.FromHours(12), Vacancies = 2
+            };
+        }
         offered.Job.ExpiredAtUtc = NowUtc.AddMinutes(-1);
         var store = new Store(offered);
         var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
 
-        var ex = await Assert.ThrowsAsync<AppException>(() =>
-            store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion));
+        var result = await store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion);
 
-        Assert.Equal(ErrorCode.JobNoLongerAcceptingOffers, ex.ErrorCode);
-        Assert.Equal(0, store.Commits);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Confirmed, store.OfferedApp.Status);
+        Assert.Equal(1, store.Commits);
+        Assert.Equal(0, store.Rollbacks);
     }
 
     [Fact]
@@ -175,6 +192,7 @@ public sealed class RespondToJobOfferHandlerTests
                 [OfferedApp],
                 OfferedApp.JobTimeSlot is null ? [] : [OfferedApp.JobTimeSlot],
                 [OfferedApp],
+                RecurringShifts: OfferedApp.JobRecurringShift is null ? [] : [OfferedApp.JobRecurringShift],
                 Jobs: [OfferedApp.Job]));
 
         public Task UpdateAsync(JobApplication application, CancellationToken cancellationToken = default)

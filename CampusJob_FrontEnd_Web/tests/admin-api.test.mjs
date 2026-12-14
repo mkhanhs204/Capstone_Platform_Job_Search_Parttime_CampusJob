@@ -494,6 +494,10 @@ test("manager login returns to an allowed subpage and rejects unsafe destination
 
 test("AI policy validation rejects missing values, invalid enums and invalid thresholds", () => {
   const form = { ruleName: "Quy tắc AI", ruleScope: "ALL", confidenceThreshold: "80", moderationAction: "PENDING_REVIEW", isActive: true }
+  for (const ruleScope of ["JOB", "POST", "ALL"])
+    assert.deepEqual(validatePolicy({ ...form, ruleScope }), {})
+  for (const ruleScope of ["COMMENT", "REVIEW"])
+    assert.ok(validatePolicy({ ...form, ruleScope }).ruleScope)
   for (const value of ["", " ", "NaN", "Infinity", "-0.01", "100.01", "12.345", "0.29000000000001"])
     assert.ok(validatePolicy({ ...form, confidenceThreshold: value }).confidenceThreshold, value)
   for (const value of ["0", "0.29", "19.99", "100", "80.00"])
@@ -587,6 +591,13 @@ test("user summary uses server totals and only includes managed roles in its act
 test("user summary exposes API failures instead of showing sample data", async () => {
   adapter(config => response(config, { detail: "Admin access required" }, 403))
   await assert.rejects(() => loadUserSummary(), error => error.response.status === 403)
+})
+
+test("AI policy lists never convert legacy comment or review scopes to ALL", async () => {
+  const items = ["COMMENT", "JOB", "REVIEW", "POST", "ALL", "OTHER"].map((ruleScope, id) => ({ id, ruleScope }))
+  adapter(config => response(config, { items }))
+  const result = await aiModerationPoliciesApi.getPolicies()
+  assert.deepEqual(result.items.map(rule => rule.ruleScope), ["JOB", "POST", "ALL"])
 })
 
 test("aiModerationPoliciesApi passes server-side moderationAction and omits blank filters", async () => {
