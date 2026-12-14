@@ -11,6 +11,7 @@ import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/status_badge.dart';
 import '../jobs/saved_jobs_screen.dart';
 import 'application_detail_screen.dart';
+import 'offer_notice.dart';
 
 class MyApplicationsScreen extends StatefulWidget {
   final int initialTabIndex;
@@ -95,7 +96,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     final appProvider = context.watch<ApplicationProvider>();
     final jobProvider = _maybeJobProvider(context);
     final activeOfferCount = appProvider.offers
-        .where((o) => o.status.toUpperCase() == 'OFFERED' && !o.isExpired)
+        .where((o) => o.canAcceptNow || o.canDeclineNow)
         .length;
     final savedCount = jobProvider?.savedJobs.length ?? 0;
 
@@ -319,9 +320,8 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                             itemCount: appProvider.offers.length,
                             itemBuilder: (context, index) {
                               final offer = appProvider.offers[index];
-                              final isActiveOffer =
-                                  offer.status.toUpperCase() == 'OFFERED' &&
-                                      !offer.isExpired;
+                              final isActiveOffer = offer.canAcceptNow || offer.canDeclineNow;
+                              final notice = offerNotice(offer);
                               return Card(
                                 margin: const EdgeInsets.only(bottom: 12),
                                 shape: RoundedRectangleBorder(
@@ -394,12 +394,10 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                                                 ),
                                               ),
                                             ),
-                                            if (offer.effectiveDeadlineUtc !=
-                                                null)
+                                            if (offer.effectiveDeadlineUtc != null &&
+                                                (notice == null || offer.canAcceptNow))
                                               Text(
-                                                offer.isExpired
-                                                    ? 'Đã hết hạn'
-                                                    : 'Hạn: ${DateFormatter.formatDateTime(offer.effectiveDeadlineUtc)}',
+                                                'Hạn: ${offerTime(offer.effectiveDeadlineUtc)}',
                                                 style: TextStyle(
                                                   fontSize: 12,
                                                   fontWeight: FontWeight.w700,
@@ -410,7 +408,15 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                                               ),
                                           ],
                                         ),
-                                        if (offer.hasConfirmedShiftConflict)
+                                        if (notice != null)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 8),
+                                            child: Text(notice, style: const TextStyle(
+                                              color: AppColors.navy, fontWeight: FontWeight.w600,
+                                            )),
+                                          ),
+                                        if (offer.hasConfirmedShiftConflict && offer.canDeclineNow &&
+                                            offer.confirmBlockedReason == null)
                                           Padding(
                                             padding:
                                                 const EdgeInsets.only(top: 8),

@@ -13,6 +13,8 @@ class OfferFixture {
   bool stale;
   bool blocking;
   int revision = 1;
+  int staleCode = 3030;
+  final timing = <String, dynamic>{};
 
   OfferFixture({this.affected = 0, this.stale = false, this.blocking = false}) {
     dio.interceptors.add(
@@ -63,6 +65,7 @@ class OfferFixture {
               ...offer,
               'canConfirm': true,
               'canDecline': true,
+              ...timing,
               'impact': {
                 'impactVersion': 'version-$revision',
                 'affectedApplications': List.generate(affected, conflict),
@@ -85,7 +88,7 @@ class OfferFixture {
                   response: Response(
                     requestOptions: request,
                     statusCode: 409,
-                    data: {'code': 3030, 'message': 'Impact changed'},
+                    data: {'code': staleCode, 'message': 'Offer changed'},
                   ),
                 ),
               );
@@ -127,6 +130,127 @@ void main() {
   final confirm = find.widgetWithText(ElevatedButton, 'Đồng ý');
   final accept = find.text('Đồng ý nhận ca');
   final check = find.byType(CheckboxListTile);
+  testWidgets('A-H9 at recruitment cutoff blocks acceptance, keeps decline', (
+    t,
+  ) async {
+    final f = OfferFixture(affected: 1);
+    f.timing.addAll({
+      'serverTimeUtc': '2026-12-14T11:36:00Z',
+      'recruitmentExpiresAtUtc': '2026-12-14T11:36:00Z',
+      'effectiveDeadlineUtc': '2026-12-14T23:12:40Z',
+    });
+    await f.open(t);
+    expect(find.textContaining('Tin đã hết hạn tuyển'), findsOneWidget);
+    expect(find.textContaining('06:12 · 15/12/2026'), findsOneWidget);
+    expect(find.textContaining('Nếu nhận việc'), findsNothing);
+    expect(
+      t
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Đồng ý nhận ca'),
+          )
+          .onPressed,
+      isNull,
+    );
+    await press(t, find.text('Từ chối'));
+    await press(t, find.descendant(of: dialog, matching: find.text('Từ chối')));
+    expect(f.posts.single.path, ApiEndpoints.declineOffer(118));
+  });
+
+  testWidgets('A-H9 resumed dialog cannot submit after recruitment ends', (
+    t,
+  ) async {
+    final f = OfferFixture();
+    f.timing.addAll({
+      'serverTimeUtc': '2026-12-14T11:35:00Z',
+      'recruitmentExpiresAtUtc': '2026-12-14T11:36:00Z',
+      'effectiveDeadlineUtc': '2026-12-14T23:12:40Z',
+    });
+    await f.open(t);
+    await press(t, accept);
+    expect(confirm, findsOneWidget);
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    f.timing['serverTimeUtc'] = '2026-12-14T11:37:00Z';
+    t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await t.pumpAndSettle();
+    expect(confirm, findsNothing);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.textContaining('Tin đã hết hạn tuyển'),
+      ),
+      findsOneWidget,
+    );
+    await press(t, find.text('Xem lại'));
+    expect(
+      t
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Từ chối'),
+          )
+          .onPressed,
+      isNotNull,
+    );
+    expect(f.posts, isEmpty);
+  });
+
+  testWidgets(
+    'A-H9 3035 refreshes permissions without sending a second confirmation',
+    (t) async {
+      final f = OfferFixture(stale: true)..staleCode = 3035;
+      f.timing.addAll({
+        'serverTimeUtc': '2026-12-14T10:00:00Z',
+        'recruitmentExpiresAtUtc': '2026-12-14T11:36:00Z',
+        'effectiveDeadlineUtc': '2026-12-14T23:12:40Z',
+      });
+      await f.open(t);
+      expect(find.textContaining('18:36 · 14/12/2026'), findsOneWidget);
+      await press(t, accept);
+      f.timing.addAll({
+        'canConfirm': false,
+        'confirmBlockedReason': 'JOB_CLOSED',
+      });
+      await press(t, confirm);
+      expect(find.textContaining('đã đóng tin'), findsOneWidget);
+      expect(f.posts, hasLength(1));
+      expect(
+        t
+            .widget<OutlinedButton>(
+              find.widgetWithText(OutlinedButton, 'Từ chối'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+
+  testWidgets('A-H9 response cutoff takes precedence over an expired posting', (
+    t,
+  ) async {
+    final f = OfferFixture();
+    f.timing.addAll({
+      'serverTimeUtc': '2026-12-14T23:12:40Z',
+      'effectiveDeadlineUtc': '2026-12-14T23:12:40Z',
+      'confirmBlockedReason': 'JOB_EXPIRED',
+    });
+    await f.open(t);
+    expect(find.textContaining('Lời mời đã hết hạn phản hồi'), findsOneWidget);
+    expect(
+      t
+          .widget<OutlinedButton>(
+            find.widgetWithText(OutlinedButton, 'Từ chối'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(
+      t
+          .widget<ElevatedButton>(
+            find.widgetWithText(ElevatedButton, 'Đồng ý nhận ca'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(f.posts, isEmpty);
+  });
   testWidgets(
     'six conflicts: all rows, company, hours, status and consent before POST',
     (t) async {

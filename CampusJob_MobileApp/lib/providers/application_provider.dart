@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
@@ -24,6 +26,28 @@ class ApplicationProvider extends ChangeNotifier {
   String? _errorMessage;
   int? _lastErrorCode;
   int _sessionEpoch = 0;
+  int _detailRequest = 0;
+  Timer? _offerBoundary;
+
+  // Wake the UI only at the next change of eligibility, without polling.
+  void _scheduleOfferBoundary() {
+    _offerBoundary?.cancel();
+    final delays = <OfferTiming>[..._offers, ?_selectedOfferDetail]
+        .expand((o) => o.upcomingBoundaries).toList()..sort();
+    if (delays.isEmpty) return;
+    _offerBoundary = Timer(delays.first, () {
+      _scheduleOfferBoundary();
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _sessionEpoch++;
+    _detailRequest++;
+    _offerBoundary?.cancel();
+    super.dispose();
+  }
 
   List<ApplicationSummaryDto> get applications => _applications;
   List<ApplicationSummaryDto> get confirmedApplications =>
@@ -40,6 +64,8 @@ class ApplicationProvider extends ChangeNotifier {
   int? get lastErrorCode => _lastErrorCode;
 
   void clearState() {
+    _offerBoundary?.cancel();
+    _detailRequest++;
     _sessionEpoch++;
     _applications = [];
     _confirmedApplications = [];
@@ -197,6 +223,7 @@ class ApplicationProvider extends ChangeNotifier {
     } finally {
       if (epoch == _sessionEpoch) {
         _isLoadingOffers = false;
+        _scheduleOfferBoundary();
         notifyListeners();
       }
     }
@@ -204,6 +231,7 @@ class ApplicationProvider extends ChangeNotifier {
 
   /// Lấy chi tiết Offer + Impact xung đột lịch trước khi Confirm (/api/offers/{id})
   Future<OfferDetailDto?> fetchOfferDetail(int applicationId) async {
+    final request = ++_detailRequest;
     _isLoadingOfferDetail = true;
     _selectedOfferDetail = null;
     _errorMessage = null;
@@ -211,15 +239,20 @@ class ApplicationProvider extends ChangeNotifier {
 
     try {
       final response = await _dio.get(ApiEndpoints.offerDetail(applicationId));
+      if (request != _detailRequest) return null;
       if (response.statusCode == 200 && response.data is Map<String, dynamic>) {
         _selectedOfferDetail =
             OfferDetailDto.fromJson(response.data as Map<String, dynamic>);
       }
     } catch (e) {
+      if (request != _detailRequest) return null;
       _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      _isLoadingOfferDetail = false;
-      notifyListeners();
+      if (request == _detailRequest) {
+        _isLoadingOfferDetail = false;
+        _scheduleOfferBoundary();
+        notifyListeners();
+      }
     }
     return _selectedOfferDetail;
   }
