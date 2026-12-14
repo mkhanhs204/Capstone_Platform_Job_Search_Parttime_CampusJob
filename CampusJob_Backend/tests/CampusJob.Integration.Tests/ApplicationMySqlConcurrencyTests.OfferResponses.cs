@@ -101,6 +101,42 @@ public partial class ApplicationMySqlConcurrencyTests
     }
 
     [ApplicationMySqlFact]
+    public async Task OfferResponse_PostingExpiresWhileConfirmWaitsForJobLock_RejectsWithoutLosingDecline()
+    {
+        var (a, id) = await SeedResponseAsync();
+        var clock = new PostingClock();
+        var cutoff = clock.UtcNow.AddMinutes(1);
+        await using var editor = database.Context();
+        (await editor.Jobs.FindAsync(a.JobId))!.ExpiredAtUtc = cutoff;
+        await editor.SaveChangesAsync();
+        var version = await OfferPreviewAsync(editor, a, id);
+        using var timeout = Timeout();
+        await using var transaction = await editor.Database.BeginTransactionAsync(timeout.Token);
+        await editor.Jobs.FromSqlInterpolated($"SELECT * FROM jobs WHERE id = {a.JobId} FOR UPDATE")
+            .ToListAsync(timeout.Token);
+        await using var candidate = database.Context();
+        var confirm = Respond(candidate, a, clock: clock).ConfirmAsync(id, version, timeout.Token);
+        try
+        {
+            await database.WaitForRowLockAsync(candidate, timeout.Token, "jobs");
+            clock.UtcNow = cutoff;
+        }
+        finally { await transaction.RollbackAsync(); }
+        var error = await Assert.ThrowsAsync<AppException>(() => confirm);
+        Assert.Same(ErrorCode.JobNoLongerAcceptingOffers, error.ErrorCode);
+        await AssertUnansweredAsync(a, id);
+        await using var retry = database.Context();
+        await Respond(retry, a, clock: clock).DeclineAsync(id);
+        await using var check = database.Context();
+        Assert.Equal(ApplicationStatus.Declined, (await check.Applications.FindAsync(id))!.Status);
+    }
+
+    private sealed class PostingClock : IClock
+    {
+        public DateTime UtcNow { get; set; } = ApplicationMySqlTestDatabase.Now;
+    }
+
+    [ApplicationMySqlFact]
     public async Task OfferResponse_DeadlineBoundaryRejectsConfirmAndDeclineWithoutWaitingForWorker()
     {
         var (a, id) = await SeedResponseAsync();
@@ -321,12 +357,13 @@ public partial class ApplicationMySqlConcurrencyTests
         item.OfferExpiresAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(12);
         await context.SaveChangesAsync();
     }
-    private static async Task AssertOfferEventsAsync(CampusJobDbContext context, long id, string? responseEvent = null)
+    // ApplyForShift queues NEW_APPLICATION even when the offer is later seeded directly.
+    private static async Task AssertOfferEventsAsync(CampusJobDbContext context, long id, params string[] subsequentEvents)
     {
         // Apply creates the first event. MakeOfferAsync sets the status directly without publishing an offer.
         var events = await context.NotificationOutboxes.Where(row => row.ApplicationId == id)
             .OrderBy(row => row.Id).Select(row => row.EventType).ToListAsync();
-        var expected = responseEvent is null ? new[] { "NEW_APPLICATION" } : new[] { "NEW_APPLICATION", responseEvent };
+        string[] expected = ["NEW_APPLICATION", .. subsequentEvents];
         Assert.Equal(expected, events);
     }
 
