@@ -83,6 +83,7 @@ public class GetMyJobOffersHandlerTests
         Assert.Equal(DateTimeKind.Utc, dto.OfferedAtUtc!.Value.Kind);
         Assert.Equal(DateTimeKind.Utc, dto.EffectiveDeadlineUtc!.Value.Kind);
         Assert.Equal(!conflict, dto.CanConfirm);
+        Assert.Equal(conflict ? "CONFIRMED_SHIFT_CONFLICT" : null, dto.ConfirmBlockedReason);
         Assert.True(dto.CanDecline);
         Assert.Equal(conflict, dto.HasConfirmedShiftConflict);
         Assert.Equal(1, clock.Reads);
@@ -91,11 +92,13 @@ public class GetMyJobOffersHandlerTests
     }
 
     [Theory]
-    [InlineData(JobStatus.Closed, JobManagerModerationStatus.NotRequired)]
-    [InlineData(JobStatus.Expired, JobManagerModerationStatus.NotRequired)]
-    [InlineData(JobStatus.Open, JobManagerModerationStatus.Rejected)]
+    [InlineData(JobStatus.Closed, JobManagerModerationStatus.NotRequired, "JOB_CLOSED")]
+    [InlineData(JobStatus.Expired, JobManagerModerationStatus.NotRequired, "JOB_EXPIRED")]
+    [InlineData(JobStatus.Open, JobManagerModerationStatus.Rejected, "JOB_REJECTED")]
+    [InlineData(JobStatus.Open, JobManagerModerationStatus.NotRequired, "JOB_EXPIRED")]
+    [InlineData(JobStatus.Draft, JobManagerModerationStatus.NotRequired, "JOB_UNAVAILABLE")]
     public async Task DisablesCanConfirm_WhenJobIsClosedExpiredOrRejected(
-        JobStatus status, JobManagerModerationStatus moderationStatus)
+        JobStatus status, JobManagerModerationStatus moderationStatus, string reason)
     {
         var actor = new ApplyForShiftTestStore();
         var item = new JobApplication
@@ -106,6 +109,8 @@ public class GetMyJobOffersHandlerTests
                 Title = "Unavailable job",
                 Status = status,
                 ManagerModerationStatus = moderationStatus,
+                ExpiredAtUtc = DateTime.SpecifyKind(reason == "JOB_EXPIRED" && status == JobStatus.Open
+                    ? actor.Now : actor.Now.AddHours(1), DateTimeKind.Unspecified),
                 RecruiterId = "recruiter",
                 Recruiter = new Recruiter { CompanyName = "Company" }
             },
@@ -122,6 +127,15 @@ public class GetMyJobOffersHandlerTests
         var dto = Assert.Single(response.Value.Items);
         Assert.False(dto.CanConfirm);
         Assert.True(dto.CanDecline);
+        Assert.Equal(reason, dto.ConfirmBlockedReason);
+        Assert.Equal(actor.Now, dto.ServerTimeUtc);
+        Assert.Equal(DateTimeKind.Utc, dto.RecruitmentExpiresAtUtc!.Value.Kind);
+        Assert.Equal(actor.Now.AddHours(11), dto.EffectiveDeadlineUtc);
+        var late = await new GetMyJobOffersHandler(repository, actor, actor, new CountingClock(actor.Now.AddHours(11)))
+            .HandleAsync(new());
+        var expired = Assert.Single(late.Value.Items);
+        Assert.Equal("OFFER_EXPIRED", expired.ConfirmBlockedReason);
+        Assert.False(expired.CanConfirm || expired.CanDecline);
     }
 
     [Fact]

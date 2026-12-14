@@ -27,8 +27,15 @@ public static class JobPublicationRules
         && HasModerationApproval(job);
 
     public static bool CanConfirmOffer(Job job, DateTime nowUtc) =>
-        job.Status == JobStatus.Open
-        && (!job.ExpiredAtUtc.HasValue || job.ExpiredAtUtc.Value > nowUtc)
-        && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected
-        && job.AiModerationStatus != JobAiModerationStatus.Rejected;
+        ConfirmationBlock(job, nowUtc) is null;
+
+    // An existing applicant may accept on a hidden posting. Public discovery has stricter rules.
+    public static string? ConfirmationBlock(Job job, DateTime nowUtc)
+    {
+        if (job.Status == JobStatus.Closed) return "JOB_CLOSED";
+        if (job.Status == JobStatus.Expired || job.ExpiredAtUtc <= nowUtc) return "JOB_EXPIRED";
+        if (job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
+            job.AiModerationStatus == JobAiModerationStatus.Rejected) return "JOB_REJECTED";
+        return job.Status == JobStatus.Open ? null : "JOB_UNAVAILABLE";
+    }
 }
