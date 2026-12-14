@@ -27,8 +27,7 @@ public static class JobPublicationRules
         && HasModerationApproval(job);
 
     public static bool CanConfirmOffer(Job job, DateTime nowUtc) =>
-        job.Status == JobStatus.Open
-        && (!job.ExpiredAtUtc.HasValue || job.ExpiredAtUtc.Value > nowUtc)
+        (job.Status == JobStatus.Open || job.Status == JobStatus.Expired)
         && job.ManagerModerationStatus != JobManagerModerationStatus.Rejected
         && job.AiModerationStatus != JobAiModerationStatus.Rejected;
 }

@@ -18,7 +18,6 @@ public sealed class RespondToJobOfferHandlerTests
 
     [Theory]
     [InlineData(JobStatus.Closed)]
-    [InlineData(JobStatus.Expired)]
     [InlineData(JobStatus.Draft)]
     public async Task ConfirmAsync_WhenJobIsNotOpen_ThrowsJobNoLongerAcceptingOffers(JobStatus jobStatus)
     {
@@ -81,19 +80,22 @@ public sealed class RespondToJobOfferHandlerTests
         Assert.Equal(0, store.Commits);
     }
 
-    [Fact]
-    public async Task ConfirmAsync_WhenOpenJobHasExpiredByTimestamp_ThrowsJobNoLongerAcceptingOffers()
+    [Theory]
+    [InlineData(JobStatus.Open)]
+    [InlineData(JobStatus.Expired)]
+    public async Task ConfirmAsync_WhenShiftJobHasExpiredByRecruitmentDeadline_StillSucceeds(JobStatus jobStatus)
     {
-        var offered = CreateOfferedApplication(JobStatus.Open, isHidden: false);
+        var offered = CreateOfferedApplication(jobStatus, isHidden: false);
         offered.Job.ExpiredAtUtc = NowUtc.AddMinutes(-1);
         var store = new Store(offered);
         var impact = OfferImpactCalculator.Calculate(store.OfferedApp, [store.OfferedApp], NowUtc);
 
-        var ex = await Assert.ThrowsAsync<AppException>(() =>
-            store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion));
+        var result = await store.CreateHandler().ConfirmAsync(store.OfferedApp.Id, impact.ImpactVersion);
 
-        Assert.Equal(ErrorCode.JobNoLongerAcceptingOffers, ex.ErrorCode);
-        Assert.Equal(0, store.Commits);
+        Assert.True(result.IsSuccess);
+        Assert.Equal(ApplicationStatus.Confirmed, store.OfferedApp.Status);
+        Assert.Equal(1, store.Commits);
+        Assert.Equal(0, store.Rollbacks);
     }
 
     [Fact]
