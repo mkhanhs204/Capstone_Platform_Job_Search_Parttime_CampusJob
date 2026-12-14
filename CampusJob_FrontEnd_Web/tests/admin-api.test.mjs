@@ -48,6 +48,7 @@ const { canonicalAppUrl, parseAppLocation, adminLoginDestination, managerLoginDe
 const { loadUserSummary } = await import("../src/utils/userSummary.ts")
 const { userStatusTransitions, effectiveUserStatus } = await import("../src/utils/userStatus.ts")
 const { reportGrowthBuckets } = await import("../src/utils/reportMetrics.ts")
+const { groupManagerReports } = await import("../src/utils/managerReports.ts")
 const { canRestoreBackup, operationPending, backupDate, backupRequestName } = await import("../src/utils/backupPresentation.ts")
 const { validatePolicy, validateBackup, validateRestore, validateStatus, validatePasswordChange, validateDateRange, apiFieldErrors } = await import("../src/utils/formValidation.ts")
 const values = new Map()
@@ -160,6 +161,27 @@ test("user mutations use string IDs and backend command fields", async () => {
     reason: "Reviewed and unlocked",
   })
   assert.equal(JSON.parse(calls[1].data).password, "TestPassword1!")
+})
+
+test("manager report filters keep 63 unique reports in separate status groups across pages", () => {
+  const reports = Array.from({ length: 63 }, (_, i) => ({
+    id: i + 1,
+    status: i < 14 ? (i % 2 ? "PENDING" : 1) : i < 43 ? (i % 2 ? "ACCEPTED" : 4) : "REJECTED",
+  }))
+  const groups = groupManagerReports([
+    ...reports.slice(0, 50), { id: "43", status: "RESOLVED" }, reports[44], ...reports.slice(50),
+  ])
+  assert.equal(groups.ALL.length, 63)
+  for (const [key, start, end] of [["PENDING", 1, 14], ["RESOLVED", 15, 43], ["REJECTED", 44, 63]]) {
+    assert.deepEqual(groups[key].map(r => Number(r.id)), Array.from({ length: end - start + 1 }, (_, i) => start + i))
+  }
+})
+
+test("a refreshed report leaves its previous status group", () => {
+  const groups = groupManagerReports([{ id: 45, status: "PENDING" }, { id: 45, status: "Resolved" }])
+  assert.equal(groups.PENDING.length, 0)
+  assert.equal(groups.ALL.length, 1)
+  assert.deepEqual(groups.RESOLVED, groups.ALL)
 })
 
 test("reports and dashboard use the selected dates", async () => {
