@@ -11,6 +11,12 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
     {
         private readonly CampusJobDbContext _context;
 
+        // Keep legacy comment/review rows out of paging, summary counts and edit/status operations.
+        private IQueryable<ModerationRule> SupportedPolicies => _context.ModerationRules
+            .Where(rule => rule.RuleScope == ModerationRuleRuleScope.Job
+                || rule.RuleScope == ModerationRuleRuleScope.Post
+                || rule.RuleScope == ModerationRuleRuleScope.All);
+
         public AIModerationPolicyRepository(CampusJobDbContext context)
         {
             _context = context;
@@ -26,7 +32,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             CancellationToken cancellationToken = default)
         {
             // 1. Chỉ đọc dữ liệu, không cần theo dõi thay đổi.
-            var query = _context.ModerationRules.AsNoTracking();
+            var query = SupportedPolicies.AsNoTracking();
 
             // 2. Tìm kiếm theo tên policy.
             if (!string.IsNullOrWhiteSpace(search))
@@ -38,7 +44,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             // 3. Lọc theo phạm vi nội dung.
             if (scope.HasValue)
             {
-                query = query.Where(rule => rule.RuleScope == scope.Value);
+                query = query.Where(rule => rule.RuleScope == scope.Value || rule.RuleScope == ModerationRuleRuleScope.All);
             }
 
             // 4. Lọc theo trạng thái bật/tắt.
@@ -83,8 +89,6 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
                 {
                     ModerationRuleRuleScope.Job => "JOB",
                     ModerationRuleRuleScope.Post => "POST",
-                    ModerationRuleRuleScope.Comment => "COMMENT",
-                    ModerationRuleRuleScope.Review => "REVIEW",
                     ModerationRuleRuleScope.All => "ALL",
                     _ => "UNKNOWN"
                 },
@@ -111,11 +115,12 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
         public async Task<AIModerationSummaryDto> GetSummaryAsync(DateTime nowUtc, CancellationToken cancellationToken = default)
         {
-            var policies = _context.ModerationRules.AsNoTracking();
+            var policies = SupportedPolicies.AsNoTracking();
             var total = await policies.CountAsync(cancellationToken);
             var active = await policies.CountAsync(rule => rule.IsActive, cancellationToken);
             var contentActions = _context.ModerationActions.AsNoTracking()
-                .Where(action => action.ContentType != ModerationActionContentType.User);
+                .Where(action => action.ContentType == ModerationActionContentType.Job
+                    || action.ContentType == ModerationActionContentType.Post);
             var start = nowUtc.AddDays(-7);
             var previousStart = nowUtc.AddDays(-14);
             var recent = await contentActions.CountAsync(action => action.CreatedAtUtc >= start && action.CreatedAtUtc <= nowUtc, cancellationToken);
@@ -142,7 +147,7 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
 
         public async Task<ModerationRule?> GetForUpdateAsync(long id, CancellationToken cancellationToken = default)
         {
-            return await _context.ModerationRules
+            return await SupportedPolicies
                 .AsTracking()
                 .SingleOrDefaultAsync(
                     policy => policy.Id == id,

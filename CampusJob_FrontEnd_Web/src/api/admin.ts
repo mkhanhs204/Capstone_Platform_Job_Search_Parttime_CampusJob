@@ -249,7 +249,7 @@ export interface LogReport {
   topEventTypes: { name: string ; count: number }[]
   dailyTrend: { date: string ; count: number }[]
 }
-export type PolicyScope = "JOB" | "POST" | "COMMENT" | "REVIEW" | "ALL"
+export type PolicyScope = import("./aiModerationPolicies").PolicyScope
 export interface ModerationSummary {
   totalPolicies: number
   activePolicies: number

@@ -46,9 +46,6 @@ public class Recruiter : BaseEntity<string>
     /// <summary>UTC timestamp when recruiter explicitly consented to personal data processing (Decree 13/2023/ND-CP).</summary>
     public DateTime? PrivacyConsentAtUtc { get; set; }
 
-    /// <summary>Số lần tin tuyển dụng của nhà tuyển dụng bị từ chối thẳng (cảnh cáo vi phạm). Đủ 5 lần hệ thống tự động khóa tài khoản.</summary>
-    public int JobRejectionWarningCount { get; set; } = 0;
-
     public User User { get; set; } = null!;
     public ICollection<Job> Jobs { get; set; } = new List<Job>();
     public ICollection<RecruiterPackagePurchase> RecruiterPackagePurchases { get; set; } = new List<RecruiterPackagePurchase>();

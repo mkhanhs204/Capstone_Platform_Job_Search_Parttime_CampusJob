@@ -130,7 +130,8 @@ namespace CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPos
                 combinedFindings.Add(new AiFinding(
                     "SPAM",
                     unreadableConfidence,
-                    "Không thể tải hình ảnh đính kèm trong bài viết để AI kiểm duyệt tự động — cần Quản lý kiểm tra ảnh trước khi hiển thị."));
+                    "Không thể tải hình ảnh đính kèm trong bài viết để AI kiểm duyệt tự động — cần Quản lý kiểm tra ảnh trước khi hiển thị.")
+                    { IsTechnicalFallback = true });
                 var summary = string.IsNullOrWhiteSpace(analysis.Summary)
                     ? "Không thể tải hình ảnh đính kèm để AI kiểm duyệt tự động; bài viết được giữ lại chờ Quản lý xem xét."
                     : $"{analysis.Summary} (Có hình ảnh đính kèm chưa đọc được để AI kiểm duyệt tự động — chuyển Quản lý xem xét.)";
@@ -138,7 +139,7 @@ namespace CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPos
                 analysis = new AiModerationResult(AiAnalysisStatus.Success, combinedFindings, summary);
             }
 
-            var matched = rules.Where(rule => analysis.Findings.Any(finding => finding.Confidence >= rule.ConfidenceThreshold)).ToArray();
+            var matched = analysis.MatchRules(rules);
             var status = matched.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.Hide) ? PostModerationStatus.Hidden
                 : matched.Any(rule => rule.ModerationAction == ModerationRuleModerationAction.PendingReview) ? PostModerationStatus.PendingReview
                 : matched.Length > 0 ? PostModerationStatus.Flagged : PostModerationStatus.Passed;
@@ -156,7 +157,8 @@ namespace CampusJob.Application.Features.Moderation.Commands.AnalyzeCommunityPos
                 hasUnreadableImage,
                 matchedRules = matched.Select(rule => new { rule.Id, rule.RuleName, rule.RuleScope, rule.ConfidenceThreshold, rule.ModerationAction, rule.UpdatedAtUtc })
             });
-            return new(status, confidence, json, matched.Select(rule => rule.Id).ToArray());
+            return new(status, confidence, json, matched.Select(rule => rule.Id).ToArray(),
+                Warning: analysis.GetAccountWarning(matched));
         }
     }
 }

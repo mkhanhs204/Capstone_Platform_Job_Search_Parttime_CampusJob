@@ -23,11 +23,45 @@ public sealed class CommunityModerationPersistenceTests
             new() { Id = 6, RuleScope = ModerationRuleRuleScope.Job });
         await db.SaveChangesAsync();
         var reader = new ContentModerationPolicyRepository(db);
+        Assert.Empty(await reader.GetActiveAsync(ModerationRuleRuleScope.Comment));
+        Assert.Empty(await reader.GetActiveAsync(ModerationRuleRuleScope.Review));
+        Assert.Equal(new long[] { 2, 6 }, (await reader.GetActiveAsync(ModerationRuleRuleScope.Job)).Select(rule => rule.Id));
         Assert.Equal(new long[] { 1, 2 }, (await reader.GetActiveAsync(ModerationRuleRuleScope.Post)).Select(rule => rule.Id));
         var rule = await db.ModerationRules.SingleAsync(rule => rule.Id == 1);
         rule.IsActive = false;
         await db.SaveChangesAsync();
         Assert.Equal(2, Assert.Single(await reader.GetActiveAsync(ModerationRuleRuleScope.Post)).Id);
+    }
+
+    [Fact]
+    public async Task AdminListAndSummaryExcludeLegacyScopesBeforePagingAndEditing()
+    {
+        await using var db = new CampusJobDbContext(new DbContextOptionsBuilder<CampusJobDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var now = DateTime.UtcNow;
+        db.ModerationRules.AddRange(
+            new() { Id = 1, RuleScope = ModerationRuleRuleScope.Comment },
+            new() { Id = 2, RuleScope = ModerationRuleRuleScope.Review },
+            new() { Id = 3, RuleScope = ModerationRuleRuleScope.Job },
+            new() { Id = 4, RuleScope = ModerationRuleRuleScope.Post, IsActive = false },
+            new() { Id = 5, RuleScope = ModerationRuleRuleScope.All });
+        foreach (var type in Enum.GetValues<ModerationActionContentType>())
+            db.ModerationActions.Add(new() { ContentType = type, CreatedAtUtc = now.AddDays(-1) });
+        await db.SaveChangesAsync();
+        var admin = new AIModerationPolicyRepository(db);
+        var page = await admin.GetPageAsync(null, null, null, null, 1, 2);
+        Assert.Equal(3, page.TotalCount);
+        Assert.Equal(2, page.TotalPages);
+        Assert.Equal(new[] { "JOB", "POST" }, page.Items.Select(rule => rule.RuleScope));
+        var jobs = await admin.GetPageAsync(null, ModerationRuleRuleScope.Job, null, null, 1, 10);
+        Assert.Equal(new[] { "JOB", "ALL" }, jobs.Items.Select(rule => rule.RuleScope));
+        Assert.Null(await admin.GetForUpdateAsync(1));
+        Assert.Null(await admin.GetForUpdateAsync(2));
+        Assert.NotNull(await admin.GetForUpdateAsync(5));
+        var summary = await admin.GetSummaryAsync(now);
+        Assert.Equal(3, summary.TotalPolicies);
+        Assert.Equal(2, summary.ActivePolicies);
+        Assert.Equal(2, summary.ActionsLast7Days);
     }
 
     [Fact]

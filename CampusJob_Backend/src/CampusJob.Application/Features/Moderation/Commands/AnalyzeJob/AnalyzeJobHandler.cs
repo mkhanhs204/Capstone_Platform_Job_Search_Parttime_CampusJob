@@ -82,7 +82,8 @@ public sealed class AnalyzeJobHandler(
             combinedFindings.Add(new AiFinding(
                 "SPAM",
                 72m,
-                "Không thể tải ảnh bìa tin tuyển dụng để AI kiểm duyệt tự động — cần Quản lý kiểm tra ảnh trước khi hiển thị."));
+                "Không thể tải ảnh bìa tin tuyển dụng để AI kiểm duyệt tự động — cần Quản lý kiểm tra ảnh trước khi hiển thị.")
+                { IsTechnicalFallback = true });
             var summary = string.IsNullOrWhiteSpace(analysis.Summary)
                 ? "Không thể tải ảnh bìa để AI kiểm duyệt tự động; tin được giữ lại chờ Quản lý xem xét."
                 : $"{analysis.Summary} (Ảnh bìa chưa đọc được để AI kiểm duyệt tự động — chuyển Quản lý xem xét.)";

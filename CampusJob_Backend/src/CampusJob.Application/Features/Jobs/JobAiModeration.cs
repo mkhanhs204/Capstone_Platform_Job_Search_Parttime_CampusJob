@@ -116,8 +116,9 @@ internal static class JobAiModeration
             : (await policies.GetActiveAsync(ModerationRuleRuleScope.Job, cancellationToken))
                 .Where(rule => rule.IsActive && rule.RuleScope is ModerationRuleRuleScope.Job or ModerationRuleRuleScope.All)
                 .ToArray();
-        var matchedRules = rules.Where(rule => analysis.Findings.Any(
-            finding => finding.Confidence >= rule.ConfidenceThreshold)).ToArray();
+        var matchedRules = analysis.MatchRules(rules);
+        if (analysis.GetAccountWarning(matchedRules) is { } warning)
+            job.AddDomainEvent(warning);
 
         var hasFindings = analysis.Findings.Count > 0;
         job.AiModerationStatus = hasFindings

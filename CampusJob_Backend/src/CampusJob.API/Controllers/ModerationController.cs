@@ -340,7 +340,7 @@ public class ModerationController : ControllerBase
                 CreatedAtUtc = j.CreatedAtUtc,
                 ExpiredAtUtc = j.ExpiredAtUtc,
                 ModNote = note,
-                RecruiterWarningCount = j.Recruiter?.JobRejectionWarningCount ?? 0,
+                RecruiterWarningCount = j.Recruiter?.User?.WarningCount ?? 0,
                 MaxJobRejectionWarnings = DecideJobModerationHandler.MaxJobRejectionWarnings,
                 QuotaRefunded = refundedJobIds.Contains(j.Id),
                 RecruiterAccountStatus = j.Recruiter?.User?.AccountStatus.ToString() ?? string.Empty

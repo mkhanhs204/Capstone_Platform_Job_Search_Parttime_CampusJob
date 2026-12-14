@@ -15,10 +15,6 @@ INSERT INTO seed_ai_policies VALUES
 ('Ẩn tin tuyển dụng có rủi ro cao', 'JOB', 95.00, 'HIDE', FALSE),
 ('Gắn cờ bài viết cộng đồng nghi vấn', 'POST', 70.00, 'FLAG', TRUE),
 ('Chờ duyệt bài viết cộng đồng', 'POST', 85.00, 'PENDING_REVIEW', TRUE),
-('Gắn cờ bình luận nghi vấn', 'COMMENT', 70.00, 'FLAG', TRUE),
-('Ẩn bình luận có rủi ro cao', 'COMMENT', 95.00, 'HIDE', FALSE),
-('Gắn cờ đánh giá nghi vấn', 'REVIEW', 75.00, 'FLAG', TRUE),
-('Chờ duyệt đánh giá', 'REVIEW', 85.00, 'PENDING_REVIEW', TRUE),
 ('Gắn cờ nội dung có dấu hiệu vi phạm', 'ALL', 65.00, 'FLAG', TRUE),
 ('Ẩn nội dung có rủi ro rất cao', 'ALL', 98.00, 'HIDE', FALSE);
 

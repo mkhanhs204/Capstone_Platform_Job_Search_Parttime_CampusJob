@@ -374,13 +374,12 @@ INSERT INTO `report` (`id`, `reporter_id`, `target_type`, `target_id`, `reason`,
 ON DUPLICATE KEY UPDATE `reason` = VALUES(`reason`), `status` = VALUES(`status`);
 
 -- ----------------------------------------------------------------------------
--- 35. moderation_rules (+5 records)
+-- 35. moderation_rules (+4 records)
 -- ----------------------------------------------------------------------------
 INSERT INTO `moderation_rules` (`id`, `rule_name`, `rule_scope`, `pattern`, `confidence_threshold`, `moderation_action`, `is_active`, `created_at`, `updated_at`) VALUES
 (14, 'Chặn từ khóa cờ bạc, tài xỉu', 'POST', 'tài xỉu|kéo tài xỉu|nổ hũ|đánh bạc', 95.00, 'HIDE', 1, NOW(), NOW()),
 (15, 'Phát hiện yêu cầu đặt cọc tiền', 'JOB', 'đặt cọc|nạp tiền làm nhiệm vụ|phí giữ chỗ', 90.00, 'FLAG', 1, NOW(), NOW()),
 (16, 'Lọc liên kết độc hại ngoài hệ thống', 'ALL', 'bit\\.ly/|tinyurl\\.com/|t\\.me/', 85.00, 'PENDING_REVIEW', 1, NOW(), NOW()),
-(17, 'Ngăn chặn quấy rối và từ ngữ thù ghét', 'COMMENT', 'đồ ngu|lừa đảo trắng trợn|chết tiệt', 90.00, 'FLAG', 1, NOW(), NOW()),
 (18, 'Cảnh báo số điện thoại lạ trong bài viết', 'POST', '(0\\d{9,10})', 80.00, 'PENDING_REVIEW', 1, NOW(), NOW())
 ON DUPLICATE KEY UPDATE `rule_name` = VALUES(`rule_name`), `pattern` = VALUES(`pattern`);
 
