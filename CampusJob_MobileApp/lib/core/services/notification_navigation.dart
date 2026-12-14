@@ -38,7 +38,17 @@ class NotificationNavigationHelper {
   static Widget? applicationTarget(Map<String, dynamic> data, {required bool recruiter}) {
     final type = (data['notificationType'] ?? data['eventType'] ?? '').toString().trim().toUpperCase();
     final job = _parseInt(data['jobId']);
-    final id = _parseInt(data['applicationId']);
+    final rawId = data['applicationId'];
+    final id = rawId is int || rawId is String ? int.tryParse(rawId.toString()) : null;
+    const results = {
+      'APPLICATION_REJECTED', 'APPLICATION_NO_SHOW',
+      'SHIFT_COMPLETED', 'APPLICATION_COMPLETED',
+    };
+    if (!recruiter && results.contains(type)) {
+      return id != null && id > 0
+          ? ApplicationDetailScreen(applicationId: id)
+          : const MyApplicationsScreen();
+    }
     const responses = {
       'APPLICATION_WITHDRAWN', 'OFFER_CONFIRMED', 'OFFER_DECLINED',
       'AUTO_CANCELLED_CONFLICT', 'AUTO_WITHDRAWN_CONFLICT',

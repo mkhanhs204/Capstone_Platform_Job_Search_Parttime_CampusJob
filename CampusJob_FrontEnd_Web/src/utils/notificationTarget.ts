@@ -1,5 +1,9 @@
 import type { Role } from "../store"
 
+const applicationResults = new Set([
+  "APPLICATION_REJECTED", "APPLICATION_NO_SHOW", "SHIFT_COMPLETED", "APPLICATION_COMPLETED",
+])
+
 const recruiterEvents = new Set([
   "APPLICATION_WITHDRAWN", "OFFER_CONFIRMED", "OFFER_DECLINED",
   "AUTO_CANCELLED_CONFLICT", "AUTO_WITHDRAWN_CONFLICT",
@@ -39,8 +43,9 @@ export function notificationTarget(role: Role | undefined, kind: string | undefi
         ? `/r/edit/${job}` : `/r/job/${job}`
     }
   }
-  if (role === "seeker" && (expired || type === "JOB_OFFER_RECEIVED" || type === "APPLICATION_OFFERED")) {
-    return `/applications?tab=${expired ? "applied" : "offers"}` + (id ? `&applicationId=${id}` : "")
+  const received = type === "JOB_OFFER_RECEIVED" || type === "APPLICATION_OFFERED"
+  if (role === "seeker" && (expired || received || applicationResults.has(type ?? ""))) {
+    return `/applications?tab=${received ? "offers" : "applied"}` + (id ? `&applicationId=${id}` : "")
   }
   const rawUrl = p.targetUrl || p.url
   if (typeof rawUrl === "string") {

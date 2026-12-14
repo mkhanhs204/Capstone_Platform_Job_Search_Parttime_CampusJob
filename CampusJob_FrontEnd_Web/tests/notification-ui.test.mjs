@@ -132,6 +132,12 @@ test("notification UI: four roles, unread page, failed reads, replay and account
     }
     assert.equal(await target("recruiter","NEW_APPLICATION",candidate), "/r/job/24")
     assert.equal(await target("seeker","JOB_OFFER_EXPIRED",candidate), "/applications?tab=applied&applicationId=118")
+    for (const kind of ["APPLICATION_REJECTED", "APPLICATION_NO_SHOW", "SHIFT_COMPLETED", "APPLICATION_COMPLETED"]) {
+      assert.equal(await target("seeker", kind, JSON.stringify({ ...candidate, targetUrl: "/job/24" })),
+        "/applications?tab=applied&applicationId=118")
+      assert.equal(await target("seeker", kind, { jobId: 24, applicationId: -1 }), "/applications?tab=applied")
+      assert.equal(await target("recruiter", kind, candidate), "/r/job/24")
+    }
     assert.equal(await target("seeker","HIGH_MATCH_JOB_ALERT",{jobId:2}), "/job/2")
     assert.equal(await target("seeker","HIGH_MATCH_JOB_ALERT",{alertMode:"digest",minScore:85,jobIds:[2,3]}), "/jobs?tab=matching&minScore=85&alertJobs=2%2C3")
     for (const targetUrl of ["https://bad.test","//bad.test","/r/job/24","/manager/jobs","/job/../admin"]) {
@@ -144,6 +150,11 @@ test("notification UI: four roles, unread page, failed reads, replay and account
     await clickText("Xem thông báo")
     await page.waitForFunction(()=>location.pathname+location.search==='/applications?tab=offers&applicationId=119')
     await page.waitForFunction(n=>window.testCount===n-1,{},previousCount)
+    await page.evaluate(()=>window.testHubs.at(-1).receive({id:188,title:'Application 119',message:'Outcome',
+      notificationType:'APPLICATION_REJECTED',payload:{jobId:2,applicationId:119}}))
+    await page.waitForFunction(()=>document.querySelector('aside[aria-label="Thông báo mới nhận"]')?.textContent.includes('Application 119'))
+    await clickText("Xem thông báo")
+    await page.waitForFunction(()=>location.pathname+location.search==='/applications?tab=applied&applicationId=119')
     assert.equal(await target("manager","JOB_MODERATION",null),"/manager/jobs")
     assert.equal(await target("recruiter","JOB_MODERATION",{jobId:91,status:"CHANGES_REQUESTED"}),"/r/edit/91")
     await page.evaluate(()=>window.switchAccount('mgr','manager'))

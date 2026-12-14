@@ -8,6 +8,43 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   final target = NotificationNavigationHelper.applicationTarget;
+  test(
+    'Seeker outcomes use the application even for a closed or hidden job',
+    () {
+      for (final type in [
+        'APPLICATION_REJECTED',
+        'APPLICATION_NO_SHOW',
+        'SHIFT_COMPLETED',
+        'APPLICATION_COMPLETED',
+      ]) {
+        for (final id in [119, '119']) {
+          final screen = target({
+            'notificationType': type,
+            'applicationId': id,
+            'jobId': 2,
+            'targetUrl': '/job/2',
+          }, recruiter: false);
+          expect((screen as ApplicationDetailScreen).applicationId, 119);
+        }
+        for (final id in [null, 0, -1, 'invalid', 4.5]) {
+          final fallback = target({
+            'eventType': type,
+            'applicationId': id,
+            'jobId': 2,
+          }, recruiter: false);
+          expect((fallback as MyApplicationsScreen).initialTabIndex, 0);
+        }
+        expect(
+          target({
+            'eventType': type,
+            'applicationId': 119,
+            'jobId': 2,
+          }, recruiter: true),
+          isNot(isA<ApplicationDetailScreen>()),
+        );
+      }
+    },
+  );
   test('legacy inbox offer and FCM string IDs open the exact application', () {
     for (final id in [119, '119']) {
       final screen = target({
