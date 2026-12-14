@@ -1,4 +1,5 @@
 using System.Text.Json;
+using CampusJob.Application.Features.Notifications;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -135,6 +136,7 @@ public class RespondToJobOfferHandler(IApplicationRepository applications, ICurr
             {
                 EventKey = $"OFFER_RESPONSE:{item.Id}:{next}:{recipient}", EventType = reason, RecipientUserId = recipient,
                 ApplicationId = item.Id, Payload = JsonSerializer.Serialize(new { applicationId = item.Id, jobId = item.JobId,
+                    targetUrl = ApplicationNotificationLinks.Candidate(item.JobId, item.Id),
                     jobTimeSlotId = item.JobTimeSlotId, status = next.ToString(), reason }),
                 DeliveryStatus = NotificationOutboxDeliveryStatus.Pending, CreatedAtUtc = now
             }, cancellationToken);

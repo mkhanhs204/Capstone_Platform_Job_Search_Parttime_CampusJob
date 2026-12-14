@@ -46,7 +46,9 @@ type WithdrawTarget = Pick<ApplicationSummaryDto, "id" | "jobTitle" | "companyNa
 
 export default function Applications({
   initialTab,
+  notificationApplicationId = 0,
 }: {
+  notificationApplicationId?: number
   initialTab: "applied" | "offers" | "saved"
 }) {
   const { user, saved, savedItems, savedStatus, savedError } = useStore()
@@ -480,6 +482,15 @@ export default function Applications({
     setAcknowledgedImpactVersion(null)
     setConfirmingDecline(false)
   }
+
+  // Open by ID even when the notified application is not on the first list page.
+  useEffect(() => {
+    if (!userId || !Number.isSafeInteger(notificationApplicationId) || notificationApplicationId < 1) return
+    if (initialTab === "offers") openOfferModal(notificationApplicationId)
+    else if (initialTab === "applied") openDetailModal(notificationApplicationId)
+    // Consume the link so opening the same notification again is possible after closing.
+    navigate("/applications?tab=" + initialTab, true)
+  }, [notificationApplicationId, initialTab, userId])
 
   const handleConfirmOffer = async () => {
     if (!offerDetail || offerRespondLockRef.current || loadingOfferDetail) return

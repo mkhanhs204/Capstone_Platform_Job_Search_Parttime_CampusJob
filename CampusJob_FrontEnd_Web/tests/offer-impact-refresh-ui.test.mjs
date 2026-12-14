@@ -192,7 +192,7 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
             return response([]);
           };
 
-          createRoot(document.getElementById('root')).render(React.createElement(Applications, { initialTab: 'offers' }));
+          createRoot(document.getElementById('root')).render(React.createElement(Applications, { initialTab: 'offers', notificationApplicationId: Number(new URLSearchParams(location.search).get('applicationId')) }));
         `
       },
       configureServer(vite) {
@@ -239,6 +239,9 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
     }
 
     await page.emulateTimezone("America/New_York")
+    await page.goto(root + "?applicationId=101")
+    await page.waitForSelector(modal)
+    assert.equal(await page.evaluate(() => location.pathname + location.search), "/applications?tab=offers")
     await page.goto(root)
 
     // Scenario A: 101 receives 3030, reloads with 0 remaining conflicts, allows confirm without checkbox

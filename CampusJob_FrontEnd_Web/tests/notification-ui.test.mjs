@@ -45,6 +45,8 @@ test("notification UI: four roles, unread page, failed reads, replay and account
           import {update,actions} from '/src/store.ts';
           import {apiClient} from '/src/api/client.ts';
           import {initRealtimeNotifications,stopRealtimeNotifications} from '/src/services/realtimeNotifications.ts';
+          import {notificationTarget} from '/src/utils/notificationTarget.ts';
+          window.target=notificationTarget;
           window.testItems=[{id:100,title:'Newest read',content:'Read notice',isRead:true,createdAtUtc:'2026-11-10T08:00:00Z'}];
           window.testUnread=[{id:1,title:'Older unread',content:'Older notice',isRead:false,createdAtUtc:'2026-11-01T08:00:00Z'}];
           window.testCount=75; window.testFailRead=false; window.toastEvents=0;
@@ -114,6 +116,25 @@ test("notification UI: four roles, unread page, failed reads, replay and account
     assert.equal(await page.$eval('aside[aria-label="Thông báo mới nhận"]',e=>e.textContent.includes('Next toast')),true)
     await page.evaluate(()=>window.switchAccount('b'))
     await page.waitForFunction(()=>!document.querySelector('aside[aria-label="Thông báo mới nhận"]'))
+    const target = (role, kind, payload) => page.evaluate((...args) => window.target(...args), role, kind, payload)
+    const candidate = { jobId:24, applicationId:118 }
+    for (const kind of ["OFFER_CONFIRMED","OFFER_DECLINED","AUTO_WITHDRAWN_CONFLICT","AUTO_CANCELLED_CONFLICT","APPLICATION_WITHDRAWN","JOB_OFFER_EXPIRED"]) {
+      assert.equal(await target("recruiter",kind,JSON.stringify(candidate)), "/r/candidate/24/118")
+    }
+    assert.equal(await target("recruiter","NEW_APPLICATION",candidate), "/r/job/24")
+    assert.equal(await target("seeker","JOB_OFFER_EXPIRED",candidate), "/applications?tab=applied&applicationId=118")
+    assert.equal(await target("seeker","HIGH_MATCH_JOB_ALERT",{jobId:2}), "/job/2")
+    assert.equal(await target("seeker","HIGH_MATCH_JOB_ALERT",{alertMode:"digest",minScore:85,jobIds:[2,3]}), "/jobs?tab=matching&minScore=85&alertJobs=2%2C3")
+    for (const targetUrl of ["https://bad.test","//bad.test","/r/job/24","/manager/jobs","/job/../admin"]) {
+      assert.equal(await target("seeker","SYSTEM",{targetUrl}), undefined)
+    }
+    await page.evaluate(()=>window.testHubs.at(-1).receive({id:186,title:'Offer 119',message:'Open me',
+      notificationType:'JOB_OFFER_RECEIVED',payload:{jobId:2,applicationId:119}}))
+    await page.waitForSelector('aside[aria-label="Thông báo mới nhận"]')
+    const previousCount = await page.evaluate(()=>window.testCount)
+    await clickText("Xem thông báo")
+    await page.waitForFunction(()=>location.pathname+location.search==='/applications?tab=offers&applicationId=119')
+    await page.waitForFunction(n=>window.testCount===n-1,{},previousCount)
     await page.evaluate(()=>window.stopTest())
     assert.deepEqual(errors,[])
   } finally {

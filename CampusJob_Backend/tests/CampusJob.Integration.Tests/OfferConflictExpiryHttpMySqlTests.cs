@@ -146,6 +146,14 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
             h => h.ApplicationId == offerBId && h.NewStatus == "OFFER_EXPIRED"));
         Assert.Equal(2, await finalCheck.NotificationOutboxes.CountAsync(
             o => o.ApplicationId == offerBId && o.EventType == "APPLICATION_OFFER_EXPIRED"));
+        var notices = await finalCheck.Notifications.Where(n => n.SourceApplicationId == offerBId &&
+            n.NotificationType == "JOB_OFFER_EXPIRED").ToListAsync();
+        Assert.Contains(notices, n => n.UserId == owner &&
+            System.Text.Json.JsonDocument.Parse(n.Payload!).RootElement.GetProperty("targetUrl").GetString() ==
+                $"/applications?tab=applied&applicationId={offerBId}");
+        Assert.Contains(notices, n => n.UserId != owner &&
+            System.Text.Json.JsonDocument.Parse(n.Payload!).RootElement.GetProperty("targetUrl").GetString() ==
+                $"/r/candidate/{finalB.JobId}/{offerBId}");
         Assert.Equal(2, await finalCheck.Notifications.CountAsync(
             n => n.NotificationType == "JOB_OFFER_EXPIRED" &&
                  finalCheck.NotificationOutboxes.Any(o => o.ApplicationId == offerBId && o.RecipientUserId == n.UserId)));

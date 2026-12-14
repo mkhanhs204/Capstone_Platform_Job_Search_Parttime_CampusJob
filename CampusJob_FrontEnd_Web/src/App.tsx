@@ -381,6 +381,7 @@ export default function App() {
       page = (
         <Applications
           key={s.params.get("tab")}
+          notificationApplicationId={Number(s.params.get("applicationId"))}
           initialTab={
             s.params.get("tab") === "saved"
               ? "saved"
