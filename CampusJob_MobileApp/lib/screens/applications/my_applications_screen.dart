@@ -30,7 +30,6 @@ class MyApplicationsScreen extends StatefulWidget {
 class _MyApplicationsScreenState extends State<MyApplicationsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabController;
-  String _selectedStatus = 'ALL';
 
   final List<Map<String, String>> _statusFilters = const [
     {'key': 'ALL', 'label': 'Tất cả'},
@@ -99,9 +98,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
   }
 
   Future<void> _loadApplications() =>
-      context.read<ApplicationProvider>().fetchMyApplications(
-        statusFilter: _selectedStatus == 'ALL' ? null : _selectedStatus,
-      );
+      context.read<ApplicationProvider>().refreshApplications();
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +149,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                       itemCount: _statusFilters.length,
                       itemBuilder: (context, index) {
                         final filter = _statusFilters[index];
-                        final isSelected = filter['key'] == _selectedStatus;
+                        final isSelected = filter['key'] == (appProvider.statusFilter ?? 'ALL');
 
                         return Padding(
                           padding: const EdgeInsets.only(right: 8),
@@ -173,8 +170,7 @@ class _MyApplicationsScreenState extends State<MyApplicationsScreen>
                               ),
                             ),
                             onSelected: (_) {
-                              setState(() => _selectedStatus = filter['key']!);
-                              _loadApplications();
+                              appProvider.fetchMyApplications(statusFilter: filter['key']);
                             },
                           ),
                         );

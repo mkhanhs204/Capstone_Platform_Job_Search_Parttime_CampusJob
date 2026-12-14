@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import '../core/constants/api_endpoints.dart';
 import '../core/network/api_client.dart';
+import '../core/network/paged_items.dart';
 import '../models/application_model.dart';
 
 class ApplicationProvider extends ChangeNotifier {
@@ -78,6 +79,10 @@ class ApplicationProvider extends ChangeNotifier {
     _offerBoundary?.cancel();
     _detailRequest++;
     _sessionEpoch++;
+    _loadedJobId = null;
+    _loadingJobId = null;
+    _jobApplications = [];
+    _statusFilter = null;
     _applications = [];
     _confirmedApplications = [];
     _offers = [];
@@ -97,146 +102,135 @@ class ApplicationProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Lấy riêng danh sách đơn CONFIRMED cho Lịch làm việc (không ghi đè _applications / huy hiệu Offer)
+  int _listRequest = 0;
+  int _offersRequest = 0;
+  int _confirmedRequest = 0;
+  int _jobRequest = 0;
+  int? _loadedJobId;
+  int? _loadingJobId;
+  bool checkingJob(int id) => _loadingJobId == id;
+  List<ApplicationSummaryDto> _jobApplications = [];
+  String? _statusFilter;
+  String? get statusFilter => _statusFilter;
+
+  List<ApplicationSummaryDto>? applicationsForJob(int jobId) =>
+      _loadedJobId == jobId ? _jobApplications : null;
+
+  Future<List<ApplicationSummaryDto>?> _readApplications(
+    bool Function() current, {
+    String? status,
+    int? jobId,
+  }) => readPagedItems<ApplicationSummaryDto>(
+    dio: _dio,
+    path: ApiEndpoints.myApplications,
+    parse: ApplicationSummaryDto.fromJson,
+    id: (a) => a.id,
+    current: current,
+    filters: {
+      if (status != null && status.isNotEmpty && status != 'ALL')
+        'status': status,
+      'jobId': ?jobId,
+    },
+  );
+
+  // Job details must not depend on the current filter in My Applications.
+  Future<void> fetchJobApplications(int jobId) async {
+    final epoch = _sessionEpoch;
+    final request = ++_jobRequest;
+    bool current() => epoch == _sessionEpoch && request == _jobRequest;
+    _loadedJobId = null;
+    _loadingJobId = jobId;
+    _jobApplications = [];
+    notifyListeners();
+    try {
+      final items = await _readApplications(current, jobId: jobId);
+      if (!current() || items == null) return;
+      _jobApplications = items.where((a) => a.jobId == jobId).toList();
+      _loadedJobId = jobId;
+    } catch (e) {
+      if (current()) _errorMessage = ApiClient.extractErrorMessage(e);
+    } finally {
+      if (current()) {
+        _loadingJobId = null;
+        notifyListeners();
+      }
+    }
+  }
+
   Future<void> fetchConfirmedApplications() async {
     final epoch = _sessionEpoch;
+    final request = ++_confirmedRequest;
+    bool current() => epoch == _sessionEpoch && request == _confirmedRequest;
     _isLoadingConfirmed = true;
     notifyListeners();
-
     try {
-      final collected = <ApplicationSummaryDto>[];
-      int page = 1;
-      const pageSize = 50;
-      while (page <= 5) {
-        final response = await _dio.get(
-          ApiEndpoints.myApplications,
-          queryParameters: {
-            'status': 'CONFIRMED',
-            'pageNumber': page,
-            'pageSize': pageSize,
-          },
-        );
-        if (epoch != _sessionEpoch) return;
-        if (response.statusCode != 200 || response.data == null) break;
-        final raw = response.data;
-        final items = raw is List<dynamic>
-            ? raw
-            : (raw is Map<String, dynamic>
-                ? (raw['items'] as List<dynamic>? ?? [])
-                : <dynamic>[]);
-        collected.addAll(
-          items.map(
-            (e) => ApplicationSummaryDto.fromJson(e as Map<String, dynamic>),
-          ),
-        );
-        final hasNext = raw is Map<String, dynamic> &&
-            (raw['hasNextPage'] == true ||
-                ((raw['totalPages'] as num?)?.toInt() ?? 1) > page);
-        if (!hasNext || items.length < pageSize) break;
-        page++;
-      }
-      if (epoch != _sessionEpoch) return;
-      _confirmedApplications = collected;
+      final items = await _readApplications(current, status: 'CONFIRMED');
+      if (current() && items != null) _confirmedApplications = items;
     } catch (e) {
-      if (epoch != _sessionEpoch) return;
-      _errorMessage = ApiClient.extractErrorMessage(e);
+      if (current()) _errorMessage = ApiClient.extractErrorMessage(e);
     } finally {
-      if (epoch == _sessionEpoch) {
+      if (current()) {
         _isLoadingConfirmed = false;
         notifyListeners();
       }
     }
   }
 
-  /// Lấy danh sách đơn ứng tuyển của Sinh viên
+  Future<void> refreshApplications() =>
+      fetchMyApplications(statusFilter: _statusFilter);
+
   Future<void> fetchMyApplications({String? statusFilter}) async {
     final epoch = _sessionEpoch;
-    _isLoading = true;
+    final request = ++_listRequest;
+    bool current() => epoch == _sessionEpoch && request == _listRequest;
+    _statusFilter = statusFilter;
     _applicationsError = null;
+    _isLoading = true;
     notifyListeners();
-
     try {
-      final Map<String, dynamic> params = {
-        'pageNumber': 1,
-        'pageSize': 50,
-      };
-      if (statusFilter != null &&
-          statusFilter.isNotEmpty &&
-          statusFilter != 'ALL') {
-        params['status'] = statusFilter;
-      }
-
-      final response = await _dio.get(
-        ApiEndpoints.myApplications,
-        queryParameters: params,
-      );
-      if (epoch != _sessionEpoch) return;
-
-      if (response.statusCode == 200 && response.data != null) {
-        final raw = response.data;
-        final items = raw is List<dynamic>
-            ? raw
-            : (raw is Map<String, dynamic>
-                ? (raw['items'] as List<dynamic>? ?? [])
-                : <dynamic>[]);
-        _applications = items
-            .map((e) =>
-                ApplicationSummaryDto.fromJson(e as Map<String, dynamic>))
-            .toList();
-      }
+      final items = await _readApplications(current, status: statusFilter);
+      if (current() && items != null) _applications = items;
     } catch (e) {
-      if (epoch != _sessionEpoch) return;
+      if (!current()) return;
       _applicationsError = ApiClient.extractErrorMessage(e);
       _applications = [];
     } finally {
-      if (epoch == _sessionEpoch) {
+      if (current()) {
         _isLoading = false;
         notifyListeners();
       }
     }
   }
 
-  /// Lấy danh sách Hộp thư Offer (/api/offers/my-offers)
   Future<void> fetchMyOffers({String? statusFilter}) async {
     final epoch = _sessionEpoch;
-    _isLoadingOffers = true;
+    final request = ++_offersRequest;
+    bool current() => epoch == _sessionEpoch && request == _offersRequest;
     _offersError = null;
+    _isLoadingOffers = true;
     notifyListeners();
-
     try {
-      final Map<String, dynamic> params = {
-        'pageNumber': 1,
-        'pageSize': 30,
-      };
-      if (statusFilter != null &&
-          statusFilter.isNotEmpty &&
-          statusFilter != 'ALL') {
-        params['status'] = statusFilter;
-      }
-
-      final response = await _dio.get(
-        ApiEndpoints.myOffers,
-        queryParameters: params,
+      final items = await readPagedItems<OfferInboxItemDto>(
+        dio: _dio,
+        path: ApiEndpoints.myOffers,
+        pageSize: 30,
+        parse: OfferInboxItemDto.fromJson,
+        id: (o) => o.applicationId,
+        current: current,
+        filters: {
+          if (statusFilter != null &&
+              statusFilter.isNotEmpty &&
+              statusFilter != 'ALL')
+            'status': statusFilter,
+        },
       );
-      if (epoch != _sessionEpoch) return;
-
-      if (response.statusCode == 200 && response.data != null) {
-        final raw = response.data;
-        final items = raw is List<dynamic>
-            ? raw
-            : (raw is Map<String, dynamic>
-                ? (raw['items'] as List<dynamic>? ?? [])
-                : <dynamic>[]);
-        _offers = items
-            .map((e) => OfferInboxItemDto.fromJson(e as Map<String, dynamic>))
-            .toList();
-      }
+      if (current() && items != null) _offers = items;
     } catch (e) {
-      if (epoch != _sessionEpoch) return;
+      if (!current()) return;
       _offersError = ApiClient.extractErrorMessage(e);
       _offers = [];
     } finally {
-      if (epoch == _sessionEpoch) {
+      if (current()) {
         _isLoadingOffers = false;
         _scheduleOfferBoundary();
         notifyListeners();
@@ -368,7 +362,7 @@ class ApplicationProvider extends ChangeNotifier {
       if (response.statusCode == 200 || response.statusCode == 201) {
         _isSubmitting = false;
         notifyListeners();
-        await fetchMyApplications();
+        await refreshApplications();
         return true;
       }
 
@@ -402,7 +396,7 @@ class ApplicationProvider extends ChangeNotifier {
         await Future.wait([
           if (request == _applicationRequest)
             fetchApplicationDetail(applicationId),
-          fetchMyApplications(),
+          refreshApplications(),
         ]);
         return true;
       }
@@ -447,7 +441,7 @@ class ApplicationProvider extends ChangeNotifier {
           await Future.wait([
             if (request == _applicationRequest)
               fetchApplicationDetail(applicationId),
-            fetchMyApplications(),
+            refreshApplications(),
             fetchMyOffers(),
           ]);
           return epoch == _sessionEpoch;

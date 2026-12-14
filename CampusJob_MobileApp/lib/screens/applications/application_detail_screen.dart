@@ -33,12 +33,20 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     _lifecycle = AppLifecycleListener(onResume: () {
       final provider = context.read<ApplicationProvider>();
       if (provider.selectedApplication?.id == widget.applicationId &&
-          provider.selectedApplication?.status == 'OFFERED' && !provider.isSubmitting) {
-        provider.fetchOfferDetail(widget.applicationId);
-        provider.fetchMyOffers();
+          !provider.isSubmitting && !provider.isLoadingApplicationDetail) {
+        _refreshStatus();
       }
     });
     _scheduleLoad();
+  }
+
+  Future<void> _refreshStatus() async {
+    final provider = context.read<ApplicationProvider>();
+    await Future.wait([
+      _loadDetail(),
+      provider.refreshApplications(),
+      provider.fetchMyOffers(),
+    ]);
   }
 
   void _scheduleLoad() {
@@ -168,10 +176,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     } else {
       message = provider.errorMessage ?? 'Chưa thể phản hồi lời mời.';
       if (provider.lastErrorCode == 3035 || provider.lastErrorCode == 3029) {
-        await Future.wait([
-          provider.fetchOfferDetail(widget.applicationId),
-          provider.fetchMyOffers(),
-        ]);
+        await _refreshStatus();
         if (!mounted) return;
       }
     }
