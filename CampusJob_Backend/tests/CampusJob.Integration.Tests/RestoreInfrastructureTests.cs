@@ -20,7 +20,8 @@ public sealed class RestoreInfrastructureTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfrastructure(new ConfigurationBuilder().Build());
+        services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(
+            new Dictionary<string, string?> { ["ConnectionStrings:MyCnn"] = "Server=localhost;Database=unused" }).Build());
         Assert.Single(services, x => x.ServiceType == typeof(IHostedService) &&
             x.ImplementationType == typeof(DatabaseRestoreWorker));
         using var provider = services.BuildServiceProvider();
@@ -36,6 +37,7 @@ public sealed class RestoreInfrastructureTests
         services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(
             new Dictionary<string, string?>
             {
+                ["ConnectionStrings:MyCnn"] = "Server=localhost;Database=unused",
                 ["Restore:Enabled"] = "true",
                 ["Restore:TimeoutMinutes"] = "0"
             }).Build());
@@ -46,6 +48,30 @@ public sealed class RestoreInfrastructureTests
         Assert.Contains(error.Failures, x => x.Contains("CredentialsFile"));
         Assert.Contains(error.Failures, x => x.Contains("BackupDirectory"));
         Assert.Contains(error.Failures, x => x.Contains("TimeoutMinutes"));
+    }
+
+    [Fact]
+    public async Task MysqlDiagnostic_DrainsStderrAndKeepsOnlyErrorMetadata()
+    {
+        using var reader = new StringReader("Warning: test\r\nERROR 1146 (42S02) at line 3: Table 'private_table' doesn't exist\n"
+            + new string('x', 100_000));
+        var diagnostic = await MySqlDatabaseRestoreEngine.ReadDiagnosticAsync(reader);
+        Assert.Equal(new MySqlDiagnostic(1146, "42S02", 3), diagnostic);
+        Assert.Equal(-1, reader.Peek());
+    }
+
+    [Theory]
+    [InlineData("ERROR 1045 (28000): Access denied for user 'private_user'", 1045)]
+    [InlineData("Unknown error in private_path.cnf", null)]
+    public async Task MysqlDiagnostic_DoesNotExposeRawErrorText(string stderr, int? expectedCode)
+    {
+        using var reader = new StringReader(stderr);
+        var diagnostic = await MySqlDatabaseRestoreEngine.ReadDiagnosticAsync(reader);
+        var error = new MySqlRestoreException(RestoreStage.Create, 1, diagnostic, null);
+        Assert.Equal(expectedCode, diagnostic.Number);
+        Assert.Null(diagnostic.Line);
+        Assert.DoesNotContain("private", error.ToString());
+        Assert.Contains("tạo database", error.Message);
     }
 
     [Fact]

@@ -169,6 +169,7 @@ public sealed class DatabaseRestoreWorker(
             logger.LogError(ex, "Could not restore backup for request {Id}.", id);
             var message = ex switch
             {
+                MySqlRestoreException or MissingMigrationHistoryException => ex.Message,
                 TimeoutException => "Restore timed out. Submit a new request.",
                 InvalidDataException or FileNotFoundException =>
                     "Backup artifact is missing or invalid. Check server logs.",
@@ -215,7 +216,10 @@ public sealed class DatabaseRestoreWorker(
         string ExactName,
         List<ColumnMetadata> Columns);
 
-    private static async Task PromoteToPrimaryAsync(CampusJobDbContext db, string sourceDb, ILogger logger, CancellationToken cancellationToken)
+    private sealed class MissingMigrationHistoryException() : InvalidOperationException(
+        "Không thể áp dụng vào database chính vì bản sao lưu thiếu bảng __EFMigrationsHistory. Hãy khôi phục vào database kiểm tra độc lập.");
+
+    internal static async Task PromoteToPrimaryAsync(CampusJobDbContext db, string sourceDb, ILogger logger, CancellationToken cancellationToken)
     {
         try
         {
@@ -228,8 +232,9 @@ public sealed class DatabaseRestoreWorker(
             ValidateIdentifier(primaryDb, nameof(primaryDb));
 
             var sourceSchemas = await LoadTableSchemasAsync(connection, sourceDb, cancellationToken);
-            if (sourceSchemas.Count == 0)
-                return;
+            // Keep the pre-existing EF history requirement for writes to the primary database.
+            if (!sourceSchemas.ContainsKey("__EFMigrationsHistory"))
+                throw new MissingMigrationHistoryException();
 
             var targetSchemas = await LoadTableSchemasAsync(connection, primaryDb, cancellationToken);
             if (targetSchemas.Count == 0)
