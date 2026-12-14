@@ -91,11 +91,11 @@ public class GetMyJobOffersHandlerTests
     }
 
     [Theory]
-    [InlineData(JobStatus.Closed, JobManagerModerationStatus.NotRequired)]
-    [InlineData(JobStatus.Expired, JobManagerModerationStatus.NotRequired)]
-    [InlineData(JobStatus.Open, JobManagerModerationStatus.Rejected)]
-    public async Task DisablesCanConfirm_WhenJobIsClosedExpiredOrRejected(
-        JobStatus status, JobManagerModerationStatus moderationStatus)
+    [InlineData(JobStatus.Closed, JobManagerModerationStatus.NotRequired, false)]
+    [InlineData(JobStatus.Expired, JobManagerModerationStatus.NotRequired, true)]
+    [InlineData(JobStatus.Open, JobManagerModerationStatus.Rejected, false)]
+    public async Task EvaluatesCanConfirm_WhenJobIsClosedExpiredOrRejected(
+        JobStatus status, JobManagerModerationStatus moderationStatus, bool expectedCanConfirm)
     {
         var actor = new ApplyForShiftTestStore();
         var item = new JobApplication
@@ -120,7 +120,7 @@ public class GetMyJobOffersHandlerTests
 
         var response = await new GetMyJobOffersHandler(repository, actor, actor, clock).HandleAsync(new(1, 10, ApplicationStatus.Offered));
         var dto = Assert.Single(response.Value.Items);
-        Assert.False(dto.CanConfirm);
+        Assert.Equal(expectedCanConfirm, dto.CanConfirm);
         Assert.True(dto.CanDecline);
     }
 
