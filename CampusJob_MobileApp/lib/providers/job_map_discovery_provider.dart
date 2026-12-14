@@ -3,8 +3,8 @@ import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
-import '../core/services/administrative_service.dart';
 import '../core/network/api_client.dart';
+import '../core/services/administrative_service.dart';
 import '../core/services/job_discovery_api.dart';
 import '../core/services/location_service.dart';
 import '../core/utils/map_zoom_clusterer.dart';
@@ -230,6 +230,32 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
 
   String _journeyDepartTime = '17:15';
   String get journeyDepartTime => _journeyDepartTime;
+
+  String? get journeyDeadline => resolveJourneyDeadline(
+        _journeyWorkDate,
+        _journeyDepartTime,
+        _journeyAfterShift?.mustArriveByAt ?? '',
+      );
+
+  String? get journeyDeadlineError {
+    final deadline = journeyDeadline;
+    if (deadline == null) return null;
+    final departure =
+        '${_journeyWorkDate}T${normalizeDepartTimeToApi(_journeyDepartTime)}';
+    if (deadline.compareTo(departure) <= 0) {
+      return 'Hạn đến phải sau giờ xuất phát. Hãy chọn ngày hôm sau hoặc đổi giờ đến.';
+    }
+    return null;
+  }
+
+  void setJourneyDeadline(String hhmm, {String? date}) {
+    final draft = _journeyAfterShift;
+    if (draft == null) return;
+    final deadline = date == null
+        ? resolveJourneyDeadline(_journeyWorkDate, _journeyDepartTime, hhmm)
+        : '${date}T${normalizeDepartTimeToApi(hhmm)}';
+    updateJourneyAfterShift(draft.copyWith(mustArriveByAt: deadline ?? ''));
+  }
 
   String _journeyTravelMode = 'moto'; // 'moto' | 'walk'
   String get journeyTravelMode => _journeyTravelMode;
@@ -1336,7 +1362,12 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
     }
 
     if (overrideWorkDate != null && overrideWorkDate.isNotEmpty) {
-      _journeyWorkDate = overrideWorkDate;
+      setJourneyWorkDate(overrideWorkDate);
+    }
+    if (journeyDeadlineError != null) {
+      _journeyError = journeyDeadlineError;
+      _safeNotify();
+      return;
     }
     _journeyOrigin = origin;
     final evalSig = _currentJourneySignature();
@@ -1366,12 +1397,7 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
           !_journeyTracker.isCurrent(req.seq)) {
         return;
       }
-      final data = e.response?.data;
-      String msg = 'Chưa tính được thời gian di chuyển. Vui lòng thử lại.';
-      if (data is Map && data['message'] is String) {
-        msg = data['message'] as String;
-      }
-      _journeyError = msg;
+      _journeyError = ApiClient.extractErrorMessage(e);
     } catch (_) {
       if (!_journeyTracker.isCurrent(req.seq)) return;
       _journeyError = 'Chưa tính được thời gian di chuyển. Vui lòng thử lại.';
