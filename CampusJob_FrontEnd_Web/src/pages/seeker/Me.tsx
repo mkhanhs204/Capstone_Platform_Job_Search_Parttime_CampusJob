@@ -182,7 +182,7 @@ export default function Me() {
     if (!userId) return
     let active = true
     jobSeekersApi
-      .getMyReviews({ page: 1, pageSize: 1 })
+      .getMyReviews({ pageNumber: 1, pageSize: 1 })
       .then((res) => {
         if (!active || !res?.summary) return
         setReputationBadge({

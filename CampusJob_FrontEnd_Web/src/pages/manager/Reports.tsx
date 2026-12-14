@@ -648,12 +648,20 @@ export default function Reports() {
     setError("")
     try {
       const allItems: ReportItemDto[] = []
+      const seenIds = new Set<number>()
+      const seenCursors = new Set<number>()
       let afterId: number | undefined = undefined
       for (let page = 0; page < 5; page++) {
         const res = await reportsApi.getReports({ limit: 50, afterId })
         const chunk = res.items || []
-        allItems.push(...chunk)
-        if (!res.hasMore || !res.nextAfterId) break
+        for (const item of chunk) {
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id)
+            allItems.push(item)
+          }
+        }
+        if (!res.hasMore || !res.nextAfterId || seenCursors.has(res.nextAfterId)) break
+        seenCursors.add(res.nextAfterId)
         afterId = res.nextAfterId
       }
       setReports(allItems)
@@ -1664,8 +1672,7 @@ export default function Reports() {
                         Trạng thái đánh giá:{" "}
                         {reviewDetail.isHidden ? (
                           <strong className="text-rose-600">Đã ẩn vĩnh viễn</strong>
-                        ) : normalizeReportStatus(cur.status) === "PENDING" ||
-                          normalizeReportStatus(cur.status) === "IN_REVIEW" ? (
+                        ) : normalizeReportStatus(cur.status) === "PENDING" ? (
                           <strong className="text-amber-700">Đang tạm ẩn (chờ duyệt)</strong>
                         ) : (
                           <strong className="text-emerald-700">Đang hiển thị</strong>
