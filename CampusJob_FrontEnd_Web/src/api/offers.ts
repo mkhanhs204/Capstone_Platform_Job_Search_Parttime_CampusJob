@@ -335,14 +335,13 @@ export function evaluateLiveOfferWindow(
   const deadlineMs = parseUtcDate(detail.effectiveDeadlineUtc)?.getTime() ?? NaN
   const reachedDeadline = !Number.isNaN(deadlineMs) && serverNowMs >= deadlineMs
   const isExpired = Boolean(detail.isExpired) || reachedDeadline
-  const cutoff = parseUtcDate(detail.recruitmentExpiresAtUtc)?.getTime() ?? NaN
-  const reason = detail.confirmBlockedReason ?? (serverNowMs >= cutoff ? "JOB_EXPIRED" : null)
+  // Recruitment closes new applications. The API already caps a project's
+  // effective response deadline and reports any other confirmation blocks.
+  const reason = detail.confirmBlockedReason
   const canConfirm = detail.canConfirm && !reason && !isExpired
   const canDecline = detail.canDecline && !isExpired
   let notice = null
-  if (canConfirm && cutoff < deadlineMs) {
-    notice = `Để nhận việc, hãy xác nhận trước khi tin hết hạn tuyển lúc ${formatOfferDeadlineVi(detail.recruitmentExpiresAtUtc)}.`
-  } else if (!canConfirm && !isExpired) {
+  if (!canConfirm && !isExpired) {
     const message = blockMessages[reason ?? ""] ?? "Hiện bạn không thể xác nhận nhận việc."
     notice = canDecline
       ? `${message} Bạn vẫn có thể từ chối trước ${formatOfferDeadlineVi(detail.effectiveDeadlineUtc)}.`

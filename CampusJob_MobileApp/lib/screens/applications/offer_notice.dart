@@ -13,17 +13,8 @@ String? offerNotice(OfferTiming offer) {
   if (offer.status != 'OFFERED') return null;
   if (offer.pastResponse) return 'Lời mời đã hết hạn phản hồi.';
   if (!offer.hasValidOfferTerms) return 'Thời hạn lời mời chưa hợp lệ.';
-  if (offer.canAcceptNow) {
-    final cutoff = offer.recruitmentEnd;
-    if (cutoff != null && offer.responseEnd?.isAfter(cutoff) == true) {
-      return 'Hãy xác nhận trước khi tin hết hạn tuyển lúc ${offerTime(offer.recruitmentExpiresAtUtc)}.';
-    }
-    return null;
-  }
-  final reason =
-      offer.confirmBlockedReason ??
-      (offer.pastRecruitment ? 'JOB_EXPIRED' : null);
-  final message = switch (reason) {
+  if (offer.canAcceptNow) return null;
+  final message = switch (offer.confirmBlockedReason) {
     'JOB_EXPIRED' => 'Tin đã hết hạn tuyển nên bạn không thể nhận việc.',
     'JOB_CLOSED' => 'Nhà tuyển dụng đã đóng tin nên bạn không thể nhận việc.',
     'JOB_REJECTED' =>

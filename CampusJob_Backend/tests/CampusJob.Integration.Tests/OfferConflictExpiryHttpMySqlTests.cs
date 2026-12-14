@@ -37,7 +37,7 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
     private const string Key = "Offer_Conflict_Expiry_Http_MySql_Test_Signing_Key_At_Least_64_Chars";
 
     [ApplicationMySqlFact]
-    public async Task PostingExpiresFirst_InboxAndDetailKeepDeclineUntilOfferDeadline_AndWorkerExpiresOnlyUnanswered()
+    public async Task PostingExpiresFirst_ActiveShiftKeepsBothActions_ClosureBlocksOnlyConfirmation()
     {
         var clock = new MutableClock(ApplicationMySqlTestDatabase.Now);
         var (owner, a, b) = await SeedOverlappingOffersAsync();
@@ -73,15 +73,26 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
         var card = inbox.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("applicationId").GetInt64() == a);
         foreach (var view in new[] { card, await Detail(a) })
         {
-            Assert.False(view.GetProperty("canConfirm").GetBoolean());
+            Assert.True(view.GetProperty("canConfirm").GetBoolean());
             Assert.True(view.GetProperty("canDecline").GetBoolean());
             Assert.False(view.GetProperty("isExpired").GetBoolean());
-            Assert.Equal("JOB_EXPIRED", view.GetProperty("confirmBlockedReason").GetString());
+            Assert.Null(view.GetProperty("confirmBlockedReason").GetString());
             Assert.Equal(cutoff, view.GetProperty("serverTimeUtc").GetDateTime());
             Assert.Equal(cutoff, view.GetProperty("recruitmentExpiresAtUtc").GetDateTime());
             Assert.EndsWith("Z", view.GetProperty("recruitmentExpiresAtUtc").GetString());
             Assert.Equal(ApplicationMySqlTestDatabase.Now.AddHours(12), view.GetProperty("effectiveDeadlineUtc").GetDateTime());
         }
+        // A recruiter closing the posting is different from the recruitment deadline passing.
+        await using (var editor = database.Context())
+        {
+            var row = await editor.Applications.Include(x => x.Job).SingleAsync(x => x.Id == a);
+            row.Job.Status = JobStatus.Closed;
+            await editor.SaveChangesAsync();
+        }
+        var closed = await Detail(a);
+        Assert.Equal("JOB_CLOSED", closed.GetProperty("confirmBlockedReason").GetString());
+        Assert.False(closed.GetProperty("canConfirm").GetBoolean());
+        Assert.True(closed.GetProperty("canDecline").GetBoolean());
         var refused = await JsonAsync(await client.PostAsJsonAsync($"/api/offers/{a}/confirm",
             new { impactVersion = version }), HttpStatusCode.Conflict);
         Assert.Equal(3035, (refused.TryGetProperty("code", out var code) ? code : refused.GetProperty("Code")).GetInt32());
@@ -116,6 +127,13 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
     {
         var clock = new MutableClock(ApplicationMySqlTestDatabase.Now);
         var (owner, offerAId, offerBId) = await SeedOverlappingOffersAsync();
+        await using (var editor = database.Context())
+        {
+            var row = await editor.Applications.Include(x => x.Job).SingleAsync(x => x.Id == offerAId);
+            row.Job.ExpiredAtUtc = clock.UtcNow.AddMinutes(30);
+            row.Job.Status = JobStatus.Expired;
+            await editor.SaveChangesAsync();
+        }
         await using var app = await HostAsync(clock);
         using var client = CreateAuthorizedClient(app, owner);
 
@@ -123,6 +141,8 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
         clock.UtcNow = ApplicationMySqlTestDatabase.Now.AddHours(1);
 
         var detail = await JsonAsync(await client.GetAsync($"/api/offers/{offerAId}"), HttpStatusCode.OK);
+        Assert.True(detail.GetProperty("canConfirm").GetBoolean());
+        Assert.True(detail.GetProperty("canDecline").GetBoolean());
         var affected = detail.GetProperty("impact").GetProperty("affectedApplications").EnumerateArray().ToArray();
         Assert.DoesNotContain(affected, item => item.GetProperty("applicationId").GetInt64() == offerBId);
         Assert.Empty(affected);

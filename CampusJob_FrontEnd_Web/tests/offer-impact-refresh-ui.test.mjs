@@ -68,6 +68,7 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
           const inbox = [
             {
               applicationId: 101, jobId: 1, jobTimeSlotId: 10, jobType: 1,
+              recruitmentExpiresAtUtc: '2099-12-30T11:59:00Z', serverTimeUtc: nowServer,
               jobTitle: 'Offer A Chi Con Minh No', companyName: 'Quan Ca Phe A',
               workDate: '2099-12-31', startTime: '08:00:00', endTime: '12:00:00',
               salary: 35000, status: 'OFFERED', offeredAtUtc: '2099-12-30T10:00:00Z',
@@ -88,6 +89,7 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
             },
             {
               applicationId: 301, jobId: 5, jobTimeSlotId: 50, jobType: 1,
+              recruitmentExpiresAtUtc: nowServer, serverTimeUtc: nowServer,
               jobTitle: 'Offer E Tu Choi', companyName: 'Studio E',
               workDate: '2099-12-31', startTime: '14:00:00', endTime: '18:00:00',
               salary: 40000, status: 'OFFERED', offeredAtUtc: '2099-12-30T10:00:00Z',
@@ -152,15 +154,9 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
               });
             }
             if (url === '/offers/301') {
-              const refreshed = window.ui.calls.filter(c => c.url === url).length > 1;
-              if (refreshed) Object.assign(inbox[2], {
-                canConfirm: false, confirmBlockedReason: 'JOB_EXPIRED', serverTimeUtc: '2099-12-30T12:00:02Z'
-              });
               return response({
                 ...inbox[2],
                 address: 'Thanh Xuan, Ha Noi',
-                recruitmentExpiresAtUtc: '2099-12-30T12:00:02Z',
-                serverTimeUtc: inbox[2].serverTimeUtc || nowServer,
                 impact: { impactVersion: v301, affectedApplications: [], blockingConfirmedApplications: [] }
               });
             }
@@ -284,14 +280,12 @@ test("offer modal reloads on 3030, clears stale consent, confirms clean impact, 
 
     // Scenario C: Decline & Expired regression
     await openOfferCard('Offer E Tu Choi')
-    await page.waitForFunction(sel => document.querySelector(sel)?.innerText.includes('trước khi tin hết hạn tuyển'), {}, modal)
-    await page.waitForFunction(sel => document.querySelector(sel)?.innerText.includes('Tin đã hết hạn tuyển')
-      && window.ui.calls.filter(c => c.url === '/offers/301').length === 2, {}, modal)
-    const blocked = await page.$eval(modal, el => el.innerText)
-    assert.match(blocked, /vẫn có thể từ chối trước/)
-    assert.doesNotMatch(blocked, /Xác nhận nhận ca|Không có đơn ứng tuyển đang chờ/)
+    await page.waitForFunction(sel => document.querySelector(sel)?.innerText.includes('Xác nhận nhận ca'), {}, modal)
+    const active = await page.$eval(modal, el => el.innerText)
+    assert.match(active, /Từ chối lời mời/)
+    assert.doesNotMatch(active, /hết hạn tuyển/)
     assert.ok(await page.evaluate(() => [...document.querySelectorAll('li')].some(el =>
-      el.innerText.includes('Offer E Tu Choi') && el.innerText.includes('Tin đã hết hạn tuyển'))))
+      el.innerText.includes('Offer E Tu Choi') && !el.innerText.includes('hết hạn tuyển'))))
     await clickModalBtn('Từ chối lời mời')
     await clickModalBtn('Xác nhận từ chối')
     await page.waitForFunction(() => document.body.textContent.includes('Đã từ chối lời mời nhận ca làm việc.'))

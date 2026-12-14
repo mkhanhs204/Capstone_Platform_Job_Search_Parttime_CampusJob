@@ -742,21 +742,20 @@ export default function Applications({
     nowTickMs,
   )
   const currentOfferImpactVersion = offerDetail?.impact.impactVersion ?? ""
-  // Recheck a changed action once per cutoff, even if an old response arrives again.
+  // Recheck once at the offer deadline, even if an old response arrives again.
   const refreshedBoundary = useRef("")
   useEffect(() => {
     if (!selectedOfferId || !offerDetail || offerDetail.applicationId !== selectedOfferId ||
         loadingOfferDetail || offerActionType || offerDetail.status !== "OFFERED") return
     const cutoff = liveOfferWindow.isExpired && !offerDetail.isExpired
-      ? offerDetail.effectiveDeadlineUtc
-      : offerDetail.canConfirm && !liveOfferWindow.canConfirm ? offerDetail.recruitmentExpiresAtUtc : null
+      ? offerDetail.effectiveDeadlineUtc : null
     const key = `${selectedOfferId}:${cutoff}`
     if (!cutoff || refreshedBoundary.current === key) return
     refreshedBoundary.current = key
     void loadOfferDetail(selectedOfferId)
     void loadOffers(offerPageNumber, offerStatusFilter)
   }, [selectedOfferId, offerDetail, loadingOfferDetail, offerActionType, liveOfferWindow.isExpired,
-    liveOfferWindow.canConfirm, loadOfferDetail, loadOffers, offerPageNumber, offerStatusFilter])
+    loadOfferDetail, loadOffers, offerPageNumber, offerStatusFilter])
   const isOfferImpactAcknowledged = isConflictImpactAcknowledged(
     acknowledgedImpactVersion,
     currentOfferImpactVersion,

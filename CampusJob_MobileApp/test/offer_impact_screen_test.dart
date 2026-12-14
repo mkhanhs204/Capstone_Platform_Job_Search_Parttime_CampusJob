@@ -130,7 +130,7 @@ void main() {
   final confirm = find.widgetWithText(ElevatedButton, 'Đồng ý');
   final accept = find.text('Đồng ý nhận ca');
   final check = find.byType(CheckboxListTile);
-  testWidgets('A-H9 at recruitment cutoff blocks acceptance, keeps decline', (
+  testWidgets('A-H9 active shift keeps both actions at recruitment cutoff', (
     t,
   ) async {
     final f = OfferFixture(affected: 1);
@@ -140,23 +140,22 @@ void main() {
       'effectiveDeadlineUtc': '2026-12-14T23:12:40Z',
     });
     await f.open(t);
-    expect(find.textContaining('Tin đã hết hạn tuyển'), findsOneWidget);
+    expect(find.textContaining('hết hạn tuyển'), findsNothing);
     expect(find.textContaining('06:12 · 15/12/2026'), findsOneWidget);
-    expect(find.textContaining('Nếu nhận việc'), findsNothing);
     expect(
       t
           .widget<ElevatedButton>(
             find.widgetWithText(ElevatedButton, 'Đồng ý nhận ca'),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     await press(t, find.text('Từ chối'));
     await press(t, find.descendant(of: dialog, matching: find.text('Từ chối')));
     expect(f.posts.single.path, ApiEndpoints.declineOffer(118));
   });
 
-  testWidgets('A-H9 resumed dialog cannot submit after recruitment ends', (
+  testWidgets('A-H9 resumed dialog confirms after recruitment ends while offer remains valid', (
     t,
   ) async {
     final f = OfferFixture();
@@ -172,24 +171,11 @@ void main() {
     f.timing['serverTimeUtc'] = '2026-12-14T11:37:00Z';
     t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await t.pumpAndSettle();
-    expect(confirm, findsNothing);
-    expect(
-      find.descendant(
-        of: dialog,
-        matching: find.textContaining('Tin đã hết hạn tuyển'),
-      ),
-      findsOneWidget,
-    );
-    await press(t, find.text('Xem lại'));
-    expect(
-      t
-          .widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, 'Từ chối'),
-          )
-          .onPressed,
-      isNotNull,
-    );
+    expect(find.textContaining('hết hạn tuyển'), findsNothing);
     expect(f.posts, isEmpty);
+    await press(t, confirm);
+    expect(f.posts.single.path, ApiEndpoints.confirmOffer(118));
+    expect(f.posts.single.data['impactVersion'], 'version-1');
   });
 
   testWidgets(
@@ -202,7 +188,8 @@ void main() {
         'effectiveDeadlineUtc': '2026-12-14T23:12:40Z',
       });
       await f.open(t);
-      expect(find.textContaining('18:36 · 14/12/2026'), findsOneWidget);
+      expect(find.textContaining('18:36 · 14/12/2026'), findsNothing);
+      expect(find.textContaining('06:12 · 15/12/2026'), findsOneWidget);
       await press(t, accept);
       f.timing.addAll({
         'canConfirm': false,

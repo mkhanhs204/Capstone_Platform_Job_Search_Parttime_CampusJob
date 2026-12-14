@@ -101,7 +101,7 @@ public partial class ApplicationMySqlConcurrencyTests
     }
 
     [ApplicationMySqlFact]
-    public async Task OfferResponse_PostingExpiresWhileConfirmWaitsForJobLock_RejectsWithoutLosingDecline()
+    public async Task OfferResponse_PostingExpiresWhileConfirmWaitsForJobLock_ConfirmsActiveShiftOffer()
     {
         var (a, id) = await SeedResponseAsync();
         var clock = new PostingClock();
@@ -122,13 +122,12 @@ public partial class ApplicationMySqlConcurrencyTests
             clock.UtcNow = cutoff;
         }
         finally { await transaction.RollbackAsync(); }
-        var error = await Assert.ThrowsAsync<AppException>(() => confirm);
-        Assert.Same(ErrorCode.JobNoLongerAcceptingOffers, error.ErrorCode);
-        await AssertUnansweredAsync(a, id);
-        await using var retry = database.Context();
-        await Respond(retry, a, clock: clock).DeclineAsync(id);
+        var result = (await confirm).Value;
+        Assert.Equal(ApplicationStatus.Confirmed, result.Status);
+        Assert.Equal(cutoff, result.ConfirmedAtUtc);
         await using var check = database.Context();
-        Assert.Equal(ApplicationStatus.Declined, (await check.Applications.FindAsync(id))!.Status);
+        Assert.Equal(ApplicationStatus.Confirmed, (await check.Applications.FindAsync(id))!.Status);
+        await AssertOfferEventsAsync(check, id, "OFFER_CONFIRMED");
     }
 
     private sealed class PostingClock : IClock

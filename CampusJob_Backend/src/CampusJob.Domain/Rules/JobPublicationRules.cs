@@ -29,13 +29,15 @@ public static class JobPublicationRules
     public static bool CanConfirmOffer(Job job, DateTime nowUtc) =>
         ConfirmationBlock(job, nowUtc) is null;
 
-    // An existing applicant may accept on a hidden posting. Public discovery has stricter rules.
+    // Recruitment expiry stops new offers. Existing shift offers retain their own
+    // response window, even on hidden postings. Projects also require an open posting.
     public static string? ConfirmationBlock(Job job, DateTime nowUtc)
     {
         if (job.Status == JobStatus.Closed) return "JOB_CLOSED";
-        if (job.Status == JobStatus.Expired || job.ExpiredAtUtc <= nowUtc) return "JOB_EXPIRED";
         if (job.ManagerModerationStatus == JobManagerModerationStatus.Rejected ||
             job.AiModerationStatus == JobAiModerationStatus.Rejected) return "JOB_REJECTED";
-        return job.Status == JobStatus.Open ? null : "JOB_UNAVAILABLE";
+        if (job.JobType == JobType.ProjectDeadline &&
+            (job.Status == JobStatus.Expired || job.ExpiredAtUtc <= nowUtc)) return "JOB_EXPIRED";
+        return job.Status is JobStatus.Open or JobStatus.Expired ? null : "JOB_UNAVAILABLE";
     }
 }

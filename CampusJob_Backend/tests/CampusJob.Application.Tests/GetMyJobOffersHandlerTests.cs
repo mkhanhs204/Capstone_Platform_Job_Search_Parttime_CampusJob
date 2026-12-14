@@ -93,12 +93,13 @@ public class GetMyJobOffersHandlerTests
 
     [Theory]
     [InlineData(JobStatus.Closed, JobManagerModerationStatus.NotRequired, "JOB_CLOSED")]
-    [InlineData(JobStatus.Expired, JobManagerModerationStatus.NotRequired, "JOB_EXPIRED")]
+    [InlineData(JobStatus.Expired, JobManagerModerationStatus.NotRequired, null)]
+    [InlineData(JobStatus.Expired, JobManagerModerationStatus.Rejected, "JOB_REJECTED")]
     [InlineData(JobStatus.Open, JobManagerModerationStatus.Rejected, "JOB_REJECTED")]
-    [InlineData(JobStatus.Open, JobManagerModerationStatus.NotRequired, "JOB_EXPIRED")]
+    [InlineData(JobStatus.Open, JobManagerModerationStatus.NotRequired, null)]
     [InlineData(JobStatus.Draft, JobManagerModerationStatus.NotRequired, "JOB_UNAVAILABLE")]
-    public async Task DisablesCanConfirm_WhenJobIsClosedExpiredOrRejected(
-        JobStatus status, JobManagerModerationStatus moderationStatus, string reason)
+    public async Task ActiveShiftOffer_AtRecruitmentCutoff_RespectsClosureAndModeration(
+        JobStatus status, JobManagerModerationStatus moderationStatus, string? reason)
     {
         var actor = new ApplyForShiftTestStore();
         var item = new JobApplication
@@ -109,8 +110,7 @@ public class GetMyJobOffersHandlerTests
                 Title = "Unavailable job",
                 Status = status,
                 ManagerModerationStatus = moderationStatus,
-                ExpiredAtUtc = DateTime.SpecifyKind(reason == "JOB_EXPIRED" && status == JobStatus.Open
-                    ? actor.Now : actor.Now.AddHours(1), DateTimeKind.Unspecified),
+                ExpiredAtUtc = DateTime.SpecifyKind(actor.Now, DateTimeKind.Unspecified),
                 RecruiterId = "recruiter",
                 Recruiter = new Recruiter { CompanyName = "Company" }
             },
@@ -125,7 +125,7 @@ public class GetMyJobOffersHandlerTests
 
         var response = await new GetMyJobOffersHandler(repository, actor, actor, clock).HandleAsync(new(1, 10, ApplicationStatus.Offered));
         var dto = Assert.Single(response.Value.Items);
-        Assert.False(dto.CanConfirm);
+        Assert.Equal(reason is null, dto.CanConfirm);
         Assert.True(dto.CanDecline);
         Assert.Equal(reason, dto.ConfirmBlockedReason);
         Assert.Equal(actor.Now, dto.ServerTimeUtc);

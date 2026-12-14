@@ -254,20 +254,18 @@ mixin OfferTiming {
   final _received = DateTime.now().toUtc();
   DateTime get serverNow => (DateFormatter.tryParseUtc(serverTimeUtc) ?? _received)
       .add(DateTime.now().toUtc().difference(_received));
-  DateTime? get recruitmentEnd => DateFormatter.tryParseUtc(recruitmentExpiresAtUtc);
   DateTime? get responseEnd => DateFormatter.tryParseUtc(effectiveDeadlineUtc);
-  bool get pastRecruitment => recruitmentEnd?.isAfter(serverNow) == false;
   bool get pastResponse => isExpired || responseEnd?.isAfter(serverNow) == false;
   bool get _active => status == 'OFFERED' && hasValidOfferTerms && !pastResponse;
-  bool get canAcceptNow => _active && canConfirm && confirmBlockedReason == null && !pastRecruitment;
+  // The API caps project deadlines. Active shift offers survive recruitment expiry.
+  bool get canAcceptNow => _active && canConfirm && confirmBlockedReason == null;
   bool get canDeclineNow => _active && canDecline;
 
   Iterable<Duration> get upcomingBoundaries sync* {
     if (!_active) return;
     final now = serverNow;
-    for (final end in [if (canConfirm) recruitmentEnd, responseEnd]) {
-      if (end != null && end.isAfter(now)) yield end.difference(now);
-    }
+    final end = responseEnd;
+    if (end != null && end.isAfter(now)) yield end.difference(now);
   }
 }
 
