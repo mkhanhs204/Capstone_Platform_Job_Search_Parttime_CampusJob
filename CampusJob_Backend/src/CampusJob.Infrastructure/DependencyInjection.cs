@@ -44,7 +44,7 @@ public static class DependencyInjection
         services.AddDbContext<CampusJobDbContext>((serviceProvider, options) =>
         {
             options.UseMySql(connectionString, new MySqlServerVersion(new Version(8, 0, 21)), mysql => mysql.UseNetTopologySuite());
-            options.AddInterceptors(new AuditTransactionInterceptor());
+            options.AddInterceptors(new UtcSessionTimeZoneInterceptor(), new AuditTransactionInterceptor());
         });
         services.AddSingleton<ISystemAudit, SystemAudit>();
 
