@@ -151,7 +151,8 @@ public partial class ApplicationMySqlConcurrencyTests
         var history = await read.ApplicationStatusHistories.Where(item => item.ApplicationId == data.Id).OrderBy(item => item.Id).ToArrayAsync();
         Assert.Equal(2, history.Length);
         Assert.Equal(recruiterId, history[1].ActorUserId);
-        Assert.Equal(1, await read.NotificationOutboxes.CountAsync(item => item.ApplicationId == data.Id));
+        await ApplicationNotificationAssertions.PendingAsync(read, data.Id, recruiterId,
+            (noShow ? "APPLICATION_NO_SHOW" : "APPLICATION_COMPLETED", data.Source.Owner));
         Assert.Equal(1, await read.Notifications.CountAsync(item => item.UserId == data.Source.Owner));
     }
 
@@ -279,14 +280,14 @@ public partial class ApplicationMySqlConcurrencyTests
             await worker.RunOnceAsync();
             await worker.RunOnceAsync();
             await AssertConfirmedWithoutOutcomeAsync(first, isolated);
-            await AssertAutoCompletedAsync(second, isolated, expectReminder: true);
-            await AssertAutoCompletedAsync(third, isolated, expectReminder: true);
+            await AssertAutoCompletedAsync(second, isolated);
+            await AssertAutoCompletedAsync(third, isolated);
             fail = false;
             await worker.RunOnceAsync();
             await worker.RunOnceAsync();
-            await AssertAutoCompletedAsync(first, isolated, expectReminder: true);
-            await AssertAutoCompletedAsync(second, isolated, expectReminder: true);
-            await AssertAutoCompletedAsync(third, isolated, expectReminder: true);
+            await AssertAutoCompletedAsync(first, isolated);
+            await AssertAutoCompletedAsync(second, isolated);
+            await AssertAutoCompletedAsync(third, isolated);
         }
         finally { await isolated.DisposeAsync(); }
     }
@@ -310,7 +311,7 @@ public partial class ApplicationMySqlConcurrencyTests
         await using var context = target.Context();
         var id = (await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true))).Value;
         var shift = (await context.JobTimeSlots.FindAsync(scenario.FirstShift))!;
-        // Keep default shifts at -4 days so Due (+72h) is in the past for review reminders; race tests pass daysAgo: 2 to stay inside Recruiter's 72h grace window.
+        // Default shifts are past the 72h cutoff. Race tests use two days to stay inside the grace period.
         shift.WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(-daysAgo);
         var application = (await context.Applications.FindAsync(id))!;
         application.MoveToTestStatus(ApplicationStatus.Confirmed);
@@ -333,11 +334,12 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Null(application.CompletedAtUtc);
         Assert.Equal(data.Source.OriginalCv, application.CvSnapshotUrl);
         Assert.Equal(1, await read.ApplicationStatusHistories.CountAsync(item => item.ApplicationId == data.Id));
-        Assert.False(await read.NotificationOutboxes.AnyAsync(item => item.ApplicationId == data.Id));
+        var recruiter = (await read.Jobs.FindAsync(data.Source.JobId))!.RecruiterId;
+        await ApplicationNotificationAssertions.PendingAsync(read, data.Id, recruiter);
         Assert.False(await read.Notifications.AnyAsync(item => item.UserId == data.Source.Owner));
     }
 
-    private async Task AssertAutoCompletedAsync(AutoCompletionScenario data, ApplicationMySqlTestDatabase? fixture = null, bool expectReminder = false)
+    private async Task AssertAutoCompletedAsync(AutoCompletionScenario data, ApplicationMySqlTestDatabase? fixture = null)
     {
         await using var read = (fixture ?? database).Context();
         var application = (await read.Applications.FindAsync(data.Id))!;
@@ -354,8 +356,9 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal("COMPLETED", history[1].NewStatus);
         Assert.Equal("AUTO_COMPLETED_AFTER_72H", history[1].ReasonCode);
         Assert.Equal(data.Due, history[1].CreatedAtUtc);
-        var outboxes = await read.NotificationOutboxes.Where(item => item.ApplicationId == data.Id).ToArrayAsync();
-        Assert.Equal(expectReminder ? 2 : 1, outboxes.Length);
+        var job = (await read.Jobs.FindAsync(data.Source.JobId))!;
+        var outboxes = await ApplicationNotificationAssertions.PendingAsync(read, data.Id, job.RecruiterId,
+            ("APPLICATION_COMPLETED", data.Source.Owner));
         var outbox = Assert.Single(outboxes, item => item.EventType == "APPLICATION_COMPLETED");
         Assert.Equal($"APP_STATUS:{data.Id}:COMPLETED", outbox.EventKey);
         Assert.Equal(data.Source.Owner, outbox.RecipientUserId);
@@ -363,11 +366,10 @@ public partial class ApplicationMySqlConcurrencyTests
         Assert.Equal(data.Due, outbox.CreatedAtUtc);
         using var payload = JsonDocument.Parse(outbox.Payload);
         Assert.True(payload.RootElement.GetProperty("autoCompleted").GetBoolean());
-        Assert.Equal(expectReminder ? 1 : 0, outboxes.Count(item => item.EventType == "POST_JOB_REVIEW_REMINDER"));
+        Assert.DoesNotContain(outboxes, item => item.EventType == "POST_JOB_REVIEW_REMINDER");
         var notification = await read.Notifications.SingleAsync(item => item.UserId == data.Source.Owner);
         Assert.Equal("Ca làm đã được tự động hoàn thành", notification.Title);
         var slot = (await read.JobTimeSlots.FindAsync(data.Source.FirstShift))!;
-        var job = (await read.Jobs.FindAsync(data.Source.JobId))!;
         Assert.Contains($"ngày {slot.WorkDate:dd/MM/yyyy}", notification.Content);
         Assert.Contains(job.Title, notification.Content);
         Assert.Contains("sau 72 giờ kể từ khi kết thúc ca", notification.Content);

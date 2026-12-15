@@ -143,7 +143,7 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
       try {
         await page.type('textarea[aria-label="Giới thiệu bản thân"]', ' unsaved draft')
         const draft = await page.$eval('textarea[aria-label="Giới thiệu bản thân"]', n => n.value)
-        await click(page, "Kinh nghiệm & Minh chứng")
+        await click(page, "Kinh nghiệm", '[role="tablist"]')
         await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 2)
         await page.evaluate(() => { Object.assign(window.fixture, { portfolioLostResponse:true, failProfile:true }) })
         await click(page, "+ Thêm minh chứng")
@@ -159,7 +159,7 @@ test("profile reconciliation preserves acknowledged writes, locks unknown state 
         assert.equal(await page.evaluate(() => window.fixture.calls.filter(c => c.url.endsWith('/portfolio-media/links')).length), 1)
         await page.evaluate(() => { window.fixture.holdProfile=false;window.fixture.profilePending.splice(0).forEach(resolve=>resolve()) })
         await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length===3 && !document.querySelector('[aria-label="Xóa mục này"]').disabled)
-        await click(page, "Giới thiệu & Kỹ năng")
+        await click(page, "Hồ sơ & Kỹ năng", '[role="tablist"]')
         assert.equal(await page.$eval('textarea[aria-label="Giới thiệu bản thân"]', n => n.value), draft)
       } finally { await page.close() }
     })

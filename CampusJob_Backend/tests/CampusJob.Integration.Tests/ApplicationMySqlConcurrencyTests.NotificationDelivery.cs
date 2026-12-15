@@ -24,11 +24,11 @@ namespace CampusJob.Integration.Tests;
 public partial class ApplicationMySqlConcurrencyTests
 {
     [ApplicationMySqlTheory]
-    [InlineData("offer", ApplicationStatus.Offered, 1)]
-    [InlineData("confirm", ApplicationStatus.Confirmed, 2)]
-    [InlineData("decline", ApplicationStatus.Declined, 2)]
-    [InlineData("withdraw", ApplicationStatus.Withdrawn, 1)]
-    [InlineData("expire", ApplicationStatus.OfferExpired, 3)]
+    [InlineData("offer", ApplicationStatus.Offered, 2)]
+    [InlineData("confirm", ApplicationStatus.Confirmed, 3)]
+    [InlineData("decline", ApplicationStatus.Declined, 3)]
+    [InlineData("withdraw", ApplicationStatus.Withdrawn, 2)]
+    [InlineData("expire", ApplicationStatus.OfferExpired, 4)]
     public async Task NotificationDelivery_RealBusinessEventsReachOnlyTheirPersistedRecipients(
         string flow, ApplicationStatus expectedStatus, int expectedNotifications)
     {
@@ -53,9 +53,19 @@ public partial class ApplicationMySqlConcurrencyTests
             }
         }
         await using var before = database.Context();
-        var persisted = await before.NotificationOutboxes.AsNoTracking().Where(r => r.ApplicationId == id).ToArrayAsync();
+        var recruiter = await RecruiterIdAsync(scenario);
+        var offered = ("APPLICATION_OFFERED", scenario.Owner);
+        (string, string)[] subsequent = flow switch
+        {
+            "offer" => [offered],
+            "confirm" => [offered, ("OFFER_CONFIRMED", recruiter)],
+            "decline" => [offered, ("OFFER_DECLINED", recruiter)],
+            "withdraw" => [("APPLICATION_WITHDRAWN", recruiter)],
+            "expire" => [offered, ("APPLICATION_OFFER_EXPIRED", scenario.Owner), ("APPLICATION_OFFER_EXPIRED", recruiter)],
+            _ => throw new ArgumentOutOfRangeException(nameof(flow))
+        };
+        var persisted = await ApplicationNotificationAssertions.PendingAsync(before, id, recruiter, subsequent);
         Assert.Equal(expectedNotifications, persisted.Length);
-        Assert.All(persisted, r => Assert.Equal(NotificationOutboxDeliveryStatus.Pending, r.DeliveryStatus));
         var historyCount = await before.ApplicationStatusHistories.CountAsync(r => r.ApplicationId == id);
         var capacity = (await before.JobTimeSlots.FindAsync(scenario.FirstShift))!.Vacancies;
         var sender = new NotificationDeliveryRecorder();
