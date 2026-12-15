@@ -22,12 +22,14 @@ const fixture = [
   "categoriesApi.getCategories=async()=>[{id:1,name:'Test category'}];",
   "const date = new Date(Date.now()+86400000);",
   "const iso = hour=>new Date(date.getFullYear(),date.getMonth(),date.getDate(),hour).toISOString();",
-  "const locked = new URLSearchParams(location.search).has('locked');",
-  "const job={id:10,title:'Deadline form fixture',description:'Complete this project by the agreed deadline.',address:'Online',isRemote:true,categoryId:1,salary:1000000,salaryType:'Project',jobType:'ProjectDeadline',status:'Open',totalApplications:1,managerModerationStatus:locked?2:4,vacancies:2,createdAtUtc:new Date().toISOString(),expiredAtUtc:iso(10),deadline:iso(12),shifts:[],recurringShifts:[],candidateCriteria:[]};",
+  "const mode = new URLSearchParams(location.search).get('mode') ?? 'editable';",
+  "const job={id:10,title:'Deadline form fixture',description:'Complete this project by the agreed deadline.',address:'Online',isRemote:true,categoryId:1,salary:1000000,salaryType:'Project',jobType:'ProjectDeadline',status:'Open',totalApplications:mode==='editable'?0:1,managerModerationStatus:mode==='restricted'?4:2,vacancies:2,createdAtUtc:new Date().toISOString(),expiredAtUtc:iso(10),deadline:iso(12),shifts:[],recurringShifts:[],candidateCriteria:[]};",
   "recruitersApi.getJobManageDetail=async()=>job;",
   "window.deadlineRequests=[];",
+  "window.originalDeadlines = [job.expiredAtUtc, job.deadline];",
   "recruitersApi.updateJob=async(id,payload)=>{",
   "  window.deadlineRequests.push(payload);",
+  "  if(mode==='restricted') return job;",
   "  if(window.deadlineRequests.length===1) throw new AxiosError('late update',undefined,undefined,undefined,{status:400,data:{Errors:{ExpiredAtUtc:['Job expiration time must be in the future.'],Deadline:['Project deadline must be in the future.']}}});",
   "  if(window.deadlineRequests.length===2) throw new AxiosError('offer conflict',undefined,undefined,undefined,{status:409,data:{Code:4021}});",
   "  return job;",
@@ -61,11 +63,16 @@ test("recruiter can correct both elapsed deadlines and retry from the same form"
   try {
     await server.listen()
     browser = await puppeteer.launch({ executablePath: chrome, headless: true })
-    const page = await browser.newPage()
     const errors = []
-    page.on("pageerror", error => errors.push(String(error)))
     const formUrl = "http://127.0.0.1:" + server.httpServer.address().port + "/__project_deadline_form_test"
-    await page.goto(formUrl)
+    const openForm = async mode => {
+      const tab = await browser.newPage()
+      await tab.emulateTimezone("Asia/Ho_Chi_Minh")
+      tab.on("pageerror", error => errors.push(String(error)))
+      await tab.goto(formUrl + "?mode=" + mode)
+      return tab
+    }
+    let page = await openForm("editable")
 
     const recruitmentDate = 'input[aria-label="Ngày đóng nhận hồ sơ"]'
     const recruitmentTime = 'input[aria-label="Giờ chót nhận hồ sơ"]'
@@ -80,6 +87,13 @@ test("recruiter can correct both elapsed deadlines and retry from the same form"
     const submit = () => page.$eval(recruitmentTime, input => input.form.requestSubmit())
 
     await page.waitForSelector(deliveryTime)
+    const deadlineFields = [recruitmentDate, recruitmentTime, 'input[aria-label="Ngày bàn giao"]', deliveryTime]
+    const checkDeadlineLock = async locked => {
+      for (const selector of deadlineFields) {
+        assert.equal(await page.$eval(selector, input => input.matches(":disabled")), locked, selector)
+      }
+    }
+    await checkDeadlineLock(false)
     const originalDate = await page.$eval(recruitmentDate, input => input.value)
     const beyondLifetime = await page.evaluate(() => {
       const date = new Date()
@@ -92,18 +106,13 @@ test("recruiter can correct both elapsed deadlines and retry from the same form"
     assert.equal(await page.evaluate(() => window.deadlineRequests.length), 0)
 
     await setInput(recruitmentDate, originalDate)
-    await setInput(recruitmentTime, "14:00")
-    await submit()
-    await page.waitForSelector(recruitmentError, { timeout: 5000 }).catch(async error => {
-      const formState = await page.evaluate(() => ({
-        times: [...document.querySelectorAll('input[type="time"]')].map(input => input.value),
-        requests: window.deadlineRequests,
-        alerts: [...document.querySelectorAll('[role="alert"]')].map(alert => alert.textContent),
-      }))
-      throw new Error(JSON.stringify({ formState, errors }), { cause: error })
-    })
-    assert.match(await page.$eval(recruitmentError, p => p.textContent), /không được muộn hơn/)
-    assert.equal(await page.evaluate(() => window.deadlineRequests.length), 0)
+    for (const invalidTime of ["12:00", "14:00"]) {
+      await setInput(recruitmentTime, invalidTime)
+      await submit()
+      await page.waitForSelector(recruitmentError)
+      assert.match(await page.$eval(recruitmentError, p => p.textContent), /phải trước hạn hoàn thành bàn giao/)
+      assert.equal(await page.evaluate(() => window.deadlineRequests.length), 0)
+    }
 
     await setInput(recruitmentTime, "10:00")
     await submit()
@@ -127,9 +136,23 @@ test("recruiter can correct both elapsed deadlines and retry from the same form"
     await page.waitForFunction(() => location.pathname === "/r/job/10")
     assert.equal(await page.evaluate(() => window.deadlineRequests.length), 3)
 
-    await page.goto(formUrl + "?locked=1")
+    // With applicants, a manager's change request only unlocks descriptive fields.
+    page = await openForm("restricted")
+    await page.waitForSelector(deliveryTime)
+    await checkDeadlineLock(true)
+    const title = 'input[placeholder="Nhập tiêu đề công việc..."]'
+    assert.equal(await page.$eval(title, input => input.matches(":disabled")), false)
+    await setInput(title, "Updated project title")
+    await submit()
+    await page.waitForFunction(() => location.pathname === "/r/job/10")
+    const [saved] = await page.evaluate(() => window.deadlineRequests)
+    assert.equal(saved.title, "Updated project title")
+    assert.deepEqual([saved.expiredAtUtc, saved.deadline], await page.evaluate(() => window.originalDeadlines))
+
+    page = await openForm("locked")
     await page.waitForFunction(() => document.body.textContent.includes("Tin tuyển dụng đã khóa chỉnh sửa"))
-    assert.equal(await page.$eval(recruitmentTime, input => input.matches(":disabled")), true)
+    await checkDeadlineLock(true)
+    assert.equal(await page.$eval(title, input => input.matches(":disabled")), true)
     await submit()
     assert.equal(await page.evaluate(() => window.deadlineRequests.length), 0)
     assert.deepEqual(errors, [])
