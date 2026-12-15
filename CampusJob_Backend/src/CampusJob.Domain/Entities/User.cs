@@ -16,6 +16,48 @@ public class User : BaseEntity<string>
     public Gender? Gender { get; set; }
     public string? AvatarUrl { get; set; }
     public AccountStatus AccountStatus { get; set; } = AccountStatus.PendingVerification;
+    public const int MaxWarnings = 5;
+    private const int WarningDecayDays = 3;
+    public int WarningCount { get; set; }
+    public DateTime? NextWarningDecayAtUtc { get; set; }
+
+    public void ChangeAccountStatus(AccountStatus status, DateTime nowUtc)
+    {
+        if (AccountStatus == AccountStatus.Blocked && status == AccountStatus.Active)
+        {
+            WarningCount = 0;
+            NextWarningDecayAtUtc = null;
+        }
+        AccountStatus = status;
+        UpdatedAtUtc = nowUtc;
+    }
+
+    public void ApplyWarningDecay(DateTime nowUtc)
+    {
+        if (NextWarningDecayAtUtc is not { } due || nowUtc < due)
+            return;
+
+        // Preserve the schedule even if the worker was offline for several periods.
+        var elapsedPeriods = 1 + (nowUtc - due).Days / WarningDecayDays;
+        WarningCount = Math.Max(0, WarningCount - elapsedPeriods);
+        NextWarningDecayAtUtc = WarningCount == 0 ? null : due.AddDays(elapsedPeriods * WarningDecayDays);
+        UpdatedAtUtc = nowUtc;
+    }
+
+    /// <summary>Ghi nhận một cảnh cáo và trả về true nếu tài khoản vừa bị khóa.</summary>
+    public bool RecordWarning(DateTime nowUtc)
+    {
+        ApplyWarningDecay(nowUtc);
+        WarningCount++;
+        NextWarningDecayAtUtc = nowUtc.AddDays(WarningDecayDays);
+        UpdatedAtUtc = nowUtc;
+        if (WarningCount < MaxWarnings || AccountStatus == AccountStatus.Blocked)
+            return false;
+
+        AccountStatus = AccountStatus.Blocked;
+        return true;
+    }
+
     public DateTime? EmailVerifiedAtUtc { get; set; }
     public long RoleId { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

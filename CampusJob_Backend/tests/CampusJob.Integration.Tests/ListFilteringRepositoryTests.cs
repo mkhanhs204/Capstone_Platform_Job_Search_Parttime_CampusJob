@@ -1,6 +1,8 @@
 using System.Data;
 using System.Data.Common;
 using CampusJob.Application.Features.Community.DTOs;
+using CampusJob.Application.Features.Report.Queries.GetReports;
+using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
@@ -51,6 +53,45 @@ public class ListFilteringRepositoryTests
         {
             Assert.DoesNotContain("is_hidden", where);
         }
+    }
+
+    [Fact]
+    public async Task ManagerReports_ContinuesByCreatedTimeAndIdAcrossTheFiftyRowBoundary()
+    {
+        var options = new DbContextOptionsBuilder<CampusJobDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var context = new CampusJobDbContext(options);
+        context.Users.Add(new User { Id = "reporter", Username = "reporter", Email = "reporter@example.test" });
+        // IDs 43–45 are older than the cursor. ID 2 is newer. IDs 42 and 51 share a timestamp.
+        var reports = Enumerable.Range(1, 63).Select(id => new Report
+        {
+            Id = id, ReporterId = "reporter", TargetId = "reporter", TargetType = ReportTargetType.User,
+            Reason = "Test", CreatedAtUtc = From.AddMinutes(id switch { 2 => 60, 42 => 51, 63 => 35, _ => id }),
+            Status = id <= 14 ? ReportStatus.Pending : id <= 43 ? ReportStatus.Resolved : ReportStatus.Rejected
+        }).ToList();
+        context.Reports.AddRange(reports);
+        await context.SaveChangesAsync();
+        var handler = new GetReportsHandler(new ReportRepository(context), new());
+        var first = (await handler.HandleAsync(new() { Limit = 50 }, "manager", canManage: true)).Value;
+        Assert.True(first.HasMore);
+        Assert.Equal(42L, first.NextAfterId);
+        var second = (await handler.HandleAsync(new() { Limit = 50, AfterId = first.NextAfterId },
+            "manager", canManage: true)).Value;
+        Assert.False(second.HasMore);
+        Assert.Equal(reports.OrderBy(r => r.CreatedAtUtc).ThenBy(r => r.Id).Select(r => r.Id),
+            first.Items.Concat(second.Items).Select(r => r.Id));
+    }
+
+    [Fact]
+    public async Task ManagerReports_TranslatesTimeAndIdCursorToASingleMySqlQuery()
+    {
+        var capture = new CaptureCommand();
+        await using var context = CreateContext(capture);
+        await new ReportRepository(context).GetReportsAsync(100, 51, new(), null);
+        Assert.Equal(1, capture.Executions);
+        AssertParameter(capture, 100L);
+        Assert.Contains("created_at", capture.Sql[capture.Sql.IndexOf("WHERE", StringComparison.Ordinal)..capture.Sql.IndexOf("ORDER BY", StringComparison.Ordinal)]);
+        Assert.Contains("LIMIT", capture.Sql);
     }
 
     [Fact]

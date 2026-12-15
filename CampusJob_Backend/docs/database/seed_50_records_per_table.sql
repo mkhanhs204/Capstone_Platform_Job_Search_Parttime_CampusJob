@@ -553,7 +553,7 @@ SELECT f.entity_id,
               ELT(1 + FLOOR((f.n - 1) / 5), 'phụ lục tuyển dụng', 'bài hỏi đáp', 'nội dung đính kèm',
                   'thảo luận công khai', 'báo cáo người dùng', 'ca ngắn hạn', 'nhóm công việc',
                   'bàn giao ca', 'trao đổi ứng viên', 'bài chia sẻ kinh nghiệm')),
-       ELT(1 + MOD(FLOOR((f.n - 1) / 5), 5), 'JOB', 'POST', 'COMMENT', 'REVIEW', 'ALL'),
+       ELT(1 + MOD(FLOOR((f.n - 1) / 5), 3), 'JOB', 'POST', 'ALL'),
        ELT(1 + MOD(f.n - 1, 5), 'đặt cọc trước', 'số điện thoại riêng', 'lăng mạ', 'đăng lại quảng cáo', 'thu nhập đảm bảo'),
        75 + MOD(f.n, 20), ELT(1 + MOD(f.n - 1, 3), 'FLAG', 'PENDING_REVIEW', 'HIDE'), FALSE,
        DATE_SUB(@seed50_now, INTERVAL (50 + f.n) DAY), DATE_SUB(@seed50_now, INTERVAL 45 DAY)

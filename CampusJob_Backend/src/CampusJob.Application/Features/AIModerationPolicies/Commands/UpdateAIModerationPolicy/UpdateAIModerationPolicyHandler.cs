@@ -62,15 +62,8 @@ public class UpdateAIModerationPolicyHandler
         }
 
         // 5. Chuyển phạm vi nội dung sang enum.
-        var scope = command.RuleScope.Trim().ToUpperInvariant() switch
-        {
-            "JOB" => ModerationRuleRuleScope.Job,
-            "POST" => ModerationRuleRuleScope.Post,
-            "COMMENT" => ModerationRuleRuleScope.Comment,
-            "REVIEW" => ModerationRuleRuleScope.Review,
-            "ALL" => ModerationRuleRuleScope.All,
-            _ => throw new InvalidOperationException("Invalid rule scope after validation.")
-        };
+        var scope = AIModerationScope.Parse(command.RuleScope)
+            ?? throw new InvalidOperationException("Invalid rule scope after validation.");
 
         // 6. Chuyển hành động kiểm duyệt sang enum.
         var action = command.ModerationAction.Trim().ToUpperInvariant() switch

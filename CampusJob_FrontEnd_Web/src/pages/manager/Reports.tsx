@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { ConfirmModal, ManagerShell } from "../../components/manager"
-import { Modal, SafeAvatar, initials } from "../../components/seeker"
+import { Modal, SafeAvatar, avatarTone, initials } from "../../components/seeker"
 import {
   apiClient,
   reportsApi,
@@ -14,6 +14,7 @@ import {
 } from "../../api"
 import { mactions, actions } from "../../store"
 import { onRealtimeNotification } from "../../services/realtimeNotifications"
+import { groupManagerReports, type ReportFilter } from "../../utils/managerReports"
 
 function formatReportDateTime(iso?: string | null): string {
   if (!iso) return "—"
@@ -137,34 +138,42 @@ function getAccountStatusBadge(status?: string | null): { label: string; cls: st
   }
 }
 
-const ALL_REPORTS_STYLE = {
-  badgeCls: "bg-blue-100/85 text-blue-800",
-  borderCls: "border-blue-200",
-  dotCls: "bg-blue-600",
-}
-
 const STATUS_STYLE = {
   PENDING: {
     label: "Chờ xử lý",
-    badgeCls: "bg-amber-100/85 text-amber-800",
-    borderCls: "border-amber-200",
+    icon: "clock",
+    iconCls: "bg-amber-100 text-amber-700",
+    activeCls: "border-amber-400 bg-[#fffbf0] ring-1 ring-amber-400 text-amber-600",
+    badgeCls: "border-amber-200/80 bg-amber-50 text-amber-800",
     dotCls: "bg-amber-500",
   },
   RESOLVED: {
     label: "Đã xử lý",
-    badgeCls: "bg-emerald-100/85 text-emerald-800",
-    borderCls: "border-emerald-200",
+    icon: "checkCircle",
+    iconCls: "bg-emerald-50 text-emerald-600",
+    activeCls: "border-emerald-400 bg-emerald-50 ring-1 ring-emerald-400 text-emerald-600",
+    badgeCls: "border-emerald-200/80 bg-emerald-50 text-emerald-800",
     dotCls: "bg-emerald-500",
   },
   REJECTED: {
     label: "Đã từ chối",
-    badgeCls: "bg-rose-100/85 text-rose-800",
-    borderCls: "border-rose-200",
+    icon: "xCircle",
+    iconCls: "bg-rose-50 text-rose-600",
+    activeCls: "border-rose-400 bg-rose-50 ring-1 ring-rose-400 text-rose-600",
+    badgeCls: "border-rose-200/80 bg-rose-50 text-rose-800",
     dotCls: "bg-rose-500",
   },
-}
+} as const
 
 type ReportIconName =
+  | "flag"
+  | "clock"
+  | "filter"
+  | "sort"
+  | "arrowRight"
+  | "briefcase"
+  | "user"
+  | "star"
   | "fileText"
   | "messageSquare"
   | "search"
@@ -195,6 +204,47 @@ function SvgIcon({ name, className = "size-4" }: { name: ReportIconName; classNa
   }
 
   switch (name) {
+    case "flag":
+      return (
+        <svg {...props}>
+          <path d="M5 21V4c5-4 9 4 15 0v11c-6 4-10-4-15 0" />
+        </svg>
+      )
+    case "clock":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="12" r="9.5" />
+          <path d="M12 7v5l3.5 2" />
+        </svg>
+      )
+    case "filter":
+      return (
+        <svg {...props}>
+          <path d="M3 7h3m4 0h11M3 17h11m4 0h3" />
+          <circle cx="8" cy="7" r="2" />
+          <circle cx="16" cy="17" r="2" />
+        </svg>
+      )
+    case "sort":
+      return <svg {...props}><path d="M7 20V4m-4 4 4-4 4 4m6-4v16m-4-4 4 4 4-4" /></svg>
+    case "arrowRight":
+      return <svg {...props}><path d="M4 12h16m-6-6 6 6-6 6" /></svg>
+    case "briefcase":
+      return (
+        <svg {...props}>
+          <rect x="2" y="7" width="20" height="14" rx="2" />
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M2 12q10 4 20 0M12 13v2" />
+        </svg>
+      )
+    case "user":
+      return (
+        <svg {...props}>
+          <circle cx="12" cy="7.5" r="4" />
+          <path d="M4.5 21a7.5 6 0 0 1 15 0Z" />
+        </svg>
+      )
+    case "star":
+      return <svg {...props}><path d="m12 2 3 6.5 7 1-5 5 1.2 7-6.2-3.4-6.2 3.4 1.2-7-5-5 7-1Z" /></svg>
     case "fileText":
       return (
         <svg {...props}>
@@ -322,11 +372,13 @@ function CustomDropdown({
   onChange,
   options,
   ariaLabel,
+  icon,
 }: {
   value: string
   onChange: (nextValue: string) => void
   options: DropdownOption[]
   ariaLabel: string
+  icon?: ReportIconName
 }) {
   const [open, setOpen] = useState(false)
   const containerRef = useRef<HTMLDivElement>(null)
@@ -356,19 +408,18 @@ function CustomDropdown({
       <button
         type="button"
         aria-label={ariaLabel}
+        aria-description={selected?.label}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((prev) => !prev)}
-        className={`flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-lg border bg-white px-3 text-left text-[13px] font-medium text-slate-700 transition-colors ${
+        className={`flex h-10 w-full cursor-pointer items-center justify-between gap-1.5 rounded-xl border bg-white px-3 text-left text-[13px] font-medium text-slate-700 transition-colors ${
           open
             ? "border-blue-400 ring-2 ring-blue-100"
             : "border-slate-200 hover:border-slate-300 hover:bg-slate-50"
         }`}
       >
         <span className="flex min-w-0 items-center gap-2">
-          {selected?.dotCls && (
-            <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${selected.dotCls}`} />
-          )}
+          {icon && <SvgIcon name={icon} className="hidden size-4 shrink-0 text-slate-500 @min-[21.5rem]:block" />}
           <span className="truncate">{selected?.label}</span>
         </span>
         <SvgIcon
@@ -421,23 +472,24 @@ function CustomDropdown({
 
 const USER_TARGET_STYLE = {
   label: "Người dùng",
-  badgeCls: "bg-indigo-100/80 text-indigo-800",
+  icon: "user",
+  badgeCls: "bg-blue-50 text-blue-700",
   dotCls: "bg-indigo-500",
-}
+} as const
 
 const TARGET_TYPE_STYLE = {
   APPLICATION: USER_TARGET_STYLE,
   USER: USER_TARGET_STYLE,
-  JOB: { label: "Tin tuyển dụng", badgeCls: "bg-sky-100/80 text-sky-800", dotCls: "bg-sky-500" },
-  POST: { label: "Bài viết", badgeCls: "bg-violet-100/80 text-violet-800", dotCls: "bg-violet-500" },
-  COMMENT: { label: "Bình luận", badgeCls: "bg-teal-100/80 text-teal-800", dotCls: "bg-teal-500" },
-  REVIEW: { label: "Đánh giá", badgeCls: "bg-fuchsia-100/80 text-fuchsia-800", dotCls: "bg-fuchsia-500" },
-}
+  JOB: { label: "Tin tuyển dụng", icon: "briefcase", badgeCls: "bg-sky-50 text-sky-800", dotCls: "bg-sky-500" },
+  POST: { label: "Bài viết", icon: "fileText", badgeCls: "bg-violet-50 text-violet-700", dotCls: "bg-violet-500" },
+  COMMENT: { label: "Bình luận", icon: "messageSquare", badgeCls: "bg-teal-50 text-teal-700", dotCls: "bg-teal-500" },
+  REVIEW: { label: "Đánh giá", icon: "star", badgeCls: "bg-fuchsia-50 text-fuchsia-700", dotCls: "bg-fuchsia-500" },
+} as const
 
 const TARGET_FILTER_TYPES = ["JOB", "POST", "COMMENT", "USER", "REVIEW"] as const
-const TARGET_BADGE_CLASS = "inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium"
+const TARGET_BADGE_CLASS = "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold"
 const REPORT_COLUMNS =
-  "@min-[42rem]:grid-cols-[minmax(0,1.2fr)_minmax(0,1.05fr)_minmax(7.25rem,.65fr)_6.25rem_7rem] @min-[42rem]:gap-x-3.5"
+  "@min-[46rem]:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)_minmax(7.5rem,.72fr)_6.75rem_5.75rem] @min-[46rem]:gap-x-4 @min-[58rem]:gap-x-6"
 
 function getAvailableActions(targetType: string): string[] {
   switch (targetType) {
@@ -599,7 +651,7 @@ function getReportResolutionDetails(
 function StatusBadge({ status }: { status?: BackendReportStatus | string | null }) {
   const cfg = STATUS_STYLE[normalizeReportStatus(status ?? "PENDING")]
   return (
-    <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] leading-none font-semibold whitespace-nowrap ${cfg.badgeCls}`}>
+    <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs leading-4 font-medium whitespace-nowrap ${cfg.badgeCls}`}>
       <span aria-hidden="true" className={`size-1.5 rounded-full ${cfg.dotCls}`} />
       {cfg.label}
     </span>
@@ -607,10 +659,14 @@ function StatusBadge({ status }: { status?: BackendReportStatus | string | null 
 }
 
 export default function Reports() {
-  const [reports, setReports] = useState<ReportItemDto[]>([])
+  const [groups, setGroups] = useState(() => groupManagerReports([]))
+  const reports = groups.ALL
+  const loadVersion = useRef(0)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState("")
-  const [statusFilter, setStatusFilter] = useState("PENDING")
+  const [statusFilter, setStatusFilter] = useState<ReportFilter>("PENDING")
+  const statusReports = groups[statusFilter]
+  const [sortOrder, setSortOrder] = useState("oldest")
   const [targetFilter, setTargetFilter] = useState<string>("")
   const [q, setQ] = useState("")
 
@@ -644,32 +700,28 @@ export default function Reports() {
   }, [toast])
 
   const loadData = async () => {
+    const version = ++loadVersion.current
     setLoading(true)
     setError("")
     try {
       const allItems: ReportItemDto[] = []
-      const seenIds = new Set<number>()
       const seenCursors = new Set<number>()
       let afterId: number | undefined = undefined
       for (let page = 0; page < 5; page++) {
         const res = await reportsApi.getReports({ limit: 50, afterId })
-        const chunk = res.items || []
-        for (const item of chunk) {
-          if (!seenIds.has(item.id)) {
-            seenIds.add(item.id)
-            allItems.push(item)
-          }
-        }
+        if (version !== loadVersion.current) return
+        allItems.push(...(res.items || []))
         if (!res.hasMore || !res.nextAfterId || seenCursors.has(res.nextAfterId)) break
         seenCursors.add(res.nextAfterId)
         afterId = res.nextAfterId
       }
-      setReports(allItems)
+      setGroups(groupManagerReports(allItems))
       mactions.fetchReports()
     } catch (err) {
+      if (version !== loadVersion.current) return
       setError(getErrorMessage(err) || "Không thể tải dữ liệu báo cáo từ máy chủ.")
     } finally {
-      setLoading(false)
+      if (version === loadVersion.current) setLoading(false)
     }
   }
 
@@ -684,41 +736,24 @@ export default function Reports() {
       actions.fetchNotifications()
     }, 15000)
     return () => {
+      loadVersion.current++
       unsub()
       clearInterval(timer)
     }
   }, [])
 
-  const stats = useMemo(() => {
-    let pending = 0
-    let resolved = 0
-    let rejected = 0
-    for (const r of reports) {
-      const s = normalizeReportStatus(r.status)
-      if (s === "PENDING") pending += 1
-      else if (s === "RESOLVED") resolved += 1
-      else if (s === "REJECTED") rejected += 1
-    }
-    return { total: reports.length, pending, resolved, rejected }
-  }, [reports])
-
   const targetCounts = useMemo(() => {
-    const base = reports.filter(
-      (r) => !statusFilter || normalizeReportStatus(r.status) === statusFilter,
-    )
-    const counts: Record<string, number> = { ALL: base.length }
-    for (const r of base) {
+    const counts: Record<string, number> = { ALL: statusReports.length }
+    for (const r of statusReports) {
       const t = normalizeReportTargetType(r.targetType)
       const bucket = t === "APPLICATION" ? "USER" : t
       counts[bucket] = (counts[bucket] || 0) + 1
     }
     return counts
-  }, [reports, statusFilter])
+  }, [statusReports])
 
   const list = useMemo(() => {
-    const filtered = reports.filter((r) => {
-      const status = normalizeReportStatus(r.status)
-      if (statusFilter && status !== statusFilter) return false
+    const filtered = statusReports.filter((r) => {
       if (targetFilter) {
         const normType = normalizeReportTargetType(r.targetType)
         const filterBucket = normType === "APPLICATION" ? "USER" : normType
@@ -733,18 +768,18 @@ export default function Reports() {
       return idStr.includes(kw) || title.includes(kw) || resn.includes(kw) || rep.includes(kw)
     })
 
-    return [...filtered].sort((a, b) => {
+    return filtered.sort((a, b) => {
       const aPending = normalizeReportStatus(a.status) === "PENDING"
       const bPending = normalizeReportStatus(b.status) === "PENDING"
-      if (!statusFilter && aPending !== bPending) {
+      if (statusFilter === "ALL" && aPending !== bPending) {
         return aPending ? -1 : 1
       }
       const timeA = a.createdAtUtc ? new Date(a.createdAtUtc).getTime() : 0
       const timeB = b.createdAtUtc ? new Date(b.createdAtUtc).getTime() : 0
-      if (timeA !== timeB) return timeA - timeB
-      return a.id - b.id
+      const order = timeA - timeB || a.id - b.id
+      return sortOrder === "newest" ? -order : order
     })
-  }, [reports, statusFilter, targetFilter, q])
+  }, [statusReports, statusFilter, targetFilter, q, sortOrder])
 
   const cur = useMemo(() => reports.find((r) => r.id === selectedId) || null, [reports, selectedId])
 
@@ -909,11 +944,15 @@ export default function Reports() {
   }
 
   const statusFilters = [
-    { value: "", label: "Tất cả", count: stats.total, ...ALL_REPORTS_STYLE },
-    { value: "PENDING", count: stats.pending, ...STATUS_STYLE.PENDING },
-    { value: "RESOLVED", count: stats.resolved, ...STATUS_STYLE.RESOLVED },
-    { value: "REJECTED", count: stats.rejected, ...STATUS_STYLE.REJECTED },
-  ]
+    {
+      value: "ALL", label: "Tất cả báo cáo", icon: "fileText",
+      iconCls: "bg-blue-50 text-brand",
+      activeCls: "border-blue-500 bg-blue-50 ring-1 ring-blue-500 text-brand",
+    },
+    { value: "PENDING", ...STATUS_STYLE.PENDING },
+    { value: "RESOLVED", ...STATUS_STYLE.RESOLVED },
+    { value: "REJECTED", ...STATUS_STYLE.REJECTED },
+  ] as const
   const hasSearchOrTargetFilter = Boolean(targetFilter || q)
   const clearFilters = () => {
     setTargetFilter("")
@@ -964,13 +1003,13 @@ export default function Reports() {
         </div>
       )}
 
-      <div className="space-y-4 sm:space-y-5">
-        <header className="flex items-center justify-between gap-3 sm:pt-1">
+      <div className="@container space-y-4 pb-4 sm:space-y-5">
+        <header className="flex items-center justify-between gap-2 pt-1">
           <div className="flex min-w-0 items-center gap-3">
-            <span className="hidden size-11 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-sm sm:grid">
-              <SvgIcon name="fileText" className="size-5" />
+            <span className="hidden size-10 shrink-0 place-items-center rounded-xl bg-brand text-white shadow-[0_4px_10px_-4px_#1d4ed880] @sm:grid">
+              <SvgIcon name="flag" className="size-5" />
             </span>
-            <h1 className="font-display text-lg leading-tight font-bold tracking-tight text-navy min-[360px]:text-xl sm:text-[28px]">
+            <h1 className="font-display text-xl leading-tight font-bold tracking-tight text-navy sm:text-[27px]">
               Báo cáo vi phạm
             </h1>
           </div>
@@ -979,86 +1018,101 @@ export default function Reports() {
             onClick={() => void loadData()}
             disabled={loading}
             aria-label="Làm mới danh sách báo cáo"
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-lg border border-blue-200/85 bg-white px-2.5 text-xs font-semibold whitespace-nowrap text-brand shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60 sm:px-3.5"
+            className="inline-flex h-10 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-xl border border-rule bg-white px-3 text-[13px] font-semibold text-brand shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-60 sm:px-4"
           >
             <SvgIcon name="refresh" className={`size-4 ${loading ? "motion-safe:animate-spin" : ""}`} />
-            Làm mới
+            <span className="hidden min-[355px]:inline">Làm mới</span>
           </button>
         </header>
 
-        <section aria-label="Danh sách báo cáo" className="@container rounded-2xl border border-blue-100 bg-white shadow-sm">
-          <div className="flex flex-col gap-2.5 p-3 sm:px-4 sm:py-3.5 @min-[53rem]:flex-row @min-[53rem]:items-center @min-[53rem]:gap-4">
-            <div
-              role="group"
-              aria-label="Lọc theo trạng thái báo cáo"
-              className="grid grid-cols-4 gap-0.5 rounded-xl bg-slate-100/85 p-1 sm:inline-flex sm:self-start @min-[53rem]:shrink-0 @min-[53rem]:self-center"
-            >
-              {statusFilters.map((filter) => {
-                const active = statusFilter === filter.value
-                return (
-                  <button
-                    key={filter.value}
-                    type="button"
-                    aria-pressed={active}
-                    aria-controls="manager-report-results"
-                    onClick={() => setStatusFilter(filter.value)}
-                    className={`flex min-h-9 min-w-0 cursor-pointer flex-col items-center justify-center gap-x-1.5 gap-y-0.5 rounded-lg border text-[11px] leading-tight whitespace-nowrap transition-colors focus-visible:-outline-offset-2 min-[370px]:text-xs min-[480px]:flex-row sm:min-h-8 sm:px-2 sm:text-[13px] ${
-                      active
-                        ? `font-semibold shadow-2xs ${filter.badgeCls} ${filter.borderCls}`
-                        : "border-transparent font-medium text-slate-700 hover:bg-white"
-                    }`}
-                  >
-                    <span className="inline-flex items-center gap-1.5">
-                      <span aria-hidden="true" className={`hidden size-1.5 rounded-full sm:block ${filter.dotCls}`} />
-                      {filter.label}
-                    </span>
-                    <span className={`text-[11px] tabular-nums ${active ? "" : "text-slate-500"}`}>
-                      {(loading || error) && reports.length === 0 ? "—" : filter.count}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
-
-            <div className="grid min-w-0 gap-2 @min-[30rem]:grid-cols-[minmax(0,1fr)_11.5rem] @min-[53rem]:ml-auto @min-[53rem]:max-w-[30rem] @min-[53rem]:flex-1">
-              <div className="relative min-w-0">
-                <SvgIcon name="search" className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  type="text"
-                  aria-label="Tìm kiếm báo cáo"
-                  title="Tìm theo mã, tiêu đề, lý do hoặc người gửi"
-                  placeholder="Tìm kiếm báo cáo"
-                  value={q}
-                  onChange={(e) => setQ(e.target.value)}
-                  className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50/80 pr-8 pl-9 text-[13px] text-slate-900 transition-colors placeholder:text-slate-500 focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none"
-                />
-                {q && (
-                  <button
-                    type="button"
-                    onClick={() => setQ("")}
-                    className="absolute inset-y-0 right-0 grid w-8 cursor-pointer place-items-center rounded-r-lg text-slate-500 hover:text-slate-900"
-                    aria-label="Xóa tìm kiếm"
-                  >
-                    <SvgIcon name="x" className="size-3.5" />
-                  </button>
+        <div
+          role="group"
+          aria-label="Lọc theo trạng thái báo cáo"
+          className="grid grid-cols-2 gap-2.5 @min-[42rem]:grid-cols-4 @min-[54rem]:gap-4"
+        >
+          {statusFilters.map((filter) => {
+            const active = statusFilter === filter.value
+            return (
+              <button
+                key={filter.value}
+                type="button"
+                aria-pressed={active}
+                aria-controls="manager-report-results"
+                onClick={() => setStatusFilter(filter.value)}
+                className={`relative flex min-w-0 cursor-pointer items-center gap-2 rounded-2xl border p-3 text-left shadow-2xs transition-colors @min-[54rem]:gap-3.5 @min-[54rem]:px-5 @min-[54rem]:py-4 ${
+                  active ? filter.activeCls : "border-rule bg-white hover:border-blue-300 hover:bg-blue-50/40"
+                }`}
+              >
+                <span className={`hidden size-8 shrink-0 place-items-center rounded-xl @min-[18rem]:grid @min-[54rem]:size-11 ${filter.iconCls}`}>
+                  <SvgIcon name={filter.icon} className="size-[18px] @min-[54rem]:size-[22px]" />
+                </span>
+                <span className="flex flex-col gap-1">
+                  <span className="text-xs leading-4 font-medium text-ink-soft @min-[54rem]:text-[13px]">
+                    {filter.value === "ALL" ? <>Tất cả<span className="hidden @min-[20.5rem]:inline"> báo cáo</span></> : filter.label}
+                  </span>
+                  <span className="font-display text-[22px] leading-none font-bold tabular-nums text-navy @min-[54rem]:text-[26px]">
+                    {(loading || error) && reports.length === 0 ? "—" : groups[filter.value].length}
+                  </span>
+                </span>
+                {active && (
+                  <span aria-hidden="true" className="absolute right-2 bottom-2 grid size-4 place-items-center rounded-full bg-current @min-[54rem]:top-3 @min-[54rem]:right-3 @min-[54rem]:size-[18px]">
+                    <SvgIcon name="check" className="size-3 stroke-[3] text-white" />
+                  </span>
                 )}
-              </div>
+              </button>
+            )
+          })}
+        </div>
 
-              <CustomDropdown
-                value={targetFilter}
-                onChange={setTargetFilter}
-                ariaLabel="Lọc theo loại đối tượng"
-                options={[
-                  { value: "", label: "Tất cả đối tượng", count: targetCounts.ALL, dotCls: ALL_REPORTS_STYLE.dotCls },
-                  ...TARGET_FILTER_TYPES.map((type) => ({
-                    value: type,
-                    label: TARGET_TYPE_STYLE[type].label,
-                    count: targetCounts[type] ?? 0,
-                    dotCls: TARGET_TYPE_STYLE[type].dotCls,
-                  })),
-                ]}
+        <section aria-label="Danh sách báo cáo" className="rounded-2xl border border-rule bg-white shadow-[0_3px_12px_-6px_#1e3a8a26]">
+          <div className="grid gap-2.5 p-3 @min-[18.75rem]:grid-cols-[minmax(0,1fr)_6.75rem] @min-[21.5rem]:grid-cols-[minmax(0,1fr)_8rem] @min-[42rem]:grid-cols-[minmax(0,1fr)_12rem_8.75rem] @min-[42rem]:px-5 @min-[42rem]:py-3.5">
+            <div className="relative col-span-full min-w-0 @min-[42rem]:col-span-1 @min-[42rem]:max-w-md">
+              <SvgIcon name="search" className="pointer-events-none absolute top-1/2 left-3.5 size-[17px] -translate-y-1/2 text-slate-500" />
+              <input
+                type="text"
+                aria-label="Tìm kiếm báo cáo"
+                title="Tìm theo mã, tiêu đề, lý do hoặc người gửi"
+                placeholder="Tìm theo mã, nội dung, người gửi…"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50/80 pr-8 pl-10 text-[13px] text-slate-900 transition-colors placeholder:text-slate-500 focus:border-blue-400 focus:bg-white focus:ring-2 focus:ring-blue-100 focus:outline-none"
               />
+              {q && (
+                <button
+                  type="button"
+                  onClick={() => setQ("")}
+                  className="absolute inset-y-0 right-0 grid w-9 cursor-pointer place-items-center rounded-r-xl text-slate-500 hover:text-brand"
+                  aria-label="Xóa tìm kiếm"
+                >
+                  <SvgIcon name="x" className="size-4" />
+                </button>
+              )}
             </div>
+            <CustomDropdown
+              value={targetFilter}
+              onChange={setTargetFilter}
+              ariaLabel="Lọc theo loại đối tượng"
+              icon="filter"
+              options={[
+                { value: "", label: "Tất cả đối tượng", count: targetCounts.ALL, dotCls: "bg-blue-600" },
+                ...TARGET_FILTER_TYPES.map((type) => ({
+                  value: type,
+                  label: TARGET_TYPE_STYLE[type].label,
+                  count: targetCounts[type] ?? 0,
+                  dotCls: TARGET_TYPE_STYLE[type].dotCls,
+                })),
+              ]}
+            />
+            <CustomDropdown
+              value={sortOrder}
+              onChange={setSortOrder}
+              ariaLabel="Sắp xếp theo thời gian gửi"
+              icon="sort"
+              options={[
+                { value: "oldest", label: "Cũ nhất" },
+                { value: "newest", label: "Mới nhất" },
+              ]}
+            />
           </div>
 
           {hasSearchOrTargetFilter && (
@@ -1111,10 +1165,10 @@ export default function Reports() {
                   >
                     Đặt lại bộ lọc
                   </button>
-                ) : statusFilter && reports.length > 0 ? (
+                ) : statusFilter !== "ALL" && reports.length > 0 ? (
                   <button
                     type="button"
-                    onClick={() => setStatusFilter("")}
+                    onClick={() => setStatusFilter("ALL")}
                     className="min-h-9 cursor-pointer rounded-md px-2 text-sm font-medium text-brand hover:underline"
                   >
                     Xem tất cả báo cáo
@@ -1125,15 +1179,16 @@ export default function Reports() {
               <>
                 <div
                   aria-hidden="true"
-                  className={`hidden items-center border-b border-blue-100 bg-blue-50 px-3.5 py-3 text-xs font-semibold text-blue-900 @min-[42rem]:grid sm:px-5 ${REPORT_COLUMNS}`}
+                  className={`hidden items-center border-b border-slate-200/80 bg-[#f6f8fc] px-5 py-3 text-[12px] font-semibold text-ink-soft @min-[46rem]:grid ${REPORT_COLUMNS}`}
                 >
-                  <span>Đối tượng</span>
+                  <span>Đối tượng bị báo cáo</span>
                   <span>Lý do báo cáo</span>
                   <span>Người gửi</span>
-                  <span>Trạng thái</span>
-                  <span className="text-right">Thao tác</span>
+                  <span className="text-center">Trạng thái</span>
+                  <span className="text-center">Thao tác</span>
                 </div>
                 <ul
+                  key={statusFilter}
                   role="list"
                   aria-label="Báo cáo"
                   className="divide-y divide-slate-100"
@@ -1161,31 +1216,34 @@ export default function Reports() {
                       <li
                         key={r.id}
                         onClick={() => openDetail(r)}
-                        className={`group grid min-w-0 cursor-pointer grid-cols-1 items-center gap-2.5 px-3.5 py-3.5 transition-colors last:rounded-b-2xl hover:bg-blue-50/35 focus-within:bg-blue-50/35 sm:px-5 ${REPORT_COLUMNS}`}
+                        className={`group grid min-w-0 cursor-pointer grid-cols-1 items-center gap-2.5 px-4 py-4 transition-colors last:rounded-b-2xl hover:bg-blue-50/45 focus-within:bg-blue-50/45 @min-[46rem]:px-5 @min-[46rem]:py-3 ${REPORT_COLUMNS}`}
                       >
-                        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 @min-[42rem]:block">
-                          <h3 className="col-span-2 row-start-2 line-clamp-2 text-sm leading-5 font-semibold wrap-anywhere text-navy transition-colors group-hover:text-brand">
+                        <div className="min-w-0">
+                          <div className="mb-1 flex items-center justify-between gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className={`${TARGET_BADGE_CLASS} ${targetStyle.badgeCls}`}>
+                                <SvgIcon name={targetStyle.icon} className="size-3.5" />
+                                {targetStyle.label}
+                              </span>
+                              <span className="text-xs font-medium tabular-nums text-slate-500">#{r.id}</span>
+                            </div>
+                            <div className="@min-[46rem]:hidden">
+                              <StatusBadge status={status} />
+                            </div>
+                          </div>
+                          <h3 className="line-clamp-2 text-sm leading-5 font-semibold wrap-anywhere text-navy transition-colors group-hover:text-brand">
                             {headline}
                           </h3>
-                          <p className="col-start-1 row-start-1 flex flex-wrap items-center gap-1.5 leading-snug text-slate-500 @min-[42rem]:mt-1">
-                            <span className={`${TARGET_BADGE_CLASS} ${targetStyle.badgeCls}`}>
-                              {targetStyle.label}
-                            </span>
-                            <span className="font-mono text-[11px]">#{r.id}</span>
-                          </p>
-                          <div className="col-start-2 row-start-1 @min-[42rem]:hidden">
-                            <StatusBadge status={status} />
-                          </div>
                         </div>
 
                         <div className="min-w-0">
-                          <p className="line-clamp-2 text-[13px] leading-5 wrap-anywhere text-slate-700">
+                          <p className="line-clamp-2 text-[13px] leading-[1.6] wrap-anywhere text-slate-600">
                             {r.reason}
                           </p>
                           {(evidenceCount > 0 || resInfo) && (
                             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                               {evidenceCount > 0 && (
-                                <span className="inline-flex items-center gap-1 text-xs text-slate-500">
+                                <span className="inline-flex items-center gap-1 text-xs text-ink-soft">
                                   <SvgIcon name="image" className="size-3.5" />
                                   {evidenceCount} ảnh bằng chứng
                                 </span>
@@ -1199,16 +1257,24 @@ export default function Reports() {
                           )}
                         </div>
 
-                        <div className="hidden @min-[42rem]:col-start-4 @min-[42rem]:row-start-1 @min-[42rem]:block">
-                          <StatusBadge status={status} />
-                        </div>
+                        <div className="flex min-w-0 items-center justify-between gap-2 @min-[46rem]:contents">
+                          <div className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className={`grid size-8 shrink-0 place-items-center rounded-full text-xs font-semibold @min-[46rem]:hidden @min-[58rem]:grid ${avatarTone(reporterDisplay)}`}
+                            >
+                              {initials(reporterDisplay)}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="truncate text-[13px] leading-5 font-semibold text-navy" title={reporterDisplay}>{reporterDisplay}</p>
+                              <time dateTime={r.createdAtUtc || undefined} className="mt-0.5 block text-[11px] leading-4 tabular-nums text-slate-500">
+                                {formatReportDateTime(r.createdAtUtc)}
+                              </time>
+                            </div>
+                          </div>
 
-                        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 @min-[42rem]:contents">
-                          <div className="min-w-0 @min-[42rem]:col-start-3 @min-[42rem]:row-start-1">
-                            <p className="truncate text-[13px] font-medium text-slate-800">{reporterDisplay}</p>
-                            <time dateTime={r.createdAtUtc || undefined} className="mt-1 block text-[11px] leading-snug tabular-nums text-slate-500">
-                              {formatReportDateTime(r.createdAtUtc)}
-                            </time>
+                          <div className="hidden justify-self-center @min-[46rem]:block">
+                            <StatusBadge status={status} />
                           </div>
 
                           <button
@@ -1218,14 +1284,14 @@ export default function Reports() {
                               e.stopPropagation()
                               openDetail(r)
                             }}
-                            className={`inline-flex min-h-9 cursor-pointer items-center justify-self-end gap-1 rounded-lg px-2.5 text-xs font-semibold whitespace-nowrap transition-colors @min-[42rem]:col-start-5 @min-[42rem]:row-start-1 ${
+                            className={`inline-flex min-h-9 shrink-0 cursor-pointer items-center justify-center justify-self-end gap-1.5 rounded-[10px] border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${
                               isPending
-                                ? "bg-blue-100/80 text-blue-800 hover:bg-blue-200/70"
-                                : "text-slate-700 hover:bg-slate-100 hover:text-brand"
+                                ? "border-brand bg-brand text-white shadow-sm hover:border-blue-800 hover:bg-blue-800"
+                                : "border-rule bg-white text-brand hover:border-blue-300 hover:bg-blue-50"
                             }`}
                           >
-                            {actionLabel}
-                            <SvgIcon name="chevronDown" className="size-3.5 shrink-0 -rotate-90" />
+                            {isPending ? "Xử lý" : "Chi tiết"}
+                            <SvgIcon name={isPending ? "arrowRight" : "eye"} className="size-4 shrink-0" />
                           </button>
                         </div>
                       </li>

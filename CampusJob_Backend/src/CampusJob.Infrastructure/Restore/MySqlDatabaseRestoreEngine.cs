@@ -19,6 +19,12 @@ public sealed class MySqlDatabaseRestoreEngine(
 {
     public bool IsEnabled => options.Value.Enabled;
 
+    // schema.sql is a supported source and does not create EF's migration bookkeeping table.
+    // Keep one statement per line so mysql's line number identifies the failing table.
+    private static readonly string[] RequiredTables = ["roles", "users", "jobs", "backup_records", "restore_history"];
+    private static readonly string VerificationSql = string.Join("\n",
+        RequiredTables.Select(table => $"SELECT 1 FROM `{table}` LIMIT 0;"));
+
     public async Task RestoreAsync(
         BackupArtifact artifact,
         string targetDatabase,
@@ -120,6 +126,7 @@ public sealed class MySqlDatabaseRestoreEngine(
             file.Position = 0;
 
             await ExecuteSqlAsync(
+                RestoreStage.Create,
                 null,
                 $"CREATE DATABASE `{targetDatabase}` " +
                 "CHARACTER SET utf8mb4 " +
@@ -132,19 +139,12 @@ public sealed class MySqlDatabaseRestoreEngine(
                 leaveOpen: true))
             {
                 await RunMysqlAsync(
+                    RestoreStage.Import,
                     targetDatabase,
                     gzip,
                     token);
             }
-            await ExecuteSqlAsync(
-                targetDatabase,
-                "SELECT 1 FROM `roles` LIMIT 0;" +
-                "SELECT 1 FROM `users` LIMIT 0;" +
-                "SELECT 1 FROM `jobs` LIMIT 0;" +
-                "SELECT 1 FROM `backup_records` LIMIT 0;" +
-                "SELECT 1 FROM `restore_history` LIMIT 0;" +
-                "SELECT 1 FROM `__EFMigrationsHistory` LIMIT 0;",
-                token);
+            await ExecuteSqlAsync(RestoreStage.Verify, targetDatabase, VerificationSql, token);
         }
         catch (Exception ex)
             when (timeout.IsCancellationRequested)
@@ -164,6 +164,7 @@ public sealed class MySqlDatabaseRestoreEngine(
     }
 
     private async Task ExecuteSqlAsync(
+        RestoreStage stage,
         string? database,
         string sql,
         CancellationToken token)
@@ -171,10 +172,11 @@ public sealed class MySqlDatabaseRestoreEngine(
         await using var input = new MemoryStream(
             Encoding.UTF8.GetBytes(sql));
 
-        await RunMysqlAsync(database, input, token);
+        await RunMysqlAsync(stage, database, input, token);
     }
 
     private async Task RunMysqlAsync(
+        RestoreStage stage,
         string? database,
         Stream input,
         CancellationToken token)
@@ -229,7 +231,7 @@ public sealed class MySqlDatabaseRestoreEngine(
 
         var started = false;
         Task stdout = Task.CompletedTask;
-        Task stderr = Task.CompletedTask;
+        Task<MySqlDiagnostic> stderr = Task.FromResult(default(MySqlDiagnostic));
 
         try
         {
@@ -247,14 +249,23 @@ public sealed class MySqlDatabaseRestoreEngine(
             stdout = process.StandardOutput.BaseStream
                 .CopyToAsync(Stream.Null);
 
-            stderr = process.StandardError.BaseStream
-                .CopyToAsync(Stream.Null);
+            stderr = ReadDiagnosticAsync(process.StandardError);
 
-            await input.CopyToAsync(
-                process.StandardInput.BaseStream,
-                token);
-
-            process.StandardInput.Close();
+            IOException? writeFailure = null;
+            try
+            {
+                await input.CopyToAsync(process.StandardInput.BaseStream, token);
+            }
+            catch (IOException ex)
+            {
+                // mysql can close stdin before the entire dump is written. Prefer its exit diagnostic.
+                writeFailure = ex;
+            }
+            finally
+            {
+                try { process.StandardInput.Close(); }
+                catch (IOException ex) { writeFailure ??= ex; }
+            }
 
             await process.WaitForExitAsync(token);
 
@@ -263,10 +274,12 @@ public sealed class MySqlDatabaseRestoreEngine(
 
             token.ThrowIfCancellationRequested();
 
-            if (process.ExitCode != 0)
+            if (process.ExitCode != 0 || writeFailure is not null)
             {
-                throw new InvalidOperationException(
-                    $"mysql failed with exit code {process.ExitCode}.");
+                var diagnostic = await stderr;
+                var table = stage == RestoreStage.Verify && diagnostic.Line is int line
+                    && line > 0 && line <= RequiredTables.Length ? RequiredTables[line - 1] : null;
+                throw new MySqlRestoreException(stage, process.ExitCode, diagnostic, table);
             }
         }
         finally
@@ -291,6 +304,28 @@ public sealed class MySqlDatabaseRestoreEngine(
                 }
             }
         }
+    }
+
+    // Drain to EOF, retaining only a bounded prefix. SQL, credentials and paths must not enter logs.
+    internal static async Task<MySqlDiagnostic> ReadDiagnosticAsync(TextReader reader)
+    {
+        const int limit = 8192;
+        var buffer = new char[1024];
+        var prefix = new StringBuilder();
+        int count;
+        while ((count = await reader.ReadAsync(buffer.AsMemory())) > 0)
+        {
+            if (prefix.Length < limit)
+                prefix.Append(buffer, 0, Math.Min(count, limit - prefix.Length));
+        }
+
+        var match = Regex.Match(prefix.ToString(),
+            @"^ERROR ([0-9]{3,5})(?: \(([0-9A-Z]{5})\))?(?: at line ([0-9]{1,10}))?:",
+            RegexOptions.Multiline | RegexOptions.CultureInvariant);
+        return new MySqlDiagnostic(
+            int.TryParse(match.Groups[1].Value, out var number) ? number : null,
+            match.Groups[2].Success ? match.Groups[2].Value : null,
+            int.TryParse(match.Groups[3].Value, out var line) ? line : null);
     }
 
     private static void TryKill(Process process)

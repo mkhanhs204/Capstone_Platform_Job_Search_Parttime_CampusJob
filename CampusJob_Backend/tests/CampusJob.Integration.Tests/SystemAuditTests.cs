@@ -13,6 +13,7 @@ using CampusJob.Domain.Enums;
 using CampusJob.Infrastructure.Logging;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
+using CampusJob.Infrastructure.Restore;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Controllers;
@@ -269,6 +270,20 @@ public sealed class SystemAuditTests
         }, NullLogger<RequestLoggingMiddleware>.Instance, provider.GetRequiredService<ISystemAudit>());
         await middleware.InvokeAsync(context);
         Assert.Equal(200, context.Response.StatusCode);
+    }
+
+    [Fact]
+    public async Task RestoreFailure_RecordsMysqlCodeAndVerificationStep()
+    {
+        var audit = new RecordingAudit();
+        var error = new MySqlRestoreException(RestoreStage.Verify, 1, new MySqlDiagnostic(1146, "42S02", 3), "jobs");
+        await OperationAudit.RecordAsync(audit, "RESTORE", "FAILED", 8, "requester", exception: error);
+        var log = Assert.Single(audit.Logs);
+        Assert.Equal("RESTORE_FAILED", log.EventType);
+        Assert.Equal(error.Message, log.Message);
+        Assert.Contains("MYSQL_1146", log.DetailsJson);
+        Assert.Contains("Verify", log.DetailsJson);
+        Assert.Contains("jobs", log.DetailsJson);
     }
 
     [Fact]

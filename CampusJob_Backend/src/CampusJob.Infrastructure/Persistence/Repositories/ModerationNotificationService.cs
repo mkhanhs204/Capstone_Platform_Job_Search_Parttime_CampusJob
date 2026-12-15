@@ -43,7 +43,7 @@ public class ModerationNotificationService : IModerationNotificationService
         return text;
     }
 
-    private static async Task SendRealtimeSafelyAsync(
+    internal static async Task SendRealtimeSafelyAsync(
         IRealtimeNotifier? notifier,
         string userId,
         Notification notification,
@@ -579,7 +579,7 @@ public class ModerationNotificationService : IModerationNotificationService
                     else
                     {
                         var remaining = Math.Max(0, maxWarnings - warningCount);
-                        parts.Add($"Hệ thống ghi nhận cảnh cáo lần {warningCount}/{maxWarnings} (còn {remaining} lần; đạt {maxWarnings} lần tài khoản sẽ bị tự động khóa).");
+                        parts.Add($"Đây là cảnh cáo lần {warningCount}/{maxWarnings}. Sau mỗi 3 ngày không có cảnh cáo mới, số lần cảnh cáo giảm 1. Tài khoản sẽ bị khóa nếu nhận thêm {remaining} cảnh cáo trước khi được giảm.");
                     }
 
                     content = string.Join(" ", parts);
@@ -588,6 +588,8 @@ public class ModerationNotificationService : IModerationNotificationService
                 {
                     title = "Tin tuyển dụng bị từ chối kiểm duyệt";
                     content = $"Tin tuyển dụng \"{jobTitle}\" của bạn đã bị từ chối kiểm duyệt. Lý do: {reasonText}";
+                    if (details?.QuotaRefunded == true)
+                        content += $" Hệ thống đã hoàn lại 1 lượt đăng {quotaLabel}.";
                 }
             }
             else if (dec == "CHANGES_REQUESTED" || dec == "CHANGES")

@@ -196,6 +196,17 @@ public class AIModerationPolicyHandlerTests
         Assert.Equal(ErrorCode.AdminAccessRequired.Code, ex.ErrorCode.Code);
     }
 
+    [Theory]
+    [InlineData("COMMENT")]
+    [InlineData(" review ")]
+    public void RetiredScopesCannotBeFilteredOrUsedForUpdates(string scope)
+    {
+        Assert.Throws<ValidationException>(() => new GetAIModerationPoliciesValidator()
+            .Validate(new GetAIModerationPoliciesQuery(Scope: scope)));
+        Assert.Throws<ValidationException>(() => new UpdateAIModerationPolicyValidator()
+            .Validate(new UpdateAIModerationPolicyCommand("Rule", scope, 80, "FLAG", true, 1)));
+    }
+
     [Fact]
     public async Task GetPolicies_WhenInvalidScope_ShouldThrowValidationException()
     {
@@ -322,6 +333,8 @@ public class AIModerationPolicyHandlerTests
     [InlineData("", "JOB", 80, "FLAG")] // Empty name
     [InlineData("Valid Name", "", 80, "FLAG")] // Empty scope
     [InlineData("Valid Name", "UNKNOWN_SCOPE", 80, "FLAG")] // Invalid scope
+    [InlineData("Valid Name", "COMMENT", 80, "FLAG")]
+    [InlineData("Valid Name", "REVIEW", 80, "FLAG")]
     [InlineData("Valid Name", "JOB", -5, "FLAG")] // Negative threshold
     [InlineData("Valid Name", "JOB", 105, "FLAG")] // Threshold > 100
     [InlineData("Valid Name", "JOB", 80.123, "FLAG")] // Threshold > 2 decimal places

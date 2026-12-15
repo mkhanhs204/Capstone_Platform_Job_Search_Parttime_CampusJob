@@ -446,15 +446,15 @@ namespace CampusJob.Infrastructure.Persistence.Repositories
             IQueryable<Report> query = _context.Reports.AsNoTracking().Include(r => r.Reporter);
             var isUserMine = !string.IsNullOrWhiteSpace(reporterId);
 
-            if (isUserMine)
+            if (afterId is long cursorId)
             {
-                if (afterId.HasValue)
-                    query = query.Where(r => r.Id < afterId.Value);
-            }
-            else
-            {
-                if (afterId.HasValue)
-                    query = query.Where(r => r.Id > afterId.Value);
+                // The manager queue is ordered by creation time, with ID breaking ties.
+                // Look up the cursor outside the filters in case its status changed between pages.
+                query = isUserMine
+                    ? query.Where(r => r.Id < cursorId)
+                    : query.Where(r => _context.Reports.Any(cursor => cursor.Id == cursorId &&
+                        (r.CreatedAtUtc > cursor.CreatedAtUtc ||
+                         (r.CreatedAtUtc == cursor.CreatedAtUtc && r.Id > cursor.Id))));
             }
 
             if (filters.Status.HasValue)

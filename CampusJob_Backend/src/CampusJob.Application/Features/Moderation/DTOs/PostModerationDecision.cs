@@ -1,6 +1,7 @@
 using System.Text.Json;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Events;
 
 namespace CampusJob.Application.Features.Moderation.DTOs;
 
@@ -9,7 +10,8 @@ public sealed record PostModerationDecision(
     decimal? Confidence,
     string? ResultJson,
     IReadOnlyList<long> RuleIds,
-    AiModerationFailureInfo? Failure = null)
+    AiModerationFailureInfo? Failure = null,
+    AiModerationWarning? Warning = null)
 {
     public static PostModerationDecision PendingDueToAiUnavailable(
         AiModerationFailureInfo failure,
@@ -64,5 +66,7 @@ public sealed record PostModerationDecision(
         post.IsHidden = restricted || Status is PostModerationStatus.Hidden or PostModerationStatus.PendingReview;
         post.AiConfidenceScore = Confidence;
         post.AiModerationResultJson = ResultJson;
+        if (Warning is not null)
+            post.AddDomainEvent(Warning);
     }
 }

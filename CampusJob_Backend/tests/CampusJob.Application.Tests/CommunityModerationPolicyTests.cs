@@ -25,6 +25,8 @@ public sealed class CommunityModerationPolicyTests
         Assert.Equal(expected, post.ModerationStatus);
         Assert.Equal(expected is PostModerationStatus.Hidden or PostModerationStatus.PendingReview, post.IsHidden);
         Assert.Equal(confidence, post.AiConfidenceScore);
+        Assert.Equal(confidence >= 65, decision.Warning is not null);
+        Assert.Equal(confidence >= 65 ? 1 : 0, post.DomainEvents.Count);
         Assert.DoesNotContain(4L, decision.RuleIds); // Disabled policy.
         Assert.DoesNotContain(5L, decision.RuleIds); // COMMENT policy.
         Assert.DoesNotContain(6L, decision.RuleIds); // JOB policy.
@@ -118,6 +120,7 @@ public sealed class CommunityModerationPolicyTests
         Assert.Equal(PostModerationStatus.PendingReview, decision.Status);
         using var doc = System.Text.Json.JsonDocument.Parse(decision.ResultJson!);
         var evidence = doc.RootElement.GetProperty("Findings")[0].GetProperty("Evidence").GetString();
+        Assert.Null(decision.Warning);
         Assert.Contains("Không thể tải hình ảnh đính kèm", evidence);
     }
 

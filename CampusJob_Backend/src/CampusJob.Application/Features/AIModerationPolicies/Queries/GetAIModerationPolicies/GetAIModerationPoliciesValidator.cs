@@ -13,15 +13,9 @@ public class GetAIModerationPoliciesValidator
             errors[nameof(query.Search)] = new[] { "Search keyword must not exceed 100 characters." };
         }
 
-        if (!string.IsNullOrWhiteSpace(query.Scope))
+        if (!string.IsNullOrWhiteSpace(query.Scope) && AIModerationScope.Parse(query.Scope) is null)
         {
-            var scope = query.Scope.Trim().ToUpperInvariant();
-            var allowedScopes = new[] { "JOB", "POST", "COMMENT", "REVIEW", "ALL" };
-
-            if (!allowedScopes.Contains(scope))
-            {
-                errors[nameof(query.Scope)] = new[] { "Scope must be JOB, POST, COMMENT, REVIEW, or ALL." };
-            }
+            errors[nameof(query.Scope)] = new[] { "Scope must be JOB, POST, or ALL." };
         }
 
         if (!string.IsNullOrWhiteSpace(query.ModerationAction))

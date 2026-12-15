@@ -36,7 +36,7 @@ public sealed class DecideJobModerationHandlerTests
         Assert.Equal(2, store.Quota.NormalPostsRemaining);
         Assert.Equal(1, store.Quota.UrgentPostsRemaining);
         Assert.DoesNotContain(store.Ledgers, l => l.Reason == RecruiterQuotaLedgerReason.JobRejectedRefund);
-        Assert.Equal(2, store.Recruiter.JobRejectionWarningCount);
+        Assert.Equal(2, store.User.WarningCount);
         Assert.Equal(AccountStatus.Active, store.User.AccountStatus);
         Assert.Equal(0, store.Sessions.IncrementCount);
         Assert.Equal(0, store.Sessions.RevokeCount);
@@ -108,7 +108,7 @@ public sealed class DecideJobModerationHandlerTests
         Assert.Equal(1, refundLedger.QuantityChange);
         Assert.Equal(isUrgent ? RecruiterQuotaLedgerQuotaType.Urgent : RecruiterQuotaLedgerQuotaType.Normal, refundLedger.QuotaType);
 
-        Assert.Equal(2, store.Recruiter.JobRejectionWarningCount);
+        Assert.Equal(2, store.User.WarningCount);
         Assert.Equal(AccountStatus.Active, store.User.AccountStatus);
         Assert.Equal(0, store.Sessions.IncrementCount);
         Assert.Equal(0, store.Sessions.RevokeCount);
@@ -143,7 +143,7 @@ public sealed class DecideJobModerationHandlerTests
         Assert.True(outcome.IsSuccess);
         Assert.True(outcome.Data!.QuotaRefunded);
         Assert.Equal(1, store.Quota.NormalPostsRemaining);
-        Assert.Equal(1, store.Recruiter.JobRejectionWarningCount);
+        Assert.Equal(1, store.User.WarningCount);
         Assert.Equal(AccountStatus.Active, store.User.AccountStatus);
     }
 
@@ -170,7 +170,7 @@ public sealed class DecideJobModerationHandlerTests
         Assert.True(outcome.Data.AccountLocked);
 
         Assert.Equal(2, store.Quota.NormalPostsRemaining);
-        Assert.Equal(5, store.Recruiter.JobRejectionWarningCount);
+        Assert.Equal(5, store.User.WarningCount);
         Assert.Equal(AccountStatus.Blocked, store.User.AccountStatus);
 
         Assert.Equal(1, store.Sessions.IncrementCount);
@@ -210,7 +210,7 @@ public sealed class DecideJobModerationHandlerTests
 
         Assert.False(outcome.IsSuccess);
         Assert.Equal(5, store.Quota.NormalPostsRemaining);
-        Assert.Equal(3, store.Recruiter.JobRejectionWarningCount);
+        Assert.Equal(3, store.User.WarningCount);
         Assert.Equal(0, store.Commits);
     }
 
@@ -272,11 +272,30 @@ public sealed class DecideJobModerationHandlerTests
         Assert.False(outcome.Data!.QuotaRefunded);
         Assert.False(outcome.Data.WarningIssued);
         Assert.Equal(2, store.Quota.NormalPostsRemaining);
-        Assert.Equal(1, store.Recruiter.JobRejectionWarningCount);
+        Assert.Equal(1, store.User.WarningCount);
+    }
+
+    [Fact]
+    public async Task DirectReject_AlreadyWarnedByAi_StillRefundsWithoutSecondWarning()
+    {
+        var store = new FakeStore(initialWarnings: 4) { HasAiWarning = true };
+        var outcome = await store.CreateHandler().HandleAsync(
+            new DecideJobModerationCommand(store.Job.Id, "REJECTED", "Nội dung vi phạm.", "mgr-1"));
+
+        Assert.True(outcome.IsSuccess);
+        Assert.True(outcome.Data!.QuotaRefunded);
+        Assert.False(outcome.Data.WarningIssued);
+        Assert.Equal(4, store.User.WarningCount);
+        Assert.Equal(AccountStatus.Active, store.User.AccountStatus);
+        Assert.Null(Assert.Single(store.Notifications.JobModeratedCalls).Details?.WarningCount);
     }
 
     private sealed class FakeStore : IJobModerationDecisionRepository, IUnitOfWork
     {
+        public bool HasAiWarning { get; init; }
+        public Task<bool> HasAiWarningAsync(long jobId, CancellationToken cancellationToken = default) =>
+            Task.FromResult(HasAiWarning && jobId == Job.Id);
+
         public User User { get; }
         public Recruiter Recruiter { get; }
         public Job Job { get; }
@@ -304,6 +323,7 @@ public sealed class DecideJobModerationHandlerTests
                 Username = "recruiter1",
                 Email = "rec@example.com",
                 FullName = "Nhà tuyển dụng Test",
+                WarningCount = initialWarnings,
                 AccountStatus = AccountStatus.Active
             };
             Recruiter = new Recruiter
@@ -311,7 +331,6 @@ public sealed class DecideJobModerationHandlerTests
                 Id = User.Id,
                 CompanyName = "Công ty ABC",
                 IsVerified = true,
-                JobRejectionWarningCount = initialWarnings,
                 User = User
             };
             Quota = new RecruiterQuota

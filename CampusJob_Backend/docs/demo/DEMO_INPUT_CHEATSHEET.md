@@ -310,7 +310,7 @@ Mật khẩu: Password@123
 
 ### Bước 5.1: Kiểm duyệt Tin bị AI gắn cờ (`Job #7`) tại `/manager/jobs`
 - Chọn tin **`Cộng tác viên Tư vấn Sự kiện & Bán vé Hội chợ Sinh viên (Chờ duyệt)` (`Job #7` — `FLAGGED / PENDING`)**.
-- Bấm **Yêu cầu chỉnh sửa (`CHANGES_REQUESTED`)** (hoặc **Phê duyệt** — *nhắc hội đồng: nếu bấm **Từ chối thẳng (`REJECTED`)**, hệ thống tự động hoàn `+1` lượt quota `JOB_REJECTED_REFUND` và tăng bộ đếm cảnh cáo **5-strike** `job_rejection_warning_count`, chạm mốc `5/5` sẽ tự động khóa `BLOCKED`*) và dán ghi chú:
+- Bấm **Yêu cầu chỉnh sửa (`CHANGES_REQUESTED`)** (hoặc **Phê duyệt** — *nhắc hội đồng: nếu bấm **Từ chối thẳng (`REJECTED`)**, hệ thống tự động hoàn `+1` lượt quota `JOB_REJECTED_REFUND` và tăng `users.warning_count` nếu AI chưa cảnh cáo tin này, chạm mốc `5/5` sẽ tự động khóa `BLOCKED`*) và dán ghi chú:
 ```text
 Nội dung mô tả có đề cập 'hoa hồng doanh số', đã đối chiếu xác nhận đơn vị uy tín và không thu phí sinh viên. Đề nghị làm rõ mức lương cứng tối thiểu 35.000đ/giờ trước khi công khai.
 ```
