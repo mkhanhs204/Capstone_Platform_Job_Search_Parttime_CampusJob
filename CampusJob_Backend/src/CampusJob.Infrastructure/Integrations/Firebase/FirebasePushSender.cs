@@ -95,7 +95,8 @@ public class FirebasePushSender : IPushSender
                         ChannelId = string.IsNullOrWhiteSpace(_options.AndroidChannelId)
                             ? "high_match_job_alerts"
                             : _options.AndroidChannelId,
-                        Sound = "default"
+                        Sound = "default",
+                        EventTimestamp = DateTime.UtcNow
                     }
                 },
                 Apns = new ApnsConfig

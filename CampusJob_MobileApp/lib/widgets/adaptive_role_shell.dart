@@ -64,51 +64,81 @@ class AdaptiveRoleShell extends StatelessWidget {
               ),
             ),
           ),
-          child: NavigationBarTheme(
-            data: NavigationBarThemeData(
-              labelTextStyle: WidgetStateProperty.resolveWith((states) {
-                final selected = states.contains(WidgetState.selected);
-                return TextStyle(
-                  fontSize: 11,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                  color: selected
-                      ? accentColor
-                      : (isRecruiter
-                          ? const Color(0xFF64748B)
-                          : AppColors.textSecondary),
-                );
-              }),
-            ),
-            child: NavigationBar(
-              selectedIndex: currentIndex,
-              onDestinationSelected: onDestinationSelected,
+          child: SafeArea(
+            top: false,
+            child: SizedBox(
               height: 64,
-              elevation: 0,
-              backgroundColor: Colors.white,
-              surfaceTintColor: Colors.transparent,
-              indicatorColor: isRecruiter
-                  ? const Color(0xFFEFF6FF)
-                  : AppColors.sky,
-              indicatorShape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+              child: Row(
+                children: List.generate(items.length, (idx) {
+                  final item = items[idx];
+                  final selected = idx == currentIndex;
+                  final inactiveColor = isRecruiter
+                      ? const Color(0xFF64748B)
+                      : AppColors.textSecondary;
+                  final indicatorBg = isRecruiter
+                      ? const Color(0xFFEFF6FF)
+                      : AppColors.sky;
+
+                  return Expanded(
+                    child: InkWell(
+                      onTap: () => onDestinationSelected(idx),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 2,
+                          vertical: 6,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? indicatorBg
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: _NavBadgeIcon(
+                                icon: selected ? item.selectedIcon : item.icon,
+                                count: item.badgeCount,
+                                isSelected: selected,
+                                accentColor: accentColor,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            SizedBox(
+                              height: 15,
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  softWrap: false,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    height: 1.15,
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color:
+                                        selected ? accentColor : inactiveColor,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
               ),
-              destinations: items.map((item) {
-                return NavigationDestination(
-                  icon: _NavBadgeIcon(
-                    icon: item.icon,
-                    count: item.badgeCount,
-                    isSelected: false,
-                    accentColor: accentColor,
-                  ),
-                  selectedIcon: _NavBadgeIcon(
-                    icon: item.selectedIcon,
-                    count: item.badgeCount,
-                    isSelected: true,
-                    accentColor: accentColor,
-                  ),
-                  label: item.label,
-                );
-              }).toList(),
             ),
           ),
         ),

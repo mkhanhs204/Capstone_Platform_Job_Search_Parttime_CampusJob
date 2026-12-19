@@ -55,6 +55,8 @@ class CommunityPost {
   int likesCount;
   int commentsCount;
   bool isLiked;
+  final bool isHidden;
+  final String? moderationStatus;
   final String createdAtUtc;
 
   CommunityPost({
@@ -70,6 +72,8 @@ class CommunityPost {
     this.likesCount = 0,
     this.commentsCount = 0,
     this.isLiked = false,
+    this.isHidden = false,
+    this.moderationStatus,
     required this.createdAtUtc,
   });
 
@@ -98,6 +102,8 @@ class CommunityPost {
       likesCount: likesCount ?? this.likesCount,
       commentsCount: commentsCount ?? this.commentsCount,
       isLiked: isLiked ?? this.isLiked,
+      isHidden: isHidden,
+      moderationStatus: moderationStatus,
       createdAtUtc: createdAtUtc ?? this.createdAtUtc,
     );
   }
@@ -159,6 +165,8 @@ class CommunityPost {
       commentsCount:
           (json['commentsCount'] ?? json['commentCount'] as num?)?.toInt() ?? 0,
       isLiked: json['isLiked'] as bool? ?? false,
+      isHidden: json['isHidden'] as bool? ?? false,
+      moderationStatus: json['moderationStatus']?.toString().toUpperCase(),
       createdAtUtc: (json['createdAtUtc'] ?? '').toString(),
     );
   }

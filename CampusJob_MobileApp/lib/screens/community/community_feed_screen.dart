@@ -26,6 +26,7 @@ class CommunityFeedScreen extends StatefulWidget {
 
 class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   String _selectedType = 'ALL';
+  bool _mineOnly = false;
 
   static const List<FilterDropdownOption> _types = [
     FilterDropdownOption('ALL', 'Tất cả'),
@@ -43,7 +44,10 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
   }
 
   void _loadPosts() {
-    context.read<CommunityProvider>().fetchPosts(typeFilter: _selectedType);
+    context.read<CommunityProvider>().fetchPosts(
+          typeFilter: _selectedType,
+          mineOnly: _mineOnly,
+        );
   }
 
   String _typeLabel(String? type) {
@@ -233,9 +237,96 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
     );
   }
 
+  Widget _buildScopeTabs() {
+    Widget tabBtn({
+      required Key key,
+      required String label,
+      required IconData icon,
+      required bool active,
+      required VoidCallback onTap,
+    }) {
+      return Expanded(
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(12),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+            decoration: BoxDecoration(
+              color: active ? AppColors.primary : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  icon,
+                  size: 16,
+                  color: active ? Colors.white : AppColors.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: active ? Colors.white : AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(15),
+        border: Border.all(color: AppColors.rule),
+      ),
+      child: Row(
+        children: [
+          tabBtn(
+            key: const Key('community_tab_all'),
+            label: 'Bảng tin',
+            icon: Icons.public_rounded,
+            active: !_mineOnly,
+            onTap: () {
+              if (!_mineOnly) return;
+              setState(() => _mineOnly = false);
+              _loadPosts();
+            },
+          ),
+          const SizedBox(width: 4),
+          tabBtn(
+            key: const Key('community_tab_mine'),
+            label: 'Bài của tôi',
+            icon: Icons.person_outline_rounded,
+            active: _mineOnly,
+            onTap: () {
+              if (_mineOnly) return;
+              setState(() => _mineOnly = true);
+              _loadPosts();
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildFilterBar(CommunityProvider communityProvider) {
     return FilterDropdownBar(
-      leadingText: 'Bảng tin (${communityProvider.posts.length})',
+      leadingText:
+          '${_mineOnly ? 'Bài viết của tôi' : 'Bảng tin'} (${communityProvider.posts.length})',
       selectedKey: _selectedType,
       options: _types,
       dropdownKey: const Key('community_type_dropdown'),
@@ -283,6 +374,7 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
         child: Column(
           children: [
             _buildComposerCard(user, avatarFallback),
+            if (user != null) _buildScopeTabs(),
             _buildFilterBar(communityProvider),
             Expanded(
               child: RefreshIndicator(
@@ -292,9 +384,12 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                     : communityProvider.posts.isEmpty
                         ? EmptyState(
                             icon: Icons.forum_outlined,
-                            title: 'Chưa có bài viết nào',
-                            description:
-                                'Hãy là người đầu tiên chia sẻ kinh nghiệm làm việc hoặc tuyển dụng cùng CampusJob!',
+                            title: _mineOnly
+                                ? 'Bạn chưa có bài viết nào'
+                                : 'Chưa có bài viết nào',
+                            description: _mineOnly
+                                ? 'Các bài viết bạn đăng (kể cả đang chờ duyệt) sẽ hiển thị tại đây.'
+                                : 'Hãy là người đầu tiên chia sẻ kinh nghiệm làm việc hoặc tuyển dụng cùng CampusJob!',
                             buttonText: 'Viết bài ngay',
                             onButtonPressed: _openCreatePost,
                           )
@@ -417,6 +512,40 @@ class _CommunityFeedScreenState extends State<CommunityFeedScreen> {
                             color: AppColors.textMuted,
                           ),
                         ),
+                        if (_mineOnly &&
+                            (post.isHidden ||
+                                post.moderationStatus == 'PENDING_REVIEW' ||
+                                post.moderationStatus == 'FLAGGED' ||
+                                post.moderationStatus == 'HIDDEN')) ...[
+                          const SizedBox(height: 3),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: post.isHidden ||
+                                      post.moderationStatus == 'HIDDEN'
+                                  ? AppColors.errorLight
+                                  : AppColors.butter,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              post.isHidden ||
+                                      post.moderationStatus == 'HIDDEN'
+                                  ? 'Đang ẩn'
+                                  : 'Đang chờ duyệt',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: post.isHidden ||
+                                        post.moderationStatus == 'HIDDEN'
+                                    ? AppColors.error
+                                    : AppColors.navy,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),
