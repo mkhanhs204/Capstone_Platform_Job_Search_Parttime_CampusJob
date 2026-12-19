@@ -15,7 +15,6 @@ import '../../providers/schedule_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/logout_confirm_dialog.dart';
 import '../applications/my_applications_screen.dart';
-import '../community/community_feed_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../schedule/preferences_screen.dart';
 import 'change_password_screen.dart';
@@ -314,22 +313,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           context,
                           MaterialPageRoute(
                               builder: (_) => const MyApplicationsScreen()),
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      ListTile(
-                        leading: const Icon(Icons.forum_outlined,
-                            color: AppColors.primary),
-                        title: const Text('Cộng đồng sinh viên'),
-                        subtitle: const Text(
-                          'Chia sẻ kinh nghiệm & đánh giá ca làm',
-                          style: TextStyle(fontSize: 12),
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const CommunityFeedScreen()),
                         ),
                       ),
                       const Divider(height: 1),
