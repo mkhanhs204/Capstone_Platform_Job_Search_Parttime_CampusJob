@@ -123,6 +123,11 @@ Dio _buildStubDio() {
           'status': 'OFFERED',
           'isExpired': false,
           'offerExpiresAtUtc': '2026-11-21T12:00:00Z',
+          'hasValidOfferTerms': true,
+          'canConfirm': true,
+          'canDecline': true,
+          'effectiveDeadlineUtc': '2026-11-21T12:00:00Z',
+          'serverTimeUtc': '2026-11-21T10:00:00Z',
         }
       ]);
     }

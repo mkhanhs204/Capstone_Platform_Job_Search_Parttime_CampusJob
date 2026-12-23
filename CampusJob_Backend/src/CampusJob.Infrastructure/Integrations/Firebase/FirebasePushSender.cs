@@ -69,6 +69,7 @@ public class FirebasePushSender : IPushSender
         var successCount = 0;
         var failureCount = 0;
         var invalidTokens = new List<string>();
+        var acceptedTokens = new List<string>();
 
         // FCM multicast supports up to 500 tokens per batch.
         const int maxBatchSize = 500;
@@ -94,7 +95,8 @@ public class FirebasePushSender : IPushSender
                         ChannelId = string.IsNullOrWhiteSpace(_options.AndroidChannelId)
                             ? "high_match_job_alerts"
                             : _options.AndroidChannelId,
-                        Sound = "default"
+                        Sound = "default",
+                        EventTimestamp = DateTime.UtcNow
                     }
                 },
                 Apns = new ApnsConfig
@@ -118,23 +120,27 @@ public class FirebasePushSender : IPushSender
             for (var i = 0; i < response.Responses.Count && i < chunk.Count; i++)
             {
                 var item = response.Responses[i];
-                if (item.IsSuccess) continue;
+                if (item.IsSuccess)
+                {
+                    acceptedTokens.Add(chunk[i]);
+                    continue;
+                }
 
                 var code = item.Exception?.MessagingErrorCode;
-                if (code is MessagingErrorCode.Unregistered or MessagingErrorCode.InvalidArgument or MessagingErrorCode.SenderIdMismatch)
+                if (code is MessagingErrorCode.Unregistered)
                 {
                     invalidTokens.Add(chunk[i]);
                 }
                 else
                 {
                     _logger.LogWarning(
-                        "FCM push failed for token index {Index} with code {Code}: {Message}",
-                        offset + i, code, item.Exception?.Message);
+                        "FCM push failed for token index {Index} with code {Code}",
+                        offset + i, code);
                 }
             }
         }
 
-        return new PushBatchResult(successCount, failureCount, invalidTokens, false);
+        return new PushBatchResult(successCount, failureCount, invalidTokens) { AcceptedTokens = acceptedTokens };
     }
 
     private FirebaseMessaging? EnsureFirebaseMessaging()

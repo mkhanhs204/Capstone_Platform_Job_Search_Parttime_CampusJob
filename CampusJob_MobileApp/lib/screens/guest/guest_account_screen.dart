@@ -4,7 +4,6 @@ import '../../core/constants/app_colors.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../auth/register_screen.dart';
-import '../community/community_feed_screen.dart';
 import 'guest_portal_screen.dart';
 
 /// Màn hình nhắc Khách đăng nhập khi vào các tab cá nhân hóa (Lịch rảnh / Đã lưu)
@@ -210,25 +209,6 @@ class GuestAccountScreen extends StatelessWidget {
               Card(
                 child: Column(
                   children: [
-                    ListTile(
-                      leading: const Icon(
-                        Icons.forum_outlined,
-                        color: AppColors.primary,
-                      ),
-                      title: const Text('Cộng đồng sinh viên'),
-                      subtitle: const Text(
-                        'Xem chia sẻ kinh nghiệm & đánh giá ca làm',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: () => Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const CommunityFeedScreen(),
-                        ),
-                      ),
-                    ),
-                    const Divider(height: 1),
                     ListTile(
                       leading: const Icon(
                         Icons.business_center_outlined,

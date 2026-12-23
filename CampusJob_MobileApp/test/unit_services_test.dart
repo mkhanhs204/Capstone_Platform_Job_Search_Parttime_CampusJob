@@ -68,6 +68,19 @@ void main() {
   });
 
   group('2. DateFormatter Tests', () {
+    test('Offer #114 is the same instant with legacy, UTC or Vietnam timestamps', () {
+      final deadline = DateTime.utc(2026, 12, 14, 23, 12, 40);
+      for (final value in [
+        '2026-12-14T23:12:40',
+        '2026-12-14T23:12:40Z',
+        '2026-12-15T06:12:40+07:00',
+      ]) {
+        expect(DateFormatter.tryParseUtc(value), deadline);
+        expect(DateFormatter.formatDateTime(value),
+            DateFormatter.formatDateTime(deadline.toIso8601String()));
+      }
+    });
+
     test('formatDate formats YYYY-MM-DD correctly', () {
       expect(DateFormatter.formatDate(null), '--');
       expect(DateFormatter.formatDate(''), '--');

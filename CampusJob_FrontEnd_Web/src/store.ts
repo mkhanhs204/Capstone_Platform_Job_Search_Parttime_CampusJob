@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react"
 import { getErrorMessage } from "./api/client"
 import { navigate } from "./routing"
+import { notificationTarget } from "./utils/notificationTarget"
 import {
   authApi,
   mapBackendRoleToFrontend,
@@ -23,7 +24,7 @@ import {
   formatUtcDateTimeVi,
   type UserAccountDto,
   aiModerationPoliciesApi,
-  normalizePolicyScope,
+  type PolicyScope,
   normalizePolicyAction,
   type AIModerationPolicyDto,
   type PolicyModerationAction,
@@ -108,7 +109,7 @@ export type Role = "seeker" | "recruiter" | "admin" | "manager"
 export type LoginMethod = "password" | "google"
 export type AcctStatus = "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "BLOCKED" | "DEACTIVATED"
 export type SysUser = { id: string; username: string; name: string; email: string; phone: string; role: "JOBSEEKER" | "RECRUITER" | "MANAGER"; status: AcctStatus; created: string; detail: string; reason?: string }
-export type Scope = "JOB" | "POST" | "COMMENT" | "REVIEW" | "ALL"
+export type Scope = PolicyScope
 export type RuleAction = "FLAG" | "HIDE" | "REVIEW" | "PENDING_REVIEW"
 export type Rule = {
   id: number
@@ -212,33 +213,6 @@ export function mapUserDtoToSysUser(dto: UserAccountDto): SysUser {
 }
 
 
-function extractTargetHref(payload: unknown): string | undefined {
-  if (!payload) return undefined
-  let parsed: any = payload
-  if (typeof payload === "string") {
-    try {
-      parsed = JSON.parse(payload)
-    } catch {
-      return undefined
-    }
-  }
-  if (!parsed || typeof parsed !== "object") return undefined
-  if (typeof parsed.targetUrl === "string" && parsed.targetUrl.trim()) {
-    return parsed.targetUrl.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
-  }
-  if (typeof parsed.url === "string" && parsed.url.trim()) {
-    return parsed.url.trim().replace(/^#\/jobs\/(\d+)$/, "/job/$1")
-  }
-  if (parsed.alertMode === "digest" && parsed.minScore != null) {
-    const jobIds = Array.isArray(parsed.jobIds) ? parsed.jobIds.join(",") : ""
-    return `/jobs?tab=matching&minScore=${encodeURIComponent(String(parsed.minScore))}${jobIds ? `&alertJobs=${encodeURIComponent(jobIds)}` : ""}`
-  }
-  if (parsed.jobId != null) {
-    return `/job/${parsed.jobId}`
-  }
-  return undefined
-}
-
 export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
   return {
     id: dto.id,
@@ -246,13 +220,13 @@ export function mapNotificationDtoToNotif(dto: NotificationDto): Notif {
     body: dto.content,
     at: formatUtcDateTimeVi(dto.createdAtUtc),
     read: dto.isRead,
-    href: extractTargetHref(dto.payload),
+    href: notificationTarget(state.user?.role, dto.notificationType, dto.payload),
   }
 }
 export function mapPolicyDtoToRule(dto: AIModerationPolicyDto): Rule {
   return {
     id: dto.id,
-    scope: normalizePolicyScope(dto.ruleScope),
+    scope: dto.ruleScope,
     pattern: dto.ruleName,
     confidenceThreshold: dto.confidenceThreshold,
     moderationAction: normalizePolicyAction(dto.moderationAction),
@@ -896,13 +870,13 @@ export const actions = {
     update((s) => ({ ...s, profile: { ...s.profile, ...p } }))
   },
   account: (u: Partial<NonNullable<State["user"]>>) => update((s) => ({ ...s, user: s.user && { ...s.user, ...u } })),
-  addRealtimeNotification(item: { id?: number | string; title: string; body: string; href?: string; timestamp?: string }, ownerId?: string) {
+  addRealtimeNotification(item: { id?: number | string; title: string; body: string; notificationType?: string; payload?: unknown; timestamp?: string }, ownerId?: string) {
     const id = Number(item.id)
     if (!actions.isCurrentUser(ownerId) || !localStorage.getItem("cjs_access_token") || !Number.isSafeInteger(id) || id <= 0) return
     const sentAt = formatUtcDateTimeVi(item.timestamp || new Date().toISOString())
     update(s => {
       if (s.notifs.some(existing => existing.id === id)) return s
-      return { ...s, notifs: [{ id, title: item.title, body: item.body, at: sentAt, read: false, href: item.href }, ...s.notifs],
+      return { ...s, notifs: [{ id, title: item.title, body: item.body, at: sentAt, read: false, href: notificationTarget(s.user?.role, item.notificationType, item.payload) }, ...s.notifs],
         unreadNotificationCount: s.unreadNotificationCount + 1 }
     })
   },
@@ -1267,7 +1241,7 @@ const wordsOf = (scope: Scope[]) => state.admin.rules.filter((r) => r.active && 
 
 export const cactions = {
   add(text: string, parent?: number): boolean {
-    const hit = wordsOf(["ALL", parent ? "COMMENT" : "POST"]).some((w) => text.toLowerCase().includes(w.toLowerCase()))
+    const hit = parent == null && wordsOf(["ALL", "POST"]).some((w) => text.toLowerCase().includes(w.toLowerCase()))
     update((s) => ({ ...s, manager: { ...s.manager, community: [{ id: Math.max(0, ...s.manager.community.map((c) => c.id)) + 1, parent, kind: parent ? "COMMENT" : "POST", author: s.user?.name ?? "Ẩn danh", text, at: today(), reports: 0, reasons: hit ? ["AI phát hiện từ khóa nghi vấn"] : [], vis: hit ? "PENDING_REVIEW" : "VISIBLE" }, ...s.manager.community] } }))
     return hit
   },

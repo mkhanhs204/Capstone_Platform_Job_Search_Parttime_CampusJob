@@ -1,7 +1,7 @@
 -- ============================================================================  
 -- CAMPUSJOB (CJS) - FULL REVISED DATABASE SCHEMA (MySQL 8.0+)  
--- Date: 2026-10-11 | Status: PROPOSED, aligned with six user decisions  
--- Current schema: 46 application tables, including Portfolio creation idempotency.
+-- Date: 2026-12-14 | Status: SYNCED with EF Core ModelSnapshot (56 tables)  
+-- Current schema: 56 application tables, including Portfolio creation idempotency.
 -- IMPORTANT: CREATE schema for a NEW/EMPTY deployment; NOT a migration for live data.  
 -- Decision 1: report.target_id required (polymorphic reference).  
 -- Decision 2: application PER SHIFT; job_time_slots.vacancies authoritative.  
@@ -17,13 +17,13 @@
 -- Other existing schema definitions are preserved unless changes above require adaptation.  
 -- ============================================================================
 
-CREATE DATABASE IF NOT EXISTS CampusJobDB
+CREATE DATABASE IF NOT EXISTS campusjob
 
  CHARACTER SET utf8mb4
 
  COLLATE utf8mb4_0900_ai_ci;
 
-USE CampusJobDB;
+USE campusjob;
 
 -- 1. SECURITY & USERS
 
@@ -66,11 +66,17 @@ CREATE TABLE users (
 
    email_verified_at DATETIME NULL,
 
+   warning_count INT NOT NULL DEFAULT 0,
+
+   next_warning_decay_at DATETIME(6) NULL,
+
    role_id BIGINT NOT NULL,
 
    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+
+   KEY idx_users_warning_decay (next_warning_decay_at),
 
    CONSTRAINT fk_users_role FOREIGN KEY (role_id) REFERENCES roles(id) ON DELETE RESTRICT
 
@@ -163,8 +169,6 @@ CREATE TABLE recruiter (
    verified_at DATETIME NULL,
 
    privacy_consent_at DATETIME NULL,
-
-   job_rejection_warning_count INT NOT NULL DEFAULT 0,
 
    UNIQUE KEY uq_recruiter_citizen_id_hash (citizen_id_hash),
 

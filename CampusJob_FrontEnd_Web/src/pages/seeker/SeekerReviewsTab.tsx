@@ -233,8 +233,13 @@ export default function SeekerReviewsTab({
                     <div className="flex min-w-0 flex-1 items-start gap-3">
                       <SafeAvatar
                         src={item.companyLogoUrl}
-                        fallback={initials(item.companyName)}
-                        className="size-10 shrink-0 rounded-xl border border-rule bg-snow text-xs font-bold text-navy"
+                        alt={item.companyName || "Logo công ty"}
+                        className="size-10 shrink-0 rounded-xl border border-rule bg-snow object-cover"
+                        fallback={
+                          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-rule bg-snow text-xs font-bold text-navy">
+                            {initials(item.companyName)}
+                          </span>
+                        }
                       />
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-1.5">

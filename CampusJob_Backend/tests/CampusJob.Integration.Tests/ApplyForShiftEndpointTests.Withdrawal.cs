@@ -47,11 +47,7 @@ public partial class ApplyForShiftEndpointTests
         Assert.Equal("MANUAL_WITHDRAWAL", application.StatusReason);
         Assert.Equal(CvReference(), application.CvSnapshotUrl);
         Assert.Equal(2, await context.ApplicationStatusHistories.CountAsync());
-        Assert.Equal("recruiter", (await context.Notifications.SingleAsync()).UserId);
-        var outbox = await context.NotificationOutboxes.SingleAsync();
-        Assert.Equal("APPLICATION_WITHDRAWN", outbox.EventType);
-        Assert.Equal(NotificationOutboxDeliveryStatus.Pending, outbox.DeliveryStatus);
-        Assert.Equal("recruiter", outbox.RecipientUserId);
+        await ApplicationNotificationAssertions.PendingAsync(context, id, "recruiter", ("APPLICATION_WITHDRAWN", "recruiter"));
         Assert.All(await context.JobTimeSlots.ToArrayAsync(), shift => Assert.Equal(1, shift.Vacancies));
     }
 
@@ -67,8 +63,7 @@ public partial class ApplyForShiftEndpointTests
         await using var scope = _app.Services.CreateAsyncScope();
         var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
         Assert.Equal(2, await context.ApplicationStatusHistories.CountAsync());
-        Assert.Equal(1, await context.Notifications.CountAsync());
-        Assert.Equal(1, await context.NotificationOutboxes.CountAsync());
+        await ApplicationNotificationAssertions.PendingAsync(context, id, "recruiter", ("APPLICATION_WITHDRAWN", "recruiter"));
     }
 
     [Theory]
@@ -90,7 +85,7 @@ public partial class ApplyForShiftEndpointTests
         await using var check = _app.Services.CreateAsyncScope();
         var db = check.ServiceProvider.GetRequiredService<CampusJobDbContext>();
         Assert.Equal(1, await db.ApplicationStatusHistories.CountAsync());
-        Assert.Empty(await db.NotificationOutboxes.ToArrayAsync());
+        await ApplicationNotificationAssertions.PendingAsync(db, id, "recruiter");
     }
 
     [Fact]

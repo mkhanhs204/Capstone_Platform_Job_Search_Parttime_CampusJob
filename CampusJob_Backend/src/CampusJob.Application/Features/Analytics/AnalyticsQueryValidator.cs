@@ -9,7 +9,7 @@ public sealed class AnalyticsQueryValidator(IClock clock)
 {
     public AnalyticsPeriod Validate(AnalyticsDateRangeQuery query)
     {
-        var today = DateOnly.FromDateTime(clock.UtcNow);
+        var today = VietnamAnalyticsCalendar.GetDate(clock.UtcNow);
         var to = query.ToDate ?? today;
         var from = query.FromDate ?? to.AddDays(-Math.Min(29, to.DayNumber));
         if (to > today)

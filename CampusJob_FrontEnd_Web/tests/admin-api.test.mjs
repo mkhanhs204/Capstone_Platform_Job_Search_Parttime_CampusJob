@@ -48,6 +48,7 @@ const { canonicalAppUrl, parseAppLocation, adminLoginDestination, managerLoginDe
 const { loadUserSummary } = await import("../src/utils/userSummary.ts")
 const { userStatusTransitions, effectiveUserStatus } = await import("../src/utils/userStatus.ts")
 const { reportGrowthBuckets } = await import("../src/utils/reportMetrics.ts")
+const { groupManagerReports } = await import("../src/utils/managerReports.ts")
 const { canRestoreBackup, operationPending, backupDate, backupRequestName } = await import("../src/utils/backupPresentation.ts")
 const { validatePolicy, validateBackup, validateRestore, validateStatus, validatePasswordChange, validateDateRange, apiFieldErrors } = await import("../src/utils/formValidation.ts")
 const values = new Map()
@@ -160,6 +161,27 @@ test("user mutations use string IDs and backend command fields", async () => {
     reason: "Reviewed and unlocked",
   })
   assert.equal(JSON.parse(calls[1].data).password, "TestPassword1!")
+})
+
+test("manager report filters keep 63 unique reports in separate status groups across pages", () => {
+  const reports = Array.from({ length: 63 }, (_, i) => ({
+    id: i + 1,
+    status: i < 14 ? (i % 2 ? "PENDING" : 1) : i < 43 ? (i % 2 ? "ACCEPTED" : 4) : "REJECTED",
+  }))
+  const groups = groupManagerReports([
+    ...reports.slice(0, 50), { id: "43", status: "RESOLVED" }, reports[44], ...reports.slice(50),
+  ])
+  assert.equal(groups.ALL.length, 63)
+  for (const [key, start, end] of [["PENDING", 1, 14], ["RESOLVED", 15, 43], ["REJECTED", 44, 63]]) {
+    assert.deepEqual(groups[key].map(r => Number(r.id)), Array.from({ length: end - start + 1 }, (_, i) => start + i))
+  }
+})
+
+test("a refreshed report leaves its previous status group", () => {
+  const groups = groupManagerReports([{ id: 45, status: "PENDING" }, { id: 45, status: "Resolved" }])
+  assert.equal(groups.PENDING.length, 0)
+  assert.equal(groups.ALL.length, 1)
+  assert.deepEqual(groups.RESOLVED, groups.ALL)
 })
 
 test("reports and dashboard use the selected dates", async () => {
@@ -494,6 +516,10 @@ test("manager login returns to an allowed subpage and rejects unsafe destination
 
 test("AI policy validation rejects missing values, invalid enums and invalid thresholds", () => {
   const form = { ruleName: "Quy tắc AI", ruleScope: "ALL", confidenceThreshold: "80", moderationAction: "PENDING_REVIEW", isActive: true }
+  for (const ruleScope of ["JOB", "POST", "ALL"])
+    assert.deepEqual(validatePolicy({ ...form, ruleScope }), {})
+  for (const ruleScope of ["COMMENT", "REVIEW"])
+    assert.ok(validatePolicy({ ...form, ruleScope }).ruleScope)
   for (const value of ["", " ", "NaN", "Infinity", "-0.01", "100.01", "12.345", "0.29000000000001"])
     assert.ok(validatePolicy({ ...form, confidenceThreshold: value }).confidenceThreshold, value)
   for (const value of ["0", "0.29", "19.99", "100", "80.00"])
@@ -587,6 +613,13 @@ test("user summary uses server totals and only includes managed roles in its act
 test("user summary exposes API failures instead of showing sample data", async () => {
   adapter(config => response(config, { detail: "Admin access required" }, 403))
   await assert.rejects(() => loadUserSummary(), error => error.response.status === 403)
+})
+
+test("AI policy lists never convert legacy comment or review scopes to ALL", async () => {
+  const items = ["COMMENT", "JOB", "REVIEW", "POST", "ALL", "OTHER"].map((ruleScope, id) => ({ id, ruleScope }))
+  adapter(config => response(config, { items }))
+  const result = await aiModerationPoliciesApi.getPolicies()
+  assert.deepEqual(result.items.map(rule => rule.ruleScope), ["JOB", "POST", "ALL"])
 })
 
 test("aiModerationPoliciesApi passes server-side moderationAction and omits blank filters", async () => {

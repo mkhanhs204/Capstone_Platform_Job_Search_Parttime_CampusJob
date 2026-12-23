@@ -85,7 +85,38 @@ public sealed class AnalyticsAggregatorTests
         Assert.Same(ErrorCode.AnalyticsPaginationInvalid, invalidPage.ErrorCode);
     }
 
+    [Fact]
+    public async Task EarlyMorningVietnamTime_AllowsVietnamTodayWithoutFailingValidatorOrAggregator()
+    {
+        // 00:48 Vietnam time (UTC+7) on 2026-12-15 is still 17:48 UTC on 2026-12-14.
+        var earlyMorningClock = new CustomClock(new(2026, 12, 14, 17, 48, 0, DateTimeKind.Utc));
+        var validator = new AnalyticsQueryValidator(earlyMorningClock);
+
+        var period = validator.Validate(new AnalyticsDateRangeQuery
+        {
+            FromDate = new(2026, 12, 9),
+            ToDate = new(2026, 12, 15)
+        });
+        Assert.Equal(new(2026, 12, 9), period.FromDate);
+        Assert.Equal(new(2026, 12, 15), period.ToDate);
+
+        var futureError = Assert.Throws<AppException>(() => validator.Validate(new AnalyticsDateRangeQuery
+        {
+            ToDate = new(2026, 12, 16)
+        }));
+        Assert.Same(ErrorCode.AnalyticsFutureDateInvalid, futureError.ErrorCode);
+
+        var repository = new ActivityRepository();
+        var cache = new MemoryCache();
+        var aggregator = new AnalyticsAggregator(repository, cache, earlyMorningClock);
+        var activity = await aggregator.GetActivityAsync(period);
+        Assert.Equal(7, activity.Count);
+        Assert.Equal(new(2026, 12, 15), activity[^1].Date);
+        Assert.DoesNotContain(cache.Values.Keys, key => key.EndsWith("20261214") || key.EndsWith("20261215"));
+    }
+
     private sealed class FixedClock : IClock { public DateTime UtcNow => Now; }
+    private sealed class CustomClock(DateTime utcNow) : IClock { public DateTime UtcNow => utcNow; }
 
     private sealed class MemoryCache : ICacheService
     {

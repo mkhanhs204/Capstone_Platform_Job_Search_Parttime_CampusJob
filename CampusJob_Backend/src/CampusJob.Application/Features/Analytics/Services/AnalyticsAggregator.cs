@@ -36,11 +36,17 @@ public sealed class AnalyticsAggregator(IAnalyticsRepository repository, ICacheS
             }
         }
 
-        if (dates.Contains(today))
+        var liveDates = dates.Where(date => date >= today).ToArray();
+        if (liveDates.Length > 0)
         {
-            var live = await repository.GetDailyActivityAsync(today.ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
-                today.AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), now, cancellationToken);
-            rows[today] = live.SingleOrDefault() ?? new() { Date = today, AggregatedAtUtc = now };
+            var live = await repository.GetDailyActivityAsync(
+                liveDates[0].ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc),
+                liveDates[^1].AddDays(1).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc), now, cancellationToken);
+            var liveByDate = live.ToDictionary(row => row.Date);
+            foreach (var date in liveDates)
+            {
+                rows[date] = liveByDate.GetValueOrDefault(date) ?? new() { Date = date, AggregatedAtUtc = now };
+            }
         }
         return dates.Select(date => rows[date]).ToList();
     }

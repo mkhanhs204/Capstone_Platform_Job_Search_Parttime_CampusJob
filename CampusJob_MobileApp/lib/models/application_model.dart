@@ -1,3 +1,4 @@
+import '../core/utils/date_formatter.dart';
 import 'job_model.dart';
 
 String _parseApplicationStatus(dynamic val) {
@@ -237,7 +238,38 @@ class ApplicationDetailDto {
   }
 }
 
-class OfferInboxItemDto {
+// Both endpoints report action permissions at serverTimeUtc. Only narrow
+// those permissions locally while a screen or consent dialog stays open.
+mixin OfferTiming {
+  String? get effectiveDeadlineUtc;
+  String? get recruitmentExpiresAtUtc;
+  String? get confirmBlockedReason;
+  String? get serverTimeUtc;
+  String get status;
+  bool get isExpired;
+  bool get hasValidOfferTerms;
+  bool get canConfirm;
+  bool get canDecline;
+
+  final _received = DateTime.now().toUtc();
+  DateTime get serverNow => (DateFormatter.tryParseUtc(serverTimeUtc) ?? _received)
+      .add(DateTime.now().toUtc().difference(_received));
+  DateTime? get responseEnd => DateFormatter.tryParseUtc(effectiveDeadlineUtc);
+  bool get pastResponse => isExpired || responseEnd?.isAfter(serverNow) == false;
+  bool get _active => status == 'OFFERED' && hasValidOfferTerms && !pastResponse;
+  // The API caps project deadlines. Active shift offers survive recruitment expiry.
+  bool get canAcceptNow => _active && canConfirm && confirmBlockedReason == null;
+  bool get canDeclineNow => _active && canDecline;
+
+  Iterable<Duration> get upcomingBoundaries sync* {
+    if (!_active) return;
+    final now = serverNow;
+    final end = responseEnd;
+    if (end != null && end.isAfter(now)) yield end.difference(now);
+  }
+}
+
+class OfferInboxItemDto with OfferTiming {
   final int applicationId;
   final int jobId;
   final int? jobTimeSlotId;
@@ -252,14 +284,26 @@ class OfferInboxItemDto {
   final String endTime;
   final num? salary;
   final String? salaryType;
+  @override
   final String status;
   final String? offeredAtUtc;
   final String? offerExpiresAtUtc;
+  @override
   final String? effectiveDeadlineUtc;
+  @override
+  final String? serverTimeUtc;
+  @override
+  final String? recruitmentExpiresAtUtc;
+  @override
+  final String? confirmBlockedReason;
+  @override
   final bool hasValidOfferTerms;
+  @override
   final bool isExpired;
   final bool hasConfirmedShiftConflict;
+  @override
   final bool canConfirm;
+  @override
   final bool canDecline;
   final String? recurringShiftName;
   final String? recurringDaysOfWeek;
@@ -287,6 +331,9 @@ class OfferInboxItemDto {
     this.offeredAtUtc,
     this.offerExpiresAtUtc,
     this.effectiveDeadlineUtc,
+    this.serverTimeUtc,
+    this.recruitmentExpiresAtUtc,
+    this.confirmBlockedReason,
     this.hasValidOfferTerms = true,
     this.isExpired = false,
     this.hasConfirmedShiftConflict = false,
@@ -320,6 +367,9 @@ class OfferInboxItemDto {
       offeredAtUtc: json['offeredAtUtc']?.toString(),
       offerExpiresAtUtc: json['offerExpiresAtUtc']?.toString(),
       effectiveDeadlineUtc: json['effectiveDeadlineUtc']?.toString(),
+      serverTimeUtc: json['serverTimeUtc']?.toString(),
+      recruitmentExpiresAtUtc: json['recruitmentExpiresAtUtc']?.toString(),
+      confirmBlockedReason: json['confirmBlockedReason']?.toString(),
       hasValidOfferTerms: json['hasValidOfferTerms'] as bool? ?? true,
       isExpired: json['isExpired'] as bool? ?? false,
       hasConfirmedShiftConflict:
@@ -346,6 +396,9 @@ class OfferConflictItemDto {
   final String endTime;
   final String status;
   final String? resultingStatus;
+  final String? recurringDaysOfWeek;
+  final String? recurringStartDate;
+  final String? recurringEndDate;
 
   OfferConflictItemDto({
     required this.applicationId,
@@ -357,6 +410,9 @@ class OfferConflictItemDto {
     required this.endTime,
     required this.status,
     this.resultingStatus,
+    this.recurringDaysOfWeek,
+    this.recurringStartDate,
+    this.recurringEndDate,
   });
 
   factory OfferConflictItemDto.fromJson(Map<String, dynamic> json) {
@@ -369,6 +425,9 @@ class OfferConflictItemDto {
       startTime: (json['startTime'] ?? '').toString(),
       endTime: (json['endTime'] ?? '').toString(),
       status: _parseApplicationStatus(json['status']),
+      recurringDaysOfWeek: json['recurringDaysOfWeek']?.toString(),
+      recurringStartDate: json['recurringStartDate']?.toString(),
+      recurringEndDate: json['recurringEndDate']?.toString(),
       resultingStatus: json['resultingStatus'] != null
           ? _parseApplicationStatus(json['resultingStatus'])
           : null,
@@ -376,7 +435,7 @@ class OfferConflictItemDto {
   }
 }
 
-class OfferDetailDto {
+class OfferDetailDto with OfferTiming {
   final int applicationId;
   final int jobId;
   final int jobType;
@@ -386,11 +445,23 @@ class OfferDetailDto {
   final String workDate;
   final String startTime;
   final String endTime;
+  @override
   final String status;
+  @override
   final String? effectiveDeadlineUtc;
+  @override
+  final String? serverTimeUtc;
+  @override
+  final String? recruitmentExpiresAtUtc;
+  @override
+  final String? confirmBlockedReason;
+  @override
   final bool hasValidOfferTerms;
+  @override
   final bool isExpired;
+  @override
   final bool canConfirm;
+  @override
   final bool canDecline;
   final String impactVersion;
   final List<OfferConflictItemDto> affectedApplications;
@@ -412,6 +483,9 @@ class OfferDetailDto {
     required this.endTime,
     required this.status,
     this.effectiveDeadlineUtc,
+    this.serverTimeUtc,
+    this.recruitmentExpiresAtUtc,
+    this.confirmBlockedReason,
     this.hasValidOfferTerms = true,
     this.isExpired = false,
     this.canConfirm = false,
@@ -449,6 +523,9 @@ class OfferDetailDto {
       endTime: (json['endTime'] ?? '').toString(),
       status: _parseApplicationStatus(json['status']),
       effectiveDeadlineUtc: json['effectiveDeadlineUtc']?.toString(),
+      serverTimeUtc: json['serverTimeUtc']?.toString(),
+      recruitmentExpiresAtUtc: json['recruitmentExpiresAtUtc']?.toString(),
+      confirmBlockedReason: json['confirmBlockedReason']?.toString(),
       hasValidOfferTerms: json['hasValidOfferTerms'] as bool? ?? true,
       isExpired: json['isExpired'] as bool? ?? false,
       canConfirm: json['canConfirm'] as bool? ?? false,

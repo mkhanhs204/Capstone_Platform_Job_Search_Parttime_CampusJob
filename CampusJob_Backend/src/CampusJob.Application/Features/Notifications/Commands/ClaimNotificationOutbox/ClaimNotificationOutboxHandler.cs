@@ -43,10 +43,11 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
                 failure = "OUTBOX_DELIVERY_STATE_INVALID";
 
             RealtimeNotificationEvent? notification = null;
+            IReadOnlyList<long>? acceptedDevices = null;
             CampusJob.Domain.Entities.User? recipient = null;
             if (failure is null)
             {
-                try { notification = NotificationOutboxEvent.ToRealtimeEvent(row); }
+                try { notification = NotificationOutboxEvent.ToRealtimeEvent(row, out acceptedDevices); }
                 catch (AppException) { failure = "OUTBOX_EVENT_INVALID"; }
                 if (failure is null)
                 {
@@ -76,7 +77,7 @@ public sealed class ClaimNotificationOutboxHandler(INotificationOutboxRepository
             return Result<NotificationOutboxClaimDto?>.Success(new(row.Id, row.ClaimToken, row.RecipientUserId,
                 row.AttemptCount, row.ClaimedUntilUtc.Value, notification!, row.RealtimeDeliveredAtUtc.HasValue,
                 row.EmailDeliveredAtUtc.HasValue, recipient?.AccountStatus == AccountStatus.Active ? recipient.Email : null,
-                recipient?.FullName ?? recipient?.Username, row.EventType, row.PushDeliveredAtUtc.HasValue));
+                recipient?.FullName ?? recipient?.Username, row.EventType, row.PushDeliveredAtUtc.HasValue, acceptedDevices));
         }
         catch
         {

@@ -150,7 +150,7 @@ test("portfolio creation reuses Idempotency-Key on retry, deduplicates by id and
       page.on("pageerror", error => errors.push(String(error)))
       await page.goto(root)
       await page.waitForSelector('textarea[aria-label="Giới thiệu bản thân"]')
-      await click(page, "Kinh nghiệm & Minh chứng")
+      await click(page, "Kinh nghiệm", '[role="tablist"]')
       await page.waitForFunction(() => document.querySelectorAll('[aria-label="Xóa mục này"]').length === 2)
       return page
     }

@@ -19,12 +19,19 @@ namespace CampusJob.Integration.Tests;
 
 public class JobExpirationWorkerTests
 {
+    // Registration requires a connection string, but these option checks never open a database.
+    private static IConfigurationBuilder TestConfiguration() =>
+        new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:MyCnn"] = "Server=localhost;Database=unused;User=test;"
+        });
+
     [Fact]
     public void MissingConfigurationDefaultsToDisabledAndRegistersExactlyOneExistingWorker()
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfrastructure(new ConfigurationBuilder().Build());
+        services.AddInfrastructure(TestConfiguration().Build());
         using var provider = services.BuildServiceProvider();
         var options = provider.GetRequiredService<IOptions<ApplicationAutoCompletionOptions>>().Value;
         Assert.False(options.Enabled);
@@ -41,7 +48,7 @@ public class JobExpirationWorkerTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        services.AddInfrastructure(TestConfiguration().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ApplicationAutoCompletion:Enabled"] = "true",
             ["ApplicationAutoCompletion:BatchSize"] = size.ToString()
@@ -57,7 +64,7 @@ public class JobExpirationWorkerTests
     {
         var services = new ServiceCollection();
         services.AddLogging();
-        services.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        services.AddInfrastructure(TestConfiguration().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ApplicationAutoCompletion:Enabled"] = "true",
             ["ApplicationAutoCompletion:BatchSize"] = "2"
@@ -73,12 +80,18 @@ public class JobExpirationWorkerTests
     {
         await using var harness = new Harness(enabled: false);
         harness.Data.Items[2] = Item(2, ApplicationStatus.Completed);
+        harness.Data.Items[2].Job.IsRemote = true;
+        harness.Data.Items[2].CompletedAtUtc = DateTime.UtcNow.AddDays(-1);
+        harness.Data.Items[3] = Item(3, ApplicationStatus.Completed);
+        harness.Data.Items[3].Job.IsRemote = true;
+        harness.Data.Items[3].CompletedAtUtc = DateTime.UtcNow.AddDays(-15);
         await harness.Worker.RunOnceAsync();
         Assert.Equal(JobStatus.Expired, harness.Data.Job.Status);
         Assert.Equal(ApplicationStatus.Confirmed, harness.Data.Items[1].Status);
         Assert.Empty(harness.Data.Scans);
         Assert.Empty(harness.Data.Attempts);
         Assert.Contains(harness.Data.Outbox, item => item.EventType == "POST_JOB_REVIEW_REMINDER" && item.ApplicationId == 2);
+        Assert.DoesNotContain(harness.Data.Outbox, item => item.ApplicationId == 3);
         Assert.Equal(2, harness.Data.Sessions.Count);
         Assert.All(harness.Data.Sessions, session => Assert.True(session.Disposed));
     }
@@ -89,12 +102,20 @@ public class JobExpirationWorkerTests
         await using var harness = new Harness();
         harness.Data.Items[2] = Item(2);
         harness.Data.AfterScan = () => harness.Data.Items[2].MoveToTestStatus(ApplicationStatus.NoShow);
+        var project = Item(3, ApplicationStatus.Completed);
+        project.Job.JobType = JobType.ProjectDeadline;
+        project.JobTimeSlot = null;
+        project.JobTimeSlotId = null;
+        project.CompletedAtUtc = DateTime.UtcNow.AddDays(-1);
+        harness.Data.Items[3] = project;
         await harness.Worker.RunOnceAsync();
         Assert.Equal(ApplicationStatus.Completed, harness.Data.Items[1].Status);
         Assert.Equal(ApplicationStatus.NoShow, harness.Data.Items[2].Status);
         Assert.Equal("AUTO_COMPLETED_AFTER_72H", Assert.Single(harness.Data.Histories).ReasonCode);
         Assert.Contains(harness.Data.Outbox, item => item.EventType == "APPLICATION_COMPLETED" && item.ApplicationId == 1);
-        Assert.Contains(harness.Data.Outbox, item => item.EventType == "POST_JOB_REVIEW_REMINDER" && item.ApplicationId == 1);
+        var reminder = Assert.Single(harness.Data.Outbox, item => item.EventType == "POST_JOB_REVIEW_REMINDER");
+        Assert.Equal(3, reminder.ApplicationId);
+        Assert.Contains("reminders", harness.Data.Events);
         Assert.True(harness.Data.Events.IndexOf("completed:1") < harness.Data.Events.IndexOf("reminders"));
         Assert.Equal(2, harness.Data.Attempts.Select(item => item.ScopeId).Distinct().Count());
         Assert.All(harness.Data.Sessions, session => Assert.True(session.Disposed));

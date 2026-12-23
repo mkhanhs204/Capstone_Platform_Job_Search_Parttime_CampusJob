@@ -1,12 +1,12 @@
 import { apiClient } from "./client"
 
-export type PolicyScope = "ALL" | "JOB" | "POST" | "COMMENT" | "REVIEW"
+export type PolicyScope = "ALL" | "JOB" | "POST"
 export type PolicyModerationAction = "PENDING_REVIEW" | "FLAG" | "HIDE"
 
 export interface AIModerationPolicyDto {
   id: number
   ruleName: string
-  ruleScope: PolicyScope | string
+  ruleScope: PolicyScope
   confidenceThreshold: number
   moderationAction: PolicyModerationAction | string
   isActive: boolean
@@ -26,7 +26,7 @@ export interface AIModerationPoliciesPageDto {
 
 export interface GetAIModerationPoliciesParams {
   search?: string
-  scope?: string
+  scope?: PolicyScope
   moderationAction?: PolicyModerationAction | string
   isActive?: boolean
   pageNumber?: number
@@ -41,12 +41,9 @@ export interface SaveAIModerationPolicyPayload {
   isActive: boolean
 }
 
-export function normalizePolicyScope(raw?: string | null): PolicyScope {
+export function normalizePolicyScope(raw?: string | null): PolicyScope | null {
   const norm = (raw || "").trim().toUpperCase()
-  if (norm === "JOB" || norm === "POST" || norm === "COMMENT" || norm === "REVIEW" || norm === "ALL") {
-    return norm
-  }
-  return "ALL"
+  return norm === "JOB" || norm === "POST" || norm === "ALL" ? norm : null
 }
 
 export function normalizePolicyAction(raw?: string | null): PolicyModerationAction {
@@ -74,7 +71,12 @@ export const aiModerationPoliciesApi = {
     const { data } = await apiClient.get<AIModerationPoliciesPageDto>("/admin/ai-moderation-policies", {
       params: query,
     })
-    return data
+    // An older server may still return unsupported scopes. Never reinterpret them as ALL.
+    const items = (data.items ?? []).flatMap((item) => {
+      const ruleScope = normalizePolicyScope(item.ruleScope)
+      return ruleScope ? [{ ...item, ruleScope }] : []
+    })
+    return { ...data, items }
   },
 
   /**

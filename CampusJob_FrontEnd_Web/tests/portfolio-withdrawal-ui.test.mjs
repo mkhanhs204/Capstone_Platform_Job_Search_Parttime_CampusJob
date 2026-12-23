@@ -88,7 +88,7 @@ test("portfolio mutations serialize and withdrawal dialogs preserve all three wo
     const release = () => page.evaluate(() => { window.ui.delay = false; window.ui.pending.splice(0).forEach(resolve => resolve()) })
     await page.goto(root)
     await page.waitForSelector('textarea[aria-label="Giới thiệu bản thân"]')
-    await click("Kinh nghiệm & Minh chứng")
+    await click("Kinh nghiệm", '[role="tablist"]')
     await galleryCount(2)
     await click("+ Thêm minh chứng")
     await click("Thêm Liên kết", '[role="dialog"]')

@@ -2,6 +2,9 @@ using CampusJob.Application.Abstractions.Persistence;
 using Microsoft.EntityFrameworkCore.Storage;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Common;
+using CampusJob.Domain.Events;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
 using MySqlConnector;
 
@@ -11,26 +14,46 @@ public class EfUnitOfWork : IUnitOfWork
 {
     private readonly CampusJobDbContext _dbContext;
     private IDbContextTransaction? _currentTransaction;
+    private readonly AiModerationWarnings _warnings;
 
-    public EfUnitOfWork(CampusJobDbContext dbContext)
+    public EfUnitOfWork(CampusJobDbContext dbContext, IServiceScopeFactory? scopeFactory = null)
     {
         _dbContext = dbContext;
+        _warnings = new AiModerationWarnings(dbContext, scopeFactory);
     }
 
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        var modifiedJobs = _dbContext.ChangeTracker.Entries<Job>()
-            .Where(entry => entry.State == EntityState.Modified)
-            .ToList();
-
-        foreach (var entry in modifiedJobs)
+        var pending = new List<(BaseEntity<long> Content, AiModerationWarning Warning)>();
+        foreach (var entry in _dbContext.ChangeTracker.Entries<BaseEntity<long>>())
         {
-            entry.Property(job => job.Version).CurrentValue = Guid.NewGuid();
+            if (entry.Entity is Job job && entry.State == EntityState.Modified)
+                job.Version = Guid.NewGuid();
+            if (entry.Entity is (Job or Post) && entry.State is (EntityState.Added or EntityState.Modified)
+                && entry.Entity.DomainEvents.OfType<AiModerationWarning>().FirstOrDefault() is { } warning)
+                pending.Add((entry.Entity, warning));
         }
 
         try
         {
-            return await _dbContext.SaveChangesAsync(cancellationToken);
+            if (pending.Count == 0)
+                return await _dbContext.SaveChangesAsync(cancellationToken);
+
+            // New posts and jobs get their ID on the first flush. Keep both flushes atomic.
+            await using var owned = _currentTransaction is null && _dbContext.Database.IsRelational()
+                ? await _dbContext.Database.BeginTransactionAsync(cancellationToken) : null;
+            var written = await _dbContext.SaveChangesAsync(cancellationToken);
+            foreach (var (content, warning) in pending)
+            {
+                await _warnings.StageAsync(content, warning, cancellationToken);
+                content.RemoveDomainEvent(warning);
+            }
+            written += await _dbContext.SaveChangesAsync(cancellationToken);
+            if (owned is not null)
+                await owned.CommitAsync(cancellationToken);
+            if (_currentTransaction is null)
+                await _warnings.PublishAsync();
+            return written;
         }
         catch (DbUpdateConcurrencyException ex) when (ex.Entries.Any(entry => entry.Entity is Domain.Entities.Application))
         {
@@ -96,6 +119,11 @@ public class EfUnitOfWork : IUnitOfWork
         {
             throw new AppException(ErrorCode.ConcurrencyConflict);
         }
+        finally
+        {
+            if (_currentTransaction is null)
+                _warnings.Clear();
+        }
     }
 
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
@@ -118,10 +146,12 @@ public class EfUnitOfWork : IUnitOfWork
             if (_currentTransaction != null)
             {
                 await _currentTransaction.CommitAsync(cancellationToken);
+                await _warnings.PublishAsync();
             }
         }
         finally
         {
+            _warnings.Clear();
             if (_currentTransaction != null)
             {
                 await _currentTransaction.DisposeAsync();
@@ -132,6 +162,7 @@ public class EfUnitOfWork : IUnitOfWork
 
     public async Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
     {
+        _warnings.Clear();
         try
         {
             if (_currentTransaction != null)

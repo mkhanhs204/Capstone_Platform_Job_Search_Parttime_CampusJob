@@ -833,13 +833,21 @@ test("11.03 & 11.05 — confirmOffer, declineOffer, impactVersion conflict detec
     canConfirm: true,
     canDecline: true,
     serverTimeUtc: "2026-11-04T12:59:00Z",
+    recruitmentExpiresAtUtc: "2026-11-04T12:59:29Z",
     effectiveDeadlineUtc: "2026-11-04T13:00:00Z",
   }
   const beforeExpiry = evaluateLiveOfferWindow(offerSnapshot, 1000, 30_000)
   assert.equal(beforeExpiry.isExpired, false)
   assert.equal(beforeExpiry.canConfirm, true)
   assert.equal(beforeExpiry.canDecline, true)
-  assert.equal(beforeExpiry.countdownText, "Còn 1 phút để phản hồi lời mời")
+  assert.equal(beforeExpiry.notice, null)
+  assert.equal(beforeExpiry.countdownText, "Còn dưới 1 phút để phản hồi lời mời")
+  const closed = evaluateLiveOfferWindow({
+    ...offerSnapshot, canConfirm: false, confirmBlockedReason: "JOB_CLOSED",
+  }, 1000, 30_000)
+  assert.equal(closed.canConfirm, false)
+  assert.equal(closed.canDecline, true)
+  assert.match(closed.notice, /đã đóng tin/)
 
   const afterExpiry = evaluateLiveOfferWindow(offerSnapshot, 1000, 62_000)
   assert.equal(afterExpiry.isExpired, true)

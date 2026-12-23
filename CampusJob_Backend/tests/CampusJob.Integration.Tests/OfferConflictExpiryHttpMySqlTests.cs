@@ -37,10 +37,103 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
     private const string Key = "Offer_Conflict_Expiry_Http_MySql_Test_Signing_Key_At_Least_64_Chars";
 
     [ApplicationMySqlFact]
+    public async Task PostingExpiresFirst_ActiveShiftKeepsBothActions_ClosureBlocksOnlyConfirmation()
+    {
+        var clock = new MutableClock(ApplicationMySqlTestDatabase.Now);
+        var (owner, a, b) = await SeedOverlappingOffersAsync();
+        var cutoff = clock.UtcNow.AddMinutes(30);
+        await using (var seed = database.Context())
+        {
+            var rows = await seed.Applications.Include(x => x.Job).Where(x => x.Id == a || x.Id == b).ToListAsync();
+            foreach (var row in rows)
+            {
+                row.Job.IsHidden = true;
+                row.Job.ExpiredAtUtc = cutoff;
+            }
+            await seed.SaveChangesAsync();
+        }
+        await using var app = await HostAsync(clock);
+        using var client = CreateAuthorizedClient(app, owner);
+        async Task<JsonElement> Detail(long id) =>
+            await JsonAsync(await client.GetAsync($"/api/offers/{id}"), HttpStatusCode.OK);
+        async Task<bool> Expire(long id)
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var handler = scope.ServiceProvider.GetRequiredService<ExpireJobOfferHandler>();
+            return (await handler.HandleAsync(new(id, owner))).Value;
+        }
+
+        clock.UtcNow = cutoff.AddSeconds(-1);
+        var before = await Detail(a);
+        Assert.True(before.GetProperty("canConfirm").GetBoolean());
+        Assert.True(before.GetProperty("canDecline").GetBoolean());
+        var version = before.GetProperty("impact").GetProperty("impactVersion").GetString();
+        clock.UtcNow = cutoff; // Jobs are still OPEN. No cleanup worker has run.
+        var inbox = await JsonAsync(await client.GetAsync("/api/offers/my-offers"), HttpStatusCode.OK);
+        var card = inbox.GetProperty("items").EnumerateArray().Single(x => x.GetProperty("applicationId").GetInt64() == a);
+        foreach (var view in new[] { card, await Detail(a) })
+        {
+            Assert.True(view.GetProperty("canConfirm").GetBoolean());
+            Assert.True(view.GetProperty("canDecline").GetBoolean());
+            Assert.False(view.GetProperty("isExpired").GetBoolean());
+            Assert.Null(view.GetProperty("confirmBlockedReason").GetString());
+            Assert.Equal(cutoff, view.GetProperty("serverTimeUtc").GetDateTime());
+            Assert.Equal(cutoff, view.GetProperty("recruitmentExpiresAtUtc").GetDateTime());
+            Assert.EndsWith("Z", view.GetProperty("recruitmentExpiresAtUtc").GetString());
+            Assert.Equal(ApplicationMySqlTestDatabase.Now.AddHours(12), view.GetProperty("effectiveDeadlineUtc").GetDateTime());
+        }
+        // A recruiter closing the posting is different from the recruitment deadline passing.
+        await using (var editor = database.Context())
+        {
+            var row = await editor.Applications.Include(x => x.Job).SingleAsync(x => x.Id == a);
+            row.Job.Status = JobStatus.Closed;
+            await editor.SaveChangesAsync();
+        }
+        var closed = await Detail(a);
+        Assert.Equal("JOB_CLOSED", closed.GetProperty("confirmBlockedReason").GetString());
+        Assert.False(closed.GetProperty("canConfirm").GetBoolean());
+        Assert.True(closed.GetProperty("canDecline").GetBoolean());
+        var refused = await JsonAsync(await client.PostAsJsonAsync($"/api/offers/{a}/confirm",
+            new { impactVersion = version }), HttpStatusCode.Conflict);
+        Assert.Equal(3035, (refused.TryGetProperty("code", out var code) ? code : refused.GetProperty("Code")).GetInt32());
+        Assert.False(await Expire(a));
+        await using (var check = database.Context())
+        {
+            Assert.Equal(ApplicationStatus.Offered, (await check.Applications.FindAsync(a))!.Status);
+            Assert.False(await check.NotificationOutboxes.AnyAsync(o => o.ApplicationId == a || o.ApplicationId == b));
+        }
+        await JsonAsync(await client.PostAsync($"/api/offers/{a}/decline", null), HttpStatusCode.OK);
+
+        clock.UtcNow = ApplicationMySqlTestDatabase.Now.AddHours(1);
+        var expired = await Detail(b);
+        Assert.Equal("OFFER_EXPIRED", expired.GetProperty("confirmBlockedReason").GetString());
+        Assert.False(expired.GetProperty("canConfirm").GetBoolean());
+        Assert.False(expired.GetProperty("canDecline").GetBoolean());
+        await JsonAsync(await client.PostAsync($"/api/offers/{b}/decline", null), HttpStatusCode.Conflict);
+        Assert.True(await Expire(b));
+        Assert.False(await Expire(b));
+        clock.UtcNow = ApplicationMySqlTestDatabase.Now.AddHours(12);
+        Assert.False(await Expire(a));
+        await using var final = database.Context();
+        Assert.Equal(ApplicationStatus.Declined, (await final.Applications.FindAsync(a))!.Status);
+        Assert.Equal(ApplicationStatus.OfferExpired, (await final.Applications.FindAsync(b))!.Status);
+        Assert.Equal(1, await final.ApplicationStatusHistories.CountAsync(h => h.ApplicationId == a && h.NewStatus == "DECLINED"));
+        Assert.Equal(1, await final.ApplicationStatusHistories.CountAsync(h => h.ApplicationId == b && h.NewStatus == "OFFER_EXPIRED"));
+        Assert.Equal(2, await final.NotificationOutboxes.CountAsync(o => o.ApplicationId == b && o.EventType == "APPLICATION_OFFER_EXPIRED"));
+    }
+
+    [ApplicationMySqlFact]
     public async Task DetailAndConfirmAtOtherOfferBoundary_ExcludeExpiredOfferAndKeepItForExpiryWorker()
     {
         var clock = new MutableClock(ApplicationMySqlTestDatabase.Now);
         var (owner, offerAId, offerBId) = await SeedOverlappingOffersAsync();
+        await using (var editor = database.Context())
+        {
+            var row = await editor.Applications.Include(x => x.Job).SingleAsync(x => x.Id == offerAId);
+            row.Job.ExpiredAtUtc = clock.UtcNow.AddMinutes(30);
+            row.Job.Status = JobStatus.Expired;
+            await editor.SaveChangesAsync();
+        }
         await using var app = await HostAsync(clock);
         using var client = CreateAuthorizedClient(app, owner);
 
@@ -48,6 +141,8 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
         clock.UtcNow = ApplicationMySqlTestDatabase.Now.AddHours(1);
 
         var detail = await JsonAsync(await client.GetAsync($"/api/offers/{offerAId}"), HttpStatusCode.OK);
+        Assert.True(detail.GetProperty("canConfirm").GetBoolean());
+        Assert.True(detail.GetProperty("canDecline").GetBoolean());
         var affected = detail.GetProperty("impact").GetProperty("affectedApplications").EnumerateArray().ToArray();
         Assert.DoesNotContain(affected, item => item.GetProperty("applicationId").GetInt64() == offerBId);
         Assert.Empty(affected);
@@ -146,6 +241,14 @@ public class OfferConflictExpiryHttpMySqlTests(ApplicationMySqlTestDatabase data
             h => h.ApplicationId == offerBId && h.NewStatus == "OFFER_EXPIRED"));
         Assert.Equal(2, await finalCheck.NotificationOutboxes.CountAsync(
             o => o.ApplicationId == offerBId && o.EventType == "APPLICATION_OFFER_EXPIRED"));
+        var notices = await finalCheck.Notifications.Where(n => n.SourceApplicationId == offerBId &&
+            n.NotificationType == "JOB_OFFER_EXPIRED").ToListAsync();
+        Assert.Contains(notices, n => n.UserId == owner &&
+            System.Text.Json.JsonDocument.Parse(n.Payload!).RootElement.GetProperty("targetUrl").GetString() ==
+                $"/applications?tab=applied&applicationId={offerBId}");
+        Assert.Contains(notices, n => n.UserId != owner &&
+            System.Text.Json.JsonDocument.Parse(n.Payload!).RootElement.GetProperty("targetUrl").GetString() ==
+                $"/r/candidate/{finalB.JobId}/{offerBId}");
         Assert.Equal(2, await finalCheck.Notifications.CountAsync(
             n => n.NotificationType == "JOB_OFFER_EXPIRED" &&
                  finalCheck.NotificationOutboxes.Any(o => o.ApplicationId == offerBId && o.RecipientUserId == n.UserId)));

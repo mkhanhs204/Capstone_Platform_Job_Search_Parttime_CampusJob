@@ -358,9 +358,9 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     StatusReason = a.StatusReason,
                     HasCvSnapshot = !string.IsNullOrWhiteSpace(a.CvSnapshotUrl),
                     AppliedAtUtc = a.AppliedAtUtc,
-                    OfferedAtUtc = a.OfferedAtUtc,
-                    OfferExpiresAtUtc = a.OfferExpiresAtUtc,
-                    ConfirmedAtUtc = a.ConfirmedAtUtc,
+                    OfferedAtUtc = ApplicationWorkMapping.AsUtc(a.OfferedAtUtc),
+                    OfferExpiresAtUtc = ApplicationWorkMapping.AsUtc(a.OfferExpiresAtUtc),
+                    ConfirmedAtUtc = ApplicationWorkMapping.AsUtc(a.ConfirmedAtUtc),
                     CompletedAtUtc = a.CompletedAtUtc,
 
                     // Ai Screening

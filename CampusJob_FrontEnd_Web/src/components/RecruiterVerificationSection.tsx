@@ -267,6 +267,7 @@ export function RecruiterVerificationSection({
   const hasBasicProfile = Boolean(companyName.trim() && companyAddress.trim())
   const existingCitizenIdMasked = summary?.citizenIdMasked || r.company.citizenIdMasked || null
 
+  const [hasUserEdited, setHasUserEdited] = useState(false)
   const originalDraft = useRef<string | null>(null)
   const draftSnapshot = JSON.stringify([
     contactPersonName, contactPersonRole, contactPhone, contactEmail, relationToJob,
@@ -279,14 +280,16 @@ export function RecruiterVerificationSection({
   useEffect(() => {
     if (loading || !showForm) {
       originalDraft.current = null
-    } else if (originalDraft.current === null) {
+      setHasUserEdited(false)
+    } else if (!hasUserEdited) {
+      // Keep baseline synced with auto-inherited profile fields until the user actually edits the verification form
       originalDraft.current = draftSnapshot
     }
-  }, [draftSnapshot, loading, showForm])
+  }, [draftSnapshot, hasUserEdited, loading, showForm])
 
   useUnsavedChangesGuard(
     showForm && !loading && !submitting &&
-    (files.length > 0 || (originalDraft.current !== null && originalDraft.current !== draftSnapshot)),
+    (files.length > 0 || (hasUserEdited && originalDraft.current !== null && originalDraft.current !== draftSnapshot)),
   )
 
   const submitForm = async (ev: React.FormEvent) => {
@@ -377,6 +380,7 @@ export function RecruiterVerificationSection({
         documents: files,
       })
       setFiles([])
+      setHasUserEdited(false)
       setSubmitSuccess(
         `Đã gửi hồ sơ xác minh #${created.id}. Quản lý sẽ đối soát thông tin và thông báo ngay khi duyệt.`,
       )
@@ -494,7 +498,13 @@ export function RecruiterVerificationSection({
 
           {/* Unified Form (inherits basic info from Profile tab — no duplicate inputs!) */}
           {showForm && activeStatus !== "PENDING_REVIEW" && (
-            <form onSubmit={submitForm} noValidate className="space-y-5 rounded-2xl border border-line bg-paper/50 p-5">
+            <form
+              onSubmit={submitForm}
+              onInput={() => setHasUserEdited(true)}
+              onChange={() => setHasUserEdited(true)}
+              noValidate
+              className="space-y-5 rounded-2xl border border-line bg-paper/50 p-5"
+            >
               {submitError && (
                 <div role="alert" className="rounded-2xl bg-[#fde7e3] px-4 py-3 text-sm font-semibold text-[#b02a17]">
                   {submitError}

@@ -1,6 +1,7 @@
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using CampusJob.Domain.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
@@ -25,6 +26,9 @@ public sealed class JobModerationDecisionRepository : IJobModerationDecisionRepo
                 .ThenInclude(r => r.Applications)
             .Include(j => j.Applications)
             .FirstOrDefaultAsync(j => j.Id == jobId, cancellationToken);
+
+    public Task<bool> HasAiWarningAsync(long jobId, CancellationToken cancellationToken = default) =>
+        _context.Notifications.AnyAsync(n => n.SourceEventKey == AiModerationWarning.JobKey(jobId), cancellationToken);
 
     public Task<bool> HasQuotaRefundForJobAsync(long jobId, CancellationToken cancellationToken = default) =>
         _context.RecruiterQuotaLedgers

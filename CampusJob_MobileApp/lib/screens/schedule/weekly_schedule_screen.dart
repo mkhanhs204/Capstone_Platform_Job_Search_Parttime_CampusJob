@@ -803,28 +803,48 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                   children: [
                                     Container(
                                       padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 6),
+                                          horizontal: 10, vertical: 7),
                                       decoration: BoxDecoration(
                                         color: AppColors.mint,
-                                        borderRadius: BorderRadius.circular(10),
+                                        borderRadius:
+                                            BorderRadius.circular(10),
                                       ),
                                       child: Text(
                                         '${totalWeeklyHours}h nhận việc / tuần',
                                         style: const TextStyle(
                                           color: AppColors.success,
                                           fontWeight: FontWeight.w800,
-                                          fontSize: 12.5,
+                                          fontSize: 12,
                                         ),
                                       ),
                                     ),
-                                    FilledButton.icon(
-                                      onPressed: () => _openAddScheduleModal(
-                                        context,
-                                        scheduleProvider,
-                                        slots,
+                                    const SizedBox(width: 8),
+                                    Flexible(
+                                      child: FilledButton.icon(
+                                        style: FilledButton.styleFrom(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 9,
+                                          ),
+                                          minimumSize: Size.zero,
+                                          tapTargetSize:
+                                              MaterialTapTargetSize.shrinkWrap,
+                                        ),
+                                        onPressed: () => _openAddScheduleModal(
+                                          context,
+                                          scheduleProvider,
+                                          slots,
+                                        ),
+                                        icon: const Icon(Icons.add, size: 16),
+                                        label: const FittedBox(
+                                          fit: BoxFit.scaleDown,
+                                          child: Text(
+                                            'Thêm giờ nhận việc',
+                                            maxLines: 1,
+                                            style: TextStyle(fontSize: 12.5),
+                                          ),
+                                        ),
                                       ),
-                                      icon: const Icon(Icons.add, size: 18),
-                                      label: const Text('Thêm giờ nhận việc'),
                                     ),
                                   ],
                                 ),
@@ -913,218 +933,224 @@ class _WeeklyScheduleScreenState extends State<WeeklyScheduleScreen> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment
-                                                      .spaceBetween,
                                               children: [
-                                                Row(
-                                                  children: [
-                                                    CircleAvatar(
-                                                      radius: 15,
-                                                      backgroundColor:
-                                                          dayHours > 0
-                                                              ? AppColors.sky
-                                                              : AppColors
-                                                                  .divider,
-                                                      child: Text(
-                                                        d.$3,
+                                                CircleAvatar(
+                                                  radius: 15,
+                                                  backgroundColor: dayHours > 0
+                                                      ? AppColors.sky
+                                                      : AppColors.divider,
+                                                  child: Text(
+                                                    d.$3,
+                                                    style: TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      color: dayHours > 0
+                                                          ? AppColors.primary
+                                                          : AppColors
+                                                              .textSecondary,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 10),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment:
+                                                        CrossAxisAlignment
+                                                            .start,
+                                                    children: [
+                                                      Text(
+                                                        d.$2,
+                                                        style: const TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color: AppColors.navy,
+                                                        ),
+                                                      ),
+                                                      Text(
+                                                        dayHours > 0
+                                                            ? 'Nhận việc: ${dayHours}h'
+                                                            : 'Nghỉ cả ngày',
                                                         style: TextStyle(
                                                           fontSize: 11.5,
-                                                          fontWeight:
-                                                              FontWeight.w800,
                                                           color: dayHours > 0
                                                               ? AppColors
-                                                                  .primary
+                                                                  .success
                                                               : AppColors
                                                                   .textSecondary,
                                                         ),
                                                       ),
-                                                    ),
-                                                    const SizedBox(width: 10),
-                                                    Column(
-                                                      crossAxisAlignment:
-                                                          CrossAxisAlignment
-                                                              .start,
-                                                      children: [
-                                                        Text(
-                                                          d.$2,
-                                                          style:
-                                                              const TextStyle(
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            color:
-                                                                AppColors.navy,
-                                                          ),
-                                                        ),
-                                                        Text(
-                                                          dayHours > 0
-                                                              ? 'Nhận việc: ${dayHours}h'
-                                                              : 'Nghỉ cả ngày',
-                                                          style: TextStyle(
-                                                            fontSize: 11.5,
-                                                            color: dayHours > 0
-                                                                ? AppColors
-                                                                    .success
-                                                                : AppColors
-                                                                    .textSecondary,
-                                                          ),
-                                                        ),
-                                                      ],
-                                                    ),
-                                                  ],
+                                                    ],
+                                                  ),
                                                 ),
-                                                // Quick shift toggles (active highlight + toggle OFF)
-                                                Wrap(
-                                                  spacing: 4,
-                                                  runSpacing: 4,
-                                                  alignment: WrapAlignment.end,
-                                                  children: [
-                                                    for (final p in const [
-                                                      ('Sáng', 6, 12, false),
-                                                      ('Chiều', 12, 18, false),
-                                                      ('Tối', 18, 22, false),
-                                                      ('🌙 Đêm', 22, 6, true),
-                                                    ])
-                                                      Builder(
-                                                          builder: (context) {
-                                                        final st =
-                                                            _shiftRangeState(
-                                                          d.$1,
-                                                          slots,
-                                                          scheduleProvider,
-                                                          p.$2,
-                                                          p.$3,
-                                                        );
-                                                        final activeBg = p.$4
-                                                            ? const Color(
-                                                                0xFFEDE9FE)
-                                                            : AppColors.mint;
-                                                        final activeFg = p.$4
-                                                            ? const Color(
-                                                                0xFF6D28D9)
-                                                            : AppColors.success;
-                                                        return InkWell(
-                                                          borderRadius:
-                                                              BorderRadius
-                                                                  .circular(8),
-                                                          onTap: () =>
-                                                              _applyHourRangeForDays(
-                                                            scheduleProvider,
-                                                            slots,
-                                                            [d.$1],
-                                                            p.$2,
-                                                            p.$3,
-                                                            makeAvailable:
-                                                                !st.isFull,
-                                                          ),
-                                                          child: Container(
-                                                            padding:
-                                                                const EdgeInsets
-                                                                    .symmetric(
-                                                                    horizontal:
-                                                                        7,
-                                                                    vertical:
-                                                                        4),
-                                                            decoration:
-                                                                BoxDecoration(
-                                                              color: st.isFull
-                                                                  ? activeBg
-                                                                  : (st.isPartial
-                                                                      ? AppColors
-                                                                          .sky
-                                                                      : AppColors
-                                                                          .snow),
-                                                              borderRadius:
-                                                                  BorderRadius
-                                                                      .circular(
-                                                                          8),
-                                                              border: Border.all(
-                                                                color: st.isFull
-                                                                    ? activeFg
-                                                                    : (st.isPartial
-                                                                        ? AppColors
-                                                                            .primary
-                                                                        : AppColors
-                                                                            .divider),
-                                                              ),
-                                                            ),
-                                                            child: Text(
-                                                              p.$1,
-                                                              style: TextStyle(
-                                                                fontSize: 11,
-                                                                fontWeight: st
-                                                                        .isFull
-                                                                    ? FontWeight
-                                                                        .w800
-                                                                    : FontWeight
-                                                                        .w600,
-                                                                color: st.isFull
-                                                                    ? activeFg
-                                                                    : AppColors
-                                                                        .textPrimary,
-                                                              ),
-                                                            ),
-                                                          ),
-                                                        );
-                                                      }),
-                                                    if (dayHours > 0)
-                                                      InkWell(
-                                                        borderRadius:
-                                                            BorderRadius
-                                                                .circular(8),
-                                                        onTap: () {
-                                                          for (final r
-                                                              in ranges) {
-                                                            for (final pair
-                                                                in r.daySlotPairs) {
-                                                              scheduleProvider
-                                                                  .setSlotBusy(
-                                                                pair.$1,
-                                                                pair.$2,
-                                                                true,
-                                                                notify: false,
-                                                              );
-                                                            }
-                                                          }
-                                                          for (final s
-                                                              in slots) {
+                                                if (dayHours > 0)
+                                                  Tooltip(
+                                                    message: 'Xóa lịch ${d.$2}',
+                                                    child: InkWell(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              8),
+                                                      onTap: () {
+                                                        for (final r
+                                                            in ranges) {
+                                                          for (final pair in r
+                                                              .daySlotPairs) {
                                                             scheduleProvider
                                                                 .setSlotBusy(
-                                                              d.$1,
-                                                              s.timeSlotId,
+                                                              pair.$1,
+                                                              pair.$2,
                                                               true,
                                                               notify: false,
                                                             );
                                                           }
+                                                        }
+                                                        for (final s in slots) {
                                                           scheduleProvider
-                                                              .batchNotify();
-                                                        },
-                                                        child: Container(
-                                                          padding:
-                                                              const EdgeInsets
-                                                                  .symmetric(
-                                                                  horizontal: 6,
-                                                                  vertical: 4),
-                                                          decoration:
-                                                              BoxDecoration(
-                                                            color: AppColors
-                                                                .errorLight,
-                                                            borderRadius:
-                                                                BorderRadius
-                                                                    .circular(
-                                                                        8),
+                                                              .setSlotBusy(
+                                                            d.$1,
+                                                            s.timeSlotId,
+                                                            true,
+                                                            notify: false,
+                                                          );
+                                                        }
+                                                        scheduleProvider
+                                                            .batchNotify();
+                                                      },
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 5,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: AppColors
+                                                              .errorLight,
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                        ),
+                                                        child: const Row(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Icon(
+                                                              Icons
+                                                                  .clear_all_rounded,
+                                                              size: 14,
+                                                              color: AppColors
+                                                                  .error,
+                                                            ),
+                                                            SizedBox(width: 3),
+                                                            Text(
+                                                              'Xóa',
+                                                              style: TextStyle(
+                                                                fontSize: 11,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: AppColors
+                                                                    .error,
+                                                              ),
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                            const SizedBox(height: 10),
+                                            // Quick shift toggles (active highlight + toggle OFF)
+                                            Wrap(
+                                              spacing: 6,
+                                              runSpacing: 6,
+                                              children: [
+                                                for (final p in const [
+                                                  ('Sáng', 6, 12, false),
+                                                  ('Chiều', 12, 18, false),
+                                                  ('Tối', 18, 22, false),
+                                                  ('🌙 Đêm', 22, 6, true),
+                                                ])
+                                                  Builder(builder: (context) {
+                                                    final st = _shiftRangeState(
+                                                      d.$1,
+                                                      slots,
+                                                      scheduleProvider,
+                                                      p.$2,
+                                                      p.$3,
+                                                    );
+                                                    final activeBg = p.$4
+                                                        ? const Color(
+                                                            0xFFEDE9FE)
+                                                        : AppColors.mint;
+                                                    final activeFg = p.$4
+                                                        ? const Color(
+                                                            0xFF6D28D9)
+                                                        : AppColors.success;
+                                                    return InkWell(
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              8),
+                                                      onTap: () =>
+                                                          _applyHourRangeForDays(
+                                                        scheduleProvider,
+                                                        slots,
+                                                        [d.$1],
+                                                        p.$2,
+                                                        p.$3,
+                                                        makeAvailable:
+                                                            !st.isFull,
+                                                      ),
+                                                      child: Container(
+                                                        padding:
+                                                            const EdgeInsets
+                                                                .symmetric(
+                                                          horizontal: 10,
+                                                          vertical: 5,
+                                                        ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                          color: st.isFull
+                                                              ? activeBg
+                                                              : (st.isPartial
+                                                                  ? AppColors
+                                                                      .sky
+                                                                  : AppColors
+                                                                      .snow),
+                                                          borderRadius:
+                                                              BorderRadius
+                                                                  .circular(8),
+                                                          border: Border.all(
+                                                            color: st.isFull
+                                                                ? activeFg
+                                                                : (st.isPartial
+                                                                    ? AppColors
+                                                                        .primary
+                                                                    : AppColors
+                                                                        .divider),
                                                           ),
-                                                          child: const Icon(
-                                                            Icons
-                                                                .clear_all_rounded,
-                                                            size: 14,
-                                                            color:
-                                                                AppColors.error,
+                                                        ),
+                                                        child: Text(
+                                                          p.$1,
+                                                          style: TextStyle(
+                                                            fontSize: 11.5,
+                                                            fontWeight: st
+                                                                    .isFull
+                                                                ? FontWeight
+                                                                    .w800
+                                                                : FontWeight
+                                                                    .w600,
+                                                            color: st.isFull
+                                                                ? activeFg
+                                                                : AppColors
+                                                                    .textPrimary,
                                                           ),
                                                         ),
                                                       ),
-                                                  ],
-                                                ),
+                                                    );
+                                                  }),
                                               ],
                                             ),
                                             if (ranges.isNotEmpty ||

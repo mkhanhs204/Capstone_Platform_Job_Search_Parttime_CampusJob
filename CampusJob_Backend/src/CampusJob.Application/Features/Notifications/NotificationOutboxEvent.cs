@@ -39,11 +39,18 @@ public static class NotificationOutboxEvent
             || outbox.AttemptCount != 0 || outbox.DeliveredAtUtc is not null
             || outbox.ClaimToken is not null || outbox.ClaimedUntilUtc is not null)
             throw new AppException(ErrorCode.NotificationEventInvalid);
-        ReadPayload(outbox.Payload);
+        if (ReadPayload(outbox.Payload).TryGetProperty(AcceptedDevices, out _))
+            throw new AppException(ErrorCode.NotificationEventInvalid);
     }
 
-    public static RealtimeNotificationEvent ToRealtimeEvent(NotificationOutbox outbox)
+    public static RealtimeNotificationEvent ToRealtimeEvent(NotificationOutbox outbox) => ToRealtimeEvent(outbox, out _);
+
+    // Outbox-only checkpoint. Never expose device identifiers in inbox, SignalR or FCM data.
+    internal const string AcceptedDevices = "_acceptedDeviceIds";
+
+    internal static RealtimeNotificationEvent ToRealtimeEvent(NotificationOutbox outbox, out IReadOnlyList<long>? acceptedDevices)
     {
+        acceptedDevices = null;
         if (outbox.PayloadVersion != CurrentVersion || outbox.NotificationId is not > 0
             || string.IsNullOrWhiteSpace(outbox.EventKey)
             || outbox.Notification is not null && (outbox.Notification.UserId != outbox.RecipientUserId
@@ -52,8 +59,19 @@ public static class NotificationOutboxEvent
             throw new AppException(ErrorCode.NotificationOutboxNotDispatchable);
         // MySQL DATETIME values have no Kind; all event timestamps are stored in UTC.
         var timestamp = DateTime.SpecifyKind(outbox.CreatedAtUtc, DateTimeKind.Utc);
+        var payload = ReadPayload(outbox.Payload);
+        if (payload.TryGetProperty(AcceptedDevices, out var ids))
+        {
+            if (ids.ValueKind != JsonValueKind.Array ||
+                ids.EnumerateArray().Any(id => id.ValueKind != JsonValueKind.Number || !id.TryGetInt64(out var value) || value <= 0))
+                throw new AppException(ErrorCode.NotificationEventInvalid);
+            acceptedDevices = ids.EnumerateArray().Select(id => id.GetInt64()).ToArray();
+            var fields = payload.Deserialize<Dictionary<string, JsonElement>>()!;
+            fields.Remove(AcceptedDevices);
+            payload = JsonSerializer.SerializeToElement(fields);
+        }
         return new($"notification:{outbox.NotificationId.Value}", outbox.NotificationId.Value,
-            outbox.NotificationType!, outbox.Title!, outbox.Content!, timestamp, ReadPayload(outbox.Payload));
+            outbox.NotificationType!, outbox.Title!, outbox.Content!, timestamp, payload);
     }
 
     private static bool ValidDisplay(string? type, string? title, string? content) =>

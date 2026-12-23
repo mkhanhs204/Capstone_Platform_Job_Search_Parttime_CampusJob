@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
+using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Realtime;
 using CampusJob.Application.Features.Notifications.Commands.ClaimNotificationOutbox;
 using CampusJob.Application.Features.Notifications.Commands.CompleteNotificationOutbox;
@@ -269,7 +270,108 @@ public sealed class NotificationDispatchMySqlTests(ApplicationMySqlTestDatabase 
         Assert.Equal(1, await context.Notifications.CountAsync(n => n.UserId == data.Owner));
         Assert.False((await context.Notifications.SingleAsync(n => n.UserId == data.Owner)).IsRead);
     }
-    private ServiceProvider Provider(Sender sender)
+    [ApplicationMySqlTheory]
+    [InlineData("missing")]
+    [InlineData("offline")]
+    [InlineData("transient")]
+    [InlineData("empty")]
+    [InlineData("invalid")]
+    [InlineData("partial")]
+    [InlineData("disabled")]
+    public async Task PushTracksOnlyAcceptedDevicesAndNeverReplaysRealtime(string scenario)
+    {
+        var data = await SeedAsync();
+        var sender = new Sender();
+        var push = new FakePush();
+        await using var provider = Provider(sender, push);
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var tokens = scope.ServiceProvider.GetRequiredService<IUserDeviceTokenRepository>();
+            if (scenario != "empty")
+                await tokens.UpsertAsync(data.Owner, "device-A", "android", null, _clock.UtcNow);
+            if (scenario == "partial")
+                await tokens.UpsertAsync(data.Owner, "device-B", "android", null, _clock.UtcNow);
+            await scope.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync();
+        }
+        push.Result = scenario switch
+        {
+            "missing" => PushBatchResult.NotConfigured,
+            "invalid" => new(0, 1, ["device-A"]),
+            "partial" => new(1, 1, []) { AcceptedTokens = ["device-A"] },
+            _ => new(0, 1, [])
+        };
+        using var worker = Worker(provider, scenario != "disabled");
+        await worker.RunOnceAsync(default);
+        var row = await ReadAsync(data.Id);
+        Assert.Null(row.PushDeliveredAtUtc);
+        Assert.NotNull(row.RealtimeDeliveredAtUtc);
+        Assert.Single(sender.Attempts);
+        Assert.DoesNotContain("device-", row.Payload);
+        if (scenario is "empty" or "disabled" or "invalid")
+        {
+            Assert.Equal(NotificationOutboxDeliveryStatus.Sent, row.DeliveryStatus);
+            Assert.Null(row.NextAttemptAtUtc);
+            if (scenario == "invalid")
+            {
+                await using var db = database.Context();
+                Assert.False((await db.UserDeviceTokens.SingleAsync(t => t.UserId == data.Owner)).IsActive);
+            }
+            else Assert.Empty(push.Calls);
+            return;
+        }
+        Assert.Equal(NotificationOutboxDeliveryStatus.Failed, row.DeliveryStatus);
+        Assert.Equal(scenario == "missing" ? "PUSH_NOT_CONFIGURED" : "PUSH_DELIVERY_FAILED", row.LastError);
+        Assert.Equal(_clock.UtcNow.AddMinutes(1), row.NextAttemptAtUtc);
+        _clock.UtcNow = row.NextAttemptAtUtc!.Value;
+        if (scenario == "offline")
+        {
+            foreach (var delay in new[] { 5, 15, 0 })
+            {
+                await worker.RunOnceAsync();
+                row = await ReadAsync(data.Id);
+                Assert.Null(row.PushDeliveredAtUtc);
+                Assert.Equal(NotificationOutboxDeliveryStatus.Failed, row.DeliveryStatus);
+                if (delay == 0) Assert.Null(row.NextAttemptAtUtc);
+                else
+                {
+                    Assert.Equal(_clock.UtcNow.AddMinutes(delay), row.NextAttemptAtUtc);
+                    _clock.UtcNow = row.NextAttemptAtUtc!.Value;
+                }
+            }
+            Assert.Equal(4, push.Calls.Count);
+            Assert.Single(sender.Attempts);
+            return;
+        }
+        push.Result = new(1, 0, []);
+        using var retry = Worker(provider, true);
+        await retry.RunOnceAsync(default);
+        Assert.Equal(2, push.Calls.Count);
+        Assert.Equal(scenario == "partial" ? "device-B" : "device-A", Assert.Single(push.Calls[1]));
+        Assert.Single(sender.Attempts);
+        var done = await ReadAsync(data.Id);
+        Assert.Equal(NotificationOutboxDeliveryStatus.Sent, done.DeliveryStatus);
+        Assert.NotNull(done.PushDeliveredAtUtc);
+        Assert.Null(done.LastError);
+    }
+
+    private sealed class FakePush : IPushSender
+    {
+        public List<IReadOnlyList<string>> Calls { get; } = [];
+        public PushBatchResult Result { get; set; } = PushBatchResult.Empty;
+        public Task SendPushNotificationAsync(string deviceToken, string title, string body,
+            IDictionary<string, string>? data = null, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<PushBatchResult> SendMulticastAsync(IReadOnlyList<string> deviceTokens, string title, string body,
+            IDictionary<string, string>? data = null, CancellationToken cancellationToken = default)
+        {
+            Assert.DoesNotContain("_acceptedDeviceIds", data!.Keys);
+            Assert.StartsWith("owner_", data["recipientUserId"]);
+            Assert.Equal("notification:" + data["notificationId"], data["eventId"]);
+            Calls.Add(deviceTokens);
+            return Task.FromResult(Result);
+        }
+    }
+
+    private ServiceProvider Provider(Sender sender, FakePush? push = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -282,14 +384,16 @@ public sealed class NotificationDispatchMySqlTests(ApplicationMySqlTestDatabase 
         services.AddScoped<GetNotificationDispatchCandidatesHandler>();
         services.AddSingleton<IClock>(_clock);
         services.AddSingleton<IRealtimeNotifier>(sender);
+        services.AddScoped<IUserDeviceTokenRepository, UserDeviceTokenRepository>();
+        if (push is not null) services.AddSingleton<IPushSender>(push);
         return services.BuildServiceProvider();
     }
-    private static NotificationOutboxWorker Worker(ServiceProvider provider) => new(provider.GetRequiredService<IServiceScopeFactory>(),
+    private static NotificationOutboxWorker Worker(ServiceProvider provider, bool enablePush = false) => new(provider.GetRequiredService<IServiceScopeFactory>(),
         NullLogger<NotificationOutboxWorker>.Instance, Options.Create(new NotificationOutboxOptions
         {
             EnableRealtimeDelivery = true,
             EnableEmailDelivery = false,
-            EnablePushDelivery = false
+            EnablePushDelivery = enablePush
         }));
     private sealed record Scenario(long Id, long ApplicationId, string Owner, long ShiftId);
     private sealed class Clock : IClock { public DateTime UtcNow { get; set; } = new(2026, 11, 10, 8, 0, 0, DateTimeKind.Utc); }

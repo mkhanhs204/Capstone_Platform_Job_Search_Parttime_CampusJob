@@ -29,15 +29,9 @@ public class UpdateAIModerationPolicyValidator
         {
             errors[nameof(command.RuleScope)] = new[] { "Rule scope is required." };
         }
-        else
+        else if (AIModerationScope.Parse(command.RuleScope) is null)
         {
-            var scope = command.RuleScope.Trim().ToUpperInvariant();
-            var allowedScopes = new[] { "JOB", "POST", "COMMENT", "REVIEW", "ALL" };
-
-            if (!allowedScopes.Contains(scope))
-            {
-                errors[nameof(command.RuleScope)] = new[] { "Rule scope must be JOB, POST, COMMENT, REVIEW, or ALL." };
-            }
+            errors[nameof(command.RuleScope)] = new[] { "Rule scope must be JOB, POST, or ALL." };
         }
 
         // 4. Confidence threshold

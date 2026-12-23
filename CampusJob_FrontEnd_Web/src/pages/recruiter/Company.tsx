@@ -258,7 +258,7 @@ export default function Company({ focusContact = false }: { focusContact?: boole
           contactEmail,
           employerType,
         })
-        ractions.company({
+        const nextCompany = {
           ...r.company,
           name: updated.companyName,
           address: updated.companyAddress ?? trimmedAddress,
@@ -280,7 +280,9 @@ export default function Company({ focusContact = false }: { focusContact?: boole
           cccdExpiryDate: updated.cccdExpiryDate,
           verifiedAtUtc: updated.verifiedAtUtc,
           privacyConsentAtUtc: updated.privacyConsentAtUtc,
-        })
+        }
+        ractions.company(nextCompany)
+        setF(nextCompany)
       } else {
         ractions.company({
           ...f,

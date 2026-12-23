@@ -76,7 +76,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             if (!n.isRead) {
                               notificationProvider.markAsRead(n.id);
                             }
-                            if (n.isHighMatchAlert ||
+                            if (n.payload?['applicationId'] != null ||
+                                n.isHighMatchAlert ||
                                 n.jobId != null ||
                                 n.jobIds.isNotEmpty ||
                                 (n.targetUrl != null &&

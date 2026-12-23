@@ -40,6 +40,65 @@ public sealed class RestoreFlowMySqlTests
 {
     // Explicit opt-in: all mutations are confined to disposable databases and one test account.
     [RestoreMySqlFact]
+    public async Task IndependentRestore_AllowsSchemaWithoutEfHistory_ButRequiresApplicationTables()
+    {
+        await using var database = await DisposableDatabase.CreateAsync();
+        var engine = new MySqlDatabaseRestoreEngine(Options.Create(new RestoreOption
+        {
+            Enabled = true, MySqlClientPath = ToolPath("mysql.exe"),
+            CredentialsFile = database.RestoreCredentials,
+            BackupDirectory = database.DirectoryPath, TimeoutMinutes = 1
+        }), NullLogger<MySqlDatabaseRestoreEngine>.Instance);
+
+        async Task<string> RestoreSqlAsync(string sql)
+        {
+            var target = $"campusjob_restore_{Guid.NewGuid():N}";
+            database.TrackTarget(target);
+            await database.GrantRestoreAsync(target);
+            var key = $"backup-1-{Guid.NewGuid():N}.sql.gz";
+            using var buffer = new MemoryStream();
+            await using (var gzip = new GZipStream(buffer, CompressionLevel.Fastest, leaveOpen: true))
+                await gzip.WriteAsync(Encoding.UTF8.GetBytes(sql));
+            var bytes = buffer.ToArray();
+            await File.WriteAllBytesAsync(Path.Combine(database.DirectoryPath, key), bytes);
+            var artifact = new BackupArtifact(key, bytes.LongLength, Convert.ToHexString(SHA256.HashData(bytes)));
+            await engine.RestoreAsync(artifact, target);
+            return target;
+        }
+
+        const string schema = """
+            CREATE TABLE roles(id INT);
+            CREATE TABLE users(id INT);
+            CREATE TABLE jobs(id INT);
+            CREATE TABLE backup_records(id INT);
+            CREATE TABLE restore_history(id INT);
+            """;
+        var restored = await RestoreSqlAsync(schema);
+        Assert.True(await database.ExistsAsync(restored));
+        await using (var primary = database.Context())
+        {
+            var blocked = await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
+                DatabaseRestoreWorker.PromoteToPrimaryAsync(primary, restored, NullLogger.Instance, CancellationToken.None));
+            Assert.Contains("__EFMigrationsHistory", blocked.Message);
+            Assert.True(await primary.Users.AnyAsync(user => user.Id == "admin"));
+        }
+
+        var missing = await Assert.ThrowsAsync<MySqlRestoreException>(() =>
+            RestoreSqlAsync(schema.Replace("CREATE TABLE jobs(id INT);", "")));
+        Assert.Equal(RestoreStage.Verify, missing.Stage);
+        Assert.Equal(1146, missing.Diagnostic.Number);
+        Assert.Equal("jobs", missing.Table);
+        Assert.Contains("bảng jobs", missing.Message);
+
+        var invalid = await Assert.ThrowsAsync<MySqlRestoreException>(() =>
+            RestoreSqlAsync("SELECT * FROM private_table;\n" + new string(' ', 1024 * 1024)));
+        Assert.Equal(RestoreStage.Import, invalid.Stage);
+        Assert.Equal(1146, invalid.Diagnostic.Number);
+        Assert.Null(invalid.Table);
+        Assert.DoesNotContain("private_table", invalid.Message);
+    }
+
+    [RestoreMySqlFact]
     public async Task HttpQueue_Workers_DumpAndRestore_WithFailureRecoveryAndConcurrentClaims()
     {
         await using var database = await DisposableDatabase.CreateAsync();
@@ -249,7 +308,9 @@ public sealed class RestoreFlowMySqlTests
                 await db.SaveChangesAsync(token);
                 replayId = replay.Id;
             }
-            await WaitForRestoreAsync(client, replayId, "FAILED", token);
+            var replayResult = await WaitForRestoreAsync(client, replayId, "FAILED", token);
+            Assert.Contains("MySQL 1007", replayResult.ErrorMessage);
+            Assert.Contains("tạo database", replayResult.ErrorMessage);
             Assert.Equal(1L, await database.ScalarAsync<long>(
                 $"SELECT COUNT(*) FROM `{request.TargetDatabase}`.`restore_marker`"));
             Assert.Equal(3, restoreEngine.Calls);
@@ -423,7 +484,7 @@ public sealed class RestoreFlowMySqlTests
         await WaitForAsync(async () =>
         {
             result = await client.GetFromJsonAsync<RestoreHistoryDto>($"/api/admin/restores/{id}", token);
-            if (status == "COMPLETED") Assert.NotEqual("FAILED", result!.Status);
+            if (status == "COMPLETED") Assert.True(result!.Status != "FAILED", result.ErrorMessage);
             return result!.Status == status;
         }, token);
         return result!;

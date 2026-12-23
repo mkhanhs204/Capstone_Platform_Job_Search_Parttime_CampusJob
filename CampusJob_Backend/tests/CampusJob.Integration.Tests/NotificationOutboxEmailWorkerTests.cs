@@ -209,7 +209,11 @@ public class NotificationOutboxEmailWorkerTests
     {
         var defaultServices = new ServiceCollection();
         defaultServices.AddLogging();
-        defaultServices.AddInfrastructure(new ConfigurationBuilder().Build());
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:MyCnn"] = "Server=localhost;Database=unused;"
+        });
+        defaultServices.AddInfrastructure(config.Build());
         using var defaultProvider = defaultServices.BuildServiceProvider();
 
         var options = defaultProvider.GetRequiredService<IOptions<NotificationOutboxOptions>>().Value;
@@ -223,7 +227,7 @@ public class NotificationOutboxEmailWorkerTests
         // Khi bật Smtp:Enabled = true -> sử dụng SmtpEmailSender (Gmail SMTP)
         var smtpServices = new ServiceCollection();
         smtpServices.AddLogging();
-        smtpServices.AddInfrastructure(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        smtpServices.AddInfrastructure(config.AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Smtp:Enabled"] = "true",
             ["Smtp:Host"] = "smtp.gmail.com",

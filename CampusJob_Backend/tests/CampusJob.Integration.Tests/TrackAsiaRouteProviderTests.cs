@@ -267,15 +267,11 @@ public sealed class TrackAsiaRouteProviderTests
         Assert.NotEmpty(missingKeyAudit.Logs);
     }
 
-    [Fact]
+    [TrackAsiaLiveFact]
     public async Task TrackAsiaRouteProvider_LiveSmokeTest_MotoAndWalk_ConfirmsSecondsMetersAndSourcesDestinations()
     {
-        var apiKey = ResolveTrackAsiaApiKeyFromAppSettings();
-        if (string.IsNullOrWhiteSpace(apiKey) || apiKey == "YOUR_TRACK_ASIA_API_KEY")
-        {
-            // Bỏ qua nhẹ nhàng nếu chạy trên CI hoàn toàn không có khóa TrackAsia
-            return;
-        }
+        var apiKey = TrackAsiaLiveFactAttribute.GetKey();
+        Assert.NotNull(apiKey);
 
         using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
         var provider = new TrackAsiaRouteProvider(
@@ -359,24 +355,26 @@ public sealed class TrackAsiaRouteProviderTests
             audit);
     }
 
-    private static string? ResolveTrackAsiaApiKeyFromAppSettings()
+    public sealed class TrackAsiaLiveFactAttribute : FactAttribute
     {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
+        public TrackAsiaLiveFactAttribute()
         {
-            var candidate = Path.Combine(dir.FullName, "src", "CampusJob.API", "appsettings.json");
-            if (File.Exists(candidate))
-            {
-                using var doc = JsonDocument.Parse(File.ReadAllText(candidate));
-                if (doc.RootElement.TryGetProperty("TrackAsia", out var ta) &&
-                    ta.TryGetProperty("ApiKey", out var keyEl))
-                {
-                    return keyEl.GetString();
-                }
-            }
-            dir = dir.Parent;
+            if (GetKey() is null)
+                Skip = "Set TRACKASIA_API_KEY or TrackAsia__ApiKey to run live route checks.";
         }
-        return null;
+
+        internal static string? GetKey()
+        {
+            foreach (var variable in new[] { "TRACKASIA_API_KEY", "TrackAsia__ApiKey" })
+            {
+                var key = Environment.GetEnvironmentVariable(variable)?.Trim();
+                if (!string.IsNullOrEmpty(key) &&
+                    !key.StartsWith("your-", StringComparison.OrdinalIgnoreCase) &&
+                    !key.StartsWith("your_", StringComparison.OrdinalIgnoreCase))
+                    return key;
+            }
+            return null;
+        }
     }
 
     private sealed class FixedClock(DateTime utcNow) : IClock
