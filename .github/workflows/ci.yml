@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [develop]
+  # deploy.yml gọi lại workflow này trước khi deploy
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: CampusJob_Backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet build tests/CampusJob.Domain.Tests -c Release
+      - run: dotnet build tests/CampusJob.Application.Tests -c Release
+      - run: dotnet build tests/CampusJob.Architecture.Tests -c Release
+      - run: dotnet test tests/CampusJob.Domain.Tests -c Release --no-build
+      - run: dotnet test tests/CampusJob.Application.Tests -c Release --no-build
+      - run: dotnet test tests/CampusJob.Architecture.Tests -c Release --no-build
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: CampusJob_FrontEnd_Web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: CampusJob_FrontEnd_Web/package-lock.json
+      - run: npm ci
+      - name: Type check
+        run: npx tsc --noEmit
+      # Test trình duyệt chạy trên thư mục dist nên phải build trước
+      - run: npm run build
+      - name: Test
+        run: CHROME_PATH="$(command -v google-chrome)" node --test tests/*.test.mjs

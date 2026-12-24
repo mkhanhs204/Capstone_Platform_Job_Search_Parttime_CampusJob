@@ -1,0 +1,87 @@
+-- Danh mục nền cho database mới: khung giờ, kỹ năng, ngành nghề.
+-- Không chứa tài khoản, tin tuyển dụng hay dữ liệu demo.
+-- categories nằm cuối cùng: docker-migrate.sh dựa vào bảng này để biết đã nạp xong.
+SET NAMES utf8mb4;
+START TRANSACTION;
+
+INSERT IGNORE INTO `time_slots` (`id`, `start_time`, `end_time`) VALUES
+  (1, '00:00:00', '01:00:00'),
+  (2, '01:00:00', '02:00:00'),
+  (3, '02:00:00', '03:00:00'),
+  (4, '03:00:00', '04:00:00'),
+  (5, '04:00:00', '05:00:00'),
+  (6, '05:00:00', '06:00:00'),
+  (7, '06:00:00', '07:00:00'),
+  (8, '07:00:00', '08:00:00'),
+  (9, '08:00:00', '09:00:00'),
+  (10, '09:00:00', '10:00:00'),
+  (11, '10:00:00', '11:00:00'),
+  (12, '11:00:00', '12:00:00'),
+  (13, '12:00:00', '13:00:00'),
+  (14, '13:00:00', '14:00:00'),
+  (15, '14:00:00', '15:00:00'),
+  (16, '15:00:00', '16:00:00'),
+  (17, '16:00:00', '17:00:00'),
+  (18, '17:00:00', '18:00:00'),
+  (19, '18:00:00', '19:00:00'),
+  (20, '19:00:00', '20:00:00'),
+  (21, '20:00:00', '21:00:00'),
+  (22, '21:00:00', '22:00:00'),
+  (23, '22:00:00', '23:00:00'),
+  (24, '23:00:00', '24:00:00'),
+  (25, '00:00:00', '23:59:00'),
+  (26, '07:30:00', '11:30:00'),
+  (27, '08:00:00', '11:00:00'),
+  (28, '09:00:00', '12:00:00'),
+  (29, '13:00:00', '17:00:00'),
+  (30, '13:30:00', '16:30:00'),
+  (31, '18:00:00', '21:00:00'),
+  (32, '19:00:00', '22:00:00');
+
+INSERT IGNORE INTO `skills` (`id`, `name`, `description`) VALUES
+  (1, 'Pha chế đồ uống (Barista)', 'Pha chế cà phê máy, trà trái cây, trà sữa đúng định lượng và giữ vệ sinh quầy bar.'),
+  (2, 'Phục vụ bàn & CSKH', 'Đón tiếp khách, ghi order nhanh, bưng bê cẩn thận và xử lý phản hồi khéo léo.'),
+  (3, 'Thu ngân & Máy POS', 'Thao tác phần mềm POS, thanh toán VietQR/thẻ và đối soát kết ca chính xác.'),
+  (4, 'Tiếng Anh giao tiếp', 'Giao tiếp tiếng Anh tự tin với khách nước ngoài hoặc học viên trung tâm.'),
+  (5, 'Gia sư Toán - Lý - Hóa', 'Giảng dạy dễ hiểu, kèm bài tập và luyện thi cho học sinh cấp 2, cấp 3.'),
+  (6, 'Luyện thi IELTS / TOEIC', 'Hỗ trợ trợ giảng, chấm bài và thực hành phản xạ tiếng Anh.'),
+  (7, 'Tin học văn phòng (Word/Excel)', 'Soạn thảo văn bản, xử lý bảng tính Excel và Google Sheets thành thạo.'),
+  (8, 'Thiết kế Canva / Photoshop', 'Thiết kế ấn phẩm truyền thông, poster sự kiện và banner mạng xã hội.'),
+  (9, 'Quay dựng Video (CapCut/Premiere)', 'Quay và biên tập video ngắn TikTok, Reels cho thương hiệu.'),
+  (10, 'Điều phối & Check-in Sự kiện', 'Đón tiếp khách mời, quét mã QR check-in và phân luồng hội trường.'),
+  (11, 'Tư vấn bán lẻ & Trưng bày', 'Giới thiệu sản phẩm, sắp xếp hàng hóa theo chuẩn trưng bày và hỗ trợ thử đồ.'),
+  (12, 'Livestream bán hàng', 'Tự tin trước ống kính, tương tác chốt đơn trực tuyến.'),
+  (13, 'Kiểm kê & Đóng gói Kho vận', 'Phân loại đơn hàng, dán vận đơn và kiểm đếm tồn kho theo FIFO.'),
+  (14, 'Giao hàng & Thông thạo bản đồ', 'Chủ động phương tiện, giao hàng đúng hẹn và bảo quản hàng hóa an toàn.'),
+  (15, 'Viết nội dung Fanpage / PR', 'Sáng tạo bài đăng truyền thông, kịch bản video và phản hồi tin nhắn khách hàng.'),
+  (16, 'Quản lý thời gian & Đúng giờ', 'Sắp xếp hợp lý lịch học đại học và cam kết đi làm đúng giờ.'),
+  (17, 'Làm việc nhóm (Teamwork)', 'Phối hợp nhịp nhàng với đồng nghiệp trong khung giờ cao điểm.'),
+  (18, 'MC & Hoạt náo sự kiện', 'Dẫn chương trình năng động, xử lý tình huống sân khấu linh hoạt.'),
+  (19, 'Lễ tân Khách sạn & Du lịch', 'Check-in/check-out khách lưu trú và tư vấn thông tin điểm đến.'),
+  (20, 'Telesales & Chăm sóc khách hàng', 'Gọi điện tư vấn khóa học/dịch vụ với giọng nói rõ ràng, lịch sự.'),
+  (21, 'Chụp ảnh sản phẩm / Sự kiện', 'Sử dụng máy ảnh cơ bản hoặc smartphone chuyên nghiệp, căn bố cục tốt.'),
+  (22, 'Thiết kế UI/UX (Figma)', 'Thiết kế wireframe, prototype giao diện web và ứng dụng di động.'),
+  (23, 'Lập trình Web cơ bản', 'HTML/CSS/JavaScript hoặc hỗ trợ quản trị website doanh nghiệp.'),
+  (24, 'Nhập liệu tốc độ cao', 'Gõ phím 10 ngón nhanh, độ chính xác cao khi số hóa dữ liệu.'),
+  (25, 'Phụ bếp & Sơ chế thực phẩm', 'Chuẩn bị nguyên liệu sạch sẽ, tuân thủ vệ sinh an toàn thực phẩm.'),
+  (26, 'Dịch thuật Anh - Việt', 'Biên dịch tài liệu học thuật, bài blog và phụ đề video ngắn.'),
+  (27, 'Thuyết trình & Giao tiếp', 'Trình bày mạch lạc, tự tin giao tiếp trước đám đông.'),
+  (28, 'Hỗ trợ Hành chính Nhân sự', 'Sắp xếp hồ sơ, đặt lịch phỏng vấn và tổng hợp chấm công.'),
+  (29, 'Phân tích dữ liệu cơ bản', 'Tổng hợp báo cáo doanh số, biểu đồ KPI trên Excel/Google Sheets.'),
+  (30, 'Chăm sóc thú cưng cơ bản', 'Hỗ trợ trông giữ, vệ sinh và chăm sóc thú cưng tại petshop/tại nhà.');
+
+INSERT IGNORE INTO `categories` (`id`, `name`, `description`) VALUES
+  (1, 'F&B - Nhà hàng & Quán cà phê', 'Phục vụ, pha chế, thu ngân và phụ bếp tại quán cà phê, chuỗi đồ uống và nhà hàng.'),
+  (2, 'Gia sư & Dạy kèm', 'Dạy kèm các môn văn hóa phổ thông, ngoại ngữ, IELTS và kỹ năng tin học cho học sinh, sinh viên.'),
+  (3, 'Bán hàng & Thu ngân', 'Tư vấn bán lẻ, sắp xếp quầy kệ và thu ngân tại siêu thị mini, cửa hàng tiện lợi, shop thời trang.'),
+  (4, 'Lễ tân & Sự kiện', 'Check-in hội thảo, PG/PB, điều phối khách mời và hỗ trợ tổ chức sự kiện tại rạp phim, hội chợ.'),
+  (5, 'Văn phòng & Nhập liệu', 'Hỗ trợ hành chính, nhập liệu số hóa chứng từ, trực quầy và chăm sóc khách hàng.'),
+  (6, 'Giao hàng & Logistics', 'Giao nhận bưu kiện, phân loại hàng hóa kho bãi, kiểm kê và đóng gói đơn hàng TMĐT.'),
+  (7, 'Marketing & Sáng tạo nội dung', 'Viết bài fanpage, xây dựng nội dung mạng xã hội, quay dựng TikTok/Reels và truyền thông sự kiện.'),
+  (8, 'Thiết kế đồ họa & Media', 'Thiết kế banner, poster, ấn phẩm sự kiện trên Canva/Photoshop/Figma, chụp ảnh và chỉnh sửa media.'),
+  (9, 'Sự kiện và giải trí', 'Hoạt náo viên, MC sự kiện sinh viên, vận hành khu vui chơi, quay phim và chụp ảnh sự kiện.'),
+  (10, 'Du lịch', 'Hướng dẫn viên cộng tác, điều hành tour ngắn ngày, lễ tân khách sạn và hỗ trợ khách du lịch.'),
+  (11, 'Tư vấn và kinh doanh', 'Cộng tác viên kinh doanh, tư vấn khóa học, telesales và hỗ trợ bán hàng trực tuyến.'),
+  (12, 'Việc làm tại nhà', 'Nhập liệu từ xa, biên dịch tài liệu, khảo sát trực tuyến, quản trị fanpage và thiết kế freelance.');
+
+COMMIT;

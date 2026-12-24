@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/map_tiles.dart';
 import '../../core/services/location_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
@@ -312,7 +313,7 @@ class _EditAccountScreenState extends State<EditAccountScreen> {
                       children: [
                         TileLayer(
                           urlTemplate:
-                              'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key',
+                              MapTiles.trackAsia,
                           tileDimension: 512,
                           zoomOffset: -1,
                           minNativeZoom: 1,

@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/map_tiles.dart';
 import '../../core/utils/map_zoom_clusterer.dart';
 import '../../models/job_discovery_models.dart';
 import '../../providers/job_map_discovery_provider.dart';
@@ -47,7 +48,7 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
   static const _googleTileUrl =
       'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=vi';
   static const _trackAsiaTileUrl =
-      'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key';
+      MapTiles.trackAsia;
   static const _mobileUserAgent =
       'Mozilla/5.0 (Linux; Android 14; Pixel 7a) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36';
 
