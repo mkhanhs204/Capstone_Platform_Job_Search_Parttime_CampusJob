@@ -1,0 +1,98 @@
+name: Deploy
+
+# Chỉ chạy khi biến DEPLOY_ENABLED = true (Settings > Secrets and variables > Actions > Variables).
+# Hướng dẫn cài đặt: deploy/README.md
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  test:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: test
+    if: vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: campusjob-api
+            context: CampusJob_Backend
+            file: CampusJob_Backend/Dockerfile
+            target: final
+          - image: campusjob-migrator
+            context: CampusJob_Backend
+            file: CampusJob_Backend/Dockerfile
+            target: migrator
+          - image: campusjob-web
+            context: CampusJob_FrontEnd_Web
+            file: CampusJob_FrontEnd_Web/Dockerfile.prod
+            target: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}:${{ github.sha }}
+          build-args: |
+            VITE_TRACKASIA_API_KEY=${{ secrets.VITE_TRACKASIA_API_KEY }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SSH_TARGET: ${{ vars.SERVER_USER }}@${{ vars.SERVER_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chuẩn bị SSH
+        env:
+          SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.SERVER_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519 ~/.ssh/known_hosts
+      - name: Chép file cấu hình
+        run: scp deploy/docker-compose.prod.yml deploy/deploy.sh deploy/create-admin.sh "$SSH_TARGET:/opt/campusjob/"
+      - name: Deploy
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          TAG: ${{ github.sha }}
+        # Token chỉ sống trong lần chạy này; server đăng xuất ngay sau khi xong.
+        run: |
+          printf '%s' "$GHCR_TOKEN" | ssh "$SSH_TARGET" "docker login ghcr.io -u '$GHCR_USER' --password-stdin"
+          status=0
+          ssh "$SSH_TARGET" "chmod +x /opt/campusjob/*.sh && /opt/campusjob/deploy.sh '$TAG'" || status=$?
+          ssh "$SSH_TARGET" "docker logout ghcr.io"
+          exit "$status"

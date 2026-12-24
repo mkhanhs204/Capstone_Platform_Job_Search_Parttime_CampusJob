@@ -1,0 +1,16 @@
+# Image production: build web thành file tĩnh, Caddy phục vụ web và chuyển /api, /hubs vào backend.
+FROM node:22-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+# Key bản đồ nằm trong JavaScript gửi cho trình duyệt nên không phải bí mật.
+ARG VITE_TRACKASIA_API_KEY=""
+ENV VITE_TRACKASIA_API_KEY=$VITE_TRACKASIA_API_KEY
+# Để trống: web gọi /api trên cùng domain.
+ENV VITE_API_BASE_URL=""
+RUN npm run build
+
+FROM caddy:2-alpine
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=build /app/dist /srv

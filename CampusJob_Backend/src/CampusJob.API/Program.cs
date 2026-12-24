@@ -127,6 +127,7 @@ app.UseMiddleware<AuditContextMiddleware>();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHealthChecks("/health").AllowAnonymous();
 app.MapCustomSignalRHubs();
 
 app.Run();

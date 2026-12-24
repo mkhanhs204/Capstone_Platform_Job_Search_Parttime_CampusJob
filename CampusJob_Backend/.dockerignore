@@ -16,3 +16,8 @@
 **/*.local.json
 **/README.md
 **/docs
+# Dữ liệu nền cho image migrator
+!docs/database/seed_m2_admin_and_campuses.sql
+!docs/database/seed_ai_moderation_policies.sql
+!docs/database/seed_reference_catalog.sql
+**/.local

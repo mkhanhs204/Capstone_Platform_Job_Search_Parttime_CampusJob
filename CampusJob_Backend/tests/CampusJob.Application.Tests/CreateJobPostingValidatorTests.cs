@@ -377,7 +377,7 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldPass_WhenShiftsAreAdjacentOnSameDay()
     {
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             Shifts = new List<CreateJobShiftInput>
@@ -406,8 +406,8 @@ public class CreateJobPostingValidatorTests
     [Fact]
     public void Validate_ShouldPass_WhenSameShiftHoursOnDifferentDays()
     {
-        var day1 = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
-        var day2 = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var day1 = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
+        var day2 = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(3));
         var command = CreateValidCommand() with
         {
             Shifts = new List<CreateJobShiftInput>
@@ -618,8 +618,8 @@ public class CreateJobPostingValidatorTests
                     DaysOfWeek: "[1,3,5]",
                     StartTime: new TimeSpan(8, 0, 0),
                     EndTime: new TimeSpan(12, 0, 0),
-                    StartDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)),
-                    EndDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+                    StartDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                    EndDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(31)),
                     Vacancies: 3
                 )
             }
@@ -712,8 +712,8 @@ public class CreateJobPostingValidatorTests
                     DaysOfWeek: "[1,3,5]",
                     StartTime: new TimeSpan(8, 0, 0),
                     EndTime: new TimeSpan(12, 0, 0),
-                    StartDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1)),
-                    EndDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(30)),
+                    StartDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2)),
+                    EndDate: DateOnly.FromDateTime(DateTime.UtcNow.AddDays(31)),
                     Vacancies: 2
                 )
             }

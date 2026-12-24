@@ -14,3 +14,7 @@ Thumbs.db
 .vite-cache/
 
 *.zip
+
+# Production secrets and dumps kept on the server
+deploy/secrets/
+deploy/pre-deploy-backups/

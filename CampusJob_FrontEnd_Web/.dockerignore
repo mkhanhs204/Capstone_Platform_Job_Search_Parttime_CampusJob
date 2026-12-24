@@ -1,0 +1,15 @@
+node_modules
+dist
+build
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+.vite
+.vite-cache
+.cache
+.vscode
+.idea
+*.log
+test-artifacts

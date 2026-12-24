@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/map_tiles.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/camera_service.dart';
 import '../../core/services/location_service.dart';
@@ -954,7 +955,7 @@ class _RecruiterCreateJobScreenState extends State<RecruiterCreateJobScreen> {
                                 TileLayer(
                                   key: const ValueKey('trackasia_tiles'),
                                   urlTemplate:
-                                      'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key',
+                                      MapTiles.trackAsia,
                                   tileDimension: 512,
                                   zoomOffset: -1,
                                   minNativeZoom: 1,

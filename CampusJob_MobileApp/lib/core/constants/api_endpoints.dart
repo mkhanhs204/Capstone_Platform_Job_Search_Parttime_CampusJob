@@ -2,22 +2,20 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb, kReleaseMode;
 
 class ApiEndpoints {
-  static const String productionBaseUrl = 'https://api.campusjob.io.vn/api';
-  static const String productionWebOrigin = 'https://campusjob.io.vn';
-
   static const String _envBaseUrl = String.fromEnvironment('API_BASE_URL');
   static const String _envWebOrigin = String.fromEnvironment('WEB_BASE_URL');
 
   // Tự động nhận diện nền tảng:
   // - Ưu tiên --dart-define=API_BASE_URL=... nếu được truyền khi build/run
-  // - Bản Release (APK/IPA/Desktop release): mặc định https://api.campusjob.io.vn/api
+  // - Bản Release bắt buộc truyền API_BASE_URL và WEB_BASE_URL, tránh gọi nhầm server khác
   // - Bản Debug local: Android Emulator -> http://10.0.2.2:5042/api, còn lại -> http://localhost:5042/api
   static String get defaultBaseUrl {
     if (_envBaseUrl.trim().isNotEmpty) {
       return _envBaseUrl.trim().replaceAll(RegExp(r'/+$'), '');
     }
     if (kReleaseMode) {
-      return productionBaseUrl;
+      throw StateError(
+          'Bản release phải build với --dart-define=API_BASE_URL=https://<domain>/api');
     }
     if (kIsWeb) return 'http://localhost:5042/api';
     try {
@@ -36,10 +34,8 @@ class ApiEndpoints {
     }
     final apiUri = Uri.tryParse(apiBaseUrl);
     if (apiUri != null && apiUri.scheme == 'https') {
-      return productionWebOrigin;
-    }
-    if (kReleaseMode) {
-      return productionWebOrigin;
+      // Web và API chạy chung một domain (Caddy chuyển /api vào backend).
+      return apiUri.origin;
     }
     final host =
         (apiUri != null && apiUri.host.isNotEmpty) ? apiUri.host : 'localhost';

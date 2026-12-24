@@ -1668,7 +1668,7 @@ class RecruiterProvider extends ChangeNotifier {
     if (kIsWeb && Uri.base.hasScheme && Uri.base.host.isNotEmpty) {
       return Uri.base.origin;
     }
-    return ApiEndpoints.productionWebOrigin;
+    return ApiEndpoints.resolveWebOrigin(_dio.options.baseUrl);
   }
 
   /// Tạo phiên thanh toán PayOS (POST /api/payments/create-checkout)
