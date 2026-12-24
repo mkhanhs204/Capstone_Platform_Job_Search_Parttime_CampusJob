@@ -10,11 +10,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const DIST_DIR = path.resolve(__dirname, "../dist")
 
 const CHROME_CANDIDATES = [
+  process.env.CHROME_PATH,
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
 ]
-const CHROME_PATH = CHROME_CANDIDATES.find((p) => fs.existsSync(p))
+const CHROME_PATH = CHROME_CANDIDATES.find((p) => p && fs.existsSync(p))
 
 const MIME_TYPES = {
   ".html": "text/html; charset=utf-8",
