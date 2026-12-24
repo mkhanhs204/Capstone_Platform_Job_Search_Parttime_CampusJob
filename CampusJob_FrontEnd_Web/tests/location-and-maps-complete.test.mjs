@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+// Hai test gọi API TrackAsia thật chỉ chạy khi có key.
+const LIVE_TRACKASIA_KEY = process.env.TRACKASIA_API_KEY ?? '';
+
 // 1. Kiểm thử Logic Xác thực Tọa độ GPS của JobForm
 test('JobForm GPS Validation: Cả 2 trường vĩ độ và kinh độ phải đi cùng nhau hoặc cùng để trống', () => {
   function validateGps(latitude, longitude) {
@@ -70,8 +73,8 @@ test('JobForm GPS Validation: Cả 2 trường vĩ độ và kinh độ phải �
 });
 
 // 2. Kiểm thử API TrackAsia Autocomplete (Độ chính xác & Trả kèm Tọa độ)
-test('TrackAsia Autocomplete: Gợi ý tìm kiếm trả về danh sách có kèm [lng, lat] chính xác', async () => {
-  const key = 'your-trackasia-api-key';
+test('TrackAsia Autocomplete: Gợi ý tìm kiếm trả về danh sách có kèm [lng, lat] chính xác', { skip: !LIVE_TRACKASIA_KEY && 'Cần TRACKASIA_API_KEY để gọi API thật' }, async () => {
+  const key = LIVE_TRACKASIA_KEY;
   const url = `https://maps.track-asia.com/api/v1/autocomplete?text=${encodeURIComponent('Đại học FPT')}&size=5&key=${key}&focus.point.lat=21.0134&focus.point.lon=105.5253`;
 
   const res = await fetch(url);
@@ -93,8 +96,8 @@ test('TrackAsia Autocomplete: Gợi ý tìm kiếm trả về danh sách có kè
 });
 
 // 3. Kiểm thử API TrackAsia Reverse Geocoding (Lấy tên địa chỉ từ tọa độ)
-test('TrackAsia Reverse Geocoding: Tọa độ vĩ độ/kinh độ chuyển hóa thành địa danh tiếng Việt', async () => {
-  const key = 'your-trackasia-api-key';
+test('TrackAsia Reverse Geocoding: Tọa độ vĩ độ/kinh độ chuyển hóa thành địa danh tiếng Việt', { skip: !LIVE_TRACKASIA_KEY && 'Cần TRACKASIA_API_KEY để gọi API thật' }, async () => {
+  const key = LIVE_TRACKASIA_KEY;
   // Tọa độ ĐH Bách Khoa Hà Nội: 21.0056, 105.8433
   const url = `https://maps.track-asia.com/api/v2/geocode/json?latlng=21.0056,105.8433&new_admin=true&key=${key}`;
 

@@ -15,17 +15,28 @@ services:
       - ASPNETCORE_ENVIRONMENT=${ASPNETCORE_ENVIRONMENT:-Development}
       - ASPNETCORE_URLS=http://+:8080
       - TZ=Asia/Ho_Chi_Minh
-      - NotificationOutbox__IntervalSeconds=${NOTIFICATION_OUTBOX_INTERVAL_SECONDS:-10}
+      # Firebase & Google Auth
+      - Firebase__Enabled=${FIREBASE_ENABLED:-true}
+      - Firebase__CredentialsPath=${FIREBASE_CREDENTIALS_PATH:-/app/.local/firebase-service-account.json}
+      - GoogleAuth__ClientId=${GOOGLE_AUTH_CLIENT_ID:-495739524926-dl2s0m533crjtcjbtc6h85mj7jmj37k1.apps.googleusercontent.com}
+      # Background Workers & Outbox
       - HighMatchAlert__ScanIntervalSeconds=${HIGH_MATCH_ALERT_SCAN_INTERVAL_SECONDS:-30}
-      - Firebase__CredentialsPath=/app/.local/firebase-service-account.json
-      # Kết nối tới MySQL chạy dưới máy local (host) qua host.docker.internal
+      - ApplicationAutoCompletion__Enabled=${APPLICATION_AUTO_COMPLETION_ENABLED:-true}
+      - ApplicationAutoCompletion__BatchSize=${APPLICATION_AUTO_COMPLETION_BATCH_SIZE:-50}
+      - NotificationOutbox__Enabled=${NOTIFICATION_OUTBOX_ENABLED:-true}
+      - NotificationOutbox__IntervalSeconds=${NOTIFICATION_OUTBOX_INTERVAL_SECONDS:-10}
+      - NotificationOutbox__BatchSize=${NOTIFICATION_OUTBOX_BATCH_SIZE:-50}
+      - NotificationOutbox__LeaseSeconds=${NOTIFICATION_OUTBOX_LEASE_SECONDS:-120}
+      - NotificationOutbox__DeliveryTimeoutSeconds=${NOTIFICATION_OUTBOX_DELIVERY_TIMEOUT_SECONDS:-15}
+      - NotificationOutbox__CompletionTimeoutSeconds=${NOTIFICATION_OUTBOX_COMPLETION_TIMEOUT_SECONDS:-10}
+      # Kết nối tới MySQL chạy trên máy host qua host.docker.internal
       - DB_HOST=${DB_HOST:-host.docker.internal}
       - DB_PORT=${DB_PORT:-3306}
       - DB_NAME=${DB_NAME:-campusjob}
       - DB_USER=${DB_USER:-root}
-      - DB_PASSWORD=${DB_PASSWORD:-sa123}
-      - ConnectionStrings__MyCnn=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
-      - ConnectionStrings__DefaultConnection=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-sa123};Charset=utf8mb4;
+      - DB_PASSWORD=${DB_PASSWORD:-your-mysql-password}
+      - ConnectionStrings__MyCnn=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-your-mysql-password};Charset=utf8mb4;
+      - ConnectionStrings__DefaultConnection=Server=${DB_HOST:-host.docker.internal};Port=${DB_PORT:-3306};Database=${DB_NAME:-campusjob};Uid=${DB_USER:-root};Pwd=${DB_PASSWORD:-your-mysql-password};Charset=utf8mb4;
       # Cấu hình Backup & Restore động trong Docker (lưu .sql.gz vào ./CampusJob_Backend/.local/backups)
       - Backup__Enabled=${BACKUP_ENABLED:-true}
       - Backup__MySqlDumpPath=/usr/bin/mysqldump
@@ -40,17 +51,34 @@ services:
       # Kết nối tới container Redis trong cùng Docker network
       - Redis__ConnectionString=${REDIS_CONNECTION_STRING:-redis:6379,abortConnect=false}
       - Redis__InstanceName=${REDIS_INSTANCE_NAME:-cjs:dev:}
-      # Cấu hình JWT & External Services
+      # JWT Authentication
       - Jwt__SecretKey=${JWT_SECRET:-your-jwt-secret-key-at-least-32-chars}
       - Jwt__Issuer=${JWT_ISSUER:-CampusJob.API}
       - Jwt__Audience=${JWT_AUDIENCE:-CampusJob.Client}
-      - Jwt__ExpiryMinutes=${JWT_EXPIRY_MINUTES:-15}
+      - Jwt__ExpiryMinutes=${JWT_EXPIRY_MINUTES:-120}
+      # PayOS Payment Gateway
       - PayOS__ClientId=${PAYOS_CLIENT_ID:-your-payos-client-id}
       - PayOS__ApiKey=${PAYOS_API_KEY:-your-payos-api-key}
       - PayOS__ChecksumKey=${PAYOS_CHECKSUM_KEY:-your-payos-checksum-key}
+      # Gemini AI
       - Gemini__ApiKey=${GEMINI_API_KEY:-your-gemini-api-key}
+      - Gemini__Model=${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      # TrackAsia Maps
+      - TrackAsia__ApiKey=${TRACKASIA_API_KEY:-your-trackasia-api-key}
+      # eKYC / CCCD Encryption
+      - Ekyc__HashSecretKey=${EKYC_HASH_SECRET_KEY:-your-ekyc-hash-secret-key}
+      - Ekyc__EncryptionKey=${EKYC_ENCRYPTION_KEY:-your-ekyc-encryption-key}
+      # Email (Resend mặc định, SMTP tùy chọn)
       - Resend__ApiKey=${RESEND_API_KEY:-your-resend-api-key}
-      - Cloudinary__CloudName=${CLOUDINARY_CLOUD_NAME:-ninewtt2}
+      - Resend__FromEmail=${RESEND_FROM_EMAIL:-noreply@unihire.online}
+      - Resend__FromName=${RESEND_FROM_NAME:-CampusJob}
+      - Smtp__Enabled=${SMTP_ENABLED:-false}
+      - Smtp__Host=${SMTP_HOST:-smtp.gmail.com}
+      - Smtp__Port=${SMTP_PORT:-587}
+      - Smtp__Username=${SMTP_USERNAME:-}
+      - Smtp__Password=${SMTP_PASSWORD:-}
+      # Cloudinary Media & Document Storage
+      - Cloudinary__CloudName=${CLOUDINARY_CLOUD_NAME:-your-cloud-name}
       - Cloudinary__ApiKey=${CLOUDINARY_API_KEY:-your-cloudinary-api-key}
       - Cloudinary__ApiSecret=${CLOUDINARY_API_SECRET:-your-cloudinary-api-secret}
       # SpeedSMS OTP Service
@@ -61,13 +89,36 @@ services:
     networks:
       - campusjob-network
 
+  campusjob-web:
+    container_name: campusjob-web
+    build:
+      context: ./CampusJob_FrontEnd_Web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8443}:8443"
+    volumes:
+      - ./CampusJob_FrontEnd_Web:/app
+      - frontend-node-modules:/app/node_modules
+      - frontend-vite-cache:/app/.vite-cache
+    environment:
+      - PORT=8443
+      - CHOKIDAR_USEPOLLING=true
+      - VITE_API_BASE_URL=${VITE_API_BASE_URL:-}
+      - VITE_API_URL=http://campusjob-api:8080
+      - VITE_TRACKASIA_API_KEY=${VITE_TRACKASIA_API_KEY:-your-trackasia-api-key}
+    depends_on:
+      - campusjob-api
+    networks:
+      - campusjob-network
+
   redis:
     container_name: campusjob-redis
     image: redis:7-alpine
     restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--appendfsync", "everysec", "--maxmemory-policy", "noeviction"]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     volumes:
       - redis-data:/data
     healthcheck:
@@ -81,6 +132,8 @@ services:
 
 volumes:
   redis-data:
+  frontend-node-modules:
+  frontend-vite-cache:
 
 networks:
   campusjob-network:

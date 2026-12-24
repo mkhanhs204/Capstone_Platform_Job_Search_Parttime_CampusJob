@@ -1,0 +1,185 @@
+# Stack production cho một máy chủ. Chỉ Caddy mở cổng ra Internet.
+# Trên server file này nằm ở /opt/campusjob cùng với .env.
+name: campusjob-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  web:
+    image: ${IMAGE_PREFIX:-campusjob}/campusjob-web:${IMAGE_TAG:-latest}
+    build:
+      context: ../CampusJob_FrontEnd_Web
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_TRACKASIA_API_KEY: ${VITE_TRACKASIA_API_KEY:-}
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?Chưa đặt DOMAIN trong .env}
+      ACME_EMAIL: ${ACME_EMAIL:?Chưa đặt ACME_EMAIL trong .env}
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      campusjob-api:
+        condition: service_healthy
+    networks: [public]
+    logging: *logging
+
+  campusjob-api:
+    image: ${IMAGE_PREFIX:-campusjob}/campusjob-api:${IMAGE_TAG:-latest}
+    build:
+      context: ../CampusJob_Backend
+      target: final
+    restart: unless-stopped
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      # Caddy là đường vào duy nhất nên tin X-Forwarded-For/Proto của nó.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      TZ: Asia/Ho_Chi_Minh
+      App__WebBaseUrl: https://${DOMAIN}
+      Cors__AllowedOrigins__0: https://${DOMAIN}
+      # Database
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_NAME: campusjob
+      DB_USER: campusjob
+      DB_PASSWORD: ${DB_PASSWORD:?Chưa đặt DB_PASSWORD trong .env}
+      ConnectionStrings__MyCnn: &connection "Server=mysql;Port=3306;Database=campusjob;Uid=campusjob;Pwd=${DB_PASSWORD};Charset=utf8mb4;"
+      ConnectionStrings__DefaultConnection: *connection
+      # Redis
+      Redis__ConnectionString: "redis:6379,password=${REDIS_PASSWORD:?Chưa đặt REDIS_PASSWORD trong .env},abortConnect=false"
+      Redis__InstanceName: "cjs:prod:"
+      # Bảo mật
+      Jwt__SecretKey: ${JWT_SECRET:?Chưa đặt JWT_SECRET trong .env}
+      Jwt__Issuer: CampusJob.API
+      Jwt__Audience: CampusJob.Client
+      Jwt__ExpiryMinutes: ${JWT_EXPIRY_MINUTES:-120}
+      Ekyc__HashSecretKey: ${EKYC_HASH_SECRET_KEY:?Chưa đặt EKYC_HASH_SECRET_KEY trong .env}
+      Ekyc__EncryptionKey: ${EKYC_ENCRYPTION_KEY:?Chưa đặt EKYC_ENCRYPTION_KEY trong .env}
+      GoogleAuth__ClientId: ${GOOGLE_AUTH_CLIENT_ID:-your-client-id.apps.googleusercontent.com}
+      # Dịch vụ ngoài: bỏ trống thì chức năng tương ứng không hoạt động
+      Resend__ApiKey: ${RESEND_API_KEY:-}
+      Resend__FromEmail: ${EMAIL_FROM:-noreply@${DOMAIN}}
+      Resend__FromName: ${EMAIL_FROM_NAME:-CampusJob}
+      Smtp__Enabled: ${SMTP_ENABLED:-false}
+      Smtp__Host: ${SMTP_HOST:-smtp.gmail.com}
+      Smtp__Port: ${SMTP_PORT:-587}
+      Smtp__Username: ${SMTP_USERNAME:-}
+      Smtp__Password: ${SMTP_PASSWORD:-}
+      Smtp__FromEmail: ${EMAIL_FROM:-noreply@${DOMAIN}}
+      Smtp__FromName: ${EMAIL_FROM_NAME:-CampusJob}
+      Cloudinary__CloudName: ${CLOUDINARY_CLOUD_NAME:-your-cloud-name}
+      Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
+      Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
+      TrackAsia__ApiKey: ${TRACKASIA_API_KEY:-}
+      Gemini__ApiKey: ${GEMINI_API_KEY:-not-configured}
+      Gemini__Model: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      PayOS__ClientId: ${PAYOS_CLIENT_ID:-not-configured}
+      PayOS__ApiKey: ${PAYOS_API_KEY:-not-configured}
+      PayOS__ChecksumKey: ${PAYOS_CHECKSUM_KEY:-not-configured}
+      SpeedSms__AccessToken: ${SPEEDSMS_ACCESS_TOKEN:-}
+      Firebase__Enabled: ${FIREBASE_ENABLED:-false}
+      Firebase__CredentialsPath: /app/secrets/firebase-service-account.json
+      # Backup hằng ngày lúc 2 giờ sáng. Khôi phục từ trang quản trị tắt mặc định.
+      Backup__Enabled: "true"
+      Backup__AutomaticEnabled: ${BACKUP_AUTOMATIC_ENABLED:-true}
+      Backup__MySqlDumpPath: /usr/bin/mysqldump
+      Backup__CredentialsFile: /tmp/campusjob-mysql.cnf
+      Backup__DatabaseName: campusjob
+      Backup__StorageDirectory: /app/.local/backups
+      Restore__Enabled: ${RESTORE_ENABLED:-false}
+      Restore__MySqlClientPath: /usr/bin/mysql
+      Restore__CredentialsFile: /tmp/campusjob-mysql.cnf
+      Restore__BackupDirectory: /app/.local/backups
+    volumes:
+      - backups:/app/.local/backups
+      - ./secrets:/app/secrets:ro
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    networks: [public, data]
+    logging: *logging
+
+  migrate:
+    image: ${IMAGE_PREFIX:-campusjob}/campusjob-migrator:${IMAGE_TAG:-latest}
+    build:
+      context: ../CampusJob_Backend
+      target: migrator
+    restart: "no"
+    environment:
+      DB_HOST: mysql
+      DB_NAME: campusjob
+      DB_USER: campusjob
+      DB_PASSWORD: ${DB_PASSWORD}
+      ConnectionStrings__MyCnn: *connection
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks: [data]
+    logging: *logging
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: campusjob
+      MYSQL_USER: campusjob
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Chưa đặt DB_ROOT_PASSWORD trong .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      # Dùng TCP: lúc khởi tạo lần đầu MySQL tạm chỉ mở socket.
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u campusjob -e 'SELECT 1' campusjob"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    networks: [data]
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\" --appendonly yes --appendfsync everysec --maxmemory-policy noeviction"]
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [data]
+    logging: *logging
+
+volumes:
+  mysql-data:
+  redis-data:
+  backups:
+  caddy-data:
+  caddy-config:
+
+networks:
+  public:
+  # MySQL và Redis không có đường ra hoặc vào từ Internet.
+  data:
+    internal: true

@@ -619,7 +619,7 @@ public class UpdateJobPostingValidatorTests
     public void Validate_ShouldPass_WhenShiftsTouchBoundariesWithoutOverlap()
     {
         // Arrange: 2 ca liền kề (08:00-12:00 và 12:00-16:00) không coi là overlap
-        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(1));
+        var tomorrow = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(2));
         var command = CreateValidCommand() with
         {
             Shifts = new List<UpdateJobShiftInput>

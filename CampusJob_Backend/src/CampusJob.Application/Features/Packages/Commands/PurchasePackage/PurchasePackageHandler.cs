@@ -19,6 +19,7 @@ public class PurchasePackageHandler
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICurrentUser _currentUser;
     private readonly PurchasePackageValidator _validator;
+    private readonly PaymentRedirectOptions _redirects;
 
     public PurchasePackageHandler(
         IPackageRepository packageRepository,
@@ -27,7 +28,8 @@ public class PurchasePackageHandler
         IPaymentGateway paymentGateway,
         IUnitOfWork unitOfWork,
         ICurrentUser currentUser,
-        PurchasePackageValidator validator)
+        PurchasePackageValidator validator,
+        PaymentRedirectOptions? redirects = null)
     {
         _packageRepository = packageRepository;
         _purchaseRepository = purchaseRepository;
@@ -36,6 +38,7 @@ public class PurchasePackageHandler
         _unitOfWork = unitOfWork;
         _currentUser = currentUser;
         _validator = validator;
+        _redirects = redirects ?? new PaymentRedirectOptions();
     }
 
     public async Task<Result<PurchasePackageResponseDto>> HandleAsync(
@@ -75,10 +78,10 @@ public class PurchasePackageHandler
 
         var returnUrl = !string.IsNullOrWhiteSpace(command.ReturnUrl)
             ? command.ReturnUrl
-            : "https://campusjob.io.vn/#/r/packages?status=success";
+            : _redirects.SuccessUrl;
         var cancelUrl = !string.IsNullOrWhiteSpace(command.CancelUrl)
             ? command.CancelUrl
-            : "https://campusjob.io.vn/#/r/packages?status=cancel";
+            : _redirects.CancelUrl;
 
         var paymentLink = await _paymentGateway.CreatePaymentLinkAsync(
             orderCode,

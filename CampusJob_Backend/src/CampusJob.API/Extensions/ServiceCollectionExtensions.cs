@@ -1,6 +1,7 @@
 using System.Threading.RateLimiting;
 using CampusJob.API.Configuration;
 using CampusJob.Application;
+using CampusJob.Application.Features.Packages.Commands.PurchasePackage;
 using CampusJob.Infrastructure;
 using Microsoft.AspNetCore.RateLimiting;
 
@@ -47,6 +48,15 @@ public static class ServiceCollectionExtensions
                 });
             });
         });
+
+        // Địa chỉ web công khai, dùng làm trang quay về mặc định sau khi thanh toán
+        var webBaseUrl = configuration["App:WebBaseUrl"];
+        services.AddSingleton(string.IsNullOrWhiteSpace(webBaseUrl)
+            ? new PaymentRedirectOptions()
+            : new PaymentRedirectOptions { WebBaseUrl = webBaseUrl.Trim() });
+
+        // Chỉ kiểm tra tiến trình API còn phản hồi, không phụ thuộc MySQL/Redis
+        services.AddHealthChecks();
 
         // Current User & HttpContext
         services.AddHttpContextAccessor();

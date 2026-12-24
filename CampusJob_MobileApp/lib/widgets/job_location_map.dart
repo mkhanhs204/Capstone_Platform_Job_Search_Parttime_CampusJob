@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import '../core/constants/app_colors.dart';
+import '../core/constants/map_tiles.dart';
 import '../core/utils/external_url_opener.dart';
 
 /// Bản đồ hiển thị vị trí làm việc (tương đương JobLocationMap.tsx trên Web App)
@@ -27,7 +28,7 @@ class JobLocationMap extends StatefulWidget {
 
 class _JobLocationMapState extends State<JobLocationMap> {
   static const _trackAsiaTileUrl =
-      'https://tiles.track-asia.com/raster-tiles/v2/{z}/{x}/{y}.png?key=your-trackasia-api-key';
+      MapTiles.trackAsia;
   static const _googleTileUrl =
       'https://mt{s}.google.com/vt/lyrs=m&x={x}&y={y}&z={z}&hl=vi';
   static const _mobileUserAgent =

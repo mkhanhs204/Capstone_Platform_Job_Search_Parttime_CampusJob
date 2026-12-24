@@ -232,6 +232,9 @@ public class PurchasePackageHandlerTests
 
     private class FakePaymentGateway : IPaymentGateway
     {
+        public string? LastReturnUrl { get; private set; }
+        public string? LastCancelUrl { get; private set; }
+
         public Task<PaymentLinkResult> CreatePaymentLinkAsync(
             long orderCode,
             Money amount,
@@ -240,6 +243,8 @@ public class PurchasePackageHandlerTests
             string cancelUrl,
             CancellationToken cancellationToken = default)
         {
+            LastReturnUrl = returnUrl;
+            LastCancelUrl = cancelUrl;
             return Task.FromResult(new PaymentLinkResult(
                 CheckoutUrl: $"https://checkout.test/{orderCode}",
                 OrderCode: orderCode.ToString(),
@@ -299,7 +304,20 @@ public class PurchasePackageHandlerTests
             _paymentGateway,
             _unitOfWork,
             _currentUser,
-            _validator);
+            _validator,
+            new PaymentRedirectOptions { WebBaseUrl = "https://web.example.test/" });
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldUseConfiguredWebAddress_WhenClientSendsNoRedirectUrls()
+    {
+        _recruiterRepo.ExistingRecruiterIds.Add("recruiter-1");
+        _packageRepo.Packages.Add(new Package { Id = 1, Name = "Standard Package", Price = 299000, IsActive = true });
+
+        await CreateHandler().HandleAsync(new PurchasePackageCommand(1));
+
+        Assert.Equal("https://web.example.test/r/packages?status=success", _paymentGateway.LastReturnUrl);
+        Assert.Equal("https://web.example.test/r/packages?status=cancel", _paymentGateway.LastCancelUrl);
     }
 
     [Fact]
