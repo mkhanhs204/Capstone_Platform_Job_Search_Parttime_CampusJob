@@ -50,6 +50,87 @@ public class CvMySqlConcurrencyTests
     }
 
     [CvMySqlFact]
+    public async Task ConcurrentFirstUploadsByDifferentOwners_ShouldAllSucceed()
+    {
+        string[] owners = ["new-1", "new-2", "new-3", "new-4"];
+        await using var database = await TestDatabase.CreateAsync();
+        await SeedCvAsync(database); // An existing index entry: every new owner falls into the gap before it.
+        await database.AddOwnersAsync(owners);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var uploads = owners.Select(owner =>
+        {
+            var context = database.Context();
+            return (Owner: owner, Context: context, Storage: new TestStorage(), File: File(),
+                Uow: new TestUnitOfWork(new EfUnitOfWork(context)) { PauseSave = true });
+        }).ToArray();
+        try
+        {
+            var running = uploads.Select(upload => Record.ExceptionAsync(() =>
+                Handler(new JobSeekerCvRepository(upload.Context), upload.Uow, upload.Storage, upload.Owner)
+                    .HandleAsync(Command(upload.File), timeout.Token))).ToArray();
+            // Every transaction has read "no CV yet" and still holds its locks before any INSERT runs.
+            await Task.WhenAll(uploads.Select(upload => upload.Uow.SaveEntered.Task)).WaitAsync(timeout.Token);
+            foreach (var upload in uploads) upload.Uow.ContinueSave.TrySetResult();
+            var errors = await Task.WhenAll(running);
+
+            Assert.All(errors, Assert.Null);
+            await using var verification = database.Context();
+            foreach (var upload in uploads)
+            {
+                var current = await verification.JobSeekerCvs.AsNoTracking().SingleAsync(cv => cv.JobSeekerId == upload.Owner, timeout.Token);
+                Assert.Equal(Assert.Single(upload.Storage.References), current.FileUrl);
+                Assert.Empty(upload.Storage.Deleted);
+            }
+        }
+        finally
+        {
+            foreach (var upload in uploads) { upload.File.Dispose(); await upload.Context.DisposeAsync(); }
+        }
+    }
+
+    [CvMySqlFact]
+    public async Task DeadlockVictim_ShouldLeaveNoCvRowAndRemoveUploadedFile()
+    {
+        await using var database = await TestDatabase.CreateAsync();
+        await database.AddOwnersAsync("new-1");
+        await using var context = database.Context();
+        var storage = new TestStorage();
+        var uow = new TestUnitOfWork(new EfUnitOfWork(context)) { PauseSave = true };
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        using var file = File();
+        var upload = Record.ExceptionAsync(() => Handler(new JobSeekerCvRepository(context), uow, storage, "new-1")
+            .HandleAsync(Command(file), timeout.Token));
+        await uow.SaveEntered.Task.WaitAsync(timeout.Token);
+
+        // Force a genuine InnoDB deadlock: the rival blocks the CV insert, then waits for the owner row held by
+        // the upload. Its extra writes make it the heavier transaction, so InnoDB rolls back the upload.
+        await using var rival = database.Context();
+        await using var rivalTransaction = await rival.Database.BeginTransactionAsync(timeout.Token);
+        await rival.Database.ExecuteSqlRawAsync("""
+            INSERT INTO jobseeker (id, location)
+            WITH RECURSIVE n AS (SELECT 1 AS i UNION ALL SELECT i + 1 FROM n WHERE i < 50)
+            SELECT CONCAT('rival-', i), ST_GeomFromText('POINT(10 10)',4326) FROM n
+            """, timeout.Token);
+        await rival.Database.ExecuteSqlRawAsync("SELECT id FROM jobseeker_cv WHERE jobseeker_id = 'new-1' FOR UPDATE", timeout.Token);
+        var rivalWait = rival.Database.ExecuteSqlRawAsync("SELECT id FROM jobseeker WHERE id = 'new-1' FOR UPDATE", timeout.Token);
+        await database.WaitForRowLockAsync(rival, timeout.Token);
+        uow.ContinueSave.TrySetResult();
+
+        var error = await upload;
+        await rivalWait;
+        await rivalTransaction.RollbackAsync(timeout.Token);
+        // Either the provider's own error or the conflict (409) that the unit of work may translate it into.
+        Assert.True(error is AppException conflict
+            ? ReferenceEquals(conflict.ErrorCode, ErrorCode.ConcurrencyConflict)
+            : error?.ToString().Contains("Deadlock found") == true, $"Expected a deadlock, got: {error}");
+        Assert.Equal(1, uow.RollbackCalls);
+        Assert.Equal(0, uow.CommitCalls);
+        Assert.Equal(new[] { Assert.Single(storage.References) }, storage.Deleted);
+        await using var verification = database.Context();
+        Assert.False(await verification.JobSeekerCvs.AnyAsync(timeout.Token));
+    }
+
+    [CvMySqlFact]
     public async Task FailureAfterSqlSave_ShouldRollbackOldCvAndCompensateOnlyNewResource()
     {
         await using var database = await TestDatabase.CreateAsync();
@@ -273,13 +354,13 @@ public class CvMySqlConcurrencyTests
 
     private static MemoryStream File() => new(Encoding.ASCII.GetBytes("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n"));
     private static UploadCvCommand Command(MemoryStream file) => new(file, "cv.pdf", "application/pdf", file.Length);
-    private static UploadCvHandler Handler(IJobSeekerCvRepository repository, IUnitOfWork uow, IProtectedDocumentStorage storage) =>
-        new(new User(), repository, storage, uow, new Clock(), new UploadCvValidator(), NullLogger<UploadCvHandler>.Instance);
+    private static UploadCvHandler Handler(IJobSeekerCvRepository repository, IUnitOfWork uow, IProtectedDocumentStorage storage, string ownerId = "owner") =>
+        new(new User(ownerId), repository, storage, uow, new Clock(), new UploadCvValidator(), NullLogger<UploadCvHandler>.Instance);
     private static DeleteCvHandler DeleteHandler(IJobSeekerCvRepository repository, IUnitOfWork uow) =>
         new(new User(), repository, uow, NullLogger<DeleteCvHandler>.Instance);
-    private sealed class User : ICurrentUser
+    private sealed class User(string userId = "owner") : ICurrentUser
     {
-        public string? UserId => "owner";
+        public string? UserId => userId;
         public bool IsAuthenticated => true;
         public string? Email => null;
         public string? Role => "JOBSEEKER";
@@ -335,6 +416,7 @@ public class CvMySqlConcurrencyTests
             return rows;
         }
         public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => inner.BeginTransactionAsync(cancellationToken);
+        public Task BeginReadCommittedTransactionAsync(CancellationToken cancellationToken = default) => inner.BeginReadCommittedTransactionAsync(cancellationToken);
         public Task CommitTransactionAsync(CancellationToken cancellationToken = default)
         { CommitCalls++; return inner.CommitTransactionAsync(cancellationToken); }
         public Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
@@ -396,6 +478,18 @@ public class CvMySqlConcurrencyTests
                 return database;
             }
             catch { await database.DisposeAsync(); throw; }
+        }
+        public async Task AddOwnersAsync(params string[] ownerIds)
+        {
+            await using var connection = new MySqlConnection(_connection.ConnectionString);
+            await connection.OpenAsync();
+            foreach (var ownerId in ownerIds)
+            {
+                await using var command = new MySqlCommand(
+                    $"INSERT INTO `{_name}`.jobseeker (id, location) VALUES (@id, ST_GeomFromText('POINT(10 10)',4326))", connection);
+                command.Parameters.AddWithValue("@id", ownerId);
+                await command.ExecuteNonQueryAsync();
+            }
         }
         private async Task ExecuteAsync(string sql)
         {
