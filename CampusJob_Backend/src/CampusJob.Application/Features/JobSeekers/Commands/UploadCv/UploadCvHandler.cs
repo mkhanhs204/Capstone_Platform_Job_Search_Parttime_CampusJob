@@ -47,7 +47,10 @@ public class UploadCvHandler
         var commitAttempted = false;
         try
         {
-            await _unitOfWork.BeginTransactionAsync(cancellationToken);
+            // Under REPEATABLE READ, locking a CV row that does not exist yet locks the index gap instead, so
+            // first uploads by different owners deadlock on INSERT. READ COMMITTED takes no such gap lock;
+            // the owner row lock still serializes uploads by the same person.
+            await _unitOfWork.BeginReadCommittedTransactionAsync(cancellationToken);
             var profile = await _repository.GetForUpdateAsync(ownerId, cancellationToken);
             if (profile is null) throw new AppException(ErrorCode.JobSeekerNotFound);
             var created = profile.JobSeekerCv is null;
