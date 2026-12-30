@@ -132,7 +132,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED')")
+                        .HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED','MANUAL_REVIEW')")
                         .HasDefaultValue("PENDING")
                         .HasColumnName("status");
 
@@ -172,6 +172,15 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("id");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("AiConsentAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("ai_consent_at");
+
+                    b.Property<string>("AiConsentVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("ai_consent_version");
 
                     b.Property<DateTime>("AppliedAtUtc")
                         .ValueGeneratedOnAdd()

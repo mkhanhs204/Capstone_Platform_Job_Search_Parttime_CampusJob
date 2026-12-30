@@ -23,11 +23,11 @@ public partial class ApplicationMySqlConcurrencyTests
         long chosen, pending, offered, adjacent, foreign;
         await using (var seed = database.Context())
         {
-            chosen = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AttachCurrentCv: true))).Value;
-            pending = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift))).Value;
-            adjacent = (await Apply(seed, a).HandleAsync(new(a.AdjacentShift))).Value;
-            offered = (await Apply(seed, a).HandleAsync(new(b.FirstShift))).Value;
-            foreign = (await Apply(seed, b).HandleAsync(new(a.OverlappingShift))).Value;
+            chosen = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true))).Value;
+            pending = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true))).Value;
+            adjacent = (await Apply(seed, a).HandleAsync(new(a.AdjacentShift, AiScreeningConsent: true))).Value;
+            offered = (await Apply(seed, a).HandleAsync(new(b.FirstShift, AiScreeningConsent: true))).Value;
+            foreign = (await Apply(seed, b).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true))).Value;
             await MakeOfferAsync(seed, chosen);
             await MakeOfferAsync(seed, offered);
         }
@@ -61,7 +61,7 @@ public partial class ApplicationMySqlConcurrencyTests
     {
         var (a, id) = await SeedResponseAsync();
         long other;
-        await using (var seed = database.Context()) other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift))).Value;
+        await using (var seed = database.Context()) other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true))).Value;
         await using var first = database.Context();
         var result = (await Respond(first, a).DeclineAsync(id)).Value;
         Assert.Equal(ApplicationStatus.Declined, result.Status);
@@ -94,7 +94,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var (a, id) = await SeedResponseAsync();
         string version;
         await using (var preview = database.Context()) version = await OfferPreviewAsync(preview, a, id);
-        await using (var seed = database.Context()) await Apply(seed, a).HandleAsync(new(a.OverlappingShift));
+        await using (var seed = database.Context()) await Apply(seed, a).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true));
         await using var context = database.Context();
         Assert.Same(ErrorCode.OfferImpactChanged, (await Assert.ThrowsAsync<AppException>(() => Respond(context, a).ConfirmAsync(id, version))).ErrorCode);
         await AssertUnansweredAsync(a, id);
@@ -170,7 +170,7 @@ public partial class ApplicationMySqlConcurrencyTests
             Assert.Same(ErrorCode.OfferImpactVersionRequired, (await Assert.ThrowsAsync<AppException>(() => Respond(context, a).ConfirmAsync(id, "bad"))).ErrorCode);
         await using (var seed = database.Context())
         {
-            var other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift))).Value;
+            var other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true))).Value;
             (await seed.Applications.FindAsync(other))!.MoveToTestStatus(ApplicationStatus.Confirmed);
             await seed.SaveChangesAsync();
         }
@@ -185,7 +185,7 @@ public partial class ApplicationMySqlConcurrencyTests
     {
         var (a, id) = await SeedResponseAsync();
         long other;
-        await using (var seed = database.Context()) other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift))).Value;
+        await using (var seed = database.Context()) other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true))).Value;
         await using (var context = database.Context())
         {
             var gate = new GateUnitOfWork(new EfUnitOfWork(context)) { FailAfterFlush = true };
@@ -205,7 +205,7 @@ public partial class ApplicationMySqlConcurrencyTests
         long other;
         await using (var seed = database.Context())
         {
-            other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift))).Value;
+            other = (await Apply(seed, a).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true))).Value;
             await MakeOfferAsync(seed, other);
         }
         await using var firstContext = database.Context();
@@ -236,7 +236,7 @@ public partial class ApplicationMySqlConcurrencyTests
         {
             (await seed.JobTimeSlots.FindAsync(a.FirstShift))!.Vacancies = 2;
             await seed.SaveChangesAsync();
-            other = (await Apply(seed, b).HandleAsync(new(a.FirstShift))).Value;
+            other = (await Apply(seed, b).HandleAsync(new(a.FirstShift, AiScreeningConsent: true))).Value;
             await MakeOfferAsync(seed, other);
         }
         await using var first = database.Context();
@@ -259,7 +259,7 @@ public partial class ApplicationMySqlConcurrencyTests
         long other;
         await using (var seed = database.Context())
         {
-            other = (await Apply(seed, a).HandleAsync(new(a.AdjacentShift))).Value;
+            other = (await Apply(seed, a).HandleAsync(new(a.AdjacentShift, AiScreeningConsent: true))).Value;
             await MakeOfferAsync(seed, other);
         }
         await using var first = database.Context();
@@ -344,7 +344,7 @@ public partial class ApplicationMySqlConcurrencyTests
     {
         var a = await database.SeedAsync();
         await using var seed = database.Context();
-        var id = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AttachCurrentCv: true))).Value;
+        var id = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true))).Value;
         await MakeOfferAsync(seed, id);
         return (a, id);
     }

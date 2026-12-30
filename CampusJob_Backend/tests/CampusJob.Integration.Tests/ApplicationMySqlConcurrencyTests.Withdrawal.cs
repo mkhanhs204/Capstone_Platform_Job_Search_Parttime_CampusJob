@@ -198,7 +198,7 @@ public partial class ApplicationMySqlConcurrencyTests
         foreach (var shift in await context.JobTimeSlots.Where(item => item.JobId == scenario.JobId).ToArrayAsync())
             shift.WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(2);
         await context.SaveChangesAsync();
-        var application = await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true));
+        var application = await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true));
         return (scenario, application.Value);
     }
 

@@ -7,8 +7,4 @@ public interface ICandidateDocumentReader
         string jobSeekerId,
         CancellationToken cancellationToken = default);
 
-    Task<CandidateDocument> ReadPortfolioImageAsync(
-        long mediaId,
-        string mediaUrl,
-        CancellationToken cancellationToken = default);
 }

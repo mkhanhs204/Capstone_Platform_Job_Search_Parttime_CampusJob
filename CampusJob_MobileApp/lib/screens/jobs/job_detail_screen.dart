@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/api_endpoints.dart';
 import '../../core/network/api_client.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
@@ -17,6 +18,7 @@ import '../../providers/job_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/shift_pair_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/ai_screening_consent_tile.dart';
 import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/job_card.dart';
 import '../../widgets/job_location_map.dart';
@@ -341,6 +343,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final profileProvider = context.read<ProfileProvider>();
     var currentCv = profileProvider.profile?.currentCv;
     bool attachCurrentCv = currentCv != null;
+    bool aiConsent = false;
     bool submitting = false;
 
     showModalBottomSheet<void>(
@@ -593,28 +596,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
                   // Bước 2: AI & CV PDF
                   const Text(
-                    '2. Hồ sơ xét duyệt AI & Đính kèm CV (không bắt buộc)',
+                    '2. Đính kèm CV (không bắt buộc)',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       color: AppColors.navy,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: const Text(
-                      '✨ AI xét duyệt toàn bộ hồ sơ: Tự động tổng hợp Kỹ năng, Kinh nghiệm, Lịch rảnh & Portfolio của bạn cùng file CV đính kèm (nếu có).',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.navy,
-                        height: 1.4,
-                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -687,6 +673,17 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       ),
                     ),
 
+                  if (job.candidateCriteria.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    AiScreeningConsentTile(
+                      value: aiConsent,
+                      onChanged: (v) => setSheetState(() => aiConsent = v),
+                      onOpenPrivacy: () => context
+                          .read<AuthProvider>()
+                          .launchExternalUrl(
+                              '${ApiEndpoints.resolveWebOrigin(ApiClient().dio.options.baseUrl)}/info/privacy'),
+                    ),
+                  ],
                   const SizedBox(height: 14),
 
                   // Bước 3: Lời nhắn
@@ -764,6 +761,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                         : null,
                                     coverLetter: _coverLetterController.text,
                                     attachCurrentCv: attachCurrentCv,
+                                    aiScreeningConsent: aiConsent &&
+                                        job.candidateCriteria.isNotEmpty,
                                   );
 
                                   if (!mounted) return;

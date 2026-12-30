@@ -435,7 +435,8 @@ public class GetRecruiterJobDetailHandlerTests
             {
                 new() { Id = 9, CriterionName = "Ngoại hình", CriterionValue = "Ưa nhìn", IsRequired = false },
                 new() { Id = 3, CriterionName = "Độ tuổi", CriterionValue = "18 - 25", IsRequired = true },
-                new() { Id = 7, CriterionName = "Kinh nghiệm", CriterionValue = "6 tháng", IsRequired = true }
+                new() { Id = 7, CriterionName = "Kinh nghiệm", CriterionValue = "6 tháng", IsRequired = true },
+                new() { Id = 12, CriterionName = "Giới tính", CriterionValue = "Nữ", IsRequired = false }
             }
         };
 
@@ -448,9 +449,10 @@ public class GetRecruiterJobDetailHandlerTests
         // Assert
         Assert.True(result.IsSuccess);
 
-        // Kiểm tra sắp xếp Criterion Id (3, 7, 9)
+        // Kiểm tra sắp xếp Criterion Id (3, 7, 9, 12)
         var criterionIds = result.Value.CandidateCriteria.Select(c => c.Id).ToList();
-        Assert.Equal(new List<long> { 3, 7, 9 }, criterionIds);
+        Assert.Equal(new List<long> { 3, 7, 9, 12 }, criterionIds);
+        Assert.Equal(["SYSTEM", "AI", "AI", "RECRUITER"], result.Value.CandidateCriteria.Select(c => c.EvaluatedBy));
     }
 
     [Fact]

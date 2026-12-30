@@ -3,10 +3,12 @@ using System.Text.RegularExpressions;
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Results;
+using CampusJob.Application.Features.CandidateEvaluations.Privacy;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.CandidateEvaluations.Services.Scoring;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
+using Microsoft.Extensions.Logging;
 
 namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAiScreeningTasks
 {
@@ -30,6 +32,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
         private readonly IUnitOfWork _unitOfWork;
         private readonly ICandidateCriterionScorer _criterionScorer;
         private readonly ICandidateScoringSettingsRepository _scoringSettingsRepository;
+        private readonly ILogger<ProcessAiScreeningTasksHandler>? _logger;
 
         public ProcessAiScreeningTasksHandler(
             IApplicationRepository applicationRepository,
@@ -37,8 +40,10 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
             ICandidateEvaluationClient evaluationClient,
             IUnitOfWork unitOfWork,
             ICandidateCriterionScorer criterionScorer,
-            ICandidateScoringSettingsRepository scoringSettingsRepository)
+            ICandidateScoringSettingsRepository scoringSettingsRepository,
+            ILogger<ProcessAiScreeningTasksHandler>? logger = null)
         {
+            _logger = logger;
             _applicationRepository = applicationRepository;
             _inputBuilder = inputBuilder;
             _evaluationClient = evaluationClient;
@@ -96,6 +101,16 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                     continue;
                 }
 
+                // The claim query already skips these; never read a profile without consent.
+                if (app.AiConsentAtUtc is null)
+                {
+                    taskEntity.Status = AiScreeningTaskStatus.Pending;
+                    taskEntity.LockedUntil = null;
+                    taskEntity.UpdatedAtUtc = stepNowUtc;
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    continue;
+                }
+
                 try
                 {
                     var (evaluatedAtUtc, finalEntities) = await EvaluateCriteriaAsync(app, app.Job, cancellationToken);
@@ -124,6 +139,12 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 {
                     throw;
                 }
+                catch (CandidateManualReviewException ex)
+                {
+                    MarkTaskForManualReview(taskEntity, ex.Reason, DateTime.UtcNow);
+                    await _unitOfWork.SaveChangesAsync(cancellationToken);
+                    completedCount++;
+                }
                 catch (Exception ex)
                 {
                     // B5: Xu ly Retry 1-5-15 phut (toi da 3 lan) & Lam sach PII trong LastError
@@ -150,6 +171,18 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
             task.NextRetryAtUtc = null;
             task.LastError = null;
             task.UpdatedAtUtc = nowUtc;
+        }
+
+        private void MarkTaskForManualReview(AiScreeningTask task, string reason, DateTime nowUtc)
+        {
+            task.Status = AiScreeningTaskStatus.ManualReview;
+            task.CompletedAtUtc = nowUtc;
+            task.LockedUntil = null;
+            task.NextRetryAtUtc = null;
+            task.LastError = reason;
+            task.UpdatedAtUtc = nowUtc;
+            _logger?.LogWarning("AI screening for application {ApplicationId} needs a manual review: {Reason}.",
+                task.ApplicationId, reason);
         }
 
         public static void ApplyRetryOrTerminalFailure(AiScreeningTask task, Exception exception, DateTime nowUtc)
@@ -212,6 +245,7 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
 
             if (app is null ||
                 app.Job is null ||
+                app.AiConsentAtUtc is null ||
                 IsObsoleteApplicationStatus(app.Status) ||
                 app.Job.JobCandidateCriteria.Count == 0)
             {
@@ -279,6 +313,12 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                     throw;
                 }
             }
+            catch (CandidateManualReviewException ex)
+            {
+                MarkTaskForManualReview(taskEntity, ex.Reason, DateTime.UtcNow);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+                return Result<bool>.Success(false);
+            }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 ApplyRetryOrTerminalFailure(taskEntity, ex, DateTime.UtcNow);
@@ -313,63 +353,88 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
                 }
             }
 
-            CandidateEvaluationInput input;
-            try
+            // Only criteria that need no personal data go to the AI; with none, nothing is read or sent.
+            var plans = job.JobCandidateCriteria.ToDictionary(criterion => criterion.Id, PersonalCriterionClassifier.Classify);
+            var aiCriteria = criteria.Where(criterion => plans[criterion.Id].Evaluator == CriterionEvaluator.Ai).ToArray();
+            var hasEvidence = false;
+            var generalCriterionPassThreshold = CandidateScoringSettings.DefaultGeneralCriterionPassThreshold;
+            IReadOnlyList<CandidateCriterionEvaluation> evaluations = Array.Empty<CandidateCriterionEvaluation>();
+
+            if (aiCriteria.Length > 0)
             {
-                input = await _inputBuilder.BuildAsync(
-                    job.Title,
-                    job.Description,
-                    criteria,
-                    application.JobSeekerId,
-                    application.CvSnapshotUrl,
-                    application.CoverLetter,
-                    portfolioMedia,
-                    cancellationToken,
-                    application,
-                    reputationStats);
-            }
-            catch (InvalidDataException)
-            {
-                input = BuildTextOnlyFallbackInput(
-                    job.Title, job.Description, criteria, application.CoverLetter, portfolioMedia, application, reputationStats);
+                CandidateEvaluationInput input;
+                try
+                {
+                    input = await _inputBuilder.BuildAsync(
+                        job.Title,
+                        job.Description,
+                        aiCriteria,
+                        application.JobSeekerId,
+                        application.CvSnapshotUrl,
+                        application.CoverLetter,
+                        portfolioMedia,
+                        cancellationToken,
+                        application,
+                        reputationStats);
+                    if (input.TextSources.Count > 0)
+                        EnsureNoPersonalData(application, input);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    // Text that cannot be masked in time is never sent, and trying again gives the same result.
+                    throw new CandidateManualReviewException(CandidateManualReviewException.CvUnreadable);
+                }
+
+                if (teachingSchedule is not null)
+                    input = input with { RequiredTeachingSchedule = teachingSchedule };
+
+                hasEvidence = input.TextSources.Count > 0;
+                if (hasEvidence)
+                {
+                    generalCriterionPassThreshold = (await _scoringSettingsRepository.GetAsync(cancellationToken))
+                        .GeneralCriterionPassThreshold;
+                    evaluations = await _evaluationClient.EvaluateAsync(input, cancellationToken)
+                        ?? Array.Empty<CandidateCriterionEvaluation>();
+                }
             }
 
-            if (teachingSchedule is not null)
-                input = input with { RequiredTeachingSchedule = teachingSchedule };
-
-            var hasEvidence = input.Documents.Count > 0 || input.TextSources.Count > 0;
-            var generalCriterionPassThreshold = hasEvidence
-                ? (await _scoringSettingsRepository.GetAsync(cancellationToken)).GeneralCriterionPassThreshold
-                : CandidateScoringSettings.DefaultGeneralCriterionPassThreshold;
-            var evaluations = hasEvidence
-                ? await _evaluationClient.EvaluateAsync(input, cancellationToken)
-                : Array.Empty<CandidateCriterionEvaluation>();
-            var byCriterion = (evaluations ?? Array.Empty<CandidateCriterionEvaluation>())
+            var byCriterion = evaluations
                 .GroupBy(evaluation => evaluation.CriterionId)
                 .ToDictionary(group => group.Key, group => group.Last());
+            var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
 
             var evaluatedAtUtc = DateTime.UtcNow;
             var results = new List<ApplicationCriteriaResult>(criteria.Count);
             foreach (var criterion in criteria)
             {
-                var evaluation = byCriterion.GetValueOrDefault(criterion.Id);
-                if (evaluation is null || !Enum.IsDefined(evaluation.MatchStatus))
+                var plan = plans[criterion.Id];
+                CandidateCriterionEvaluation? evaluation;
+                if (plan.Evaluator != CriterionEvaluator.Ai)
                 {
-                    evaluation = new CandidateCriterionEvaluation(criterion.Id, CriteriaMatchStatus.Unknown,
-                        hasEvidence
-                            ? "Chưa đủ thông tin minh chứng trong hồ sơ để kết luận tiêu chí này."
-                            : "Ứng viên chưa đính kèm CV, lời nhắn ứng tuyển hoặc minh chứng hồ sơ để đánh giá tiêu chí này.",
-                        0m);
+                    evaluation = PersonalCriterionEvaluator.Evaluate(criterion.Id, plan,
+                        application.JobSeeker?.User?.DateOfBirth, application.JobSeeker?.Address, reputationStats, today);
                 }
                 else
                 {
-                    evaluation = _criterionScorer.Score(
-                        criterion, evaluation, teachingSchedule, generalCriterionPassThreshold);
+                    evaluation = byCriterion.GetValueOrDefault(criterion.Id);
+                    if (evaluation is null || !Enum.IsDefined(evaluation.MatchStatus))
+                    {
+                        evaluation = new CandidateCriterionEvaluation(criterion.Id, CriteriaMatchStatus.Unknown,
+                            hasEvidence
+                                ? "Chưa đủ thông tin minh chứng trong hồ sơ để kết luận tiêu chí này."
+                                : "Ứng viên chưa đính kèm CV, lời nhắn ứng tuyển hoặc minh chứng hồ sơ để đánh giá tiêu chí này.",
+                            0m);
+                    }
+                    else
+                    {
+                        evaluation = _criterionScorer.Score(
+                            criterion, evaluation, teachingSchedule, generalCriterionPassThreshold);
+                    }
                 }
 
                 var reason = string.IsNullOrWhiteSpace(evaluation.AiReason)
                     ? "Đã đánh giá bởi hệ thống AI."
-                    : evaluation.AiReason.Trim();
+                    : evaluation.AiReason.Replace(CandidateTextRedactor.CandidatePlaceholder, "Ứng viên").Trim();
                 results.Add(new ApplicationCriteriaResult
                 {
                     ApplicationId = application.Id,
@@ -384,44 +449,20 @@ namespace CampusJob.Application.Features.CandidateEvaluations.Commands.ProcessAi
             return (evaluatedAtUtc, results);
         }
 
-        private static CandidateEvaluationInput BuildTextOnlyFallbackInput(
-            string jobTitle,
-            string jobDescription,
-            IReadOnlyList<CandidateCriterionInput> criteria,
-            string? coverLetter,
-            IReadOnlyList<JobSeekerPortfolioMedia> portfolioMedia,
-            Domain.Entities.Application? application = null,
-            (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null)
+        private void EnsureNoPersonalData(Domain.Entities.Application application, CandidateEvaluationInput input)
         {
-            var textSources = new List<CandidateTextSource>();
-            textSources.AddRange(CandidateEvaluationInputBuilder.BuildProfileTextSources(application, reputationStats));
-
-            if (!string.IsNullOrWhiteSpace(coverLetter))
+            var leaks = AiPayloadPrivacyGuard.FindLeaks(input, CandidateIdentity.From(application.JobSeeker));
+            if (leaks.Count > 0)
             {
-                textSources.Add(new CandidateTextSource("cover-letter", coverLetter.Trim()));
+                _logger?.LogError("AI screening payload for application {ApplicationId} still held personal data ({Kinds}).",
+                    application.Id, string.Join(",", leaks));
+                throw new CandidateManualReviewException(CandidateManualReviewException.PersonalDataDetected);
             }
 
-            foreach (var media in portfolioMedia.OrderBy(m => m.DisplayOrder).ThenBy(m => m.Id))
-            {
-                if (!string.IsNullOrWhiteSpace(media.Caption))
-                {
-                    textSources.Add(new CandidateTextSource($"portfolio:{media.Id}:caption", media.Caption.Trim()));
-                }
-                else if (media.MediaType == PortfolioMediaType.Link &&
-                         !string.IsNullOrWhiteSpace(media.MediaUrl))
-                {
-                    textSources.Add(new CandidateTextSource(
-                        $"portfolio:{media.Id}:link",
-                        $"Liên kết dự án Portfolio: {media.MediaUrl.Trim()}"));
-                }
-            }
-
-            return new CandidateEvaluationInput(
-                JobTitle: jobTitle,
-                JobDescription: jobDescription,
-                Criteria: criteria,
-                TextSources: textSources,
-                Documents: Array.Empty<CandidateDocument>());
+            _logger?.LogInformation(
+                "AI screening payload for application {ApplicationId}: {Sources} text sources, {Characters} characters, removed {Removed}.",
+                application.Id, input.TextSources.Count, input.TextSources.Sum(source => source.Text.Length),
+                input.RedactionCounts is null ? "-" : string.Join(",", input.RedactionCounts.Select(pair => $"{pair.Key}={pair.Value}")));
         }
     }
 }

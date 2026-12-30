@@ -147,6 +147,12 @@ function formatAiTaskStatus(status: unknown): [string, string] {
   if (status === 3 || status === "3" || upper === "FAILED") {
     return ["AI gián đoạn", "bg-pink text-[#b4235a]"]
   }
+  if (status === 4 || status === "4" || upper === "MANUAL_REVIEW") {
+    return ["Cần xem thủ công", "bg-butter text-[#8a6a00]"]
+  }
+  if (upper === "NOT_CONSENTED") {
+    return ["Ứng viên không dùng AI", "bg-mist text-ink-soft"]
+  }
   return ["Không yêu cầu AI", "bg-mist text-ink-soft"]
 }
 
@@ -217,7 +223,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
         const aiUpper = String(updated.aiScreeningStatus ?? "").trim().toUpperCase()
         if (aiUpper === "COMPLETED" || aiUpper === "2") {
           setActionSuccess(
-            "AI đã phân tích lại toàn bộ hồ sơ ứng viên (Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm, Uy tín, CV & Portfolio)."
+            "AI đã phân tích lại hồ sơ, sau khi đã che thông tin cá nhân của ứng viên."
           )
         } else if (isAiInProgressStatus(aiUpper)) {
           setActionSuccess(
@@ -594,7 +600,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
   const isShiftFull = shiftVacancies > 0 && shiftAvailable <= 0
   const shiftFillPct = shiftVacancies > 0 ? Math.min(100, Math.round((shiftConfirmed / shiftVacancies) * 100)) : 0
 
-  const matchedCount = (detail.criteriaEvaluations || []).filter(
+  // Tiêu chí nhà tuyển dụng tự xem không được đếm vào đạt / không đạt.
+  const scoredEvaluations = (detail.criteriaEvaluations || []).filter((cr) => cr.evaluatedBy !== "RECRUITER")
+  const matchedCount = scoredEvaluations.filter(
     (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "MATCH"
   ).length
   const totalCriteria = detail.criteriaEvaluations?.length || 0
@@ -612,6 +620,17 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     NEEDS_VERIFICATION: "Cần xác minh tiêu chí bắt buộc",
     REQUIRED_CRITERIA_NOT_MET: "Chưa đạt tiêu chí bắt buộc",
   }[screeningRecommendation] : null
+
+  const aiStatusText = String(detail.aiScreeningStatus ?? "").toUpperCase()
+  const aiNotice = aiStatusText === "NOT_CONSENTED"
+    ? "Ứng viên không dùng AI — Hãy xem hồ sơ trực tiếp."
+    : aiStatusText !== "MANUAL_REVIEW"
+    ? null
+    : detail.aiManualReviewReason === "PERSONAL_DATA_DETECTED"
+    ? "Cần xem thủ công — Hồ sơ còn thông tin cá nhân chưa che được nên không gửi cho AI. Hãy xem hồ sơ trực tiếp."
+    : detail.aiManualReviewReason === "CV_UNAVAILABLE"
+    ? "Cần xem thủ công — Không mở được CV đã nộp. Hãy xem hồ sơ trực tiếp."
+    : "Cần xem thủ công — AI không đọc được CV này. Hãy mở CV để xem."
 
   const birthYearAndAge = (() => {
     if (!detail.dateOfBirth) return null
@@ -691,9 +710,9 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
     }
     parts.push(`Hồ sơ nộp kèm: ${attachmentBits.join(", ")}.`)
 
-    if (totalCriteria > 0) {
+    if (scoredEvaluations.some((cr) => (cr.matchStatus ?? cr.status) != null)) {
       parts.push(
-        `Kết luận đối chiếu toàn bộ hồ sơ: Đạt ${matchedCount}/${totalCriteria} tiêu chí tuyển dụng.`
+        `Kết luận đối chiếu: Đạt ${matchedCount}/${scoredEvaluations.length} tiêu chí được chấm.`
       )
     }
     return parts.join(" ")
@@ -1034,7 +1053,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                 {totalCriteria > 0 ? (
                   <>
                     <Pill t={aiStatusBadge} />
-                    <button
+                    {detail.hasAiConsent !== false && <button
                       type="button"
                       disabled={reEvaluatingAi}
                       onClick={() => void handleReEvaluateAi(false)}
@@ -1043,7 +1062,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                     >
                       <span>{reEvaluatingAi ? "⏳" : "✨"}</span>
                       <span>{reEvaluatingAi ? "Đang phân tích..." : "Phân tích lại"}</span>
-                    </button>
+                    </button>}
                   </>
                 ) : (
                   <span className="rounded-full bg-indigo-50 border border-indigo-200 px-3 py-1 text-xs font-bold text-indigo-700">
@@ -1053,12 +1072,19 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               </div>
             }
           >
+            {aiNotice && (
+              <p role="status" className="mb-3 rounded-2xl border border-butter bg-butter/40 px-3.5 py-2.5 text-xs font-semibold text-navy">
+                {aiNotice}
+              </p>
+            )}
             {detail.criteriaEvaluations && detail.criteriaEvaluations.length > 0 ? (
               (() => {
-                const noMatchCount = detail.criteriaEvaluations.filter(
+                const evaluatedCount = scoredEvaluations.filter((cr) => (cr.matchStatus ?? cr.status) != null).length
+                if (evaluatedCount === 0) return null
+                const noMatchCount = scoredEvaluations.filter(
                   (cr) => normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status) === "NO_MATCH"
                 ).length
-                const unknownCount = Math.max(0, totalCriteria - matchedCount - noMatchCount)
+                const unknownCount = Math.max(0, evaluatedCount - matchedCount - noMatchCount)
                 return (
                   <div className="mb-4 rounded-2xl border border-brand/20 bg-gradient-to-br from-sky/35 via-white to-indigo-50/40 p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1167,14 +1193,23 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
               <div className="space-y-3">
                 {detail.criteriaEvaluations.map((cr) => {
                   const normMatch = normalizeCriterionMatchStatus(cr.matchStatus ?? cr.status)
+                  const byRecruiter = cr.evaluatedBy === "RECRUITER"
+                  const bySystem = cr.evaluatedBy === "SYSTEM"
+                  const notEvaluated = (cr.matchStatus ?? cr.status) == null
                   const matchBadge =
-                    normMatch === "MATCH"
+                    byRecruiter
+                      ? ["Bạn tự xem", "bg-sky text-brand"]
+                      : notEvaluated
+                      ? ["Chưa chấm", "bg-mist text-ink-soft"]
+                      : normMatch === "MATCH"
                       ? ["✓ Đạt", "bg-mint text-[#12793a]"]
                       : normMatch === "NO_MATCH"
                       ? ["✕ Không đạt", "bg-pink text-[#b4235a]"]
                       : ["? Chưa rõ", "bg-butter text-[#8a6a00]"]
                   const borderAccent =
-                    normMatch === "MATCH"
+                    byRecruiter || notEvaluated
+                      ? "border-l-slate-300"
+                      : normMatch === "MATCH"
                       ? "border-l-emerald-500"
                       : normMatch === "NO_MATCH"
                       ? "border-l-rose-500"
@@ -1201,12 +1236,23 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
                             {cr.isRequired ? "Bắt buộc" : "Ưu tiên"}
                           </span>
                         </div>
-                        <span className={`rounded-full px-3 py-1 text-xs font-bold ${matchBadge[1]}`}>
-                          {matchBadge[0]}
-                        </span>
+                        <div className="flex flex-wrap items-center gap-2">
+                          {bySystem && (
+                            <span className="rounded-md border border-rule bg-snow px-2 py-0.5 text-[11px] font-semibold text-ink-soft">
+                              Hệ thống xét
+                            </span>
+                          )}
+                          <span className={`rounded-full px-3 py-1 text-xs font-bold ${matchBadge[1]}`}>
+                            {matchBadge[0]}
+                          </span>
+                        </div>
                       </div>
 
-                      {(cr.weightPercentage != null || (matchPercentage != null && cr.matchPercentage != null)) && (
+                      {byRecruiter && (
+                        <p className="text-xs text-ink-soft">Không tính vào điểm phù hợp</p>
+                      )}
+
+                      {!byRecruiter && (cr.weightPercentage != null || (matchPercentage != null && cr.matchPercentage != null)) && (
                         <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs text-ink-soft">
                           {matchPercentage != null && cr.matchPercentage != null && (
                             <span>Điểm tiêu chí {formatAiMatchPercentage(cr.matchPercentage)}</span>
@@ -1225,7 +1271,7 @@ export default function RCandidateDetail({ jobId, applicationId }: CandidateDeta
 
                       {reasonText && (
                         <div className="rounded-xl bg-snow p-3 text-xs leading-relaxed text-ink">
-                          <b className="text-navy">Nhận xét AI:</b> {reasonText}
+                          <b className="text-navy">{byRecruiter ? "Ghi chú:" : bySystem ? "Hệ thống:" : "Nhận xét AI:"}</b> {reasonText}
                         </div>
                       )}
                     </div>

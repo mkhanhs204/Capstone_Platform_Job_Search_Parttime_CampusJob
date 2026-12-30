@@ -18,9 +18,9 @@ public partial class ApplicationMySqlConcurrencyTests
         var a = await database.SeedAsync();
         long first, second;
         await using (var seed = database.Context())
-            first = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AttachCurrentCv: true))).Value;
+            first = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true))).Value;
         await using (var seed = database.Context())
-            second = (await Apply(seed, a).HandleAsync(new(a.AdjacentShift, AttachCurrentCv: true))).Value;
+            second = (await Apply(seed, a).HandleAsync(new(a.AdjacentShift, AttachCurrentCv: true, AiScreeningConsent: true))).Value;
         await using (var seed = database.Context())
             await MakeOfferAsync(seed, second);
 

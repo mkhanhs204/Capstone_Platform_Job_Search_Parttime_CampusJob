@@ -73,7 +73,8 @@ public interface IApplicationRepository
         IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus,
         int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId,
         IReadOnlyCollection<long>? requiredCriterionIds, RecruiterCandidateSort sort,
-        CandidateScoringSettings? scoringSettings, IReadOnlyCollection<long> generalCriterionIds) =>
+        CandidateScoringSettings? scoringSettings, IReadOnlyCollection<long> generalCriterionIds,
+        IReadOnlyCollection<long>? unscoredCriterionIds = null) =>
         GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
             aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds, sort, scoringSettings);
     Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds,CancellationToken cancellationToken = default);

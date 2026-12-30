@@ -214,6 +214,7 @@ public static class DependencyInjection
             provider.GetRequiredService<IOptions<CloudinaryCvStorageOptions>>(), provider.GetRequiredService<IClock>(),
             provider.GetRequiredService<IHttpClientFactory>().CreateClient("ProtectedCv"),
             provider.GetRequiredService<ILogger<CloudinaryProtectedDocumentStorage>>()));
+        services.AddSingleton<IPdfTextExtractor, CampusJob.Infrastructure.Integrations.Documents.PdfPigTextExtractor>();
         services.AddHttpClient<ICandidateDocumentReader, CloudinaryCandidateDocumentReader>(client =>
         {
             client.Timeout = TimeSpan.FromSeconds(35);

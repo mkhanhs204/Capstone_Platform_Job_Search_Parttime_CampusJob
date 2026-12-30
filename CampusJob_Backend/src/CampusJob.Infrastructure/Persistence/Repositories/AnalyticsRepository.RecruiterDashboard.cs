@@ -100,10 +100,12 @@ public sealed partial class AnalyticsRepository
                 Title = item.Candidate.JobTitle,
                 JobCandidateCriteria = item.Criteria
             }).ToHashSet();
+            var scoredIds = CandidateMatchPercentage.Scored(item.Criteria).Select(criterion => criterion.Id).ToHashSet();
             return item.Candidate with
             {
+                TotalCriteriaCount = scoredIds.Count,
                 AppliedAtUtc = DateTime.SpecifyKind(item.Candidate.AppliedAtUtc, DateTimeKind.Utc),
-                MatchedCriteriaCount = item.Results.Count(result =>
+                MatchedCriteriaCount = item.Results.Count(result => scoredIds.Contains(result.CriterionId) &&
                     CandidateScoringRules.GetCriterionMatchStatus(result, generalIds.Contains(result.CriterionId), generalThreshold)
                     == CriteriaMatchStatus.Match)
             };

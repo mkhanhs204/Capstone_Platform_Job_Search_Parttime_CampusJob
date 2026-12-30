@@ -343,6 +343,7 @@ class ApplicationProvider extends ChangeNotifier {
     int? jobRecurringShiftId,
     String? coverLetter,
     bool attachCurrentCv = true,
+    bool aiScreeningConsent = false,
   }) async {
     final epoch = _sessionEpoch;
     _isSubmitting = true;
@@ -360,6 +361,8 @@ class ApplicationProvider extends ChangeNotifier {
               ? null
               : coverLetter?.trim(),
           'attachCurrentCv': attachCurrentCv,
+          // Chỉ gửi khi sinh viên đã đồng ý; vắng trường này máy chủ hiểu là không đồng ý.
+          if (aiScreeningConsent) 'aiScreeningConsent': true,
         },
       );
 

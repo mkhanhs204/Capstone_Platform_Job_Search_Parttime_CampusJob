@@ -18,6 +18,8 @@ SET @OLD_UNIQUE_CHECKS = @@UNIQUE_CHECKS, UNIQUE_CHECKS = 0;
 --    Dùng DELETE FROM theo đúng thứ tự bảng con -> bảng cha + reset AUTO_INCREMENT = 1
 --    để chạy lại nhiều lần trên MySQL CLI / Workbench / DBeaver không bao giờ lỗi FK (1701) hay trùng khóa chính (1062).
 -- ============================================================================
+-- Dừng tại đây nếu chưa chạy migration 20261230111243_AddAiScreeningConsent (lúc này chưa xóa gì).
+SELECT `ai_consent_at` FROM `applications` LIMIT 0;
 -- Cặp ca 1 - ca 2: xóa đầu tiên. Nếu báo thiếu bảng thì chạy migration 20261227030435_AddShiftPairs trước (lúc này chưa xóa gì).
 DELETE FROM `shift_pairs`;
 DELETE FROM `work_experience_evidence_cleanup`;
@@ -11460,6 +11462,10 @@ INSERT INTO `ai_screening_tasks` (`id`, `application_id`, `status`, `retry_count
   (110, 68, 'COMPLETED', 0, NULL, 'ai-worker-seed', NULL, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), UTC_TIMESTAMP()),
   (111, 111, 'COMPLETED', 0, NULL, 'ai-worker-seed', NULL, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), UTC_TIMESTAMP()),
   (112, 112, 'COMPLETED', 0, NULL, 'ai-worker-seed', NULL, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), UTC_TIMESTAMP());
+
+-- Dữ liệu mẫu là giả: coi các đơn đã có việc chấm là đã đồng ý dùng AI.
+UPDATE `applications` SET `ai_consent_at` = `applied_at`, `ai_consent_version` = '2026-12', `updated_at` = `updated_at`
+WHERE `id` IN (SELECT `application_id` FROM `ai_screening_tasks`);
 
 INSERT INTO `application_criteria_results` (`id`, `application_id`, `criterion_id`, `match_status`, `match_percentage`, `ai_reason`, `evaluated_at`) VALUES
   (1, 1, 1, 'MATCH', 88.00, 'Hồ sơ và thư giới thiệu nêu rõ 1 năm kinh nghiệm pha chế cà phê máy tại Hòa Lạc, đáp ứng tốt tiêu chí ''Kinh nghiệm F&B / Pha chế''.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY)),

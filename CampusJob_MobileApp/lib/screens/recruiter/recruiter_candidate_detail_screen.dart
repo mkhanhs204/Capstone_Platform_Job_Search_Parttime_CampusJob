@@ -194,6 +194,20 @@ class _RecruiterCandidateDetailScreenState
         fg: const Color(0xFFB4235A),
       );
     }
+    if (upper == 'MANUAL_REVIEW' || upper == '4') {
+      return (
+        label: 'Cần xem thủ công',
+        bg: const Color(0xFFFFF3C4),
+        fg: const Color(0xFF8A6A00),
+      );
+    }
+    if (upper == 'NOT_CONSENTED') {
+      return (
+        label: 'Ứng viên không dùng AI',
+        bg: const Color(0xFFF1F5F9),
+        fg: const Color(0xFF475569),
+      );
+    }
     return (
       label: 'Không yêu cầu AI',
       bg: const Color(0xFFF1F5F9),
@@ -926,7 +940,10 @@ class _RecruiterCandidateDetailScreenState
         (rec.selectedCandidate?.aiScreeningStatus ?? '').trim().toUpperCase();
     _syncAiPolling(status);
     if (status == 'COMPLETED' || status == '2') {
-      _showResultSnack(true, 'AI đã chấm lại toàn bộ tiêu chí ứng viên!');
+      _showResultSnack(
+        true,
+        'AI đã phân tích lại hồ sơ, sau khi đã che thông tin cá nhân của ứng viên.',
+      );
     } else if (_isAiInProgress(status)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -2436,11 +2453,23 @@ class _RecruiterCandidateDetailScreenState
     final aiStyle = _aiStatusStyle(c.aiScreeningStatus);
     final aiInProgress = _isAiInProgress(c.aiScreeningStatus);
     final total = c.criteriaEvaluations.length;
-    final matched =
-        c.criteriaEvaluations.where((e) => e.matchStatus == 'MATCH').length;
-    final noMatch =
-        c.criteriaEvaluations.where((e) => e.matchStatus == 'NO_MATCH').length;
-    final unknown = (total - matched - noMatch).clamp(0, total);
+    // Tiêu chí nhà tuyển dụng tự xem không được đếm vào đạt / không đạt.
+    final scored =
+        c.criteriaEvaluations.where((e) => !e.isForRecruiter).toList();
+    final matched = scored.where((e) => e.matchStatus == 'MATCH').length;
+    final noMatch = scored.where((e) => e.matchStatus == 'NO_MATCH').length;
+    final evaluated = scored.where((e) => e.isEvaluated).length;
+    final unknown = (evaluated - matched - noMatch).clamp(0, scored.length);
+    final upperStatus = c.aiScreeningStatus.trim().toUpperCase();
+    final aiNotice = upperStatus == 'NOT_CONSENTED'
+        ? 'Ứng viên không dùng AI — Hãy xem hồ sơ trực tiếp.'
+        : upperStatus != 'MANUAL_REVIEW'
+            ? null
+            : c.aiManualReviewReason == 'PERSONAL_DATA_DETECTED'
+                ? 'Cần xem thủ công — Hồ sơ còn thông tin cá nhân chưa che được nên không gửi cho AI. Hãy xem hồ sơ trực tiếp.'
+                : c.aiManualReviewReason == 'CV_UNAVAILABLE'
+                    ? 'Cần xem thủ công — Không mở được CV đã nộp. Hãy xem hồ sơ trực tiếp.'
+                    : 'Cần xem thủ công — AI không đọc được CV này. Hãy mở CV để xem.';
     final requiredCriteriaLabel =
         requiredCriteriaResultLabel(c.aiScreeningRecommendation);
     final notSuitable = c.aiScreeningRecommendation == aiRequiredCriteriaNotMet;
@@ -2471,7 +2500,7 @@ class _RecruiterCandidateDetailScreenState
                           ),
                         ),
                       ),
-                      if (total > 0)
+                      if (total > 0 && c.hasAiConsent)
                         TextButton.icon(
                           onPressed:
                               rec.isSubmitting ? null : _handleReEvaluateAi,
@@ -2516,8 +2545,20 @@ class _RecruiterCandidateDetailScreenState
                       ],
                     ),
                   ),
+                  if (aiNotice != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      aiNotice,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.navy,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
-                  if (hasAiEvaluation) ...[
+                  if (evaluated > 0 || percentage != null) ...[
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
@@ -2537,7 +2578,7 @@ class _RecruiterCandidateDetailScreenState
                                   spacing: 6,
                                   runSpacing: 6,
                                   children: [
-                                    if (total > 0)
+                                    if (evaluated > 0)
                                       _miniBadge(
                                         '✓ $matched Đạt',
                                         const Color(0xFFDCFCE7),
@@ -2603,24 +2644,37 @@ class _RecruiterCandidateDetailScreenState
                   if (total > 0) ...[
                     // Danh sách tiêu chí với viền trái màu theo kết quả
                     ...c.criteriaEvaluations.map((ev) {
-                      final isMatch = ev.matchStatus == 'MATCH';
-                      final isNoMatch = ev.matchStatus == 'NO_MATCH';
-                      final accent = isMatch
+                      final isMatch =
+                          !ev.isForRecruiter && ev.matchStatus == 'MATCH';
+                      final isNoMatch =
+                          !ev.isForRecruiter && ev.matchStatus == 'NO_MATCH';
+                      final notScored = ev.isForRecruiter || !ev.isEvaluated;
+                      final accent = notScored
+                          ? const Color(0xFFCBD5E1)
+                          : isMatch
                           ? const Color(0xFF10B981)
                           : isNoMatch
                               ? const Color(0xFFF43F5E)
                               : const Color(0xFFF59E0B);
-                      final badgeBg = isMatch
+                      final badgeBg = notScored
+                          ? const Color(0xFFF1F5F9)
+                          : isMatch
                           ? const Color(0xFFDCFCE7)
                           : isNoMatch
                               ? const Color(0xFFFCE7F3)
                               : const Color(0xFFFFF3C4);
-                      final badgeFg = isMatch
+                      final badgeFg = notScored
+                          ? const Color(0xFF475569)
+                          : isMatch
                           ? const Color(0xFF12793A)
                           : isNoMatch
                               ? const Color(0xFFB4235A)
                               : const Color(0xFF8A6A00);
-                      final badgeLabel = isMatch
+                      final badgeLabel = ev.isForRecruiter
+                          ? 'Bạn tự xem'
+                          : !ev.isEvaluated
+                              ? 'Chưa chấm'
+                              : isMatch
                           ? '✓ Đạt'
                           : isNoMatch
                               ? '✕ Không đạt'
@@ -2673,6 +2727,12 @@ class _RecruiterCandidateDetailScreenState
                                               ? const Color(0xFFB4235A)
                                               : AppColors.textSecondary,
                                         ),
+                                        if (ev.isBySystem)
+                                          _miniBadge(
+                                            'Hệ thống xét',
+                                            AppColors.snow,
+                                            AppColors.textSecondary,
+                                          ),
                                       ],
                                     ),
                                   ),
@@ -2680,6 +2740,16 @@ class _RecruiterCandidateDetailScreenState
                                   _miniBadge(badgeLabel, badgeBg, badgeFg),
                                 ],
                               ),
+                              if (ev.isForRecruiter) ...[
+                                const SizedBox(height: 6),
+                                const Text(
+                                  'Không tính vào điểm phù hợp',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: AppColors.textSecondary,
+                                  ),
+                                ),
+                              ],
                               if (ev.criterionValue != null &&
                                   ev.criterionValue!.trim().isNotEmpty) ...[
                                 const SizedBox(height: 6),
@@ -2720,9 +2790,13 @@ class _RecruiterCandidateDetailScreenState
                                         color: AppColors.navy,
                                       ),
                                       children: [
-                                        const TextSpan(
-                                          text: 'Nhận xét AI: ',
-                                          style: TextStyle(
+                                        TextSpan(
+                                          text: ev.isForRecruiter
+                                              ? 'Ghi chú: '
+                                              : ev.isBySystem
+                                                  ? 'Hệ thống: '
+                                                  : 'Nhận xét AI: ',
+                                          style: const TextStyle(
                                               fontWeight: FontWeight.w700),
                                         ),
                                         TextSpan(text: ev.aiReason!.trim()),

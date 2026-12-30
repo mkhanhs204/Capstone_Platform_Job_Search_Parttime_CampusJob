@@ -37,7 +37,7 @@ public partial class ApplicationMySqlConcurrencyTests
             await seed.SaveChangesAsync();
         }
         long id;
-        await using(var context=database.Context()) id=(await Apply(context,a).HandleAsync(new(type==JobType.SpecificShift?a.FirstShift:null,"Cover",true,a.JobId,recurringId))).Value;
+        await using(var context=database.Context()) id=(await Apply(context,a).HandleAsync(new(type==JobType.SpecificShift?a.FirstShift:null,"Cover",true,a.JobId,recurringId, AiScreeningConsent: true))).Value;
         await using(var context=database.Context())
         {
             if(flow=="withdraw") await Withdraw(context,a).HandleAsync(new(id));
@@ -80,7 +80,7 @@ public partial class ApplicationMySqlConcurrencyTests
         long id;
         await using (var submitting = database.Context())
             id = (await Apply(submitting,a).HandleAsync(new(type == JobType.SpecificShift ? a.FirstShift : null,
-                "Cover", true, a.JobId, recurringId))).Value;
+                "Cover", true, a.JobId, recurringId, AiScreeningConsent: true))).Value;
         await using (var sending = database.Context())
             await SeedSeekerOfferAsync(sending, id);
         await using (var responding = database.Context())
@@ -169,7 +169,7 @@ public partial class ApplicationMySqlConcurrencyTests
         long selectedId, recurringApplicationId, projectApplicationId;
         await using (var seed = database.Context())
         {
-            selectedId = (await Apply(seed, scenario).HandleAsync(new(scenario.FirstShift))).Value;
+            selectedId = (await Apply(seed, scenario).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true))).Value;
             var oldJob = (await seed.Jobs.FindAsync(scenario.JobId))!;
             var recurringJob = new Job
             {
@@ -252,7 +252,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var other = await database.SeedAsync();
         await using var context = database.Context();
         var error = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.AppException>(() =>
-            Apply(context, first).HandleAsync(new(first.FirstShift, JobId: other.JobId)));
+            Apply(context, first).HandleAsync(new(first.FirstShift, JobId: other.JobId, AiScreeningConsent: true)));
         Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationTargetInvalid, error.ErrorCode);
         Assert.Empty(await context.Applications.Where(a => a.JobSeekerId == first.Owner).ToArrayAsync());
     }
@@ -278,7 +278,7 @@ public partial class ApplicationMySqlConcurrencyTests
             await editor.SaveChangesAsync();
         }
         var error = await Assert.ThrowsAsync<CampusJob.Application.Common.Exceptions.AppException>(() =>
-            Apply(applying, source).HandleAsync(new(source.FirstShift)));
+            Apply(applying, source).HandleAsync(new(source.FirstShift, AiScreeningConsent: true)));
         Assert.Same(CampusJob.Application.Common.Exceptions.ErrorCode.ShiftVacanciesFull, error.ErrorCode);
         Assert.Empty(await applying.Applications.Where(a => a.JobSeekerId == source.Owner).ToArrayAsync());
     }
@@ -305,7 +305,7 @@ public partial class ApplicationMySqlConcurrencyTests
         long id;
         await using (var submitting = database.Context())
             id = (await Apply(submitting,a).HandleAsync(new(type == JobType.SpecificShift ? a.FirstShift : null,
-                "Cover", true, a.JobId, recurringId))).Value;
+                "Cover", true, a.JobId, recurringId, AiScreeningConsent: true))).Value;
         await using (var sending = database.Context())
             Assert.True((await SendOffer(sending,a).HandleAsync(new(a.JobId,id))).IsSuccess);
         await using (var responding = database.Context())

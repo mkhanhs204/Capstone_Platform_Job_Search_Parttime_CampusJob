@@ -25,7 +25,8 @@ public record JobCandidateCriterionDetailDto(
     long Id = 0,
     string CriterionName = "",
     string CriterionValue = "",
-    bool IsRequired = false
+    bool IsRequired = false,
+    string EvaluatedBy = "AI"
 );
 
 public record RecruiterJobDetailDto

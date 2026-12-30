@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <None Include="..\..\docs\database\schema.sql" Link="schema.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="Fixtures\ai-cv\*.pdf" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

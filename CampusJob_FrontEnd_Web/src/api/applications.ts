@@ -17,7 +17,7 @@ export type ApplicationStatus =
   | "COMPLETED"
   | "NO_SHOW"
 
-export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED"
+export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "MANUAL_REVIEW"
 
 export type CriteriaMatchStatus = "MATCH" | "NO_MATCH" | "UNKNOWN"
 
@@ -125,6 +125,8 @@ export interface ApplyForShiftPayload {
   jobTimeSlotId: number | null
   coverNote?: string | null
   attachCurrentCv?: boolean
+  /** Chỉ true khi sinh viên tự đánh dấu cho phép AI đánh giá hồ sơ. */
+  aiScreeningConsent?: boolean
 }
 
 export interface JobShiftOptionDto {
@@ -271,12 +273,14 @@ export function normalizeAiScreeningStatus(
   if (raw === 1) return "PROCESSING"
   if (raw === 2) return "COMPLETED"
   if (raw === 3) return "FAILED"
+  if (raw === 4) return "MANUAL_REVIEW"
 
   const norm = String(raw).trim().toUpperCase()
   if (norm === "PENDING" || norm === "0") return "PENDING"
   if (norm === "PROCESSING" || norm === "1") return "PROCESSING"
   if (norm === "COMPLETED" || norm === "2") return "COMPLETED"
   if (norm === "FAILED" || norm === "3") return "FAILED"
+  if (norm === "MANUAL_REVIEW" || norm === "MANUALREVIEW" || norm === "4") return "MANUAL_REVIEW"
   return null
 }
 
@@ -394,6 +398,7 @@ export const AI_SCREENING_STATUS_META: Record<
   PROCESSING: { label: "Đang đối chiếu tiêu chí", badgeClass: "bg-sky text-brand" },
   COMPLETED: { label: "Đã đối chiếu tiêu chí", badgeClass: "bg-mint text-[#12793a]" },
   FAILED: { label: "Duyệt hồ sơ thủ công", badgeClass: "bg-butter text-[#8a6a00]" },
+  MANUAL_REVIEW: { label: "Cần xem thủ công", badgeClass: "bg-butter text-[#8a6a00]" },
 }
 
 export const CRITERIA_MATCH_STATUS_META: Record<
@@ -848,6 +853,8 @@ export const applicationsApi = {
       jobId: payload.jobId, jobRecurringShiftId: payload.jobRecurringShiftId,
       coverNote: trimmedNote ? trimmedNote : null,
       attachCurrentCv: Boolean(payload.attachCurrentCv),
+      // Chỉ gửi khi sinh viên đã đồng ý; vắng trường này máy chủ hiểu là không đồng ý.
+      ...(payload.aiScreeningConsent === true ? { aiScreeningConsent: true } : {}),
     })
     if (typeof data === "number") return data
     if (typeof data === "string" && /^\d+$/.test(data.trim())) return Number(data.trim())

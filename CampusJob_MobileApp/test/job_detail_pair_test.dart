@@ -40,7 +40,10 @@ Map<String, dynamic> _shift(int id, String start, String end) => {
     };
 
 void main() {
-  Future<List<RequestOptions>> open(WidgetTester tester) async {
+  Future<List<RequestOptions>> open(
+    WidgetTester tester, {
+    List<Map<String, dynamic>> criteria = const [],
+  }) async {
     final posts = <RequestOptions>[];
     final dio = Dio();
     dio.interceptors.add(InterceptorsWrapper(onRequest: (options, handler) {
@@ -57,6 +60,7 @@ void main() {
           'jobType': 1,
           'remainingVacancies': 4,
           'recruiter': {'id': 'r', 'companyName': 'B'},
+          'candidateCriteria': criteria,
           'shifts': [
             _shift(3, '08:00:00', '10:00:00'),
             _shift(4, '17:00:00', '19:00:00'),
@@ -116,6 +120,54 @@ void main() {
     expect(posts.last.data['secondaryApplicationId'], 101);
     expect(find.textContaining('Đã ghép hai ca.'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  const criteria = [
+    {
+      'id': 1,
+      'criterionName': 'Giao tiếp',
+      'criterionValue': 'Tốt',
+      'isRequired': true,
+    }
+  ];
+
+  testWidgets('không đánh dấu đồng ý AI thì vẫn nộp được và không gửi đồng ý',
+      (tester) async {
+    final posts = await open(tester, criteria: criteria);
+    await send(tester);
+
+    final apply =
+        posts.firstWhere((p) => p.path == ApiEndpoints.applyForShift);
+    expect(apply.data.containsKey('aiScreeningConsent'), isFalse);
+  });
+
+  testWidgets('đánh dấu đồng ý AI thì đơn gửi kèm đồng ý', (tester) async {
+    final posts = await open(tester, criteria: criteria);
+    await tester.tap(find.text('Ứng tuyển ngay'));
+    await tester.pumpAndSettle();
+    final consent = find.byKey(const Key('ai_screening_consent'));
+    await tester.ensureVisible(consent);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(consent).value, isFalse);
+    await tester.tap(consent);
+    await tester.pumpAndSettle();
+    expect(tester.widget<CheckboxListTile>(consent).value, isTrue);
+    final button = find.text('Gửi đơn ứng tuyển');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+
+    final apply =
+        posts.firstWhere((p) => p.path == ApiEndpoints.applyForShift);
+    expect(apply.data['aiScreeningConsent'], isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('tin không có tiêu chí thì không hỏi đồng ý AI', (tester) async {
+    await open(tester);
+    await tester.tap(find.text('Ứng tuyển ngay'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ai_screening_consent')), findsNothing);
   });
 
   testWidgets('người dùng tự chọn ca khác thì nộp đúng ca đó và không ghép',

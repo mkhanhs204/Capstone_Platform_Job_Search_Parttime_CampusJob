@@ -552,6 +552,8 @@ CREATE TABLE applications (
     ) NOT NULL DEFAULT 'PENDING',  
     cover_letter TEXT NULL,  
     cv_snapshot_url VARCHAR(500) NULL,  
+    ai_consent_at DATETIME NULL COMMENT 'Seeker allowed AI screening; NULL means AI must not read the profile',  
+    ai_consent_version VARCHAR(20) NULL,  
     applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     offered_at DATETIME NULL,  
     offer_expires_at DATETIME NULL,  
@@ -635,7 +637,7 @@ CREATE TABLE saved_job (
 CREATE TABLE ai_screening_tasks (  
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
     application_id BIGINT NOT NULL,  
-    status ENUM('PENDING','PROCESSING','COMPLETED','FAILED') NOT NULL DEFAULT 'PENDING',  
+    status ENUM('PENDING','PROCESSING','COMPLETED','FAILED','MANUAL_REVIEW') NOT NULL DEFAULT 'PENDING',  
     retry_count INT NOT NULL DEFAULT 0,  
     next_retry_at DATETIME NULL,  
     worker_id VARCHAR(100) NULL,  

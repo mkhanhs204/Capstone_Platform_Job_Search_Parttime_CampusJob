@@ -6,6 +6,7 @@ using CampusJob.Application.Abstractions.Security;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.CandidateEvaluations;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
 using CampusJob.Domain.Rules;
@@ -86,8 +87,12 @@ public class ApplyForShiftHandler(
                 // Cloudinary validates/signs locally, without network I/O. Never persist the signed URL.
                 await storage.CreateReadAccessAsync(snapshot, userId, false, cancellationToken);
             }
+            // Without the seeker's consent the profile never reaches the AI, so no task is queued.
+            var allowsAi = command.AiScreeningConsent && job.JobCandidateCriteria.Count > 0;
             var application = new Domain.Entities.Application
             {
+                AiConsentAtUtc = allowsAi ? now : null,
+                AiConsentVersion = allowsAi ? AiScreeningConsent.CurrentVersion : null,
                 JobSeekerId = userId, JobTimeSlotId = command.JobTimeSlotId, JobRecurringShiftId = command.JobRecurringShiftId, JobId = job.Id,
                 CoverLetter = string.IsNullOrWhiteSpace(command.CoverNote) ? null : command.CoverNote.Trim(),
                 CvSnapshotUrl = snapshot, AppliedAtUtc = now, UpdatedAtUtc = now, StatusReason = "JOBSEEKER_APPLIED"
@@ -97,7 +102,7 @@ public class ApplyForShiftHandler(
                 ActorUserId = userId, NewStatus = "PENDING", ReasonCode = "JOBSEEKER_APPLIED", CreatedAtUtc = now
             });
             // Queue screening in the same transaction; processing is asynchronous.
-            if (job.JobCandidateCriteria.Count > 0)
+            if (allowsAi)
                 application.AiScreeningTask = new AiScreeningTask
                 {
                     Status = AiScreeningTaskStatus.Pending, CreatedAtUtc = now, UpdatedAtUtc = now

@@ -220,7 +220,8 @@ public sealed class ShiftPairTests
     public async Task AScheduleClashIsReportedAgainOnlyWhenItChanges()
     {
         var world = new World(Slot(1, 8, 12), Slot(2, 13, 17));
-        world.Pairs.Rows.Add(new ShiftPair { Id = 1, JobSeekerId = "seeker", PrimaryApplicationId = 1, SecondaryApplicationId = 2 });
+        world.Pairs.Rows.Add(new ShiftPair { Id = 1, JobSeekerId = "seeker", PrimaryApplicationId = 1, SecondaryApplicationId = 2,
+            CreatedAtUtc = NowUtc });
         var row = new ShiftPairScanRow(1, "seeker", 2);
 
         await world.Conflict().HandleAsync(row);

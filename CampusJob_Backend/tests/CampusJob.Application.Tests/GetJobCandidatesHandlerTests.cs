@@ -878,6 +878,61 @@ public class GetJobCandidatesHandlerTests
     }
 
     [Fact]
+    public async Task HandleAsync_ShouldLeaveRecruiterCriteriaOutOfTheFilterTheScoreAndTheBadges()
+    {
+        var handler = CreateHandler();
+        var job = CreateSampleJob();
+        job.JobCandidateCriteria.Add(new JobCandidateCriterion
+        {
+            Id = 99, JobId = job.Id, CriterionName = "Giới tính", CriterionValue = "Nữ", IsRequired = true
+        });
+        _jobRepo.JobToReturn = job;
+        var app = CreateApplication(1, job.Id, 1, "seeker_1", ApplicationStatus.Pending);
+        // Saved by the AI before gender was left to the recruiter.
+        app.ApplicationCriteriaResults.Add(new ApplicationCriteriaResult
+        {
+            ApplicationId = 1, CriterionId = 99, MatchStatus = CriteriaMatchStatus.Match, MatchPercentage = 100m
+        });
+        _appRepo.CandidatesToReturn = (new List<ApplicationEntity> { app }, 1);
+
+        var result = await handler.HandleAsync(new GetJobCandidatesQuery
+        {
+            JobId = job.Id, OnlyRequiredCriteriaMatched = true
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.DoesNotContain(99L, _appRepo.CapturedMatchedCriterionIds!);
+        Assert.Equal([99L], _appRepo.CapturedUnscoredCriterionIds);
+        var candidate = Assert.Single(result.Value.Items);
+        var gender = candidate.CriteriaResults.Single(badge => badge.CriterionId == 99);
+        Assert.Equal(("UNKNOWN", "RECRUITER"), (gender.MatchStatus, gender.EvaluatedBy));
+        Assert.All(candidate.CriteriaResults.Where(badge => badge.CriterionId != 99), badge => Assert.Equal("AI", badge.EvaluatedBy));
+        Assert.Equal(job.JobCandidateCriteria.Count - 1, candidate.TotalCriteriaCount);
+        Assert.Equal(0, candidate.MatchedCriteriaCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ShouldIgnoreAFilterOnACriterionLeftToTheRecruiter()
+    {
+        var handler = CreateHandler();
+        var job = CreateSampleJob();
+        job.JobCandidateCriteria.Add(new JobCandidateCriterion
+        {
+            Id = 99, JobId = job.Id, CriterionName = "Giới tính", CriterionValue = "Nữ"
+        });
+        _jobRepo.JobToReturn = job;
+        _appRepo.CandidatesToReturn = (new List<ApplicationEntity>(), 0);
+
+        var result = await handler.HandleAsync(new GetJobCandidatesQuery
+        {
+            JobId = job.Id, MatchedCriterionIds = new List<long> { 1, 99 }
+        });
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal([1L], _appRepo.CapturedMatchedCriterionIds);
+    }
+
+    [Fact]
     public async Task HandleAsync_ShouldCombineMatchedCriterionIdsAndRequiredCriteria_WithoutDuplicates()
     {
         var handler = CreateHandler();
@@ -993,6 +1048,7 @@ public class GetJobCandidatesHandlerTests
 
         var app = CreateApplication(1, job.Id, 1, "seeker_1", ApplicationStatus.Pending);
         app.AiScreeningTask = null; // No task
+        app.AiConsentAtUtc = DateTime.UtcNow;
         _appRepo.CandidatesToReturn = (new List<ApplicationEntity> { app }, 1);
 
         var query = new GetJobCandidatesQuery { JobId = job.Id };
@@ -1117,6 +1173,20 @@ public class GetJobCandidatesHandlerTests
         public int CapturedPageNumber { get; private set; }
         public int CapturedPageSize { get; private set; }
         public CancellationToken CapturedCancellationToken { get; private set; }
+        public IReadOnlyCollection<long>? CapturedUnscoredCriterionIds { get; private set; }
+
+        public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetJobCandidatesPagedAsync(
+            long jobId, long? jobTimeSlotId, ApplicationStatus? status, string? keyword,
+            IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus,
+            int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId,
+            IReadOnlyCollection<long>? requiredCriterionIds, RecruiterCandidateSort sort,
+            CandidateScoringSettings? scoringSettings, IReadOnlyCollection<long> generalCriterionIds,
+            IReadOnlyCollection<long>? unscoredCriterionIds = null)
+        {
+            CapturedUnscoredCriterionIds = unscoredCriterionIds;
+            return GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
+                aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds);
+        }
 
         public Task<(IReadOnlyList<ApplicationEntity> Items, int TotalCount)> GetJobCandidatesPagedAsync(
             long jobId,

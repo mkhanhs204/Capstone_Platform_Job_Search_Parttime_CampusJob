@@ -235,7 +235,8 @@ export default function Candidates() {
         setSelectedJobType(normalizeJobType(job.jobType))
         setShifts(job.shifts || [])
         setRecurringShifts(job.recurringShifts || [])
-        setJobCriteria(job.candidateCriteria || [])
+        // Tiêu chí nhà tuyển dụng tự xem không có kết quả chấm nên không dùng để lọc được.
+        setJobCriteria((job.candidateCriteria || []).filter((crit) => crit.evaluatedBy !== "RECRUITER"))
         setSelectedCriterionIds([])
         setOnlyRequiredMatched(false)
         setMatchMode("AND")
@@ -1179,13 +1180,17 @@ export default function Candidates() {
                 (matchPercentage == null && applicationsInCard.some((app) => app.aiScreeningRecommendation === "NEEDS_VERIFICATION"))
               const aiStatus = normalizeAiScreeningStatus(primaryApp.aiScreeningStatus)
               const noAiScoreLabel = primaryApp.totalCriteriaCount === 0
-                ? "Không yêu cầu tiêu chí AI"
+                ? primaryApp.criteriaResults?.length ? "Tiêu chí do bạn tự xem" : "Không yêu cầu tiêu chí AI"
+                : primaryApp.aiScreeningStatus === "NOT_CONSENTED"
+                ? "Ứng viên không dùng AI"
                 : aiStatus && aiStatus !== "COMPLETED"
                 ? AI_SCREENING_STATUS_META[aiStatus].label
                 : "Chưa có điểm phù hợp AI"
               const aiCriteriaTooltip = bestAiApplication?.criteriaResults?.map((criterion) => {
                 const status = normalizeCriterionMatchStatus(criterion.matchStatus)
-                const label = status === "MATCH" ? "Đạt" : status === "NO_MATCH" ? "Chưa đạt" : "Chưa rõ"
+                const label = criterion.evaluatedBy === "RECRUITER"
+                  ? "Bạn tự xem"
+                  : status === "MATCH" ? "Đạt" : status === "NO_MATCH" ? "Chưa đạt" : "Chưa rõ"
                 return `${criterion.criterionName}: ${label}`
               }).join(" | ")
               const pill = getApplicationStatusBadge(primaryApp.status, candJobType)

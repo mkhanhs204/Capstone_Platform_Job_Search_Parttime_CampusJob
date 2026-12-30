@@ -420,6 +420,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED','CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW')").IsRequired().HasConversion(new DatabaseEnumConverter<ApplicationStatus>()).HasDefaultValue(ApplicationStatus.Pending).IsConcurrencyToken();
             builder.Property(e => e.CoverLetter).HasColumnName("cover_letter").HasColumnType("text");
             builder.Property(e => e.CvSnapshotUrl).HasColumnName("cv_snapshot_url").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.AiConsentAtUtc).HasColumnName("ai_consent_at").HasColumnType("datetime");
+            builder.Property(e => e.AiConsentVersion).HasColumnName("ai_consent_version").HasColumnType("varchar(20)").HasMaxLength(20);
             builder.Property(e => e.AppliedAtUtc).HasColumnName("applied_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.OfferedAtUtc).HasColumnName("offered_at").HasColumnType("datetime");
             builder.Property(e => e.OfferExpiresAtUtc).HasColumnName("offer_expires_at").HasColumnType("datetime");
@@ -518,7 +520,7 @@ public static class SchemaModelConfiguration
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.ApplicationId).HasColumnName("application_id").HasColumnType("bigint").IsRequired();
-            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED')").IsRequired().HasConversion(new DatabaseEnumConverter<AiScreeningTaskStatus>()).HasDefaultValue(AiScreeningTaskStatus.Pending);
+            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED','MANUAL_REVIEW')").IsRequired().HasConversion(new DatabaseEnumConverter<AiScreeningTaskStatus>()).HasDefaultValue(AiScreeningTaskStatus.Pending);
             builder.Property(e => e.RetryCount).HasColumnName("retry_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
             builder.Property(e => e.NextRetryAtUtc).HasColumnName("next_retry_at").HasColumnType("datetime");
             builder.Property(e => e.WorkerId).HasColumnName("worker_id").HasColumnType("varchar(100)").HasMaxLength(100);

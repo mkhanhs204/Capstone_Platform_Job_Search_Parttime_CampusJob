@@ -367,6 +367,7 @@ export interface JobCandidateCriterionDetailDto {
   criterionName: string
   criterionValue: string
   isRequired: boolean
+  evaluatedBy?: "AI" | "SYSTEM" | "RECRUITER" | string
 }
 
 export interface RecruiterJobDetailDto {
@@ -500,6 +501,7 @@ export interface CandidateCriterionBadgeDto {
   criterionName: string
   isRequired: boolean
   matchStatus: "MATCH" | "NO_MATCH" | "UNKNOWN" | "UNPROCESSED" | number | string
+  evaluatedBy?: "AI" | "SYSTEM" | "RECRUITER" | string
 }
 
 export interface JobCandidateItemDto {
@@ -595,6 +597,8 @@ export interface CandidateCriterionEvaluationDto {
   evaluatedAtUtc?: string | null
   matchPercentage?: number | null
   weightPercentage?: number | null
+  /** Ai chấm tiêu chí này: AI, hệ thống, hay nhà tuyển dụng tự xem. */
+  evaluatedBy?: "AI" | "SYSTEM" | "RECRUITER" | string
   // Legacy fallback fields
   status?: string
   reason?: string | null
@@ -757,6 +761,8 @@ export interface RecruiterCandidateDetailDto {
   aiMatchPercentage?: number | null
   aiScreeningRecommendation?: CandidateScreeningRecommendation | null
   criteriaEvaluations: CandidateCriterionEvaluationDto[]
+  aiManualReviewReason?: string | null
+  hasAiConsent?: boolean
   statusHistory: RecruiterApplicationStatusHistoryDto[]
   review?: CandidateApplicationReviewDto | null
   isReviewEligible?: boolean

@@ -12,7 +12,6 @@ public sealed class CloudinaryCandidateDocumentReader(
     private readonly string _cloudName = options.Value.CloudName;
 
     private const int MaxCvBytes = 5 * 1024 * 1024;
-    private const int MaxImageBytes = 3 * 1024 * 1024;
 
     public async Task<CandidateDocument> ReadCvAsync(
         string resourceReference,
@@ -28,35 +27,12 @@ public sealed class CloudinaryCandidateDocumentReader(
             download: false,
             cancellationToken: cancellationToken);
 
-        var uri = ValidateStorageUrl(access.Url, isPrivateCv: true);
+        var uri = ValidateStorageUrl(access.Url);
 
-        return await DownloadAsync(
-            uri,
-            sourceId: "cv",
-            maxBytes: MaxCvBytes,
-            expectPdf: true,
-            cancellationToken: cancellationToken);
+        return await DownloadAsync(uri, cancellationToken);
     }
 
-    public async Task<CandidateDocument> ReadPortfolioImageAsync(
-        long mediaId,
-        string mediaUrl,
-        CancellationToken cancellationToken = default)
-    {
-        if (mediaId <= 0)
-            throw new ArgumentOutOfRangeException(nameof(mediaId));
-
-        var uri = ValidateStorageUrl(mediaUrl, isPrivateCv: false);
-
-        return await DownloadAsync(
-            uri,
-            sourceId: $"portfolio:{mediaId}:image",
-            maxBytes: MaxImageBytes,
-            expectPdf: false,
-            cancellationToken: cancellationToken);
-    }
-
-    private Uri ValidateStorageUrl(string url, bool isPrivateCv)
+    private Uri ValidateStorageUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(_cloudName))
             throw new InvalidOperationException(
@@ -71,25 +47,8 @@ public sealed class CloudinaryCandidateDocumentReader(
                 "URL tài liệu không hợp lệ.");
         }
 
-        var expectedHost = isPrivateCv
-            ? "api.cloudinary.com"
-            : "res.cloudinary.com";
-
-        var validHost = string.Equals(
-            uri.Host,
-            expectedHost,
-            StringComparison.OrdinalIgnoreCase);
-
-        var validPath = isPrivateCv
-            ? string.Equals(
-                uri.AbsolutePath,
-                $"/v1_1/{_cloudName}/raw/download",
-                StringComparison.Ordinal)
-            : uri.AbsolutePath.StartsWith(
-                $"/{_cloudName}/image/upload/",
-                StringComparison.Ordinal);
-
-        if (!validHost || !validPath)
+        if (!string.Equals(uri.Host, "api.cloudinary.com", StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(uri.AbsolutePath, $"/v1_1/{_cloudName}/raw/download", StringComparison.Ordinal))
         {
             throw new InvalidDataException(
                 "Tài liệu không thuộc storage được phép.");
@@ -100,9 +59,6 @@ public sealed class CloudinaryCandidateDocumentReader(
 
     private async Task<CandidateDocument> DownloadAsync(
         Uri uri,
-        string sourceId,
-        int maxBytes,
-        bool expectPdf,
         CancellationToken cancellationToken)
     {
         using var timeout = CancellationTokenSource
@@ -123,7 +79,7 @@ public sealed class CloudinaryCandidateDocumentReader(
         response.EnsureSuccessStatusCode();
 
         if (response.Content.Headers.ContentLength is long length &&
-            length > maxBytes)
+            length > MaxCvBytes)
         {
             throw new InvalidDataException(
                 "Tài liệu vượt quá dung lượng cho phép.");
@@ -144,7 +100,7 @@ public sealed class CloudinaryCandidateDocumentReader(
             if (bytesRead == 0)
                 break;
 
-            if (output.Length + bytesRead > maxBytes)
+            if (output.Length + bytesRead > MaxCvBytes)
             {
                 throw new InvalidDataException(
                     "Tài liệu vượt quá dung lượng cho phép.");
@@ -155,50 +111,12 @@ public sealed class CloudinaryCandidateDocumentReader(
         }
 
         var content = output.ToArray();
-        var mimeType = DetectMimeType(content);
-
-        var validMimeType = expectPdf
-            ? mimeType == "application/pdf"
-            : mimeType is "image/jpeg" or "image/png";
-
-        if (!validMimeType)
+        if (!content.AsSpan().StartsWith("%PDF-"u8))
         {
             throw new InvalidDataException(
                 "Định dạng tài liệu chưa được hỗ trợ.");
         }
 
-        return new CandidateDocument(
-            sourceId,
-            mimeType,
-            content);
-    }
-
-    private static string DetectMimeType(byte[] content)
-    {
-        var bytes = content.AsSpan();
-
-        if (bytes.StartsWith(
-            new byte[] { 0x25, 0x50, 0x44, 0x46, 0x2D }))
-        {
-            return "application/pdf";
-        }
-
-        if (bytes.StartsWith(
-            new byte[] { 0xFF, 0xD8, 0xFF }))
-        {
-            return "image/jpeg";
-        }
-
-        if (bytes.StartsWith(
-            new byte[]
-            {
-                0x89, 0x50, 0x4E, 0x47,
-                0x0D, 0x0A, 0x1A, 0x0A
-            }))
-        {
-            return "image/png";
-        }
-
-        return "application/octet-stream";
+        return new CandidateDocument("cv", "application/pdf", content);
     }
 }

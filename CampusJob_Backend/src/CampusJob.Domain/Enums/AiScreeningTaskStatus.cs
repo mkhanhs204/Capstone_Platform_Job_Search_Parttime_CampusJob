@@ -11,5 +11,8 @@ public enum AiScreeningTaskStatus
     [EnumMember(Value = "COMPLETED")]
     Completed = 2,
     [EnumMember(Value = "FAILED")]
-    Failed = 3
+    Failed = 3,
+    /// <summary>AI must not or could not evaluate the profile; the recruiter reviews it.</summary>
+    [EnumMember(Value = "MANUAL_REVIEW")]
+    ManualReview = 4
 }

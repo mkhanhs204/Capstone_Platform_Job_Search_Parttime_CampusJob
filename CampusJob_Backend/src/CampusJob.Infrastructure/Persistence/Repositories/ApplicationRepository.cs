@@ -373,7 +373,8 @@ public partial class ApplicationRepository : IApplicationRepository
         IReadOnlyCollection<long>? requiredCriterionIds,
         RecruiterCandidateSort sort,
         CandidateScoringSettings? scoringSettings,
-        IReadOnlyCollection<long> generalCriterionIds)
+        IReadOnlyCollection<long> generalCriterionIds,
+        IReadOnlyCollection<long>? unscoredCriterionIds = null)
     {
         var query = _dbContext.Applications.Where(a => a.JobId == jobId);
         if (jobTimeSlotId.HasValue)
@@ -408,6 +409,7 @@ public partial class ApplicationRepository : IApplicationRepository
                 // Job khong co tieu chi sang loc (NOT_REQUIRED) se khong bao gio bi tinh la PENDING
                 query = query.Where(a =>
                     a.Job.JobCandidateCriteria.Any() &&
+                    a.AiConsentAtUtc != null &&
                     (a.AiScreeningTask == null || a.AiScreeningTask.Status == AiScreeningTaskStatus.Pending));
             }
             else
@@ -508,21 +510,24 @@ public partial class ApplicationRepository : IApplicationRepository
             }
         }
 
+        // Criteria left to the recruiter take no part in the score, the same as CandidateMatchPercentage.
+        var unscoredIds = unscoredCriterionIds?.ToList() ?? [];
+
         var sortedByPreference = sort switch
         {
             RecruiterCandidateSort.AiScore => query.OrderByDescending(a =>
                 a.AiScreeningTask == null || a.AiScreeningTask.Status != AiScreeningTaskStatus.Completed
                     ? null
                 : settings.EnforceRequiredCriteria && classifiedResults.Any(r => r.ApplicationId == a.Id &&
-                    r.Criterion.JobId == jobId && r.Criterion.IsRequired && r.MatchStatus == CriteriaMatchStatus.NoMatch)
+                    r.Criterion.JobId == jobId && r.Criterion.IsRequired && !unscoredIds.Contains(r.CriterionId) && r.MatchStatus == CriteriaMatchStatus.NoMatch)
                     ? 0m
                 : a.Job.JobCandidateCriteria.Any() &&
                     a.Job.JobCandidateCriteria.Count == a.ApplicationCriteriaResults.Count(r => r.Criterion.JobId == jobId)
                     ? a.ApplicationCriteriaResults
-                        .Where(r => r.Criterion.JobId == jobId)
+                        .Where(r => r.Criterion.JobId == jobId && !unscoredIds.Contains(r.CriterionId))
                         .Sum(r => (decimal?)(r.MatchPercentage ?? (r.MatchStatus == CriteriaMatchStatus.Match ? 100m : 0m))
                             * (r.Criterion.IsRequired ? settings.RequiredWeight : settings.PreferredWeight))
-                        / a.Job.JobCandidateCriteria.Sum(c => c.IsRequired
+                        / a.Job.JobCandidateCriteria.Where(c => !unscoredIds.Contains(c.Id)).Sum(c => c.IsRequired
                             ? settings.RequiredWeight
                             : settings.PreferredWeight)
                     : null),
@@ -792,6 +797,7 @@ public partial class ApplicationRepository : IApplicationRepository
     public async Task<IReadOnlyList<AiScreeningTask>> ClaimEligibleAiScreeningTasksAsync(string workerId, DateTime nowUtc, TimeSpan leaseDuration, int batchSize = 10, CancellationToken cancellationToken = default)
     {
         var eligibleTasks = await _dbContext.AiScreeningTasks
+            .Where(t => t.Application.AiConsentAtUtc != null)
             .Where(t =>
                 (t.Status == AiScreeningTaskStatus.Pending &&
                  (!t.NextRetryAtUtc.HasValue || t.NextRetryAtUtc.Value <= nowUtc) &&

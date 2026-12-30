@@ -878,6 +878,13 @@ class CandidateCriterionEvalDto {
   final bool isRequired;
   final String? aiReason;
 
+  /// AI, SYSTEM (hệ thống xét) hoặc RECRUITER (nhà tuyển dụng tự xem, không tính điểm).
+  final String evaluatedBy;
+  final bool isEvaluated;
+
+  bool get isForRecruiter => evaluatedBy == 'RECRUITER';
+  bool get isBySystem => evaluatedBy == 'SYSTEM';
+
   CandidateCriterionEvalDto({
     required this.criterionId,
     required this.criterionName,
@@ -885,6 +892,8 @@ class CandidateCriterionEvalDto {
     required this.matchStatus,
     this.isRequired = false,
     this.aiReason,
+    this.evaluatedBy = 'AI',
+    this.isEvaluated = true,
   });
 
   static String _normalizeMatchStatus(dynamic raw) {
@@ -914,6 +923,11 @@ class CandidateCriterionEvalDto {
       matchStatus: _normalizeMatchStatus(json['matchStatus'] ?? json['status']),
       isRequired: json['isRequired'] as bool? ?? false,
       aiReason: json['aiReason'] as String?,
+      evaluatedBy: (json['evaluatedBy'] ?? 'AI').toString().toUpperCase(),
+      // Danh sách ứng viên dùng chuỗi "UNPROCESSED", chi tiết để null khi chưa chấm.
+      isEvaluated: (json['matchStatus'] ?? json['status']) != null &&
+          (json['matchStatus'] ?? json['status']).toString().toUpperCase() !=
+              'UNPROCESSED',
     );
   }
 }
@@ -1435,6 +1449,8 @@ class RecruiterCandidateDetailDto {
   final String aiScreeningStatus;
   final double? aiMatchPercentage;
   final String? aiScreeningRecommendation;
+  final String? aiManualReviewReason;
+  final bool hasAiConsent;
   final List<String> skills;
   final List<CandidateSkillItemDto> skillItems;
   final List<CandidatePortfolioItemDto> portfolioMedia;
@@ -1498,6 +1514,8 @@ class RecruiterCandidateDetailDto {
     this.aiScreeningStatus = 'PENDING',
     this.aiMatchPercentage,
     this.aiScreeningRecommendation,
+    this.aiManualReviewReason,
+    this.hasAiConsent = true,
     this.skills = const [],
     this.skillItems = const [],
     this.portfolioMedia = const [],
@@ -1580,6 +1598,8 @@ class RecruiterCandidateDetailDto {
         criteriaEvaluations.length,
       ),
       aiScreeningRecommendation: json['aiScreeningRecommendation'] as String?,
+      aiManualReviewReason: json['aiManualReviewReason'] as String?,
+      hasAiConsent: json['hasAiConsent'] as bool? ?? true,
       skills: skillNames,
       skillItems: parsedSkillItems,
       portfolioMedia: (json['portfolioMedia'] as List<dynamic>?)

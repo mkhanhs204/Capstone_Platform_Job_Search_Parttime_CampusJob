@@ -127,6 +127,7 @@ export default function JobDetail({ id }: { id: number }) {
   const [cvLoadError, setCvLoadError] = useState("")
   const [confirmApplyWithoutCvOnError, setConfirmApplyWithoutCvOnError] = useState(false)
   const [attachCv, setAttachCv] = useState(false)
+  const [aiConsent, setAiConsent] = useState(false)
   const [note, setNote] = useState("")
   const [submittingApply, setSubmittingApply] = useState(false)
 
@@ -291,6 +292,7 @@ export default function JobDetail({ id }: { id: number }) {
     applyLockRef.current = false
     setSubmittingApply(false)
     setNote("")
+    setAiConsent(false)
     setConfirmApplyWithoutCvOnError(false)
     setReason("")
     setDetail("")
@@ -505,6 +507,7 @@ export default function JobDetail({ id }: { id: number }) {
     } else {
       setSelectedShiftId(null)
     }
+    setAiConsent(false)
     setModal("apply")
   }
 
@@ -581,6 +584,7 @@ export default function JobDetail({ id }: { id: number }) {
         jobRecurringShiftId: isRecurringJob ? selectedShiftId : null,
         coverNote: note.trim() ? note.trim() : null,
         attachCurrentCv: Boolean(currentCv && attachCv && !cvLoadError),
+        aiScreeningConsent: aiConsent && jobDetail.candidateCriteria.length > 0,
       })
       if (!isCurrentRequest(scope) || applyRequestRef.current !== applyReqId) return
 
@@ -1713,13 +1717,8 @@ export default function JobDetail({ id }: { id: number }) {
             {/* Optional CV Snapshot Attachment */}
             <div className="mt-5">
               <span className="block text-sm font-semibold text-navy">
-                2. Hồ sơ xét duyệt AI & Đính kèm CV hiện hành (không bắt buộc)
+                2. Đính kèm CV hiện hành (không bắt buộc)
               </span>
-              <p className="mt-1 rounded-xl border border-brand/20 bg-sky/50 px-3 py-2 text-xs leading-relaxed text-navy">
-                ✨ <strong>AI xét duyệt toàn bộ hồ sơ:</strong> Hệ thống AI tự động tổng hợp{" "}
-                <strong>Giới tính, Năm sinh, Địa chỉ, Kỹ năng, Kinh nghiệm làm việc, Lịch rảnh & Portfolio</strong>{" "}
-                trên hồ sơ trực tuyến của bạn kết hợp cùng file CV đính kèm (nếu có).
-              </p>
               {loadingCv ? (
                 <p className="mt-1.5 rounded-2xl bg-snow px-4 py-3 text-xs text-ink-soft">
                   Đang kiểm tra CV hiện tại trong hồ sơ của bạn...
@@ -1786,6 +1785,31 @@ export default function JobDetail({ id }: { id: number }) {
                 </div>
               )}
             </div>
+
+            {jobDetail.candidateCriteria.length > 0 && (
+              <div className="mt-4 rounded-2xl border border-brand/20 bg-sky/40 p-3.5">
+                <label className="flex cursor-pointer items-start gap-3 text-sm">
+                  <input
+                    type="checkbox"
+                    data-testid="ai-screening-consent"
+                    checked={aiConsent}
+                    onChange={(e) => setAiConsent(e.target.checked)}
+                    aria-describedby="ai-consent-detail"
+                    className="mt-1 size-4 shrink-0 accent-[var(--color-brand)]"
+                  />
+                  <span className="min-w-0 font-semibold text-navy">Cho phép AI hỗ trợ đánh giá hồ sơ</span>
+                </label>
+                <p id="ai-consent-detail" className="mt-1 pl-7 text-xs leading-relaxed text-ink-soft">
+                  CampusJob che họ tên, liên hệ, ngày sinh, giới tính, địa chỉ rồi mới gửi phần kỹ năng,
+                  kinh nghiệm và CV đã che cho dịch vụ AI Gemini của Google (máy chủ ở nước ngoài). Không
+                  chọn thì bạn vẫn nộp đơn bình thường. Xem{" "}
+                  <a href="/info/privacy" target="_blank" rel="noreferrer" className="font-semibold text-brand underline">
+                    Chính sách bảo mật
+                  </a>
+                  .
+                </p>
+              </div>
+            )}
 
             {/* Cover Note */}
             <div className="mt-4">
