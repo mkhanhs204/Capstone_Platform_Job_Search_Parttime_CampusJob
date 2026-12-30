@@ -34,7 +34,7 @@ export function JourneyPanel({
 
   return (
     <div
-      className={`pointer-events-none fixed inset-x-2 z-40 flex items-end md:absolute md:right-auto md:left-3.5 md:items-start ${topInsetClassName} ${bottomInsetClassName}`}
+      className={`pointer-events-none fixed inset-x-2 z-39 flex items-end md:absolute md:right-auto md:left-3.5 md:items-start ${topInsetClassName} ${bottomInsetClassName}`}
     >
       <aside
         data-testid="journey-panel"

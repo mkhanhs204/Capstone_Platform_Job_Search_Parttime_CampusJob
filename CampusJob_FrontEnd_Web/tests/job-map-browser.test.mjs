@@ -2542,6 +2542,10 @@ test("Browser E2E: route panel shows three routes, switches without refetching a
     assert.equal(await page.$('[data-testid="journey-planner-panel"]'), null)
     assert.equal(await page.$$eval('[data-testid="journey-panel"]', (items) => items.length), 1)
     assert.equal(await page.$eval('[data-testid="journey-panel"]', (el) => el.dataset.step), "route")
+    // Bảng phải thấp hơn thanh menu dính trên cùng, nếu không cuộn trang là che mất menu.
+    const menuLayer = Number(fs.readFileSync(new URL("../src/components/ui.tsx", import.meta.url), "utf8").match(/<header className="sticky top-0 z-(\d+)/)[1])
+    const panelLayer = Number(await page.$eval('[data-testid="journey-panel"]', (el) => el.parentElement.className.match(/(?:^| )z-(\d+)/)[1]))
+    assert.ok(panelLayer < menuLayer, `bảng z-${panelLayer} phải dưới thanh menu z-${menuLayer}`)
 
     // Mở ghim khác thì panel nhường chỗ cho ngăn chi tiết, đóng ngăn thì hiện lại.
     await page.evaluate((key) => window.__CJS_MAP_TEST_API.selectLocationPin(key), locationKey)
