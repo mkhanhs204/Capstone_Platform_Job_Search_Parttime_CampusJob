@@ -16,6 +16,7 @@ import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/campusjob_logo.dart';
 import '../jobs/job_detail_screen.dart';
+import '../map/open_job_route.dart';
 import '../jobs/job_discovery_screen.dart';
 import '../jobs/job_filter_sheet.dart';
 import '../map/job_map_explorer_screen.dart';
@@ -1420,6 +1421,31 @@ class _HomeJobCard extends StatelessWidget {
                       spacing: 5,
                       runSpacing: 4,
                       children: [
+                        if (canShowJobRoute(context,
+                            isRemote: job.isRemote, jobType: job.jobType))
+                          InkWell(
+                            key: Key('job-card-route-${job.id}'),
+                            onTap: () => openJobRoute(context, job.id),
+                            borderRadius: BorderRadius.circular(8),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.sky,
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'Xem đường đi',
+                                style: TextStyle(
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                            ),
+                          ),
                         if (job.urgent)
                           Container(
                             padding: const EdgeInsets.symmetric(

@@ -7,7 +7,7 @@ import '../../providers/job_map_discovery_provider.dart';
 
 /// Header nền trắng 2 hàng gọn gàng trên đầu bản đồ toàn màn hình:
 /// - Hàng 1: Nút quay lại ← + Thanh tìm kiếm hợp nhất lớn (nền xám mềm) + Nút Lọc 🎛️
-/// - Hàng 2: Dải chip cuộn ngang (Quanh trường, Kịp giờ làm?, Tuyển gấp, Ca tối, Mức lương & tất cả nhóm ngành)
+/// - Hàng 2: Dải chip cuộn ngang (Quanh trường, Tuyển gấp, Ca tối, Mức lương & tất cả nhóm ngành)
 class MapWhiteHeader extends StatelessWidget {
   final JobMapDiscoveryProvider provider;
   final List<CategoryOptionDto> categories;
@@ -15,7 +15,6 @@ class MapWhiteHeader extends StatelessWidget {
   final VoidCallback onOpenSearch;
   final VoidCallback onOpenAdvancedFilters;
   final VoidCallback onOpenCampusSheet;
-  final VoidCallback onOpenJourneySheet;
   final VoidCallback onOpenSalarySheet;
 
   const MapWhiteHeader({
@@ -26,7 +25,6 @@ class MapWhiteHeader extends StatelessWidget {
     required this.onOpenSearch,
     required this.onOpenAdvancedFilters,
     required this.onOpenCampusSheet,
-    required this.onOpenJourneySheet,
     required this.onOpenSalarySheet,
   });
 
@@ -48,8 +46,6 @@ class MapWhiteHeader extends StatelessWidget {
     final isRadiusCampusOrHome =
         provider.geoMode == JobDiscoveryGeoMode.radius &&
             (provider.originKind == 'campus' || provider.originKind == 'home');
-    final journeyCounts = provider.journeyVerdictCounts;
-    final journeyActive = provider.isJourneyActive;
     final filterCount = provider.activeFilterCount;
 
     final searchHint = provider.keyword.trim().isNotEmpty
@@ -241,15 +237,6 @@ class MapWhiteHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 7),
                     _MapFilterChip(
-                      label: journeyActive
-                          ? '⏱ ${journeyCounts.onTime} kịp giờ${journeyCounts.shortBuffer > 0 ? ' · ${journeyCounts.shortBuffer} sát' : ''}'
-                          : '⏱ Kịp giờ làm?',
-                      active: journeyActive,
-                      tintBlue: !journeyActive,
-                      onTap: onOpenJourneySheet,
-                    ),
-                    const SizedBox(width: 7),
-                    _MapFilterChip(
                       label: '⚡ Tuyển gấp',
                       active: provider.onlyUrgent,
                       activeColor: const Color(0xFFDC2626),
@@ -300,7 +287,6 @@ class MapWhiteHeader extends StatelessWidget {
 class _MapFilterChip extends StatelessWidget {
   final String label;
   final bool active;
-  final bool tintBlue;
   final bool muted;
   final Color activeColor;
   final VoidCallback onTap;
@@ -308,7 +294,6 @@ class _MapFilterChip extends StatelessWidget {
   const _MapFilterChip({
     required this.label,
     required this.active,
-    this.tintBlue = false,
     this.muted = false,
     this.activeColor = AppColors.primary,
     required this.onTap,
@@ -318,21 +303,15 @@ class _MapFilterChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final bg = active
         ? activeColor
-        : tintBlue
-            ? const Color(0xFFEEF4FF)
-            : muted
+        : muted
                 ? const Color(0xFFF8FAFC)
                 : Colors.white;
     final border = active
         ? activeColor
-        : tintBlue
-            ? AppColors.primary.withValues(alpha: 0.32)
-            : const Color(0xFFE2E8F0);
+        : const Color(0xFFE2E8F0);
     final fg = active
         ? Colors.white
-        : tintBlue
-            ? AppColors.primary
-            : muted
+        : muted
                 ? const Color(0xFF475569)
                 : const Color(0xFF334155);
 

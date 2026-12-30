@@ -25,6 +25,17 @@ import { extractNameInitials } from "../utils/nameInitials"
 import ReportEvidenceUploader from "../components/ReportEvidenceUploader"
 import { JobCard } from "../components/JobCard"
 import { JobLocationMap } from "../components/JobLocationMap"
+import { navigate } from "../routing"
+import { buildJourneyLink, upcomingWorkDate } from "../utils/journeyLink"
+import { AfterApplyCard, type AppliedShift } from "../components/AfterApplyCard"
+import { shiftPairsApi } from "../api/shiftPairs"
+import {
+  clearPendingShiftPair,
+  readPendingShiftPair,
+  savePendingShiftPair,
+  shiftIdFromRef,
+  type PendingShiftPair,
+} from "../utils/pendingShiftPair"
 import { Button, linkBtn } from "../components/ui"
 import { actions, useStore } from "../store"
 
@@ -137,6 +148,11 @@ export default function JobDetail({ id }: { id: number }) {
   }
   const [done, setDone] = useState("")
   const [doneKind, setDoneKind] = useState<"apply" | "report">("apply")
+  // Ca 2 đang chờ ghép, đến từ "Ứng tuyển ca 2" trên bản đồ.
+  const [pendingPair, setPendingPair] = useState<PendingShiftPair | null>(null)
+  const [afterApply, setAfterApply] = useState<AppliedShift | null>(null)
+  const [pairResult, setPairResult] = useState<{ linked: boolean; detail?: string } | null>(null)
+  const [linkingPair, setLinkingPair] = useState(false)
 
   const isOwnJob = Boolean(
     user?.id &&
@@ -279,6 +295,7 @@ export default function JobDetail({ id }: { id: number }) {
     setReason("")
     setDetail("")
     setDone("")
+    setAfterApply(null)
     setErr("")
     setModal(null)
     setJobDetail(null)
@@ -292,6 +309,12 @@ export default function JobDetail({ id }: { id: number }) {
       contextAbortRef.current?.abort()
     }
   }, [id, userId, loadJobDetail, loadSeekerContext])
+
+  useEffect(() => {
+    const pair = readPendingShiftPair(userId)
+    setPendingPair(pair && pair.secondJobId === id ? pair : null)
+    setPairResult(null)
+  }, [id, userId])
 
   // Map applications by jobTimeSlotId for Per-shift Uniqueness
   const appliedByShiftId = useMemo(() => {
@@ -423,6 +446,10 @@ export default function JobDetail({ id }: { id: number }) {
       jobAddress.toLowerCase().includes("online") ||
       jobAddress.toLowerCase().includes("trực tuyến"),
   )
+  // Chỉ khách và ứng viên, việc có chỗ làm cụ thể và có ca mới tính được đường đi.
+  const canCheckJourney = Boolean(
+    (!userId || isSeeker) && !isRemoteJob && !isProjectJob && jobDetail.latitude && jobDetail.longitude,
+  )
   const deadlineLabel = jobDetail.expiredAtUtc
     ? formatWorkDateVi(jobDetail.expiredAtUtc)
     : "Đang mở nhận hồ sơ"
@@ -466,12 +493,13 @@ export default function JobDetail({ id }: { id: number }) {
     if (!seekerContextReady || loadingApplications) return
     setErr("")
     setDone("")
+    const wantedShiftId = preferredShiftId ?? (pendingPair ? shiftIdFromRef(pendingPair.secondShiftRef) : undefined)
     if (
-      preferredShiftId &&
-      shifts.some((s) => s.id === preferredShiftId && s.remainingVacancies > 0) &&
-      !appliedByShiftId.has(preferredShiftId)
+      wantedShiftId &&
+      shifts.some((s) => s.id === wantedShiftId && s.remainingVacancies > 0) &&
+      !appliedByShiftId.has(wantedShiftId)
     ) {
-      setSelectedShiftId(preferredShiftId)
+      setSelectedShiftId(wantedShiftId)
     } else if (availableShiftsForApply.length > 0) {
       setSelectedShiftId(availableShiftsForApply[0].id)
     } else {
@@ -562,6 +590,28 @@ export default function JobDetail({ id }: { id: number }) {
       setDone(
         `Đã gửi đơn ứng tuyển #${createdId} cho công việc này ở trạng thái Đang chờ duyệt.`,
       )
+      const appliedRef = `${isRecurringJob ? "recurring" : "slot"}:${selectedShiftId}`
+      const secondOfPair = pendingPair && !isProjectJob && appliedRef === pendingPair.secondShiftRef ? pendingPair : null
+      const shift = isProjectJob ? undefined : shifts.find((item) => item.id === selectedShiftId)
+      if (shift && (canCheckJourney || secondOfPair)) {
+        const group = isRecurringJob ? jobDetail.recurringShifts?.find((item) => item.id === selectedShiftId) : null
+        const start = shift.startTime.slice(0, 5)
+        setAfterApply({
+          jobId: jobDetail.id,
+          shiftRef: appliedRef,
+          date: upcomingWorkDate({
+            startTime: start,
+            workDate: shift.workDate,
+            recurring: group ? { startDate: group.startDate, endDate: group.endDate, daysOfWeek: group.daysOfWeek } : null,
+          }),
+          start,
+          end: shift.endTime.slice(0, 5),
+          pair: secondOfPair,
+        })
+      }
+      if (secondOfPair) {
+        await linkPair({ ...secondOfPair, secondaryApplicationId: createdId })
+      }
       await Promise.all([loadSeekerContext(), loadJobDetail()])
     } catch (error) {
       if (!isCurrentRequest(scope) || applyRequestRef.current !== applyReqId) return
@@ -575,6 +625,79 @@ export default function JobDetail({ id }: { id: number }) {
       }
     }
   }
+
+  /** Lỗi ghép không làm hỏng kết quả ứng tuyển; giữ thông tin chờ để thử lại. */
+  const linkPair = async (pair: PendingShiftPair) => {
+    if (!pair.secondaryApplicationId) return
+    const scope = requestScope.current
+    setLinkingPair(true)
+    try {
+      await shiftPairsApi.create({
+        primaryApplicationId: pair.primaryApplicationId,
+        secondaryApplicationId: pair.secondaryApplicationId,
+        restMinutes: pair.restMinutes,
+        primaryLeaveAtLocal: pair.primaryLeaveAtLocal,
+        secondaryLeaveAtLocal: pair.secondaryLeaveAtLocal,
+      })
+      clearPendingShiftPair()
+      if (!isCurrentRequest(scope)) return
+      setPendingPair(null)
+      setPairResult({ linked: true })
+    } catch (error) {
+      savePendingShiftPair(pair)
+      if (!isCurrentRequest(scope)) return
+      setPendingPair(pair)
+      setPairResult({ linked: false, detail: getApplicationErrorMessage(error) })
+    } finally {
+      if (isCurrentRequest(scope)) setLinkingPair(false)
+    }
+  }
+
+  const dropPair = () => {
+    clearPendingShiftPair()
+    setPendingPair(null)
+    setPairResult(null)
+  }
+
+  // Trong hộp ứng tuyển, chỉ ghép khi ca đang chọn đúng là ca đã gợi ý.
+  const pairShiftMismatch = modal === "apply" && !isProjectJob && selectedShiftId !== null &&
+    `${isRecurringJob ? "recurring" : "slot"}:${selectedShiftId}` !== pendingPair?.secondShiftRef
+
+  const pairBanner = (pendingPair || pairResult?.linked) && (
+    <div
+      data-testid="pending-pair-banner"
+      role="status"
+      className="mt-3 rounded-2xl border border-brand/30 bg-sky p-3 text-xs font-semibold text-navy"
+    >
+      {!pendingPair ? (
+        <p>Đã ghép hai ca. Lời nhắc và thông báo sẽ tính cả cặp.</p>
+      ) : pendingPair.secondaryApplicationId ? (
+        <>
+          <p>Đã ứng tuyển, nhưng chưa ghép được hai ca. Thử lại.</p>
+          {pairResult?.detail && <p className="mt-1 text-danger">{pairResult.detail}</p>}
+          <div className="mt-2 flex gap-3">
+            <button type="button" disabled={linkingPair} onClick={() => void linkPair(pendingPair)} className="cursor-pointer text-brand underline disabled:opacity-50">
+              Thử ghép lại
+            </button>
+            <button type="button" onClick={dropPair} className="cursor-pointer text-ink-soft underline">
+              Không ghép
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p>
+            {pairShiftMismatch
+              ? "Ca đang chọn không phải ca đã gợi ý nên sẽ không được ghép."
+              : `Ca 2, ghép với '${pendingPair.primaryTitle}'`}
+          </p>
+          <button type="button" onClick={dropPair} className="cursor-pointer text-ink-soft underline">
+            Không ghép
+          </button>
+        </div>
+      )}
+    </div>
+  )
 
   const submitReport = async () => {
     if (submittingReport) return
@@ -651,6 +774,15 @@ export default function JobDetail({ id }: { id: number }) {
             {jobTitle}
           </span>
         </nav>
+
+        {afterApply && (
+          <AfterApplyCard
+            applied={afterApply}
+            jobTitle={jobTitle}
+            pairNotice={afterApply.pair ? pairBanner : null}
+            onDismiss={() => setAfterApply(null)}
+          />
+        )}
 
         {isSeeker && (loadingApplications || applicationsError) && (
           <div role={applicationsError ? "alert" : "status"} className={`mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl px-4 py-3 text-sm ${applicationsError ? "bg-danger/10 text-danger" : "bg-sky text-navy"}`}>
@@ -1045,6 +1177,13 @@ export default function JobDetail({ id }: { id: number }) {
                       const rec = isRecurringJob
                         ? jobDetail.recurringShifts?.find((r) => r.id === s.id)
                         : undefined
+                      const journeyDate = upcomingWorkDate({
+                        startTime: s.startTime.slice(0, 5),
+                        workDate: s.workDate,
+                        recurring: rec ? { startDate: rec.startDate, endDate: rec.endDate, daysOfWeek: rec.daysOfWeek } : null,
+                      })
+                      // Ca đã đủ người chỉ người đang có đơn ở ca đó mới vẽ được đường.
+                      const holdsShift = existingApp != null && ["PENDING", "OFFERED", "CONFIRMED"].includes(existingApp.status)
                       const timeRange = `${s.startTime.slice(0, 5)} – ${s.endTime.slice(0, 5)}`
                       const startDateVi = formatWorkDateVi(rec?.startDate || s.workDate)
                       const endDateVi = rec?.endDate ? formatWorkDateVi(rec.endDate) : ""
@@ -1130,7 +1269,20 @@ export default function JobDetail({ id }: { id: number }) {
                             </div>
                           </div>
 
-                          <div className="shrink-0 self-end sm:self-center">
+                          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 self-end sm:self-center">
+                            {canCheckJourney && (!isFull || (holdsShift && journeyDate)) && (
+                              <button
+                                type="button"
+                                data-testid={`job-detail-shift-journey-${s.id}`}
+                                onClick={() => navigate(buildJourneyLink(jobDetail.id, `${isRecurringJob ? "recurring" : "slot"}:${s.id}`, {
+                                  date: journeyDate ?? undefined, start: s.startTime.slice(0, 5), end: s.endTime.slice(0, 5),
+                                }))}
+                                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[#eef4ff] px-3.5 py-2 text-xs font-bold text-[#1847c6] transition hover:bg-[#dfeaff]"
+                              >
+                                <span aria-hidden="true">⏱</span>
+                                <span>Đi có kịp không?</span>
+                              </button>
+                            )}
                             {existingApp ? (
                               <a
                                 href="/applications"
@@ -1289,7 +1441,9 @@ export default function JobDetail({ id }: { id: number }) {
                   ))}
               </div>
 
-              {done && (
+              {!afterApply?.pair && pairBanner}
+
+              {done && !(afterApply && doneKind === "apply") && (
                 <div
                   role="status"
                   className="mt-4 rounded-2xl bg-white/20 p-3 text-center text-xs font-semibold backdrop-blur-xs"
@@ -1344,13 +1498,23 @@ export default function JobDetail({ id }: { id: number }) {
                       compact
                     />
                   </div>
+                  {canCheckJourney && (
+                    <button
+                      type="button"
+                      data-testid="job-detail-route"
+                      onClick={() => navigate(buildJourneyLink(jobDetail.id))}
+                      className="mt-3 flex w-full cursor-pointer items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-xs font-bold text-white transition hover:opacity-90"
+                    >
+                      Xem đường đi
+                    </button>
+                  )}
                   <a
                     href={`https://www.google.com/maps/search/?api=1&query=${jobDetail.latitude},${jobDetail.longitude}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl border border-rule bg-snow px-4 py-2.5 text-xs font-bold text-brand transition hover:border-brand hover:bg-sky/60"
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 text-[11px] font-semibold text-ink-soft underline-offset-2 transition hover:text-brand hover:underline"
                   >
-                    <svg viewBox="0 0 24 24" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" className="size-3.5 shrink-0" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                       <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
                       <polyline points="15 3 21 3 21 9" />
                       <line x1="10" y1="14" x2="21" y2="3" />
@@ -1447,6 +1611,7 @@ export default function JobDetail({ id }: { id: number }) {
             <p className="text-sm text-ink-soft">
               <strong className="text-navy">{jobTitle}</strong> · {companyName}
             </p>
+            {pairBanner}
 
             <fieldset className="mt-5">
               <legend className="text-sm font-semibold text-navy">

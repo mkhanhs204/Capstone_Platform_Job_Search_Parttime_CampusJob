@@ -7,6 +7,8 @@ import '../../models/job_model.dart';
 import '../../models/journey_models.dart';
 import '../../providers/job_map_discovery_provider.dart';
 
+typedef ShowRoute = void Function(JourneyOccurrenceEvaluationDto? occurrence);
+
 /// Thẻ xem nhanh nổi gọn khi bấm ghim đơn (1 việc làm) trên bản đồ toàn màn hình.
 class MapSinglePinPreviewCard extends StatelessWidget {
   final JobSummaryDto job;
@@ -16,6 +18,9 @@ class MapSinglePinPreviewCard extends StatelessWidget {
   final VoidCallback onCheckJourney;
   final VoidCallback onOpenDetail;
 
+  /// Null là chưa biết ca: tính rồi chọn.
+  final ShowRoute? onShowRoute;
+
   const MapSinglePinPreviewCard({
     super.key,
     required this.job,
@@ -24,6 +29,7 @@ class MapSinglePinPreviewCard extends StatelessWidget {
     required this.onClose,
     required this.onCheckJourney,
     required this.onOpenDetail,
+    this.onShowRoute,
   });
 
   @override
@@ -140,6 +146,12 @@ class MapSinglePinPreviewCard extends StatelessWidget {
                 travelMode: travelMode,
               ),
             ],
+            if (onShowRoute != null)
+              _ShowRouteButtons(
+                jobId: job.id,
+                occurrences: journeyEval?.occurrences ?? const [],
+                onShowRoute: onShowRoute!,
+              ),
             const SizedBox(height: 10),
             Row(
               children: [
@@ -158,7 +170,7 @@ class MapSinglePinPreviewCard extends StatelessWidget {
                       ),
                     ),
                     child: const Text(
-                      '⏱ Kịp giờ ca?',
+                      '⏱ Đi có kịp không?',
                       style:
                           TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
                     ),
@@ -200,6 +212,8 @@ class MapJobsBottomSheet extends StatelessWidget {
   final JobMapDiscoveryProvider provider;
   final ValueChanged<JobSummaryDto> onOpenJob;
   final ValueChanged<int> onCheckJourneyForJob;
+  final void Function(int jobId, JourneyOccurrenceEvaluationDto? occurrence)?
+      onShowRouteForJob;
 
   const MapJobsBottomSheet({
     super.key,
@@ -207,6 +221,7 @@ class MapJobsBottomSheet extends StatelessWidget {
     required this.provider,
     required this.onOpenJob,
     required this.onCheckJourneyForJob,
+    this.onShowRouteForJob,
   });
 
   static const double _midSnapSize = 0.42;
@@ -595,6 +610,10 @@ class MapJobsBottomSheet extends StatelessWidget {
                                     onTap: () => onOpenJob(job),
                                     onCheckJourney: () =>
                                         onCheckJourneyForJob(job.id),
+                                    onShowRoute: onShowRouteForJob == null
+                                        ? null
+                                        : (occurrence) => onShowRouteForJob!(
+                                            job.id, occurrence),
                                   );
                                 },
                               ),
@@ -659,6 +678,7 @@ class _MapSheetJobCard extends StatelessWidget {
   final String travelMode;
   final VoidCallback onTap;
   final VoidCallback onCheckJourney;
+  final ShowRoute? onShowRoute;
 
   const _MapSheetJobCard({
     required this.job,
@@ -666,6 +686,7 @@ class _MapSheetJobCard extends StatelessWidget {
     required this.travelMode,
     required this.onTap,
     required this.onCheckJourney,
+    this.onShowRoute,
   });
 
   @override
@@ -829,11 +850,27 @@ class _MapSheetJobCard extends StatelessWidget {
                   evaluation: journeyEval!,
                   travelMode: travelMode,
                 ),
+                if (onShowRoute != null)
+                  _ShowRouteButtons(
+                    jobId: job.id,
+                    occurrences: journeyEval!.occurrences,
+                    onShowRoute: onShowRoute!,
+                  ),
               ] else ...[
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
-                  child: InkWell(
+                  child: Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                    if (onShowRoute != null)
+                      _ShowRouteButtons(
+                        jobId: job.id,
+                        occurrences: const [],
+                        onShowRoute: onShowRoute!,
+                      ),
+                    InkWell(
                     onTap: onCheckJourney,
                     borderRadius: BorderRadius.circular(8),
                     child: Container(
@@ -855,12 +892,61 @@ class _MapSheetJobCard extends StatelessWidget {
                       ),
                     ),
                   ),
+                    ],
+                  ),
                 ),
               ],
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "Xem đường đi" cho từng ca đã tính; chưa tính thì một nút chung.
+class _ShowRouteButtons extends StatelessWidget {
+  const _ShowRouteButtons({
+    required this.jobId,
+    required this.occurrences,
+    required this.onShowRoute,
+  });
+
+  final int jobId;
+  final List<JourneyOccurrenceEvaluationDto> occurrences;
+  final ShowRoute onShowRoute;
+
+  Widget _button(String keySuffix, String label,
+          JourneyOccurrenceEvaluationDto? occurrence) =>
+      TextButton.icon(
+        key: Key('show-route-$jobId$keySuffix'),
+        onPressed: () => onShowRoute(occurrence),
+        icon: const Icon(Icons.alt_route_rounded, size: 15),
+        label: Text(
+          label,
+          style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800),
+        ),
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.primary,
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (occurrences.length <= 1) {
+      return _button('', 'Xem đường đi', occurrences.firstOrNull);
+    }
+    return Wrap(
+      spacing: 4,
+      children: [
+        for (final item in occurrences)
+          _button(
+            '-${item.shiftRef}-${item.workDate}',
+            'Xem đường đi · ${formatShiftSpanHHmm(item.startTime, item.endTime)}',
+            item,
+          ),
+      ],
     );
   }
 }
@@ -876,7 +962,13 @@ class _JourneyInlineBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final meta = getJourneyVerdictMeta(evaluation.summaryVerdict);
+    final meta = getJourneyVerdictMeta(
+      evaluation.summaryVerdict,
+      basis: evaluation.outboundLeg?.basis ?? 'Baseline',
+      lateMinutes: evaluation.occurrences.isNotEmpty
+          ? evaluation.occurrences.first.lateMinutes
+          : null,
+    );
     final travelText =
         formatLegTravelSummary(evaluation.outboundLeg, travelMode: travelMode);
     final occ = evaluation.occurrences.isNotEmpty

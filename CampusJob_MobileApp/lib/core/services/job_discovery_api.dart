@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import '../../models/job_discovery_models.dart';
 import '../../models/journey_models.dart';
+import '../../models/journey_route_models.dart';
 import '../constants/api_endpoints.dart';
 import '../network/api_client.dart';
 
@@ -167,6 +168,42 @@ class JobDiscoveryApi {
     return GetReferenceAreasResponse.fromJson(res.data as Map<String, dynamic>);
   }
 
+  Future<RoutePlanResponse> planRoute(RoutePlanRequest request,
+      {CancelToken? cancelToken}) async {
+    final res = await _dio.post<dynamic>(
+      ApiEndpoints.journeysRoutePlan,
+      data: request.toJson(),
+      cancelToken: cancelToken,
+    );
+    return RoutePlanResponse.fromJson((res.data as Map).cast<String, dynamic>());
+  }
+
+  Future<SecondShiftResponse> suggestSecondShift(SecondShiftRequest request,
+      {CancelToken? cancelToken}) async {
+    final res = await _dio.post<dynamic>(
+      ApiEndpoints.journeysSecondShift,
+      data: request.toJson(),
+      cancelToken: cancelToken,
+    );
+    return SecondShiftResponse.fromJson(
+        (res.data as Map).cast<String, dynamic>());
+  }
+
+  Future<WeeklyCheckResponse> checkWeeklyPair(
+      SecondShiftRequest request, int secondJobId, String secondShiftRef,
+      {CancelToken? cancelToken}) async {
+    final res = await _dio.post<dynamic>(
+      ApiEndpoints.journeysWeeklyCheck,
+      data: {
+        ...request.toJson(),
+        'second': {'jobId': secondJobId, 'shiftRef': secondShiftRef},
+      },
+      cancelToken: cancelToken,
+    );
+    return WeeklyCheckResponse.fromJson(
+        (res.data as Map).cast<String, dynamic>());
+  }
+
   Future<EvaluateJourneyResponse> evaluateJourney({
     required List<int> targetJobIds,
     required JourneyOriginDraft origin,
@@ -188,21 +225,8 @@ class JobDiscoveryApi {
       'departTime': normalizeDepartTimeToApi(departTime),
       'travelMode': travelMode,
       'bufferMinutes': bufferMinutes,
-      if (afterShift != null && afterShift.destination != null)
-        'afterShift': {
-          'direction': afterShift.direction,
-          'destination': {
-            'latitude': afterShift.destination!.latitude,
-            'longitude': afterShift.destination!.longitude,
-          },
-          'mustArriveByAt': resolveJourneyDeadline(
-            workDate,
-            departTime,
-            afterShift.mustArriveByAt,
-          ),
-          'deadlineMode': afterShift.deadlineMode,
-          'bufferMinutes': afterShift.bufferMinutes,
-        },
+      if (afterShift?.destination != null)
+        'afterShift': afterShiftToApiJson(afterShift, workDate, departTime),
     };
 
     final res = await _dio.post<dynamic>(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
@@ -5,15 +6,26 @@ import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/map_tiles.dart';
+import '../../core/services/job_discovery_api.dart';
 import '../../core/utils/map_zoom_clusterer.dart';
 import '../../models/job_discovery_models.dart';
+import '../../models/journey_models.dart';
+import '../../models/schedule_model.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/job_map_discovery_provider.dart';
 import '../../providers/job_provider.dart';
+import '../../providers/journey_route_provider.dart';
+import '../../providers/second_shift_controller.dart';
+import '../../providers/schedule_provider.dart';
+import '../../widgets/map/journey_guide.dart';
 import '../../widgets/map/journey_planner_sheet.dart';
+import '../../widgets/map/journey_route_layer.dart';
+import '../../widgets/map/journey_route_sheet.dart';
 import '../../widgets/map/map_bottom_sheet.dart';
 import '../../widgets/map/map_marker_widgets.dart';
 import '../../widgets/map/map_search_and_filter_sheets.dart';
 import '../../widgets/map/map_white_header.dart';
+import '../../widgets/map/second_shift_section.dart';
 import '../jobs/job_detail_screen.dart';
 
 /// Màn hình Bản đồ khám phá việc làm toàn màn hình (UX mới đồng bộ với Web):
@@ -21,7 +33,7 @@ import '../jobs/job_detail_screen.dart';
 /// - Nền bản đồ mặc định Google Maps tiếng Việt nét 2x (chuyển đổi TrackAsia qua nút 🗺)
 /// - Zoom < 14: Ô tròn cam `#FF6300` cộng dồn tổng số job động theo từng mức zoom
 /// - Zoom >= 14: Thẻ tag trắng tên việc + lương kèm chấm cam neo cố định tại tọa độ thực
-/// - GPS 1 chạm, Quanh trường / Nhà 3–5–7 km, Hành chính kép, Kịp giờ làm?, Bottom Sheet 3 nấc
+/// - GPS 1 chạm, Quanh trường / Nhà 3–5–7 km, Hành chính kép, Đi có kịp không?, Bottom Sheet 3 nấc
 class JobMapExplorerScreen extends StatefulWidget {
   final String? initialKeyword;
   final int? initialCategoryId;
@@ -29,6 +41,20 @@ class JobMapExplorerScreen extends StatefulWidget {
   final String? initialProvinceCode;
   final bool autoTriggerGps;
   final bool autoInitialize;
+
+  /// Chỉ dùng cho kiểm thử: thay dịch vụ gọi API.
+  final JobMapDiscoveryProvider? provider;
+  final JobDiscoveryApi? journeyApi;
+
+  /// Mở thẳng đường đi của một việc (từ nút "Xem đường đi" ở màn khác).
+  final int? initialJourneyJobId;
+  final String? initialShiftRef;
+  final String? initialWorkDate;
+  final String? initialStartTime;
+  final String? initialEndTime;
+
+  /// Mở thẳng "Tìm ca 2 cùng ngày" sau khi vẽ xong ca 1.
+  final bool initialSecondShift;
 
   const JobMapExplorerScreen({
     super.key,
@@ -38,6 +64,14 @@ class JobMapExplorerScreen extends StatefulWidget {
     this.initialProvinceCode,
     this.autoTriggerGps = false,
     this.autoInitialize = true,
+    this.initialJourneyJobId,
+    this.initialShiftRef,
+    this.initialWorkDate,
+    this.initialStartTime,
+    this.initialEndTime,
+    this.initialSecondShift = false,
+    this.provider,
+    this.journeyApi,
   });
 
   @override
@@ -61,6 +95,9 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
   }
 
   late final JobMapDiscoveryProvider _provider;
+  late final JourneyRouteProvider _routes;
+  late final SecondShiftController _secondShift;
+  Object? _fittedPlan;
   final MapController _mapController = MapController();
   final DraggableScrollableController _sheetController =
       DraggableScrollableController();
@@ -73,32 +110,166 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
   bool _suppressNextMovePrompt = false;
   String? _lastAutoExpandedMultiKey;
 
+  /// Việc đang chờ người dùng chọn điểm đi rồi mới tính.
+  Future<void> Function()? _pendingOpen;
+  bool _journeySheetOpen = false;
+  bool _secondRequested = false;
+  final GlobalKey _secondSectionKey = GlobalKey();
+
   @override
   void initState() {
     super.initState();
-    _provider = JobMapDiscoveryProvider();
+    _provider = widget.provider ?? JobMapDiscoveryProvider();
     _provider.addListener(_onProviderUpdate);
+    _routes = JourneyRouteProvider(_provider,
+        api: widget.journeyApi, loadSchedule: _loadSchedule);
+    _routes.addListener(_onRoutesUpdate);
+    _secondShift = SecondShiftController(_routes, api: widget.journeyApi);
 
     if (widget.autoInitialize) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
         if (!mounted) return;
+        _routes.prepareSchedule();
         final jobProv = context.read<JobProvider>();
         if (jobProv.categories.isEmpty) {
           jobProv.fetchCategories();
         }
-        _provider.initialize(
+        await _provider.initialize(
           initialKeyword: widget.initialKeyword,
           initialCategoryId: widget.initialCategoryId,
           initialUrgentOnly: widget.initialUrgentOnly,
           initialProvinceCode: widget.initialProvinceCode,
           autoTriggerGps: widget.autoTriggerGps,
         );
+        _openInitialJourney();
       });
+    } else {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _openInitialJourney());
     }
+  }
+
+  void _openInitialJourney() {
+    final jobId = widget.initialJourneyJobId;
+    if (mounted && jobId != null && jobId > 0) {
+      _openRoute(
+        jobId,
+        shiftRef: widget.initialShiftRef,
+        workDate: widget.initialWorkDate,
+        startTime: widget.initialStartTime,
+        endTime: widget.initialEndTime,
+        second: widget.initialSecondShift,
+      );
+    }
+  }
+
+  /// Chỉ đọc thời khóa biểu, và không đọc lại khi người dùng còn thay đổi chưa lưu.
+  Future<JobSeekerScheduleOverviewDto?> _loadSchedule() async {
+    if (!mounted) return null;
+    final user = context.read<AuthProvider>().currentUser;
+    if (user == null || user.isRecruiter) return null;
+    final schedule = context.read<ScheduleProvider>();
+    if (!schedule.hasUnsavedWeeklyChanges) await schedule.fetchMySchedule();
+    return schedule.scheduleOverview;
+  }
+
+  Future<void> _openRoute(
+    int jobId, {
+    String? shiftRef,
+    String? workDate,
+    String? startTime,
+    String? endTime,
+    bool second = false,
+  }) async {
+    _provider.closeSelectedPin();
+    // Chưa có điểm đi thì hỏi trước, chọn xong tính tiếp đúng việc đó.
+    if (_provider.journeyOrigin == null &&
+        _provider.fallbackJourneyOrigin == null) {
+      _pendingOpen = () => _openRoute(jobId,
+          shiftRef: shiftRef,
+          workDate: workDate,
+          startTime: startTime,
+          endTime: endTime,
+          second: second);
+      _openJourneySheet();
+      return;
+    }
+    final opening = _routes.openForJob(jobId,
+        shiftRef: shiftRef,
+        workDate: workDate,
+        startTime: startTime,
+        endTime: endTime);
+    // Đặt sau lời gọi: mở việc mới đóng đường cũ, việc đóng đó xóa cờ.
+    _secondRequested = second;
+    final opened = await opening;
+    if (!mounted || opened) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(_provider.journeyError ??
+          'Chưa tính được đường đi. Vui lòng thử lại.'),
+    ));
+  }
+
+  void _showRoute(int jobId, [JourneyOccurrenceEvaluationDto? occurrence]) {
+    if (occurrence == null) {
+      _openRoute(jobId);
+      return;
+    }
+    final title = _provider.journeyResult?.results
+            .where((item) => item.jobId == jobId)
+            .firstOrNull
+            ?.title ??
+        'Đường đi';
+    _provider.closeSelectedPin();
+    // Xem đường ca khác thì thôi mở thẳng ca 2.
+    _secondRequested = false;
+    _routes.showShift(jobId, title, occurrence);
+  }
+
+  void _onRoutesUpdate() {
+    if (!mounted) return;
+    setState(() {});
+    // Đã rời đường của ca 1 thì không tự nhảy sang ca 2 ở lần xem sau.
+    if (!_routes.isOpen) _secondRequested = false;
+    if (_secondRequested &&
+        (_routes.status == JourneyRouteStatus.ready ||
+            _routes.status == JourneyRouteStatus.error)) {
+      _secondRequested = false;
+      if (_routes.plan?.status == 'OK') scheduleMicrotask(_findAndReveal);
+    }
+    // Chỉ canh khung khi có kết quả mới, không canh lại khi đổi tuyến.
+    final plan = _routes.plan;
+    if (plan == null) {
+      _fittedPlan = null;
+      return;
+    }
+    if (identical(plan, _fittedPlan) || !_mapReady) return;
+    _fittedPlan = plan;
+    final points = routePoints(_routes);
+    if (points.length < 2) return;
+    final size = _mapController.camera.nonRotatedSize;
+    _suppressNextMovePrompt = true;
+    _mapController.fitCamera(CameraFit.bounds(
+      bounds: LatLngBounds.fromPoints(points),
+      // Bảng đường đi che nửa dưới bản đồ.
+      padding: EdgeInsets.fromLTRB(32, 40, 32, size.height * 0.52),
+      maxZoom: 16,
+    ));
+    _liveZoom = _mapController.camera.zoom;
+    _liveBounds = _mapController.camera.visibleBounds;
   }
 
   void _onProviderUpdate() {
     if (!mounted) return;
+    final pending = _pendingOpen;
+    if (pending != null && _provider.journeyOrigin != null) {
+      _pendingOpen = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (_journeySheetOpen) Navigator.pop(context);
+        pending();
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
     if (_provider.mapProvider != 'google') {
       _googleTileProvider = null;
     }
@@ -150,6 +321,9 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
 
   @override
   void dispose() {
+    _routes.removeListener(_onRoutesUpdate);
+    _secondShift.dispose();
+    _routes.dispose();
     _provider.removeListener(_onProviderUpdate);
     _provider.dispose();
     _mapController.dispose();
@@ -263,17 +437,54 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
     if (focusJobId != null) {
       _provider.evaluateJourneyNow(extraJobIds: [focusJobId]);
     }
+    _journeySheetOpen = true;
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (_) => JourneyPlannerSheet(
         provider: _provider,
+        onChooseSchool: _chooseSchool,
         onPickOriginOnMap: _provider.startPickJourneyOriginOnMap,
         onPickDestinationOnMap: _provider.startPickJourneyDestinationOnMap,
         onShowLinkClosedSheet: () {},
+        onShowRoute: (job, occurrence) => _showRoute(job.jobId, occurrence),
       ),
-    );
+    ).whenComplete(() {
+      _journeySheetOpen = false;
+      // Đóng bảng mà không chọn điểm đi thì thôi, không tính nữa.
+      if (_provider.journeyOrigin == null && !_provider.isPickingPointOnMap) {
+        _pendingOpen = null;
+      }
+    });
+  }
+
+  /// Đổi trường khi đang xem đường hoặc đang chọn ca thì tính lại đúng việc đó.
+  void _chooseSchool(JourneyOriginDraft school) {
+    final target = _routes.isOpen ? _routes.askDepart ?? _routes.shown : null;
+    final choosing = _routes.isOpen ? _routes.chooser?.jobId : null;
+    _provider.chooseSchoolOrigin(school);
+    if (target == null && choosing == null) return;
+    // Đóng bảng nhập để thấy kết quả mới.
+    if (_journeySheetOpen) Navigator.pop(context);
+    if (target != null) {
+      _routes.showShift(target.jobId, target.title, target.occurrence);
+    } else {
+      _openRoute(choosing!);
+    }
+  }
+
+  /// Tìm ca 2 rồi cuộn tới danh sách, vì phần này nằm cuối bảng đường đi.
+  Future<void> _findAndReveal() async {
+    await _secondShift.find();
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final section = _secondSectionKey.currentContext;
+      if (section == null || !section.mounted) return;
+      Scrollable.ensureVisible(section,
+          duration: const Duration(milliseconds: 300));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   List<Marker> _buildJobMarkers(JobMapDiscoveryProvider p) {
@@ -309,6 +520,7 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
 
     // 2. Nhãn điểm A / Việc / B khi đang hiển thị đường nối hành trình 2 chặng
     if (p.showJourneyLink &&
+        _routes.routedLegs.length < 2 &&
         p.journeyOrigin != null &&
         p.journeyAfterShift?.destination != null &&
         p.journeyLinkedJob?.latitude != null &&
@@ -532,7 +744,13 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
 
           final topBannerOffset = p.hasCustomScope ? 54.0 : 12.0;
 
-          return Scaffold(
+          return PopScope(
+            // Nút quay lại đóng đường đi trước, rồi mới rời bản đồ.
+            canPop: !_routes.isOpen,
+            onPopInvokedWithResult: (didPop, _) {
+              if (!didPop) _routes.close();
+            },
+            child: Scaffold(
             backgroundColor: Colors.white,
             body: Column(
               children: [
@@ -544,7 +762,6 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                   onOpenSearch: _openUnifiedSearch,
                   onOpenAdvancedFilters: _openAdvancedFilters,
                   onOpenCampusSheet: _openCampusSheet,
-                  onOpenJourneySheet: () => _openJourneySheet(),
                   onOpenSalarySheet: _openSalaryQuickSheet,
                 ),
 
@@ -570,8 +787,9 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                             if (mounted) setState(() {});
                           },
                           onTap: (_, point) async {
+                            final resuming = _pendingOpen != null;
                             final res = await p.handleMapTap(point);
-                            if (res == 'journey' && mounted) {
+                            if (res == 'journey' && mounted && !resuming) {
                               _openJourneySheet();
                             }
                           },
@@ -651,6 +869,7 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                               ],
                             ),
                           if (p.showJourneyLink &&
+                              _routes.routedLegs.length < 2 &&
                               p.journeyOrigin != null &&
                               p.journeyAfterShift?.destination != null &&
                               p.journeyLinkedJob?.latitude != null &&
@@ -681,7 +900,10 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                                 ),
                               ],
                             ),
+                          JourneyRouteLayer(routes: _routes),
                           MarkerLayer(markers: _buildJobMarkers(p)),
+                          MarkerLayer(
+                              markers: journeyRoutePointMarkers(_routes)),
                         ],
                       ),
 
@@ -902,7 +1124,7 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                         ),
 
                       // GHI CHÚ ĐƯỜNG NỐI HÀNH TRÌNH A → VIỆC → B
-                      if (p.showJourneyLink)
+                      if (p.showJourneyLink && _routes.routedLegs.length < 2)
                         Positioned(
                           left: 12,
                           right: 12,
@@ -1221,6 +1443,24 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                       ),
 
                       // THẺ PREVIEW MINI KHI CHỌN GHIM ĐƠN (1 VIỆC) HOẶC BOTTOM SHEET 3 NẤC
+                      // Nhường chỗ cho các dải thông báo cũng nằm ở mép trên.
+                      if (!_routes.isOpen &&
+                          !p.isPickingPointOnMap &&
+                          !p.hasSingleJobPinSelected &&
+                          p.originNotice == null &&
+                          !(p.showJourneyLink && _routes.routedLegs.length < 2))
+                        Positioned(
+                          left: 12,
+                          right: 72,
+                          top: topBannerOffset +
+                              (p.pendingViewport != null ? 48 : 0),
+                          child: JourneyGuide(
+                            onStart: _openJourneySheet,
+                            summary: p.isJourneyActive
+                                ? journeyButtonSummary(p)
+                                : null,
+                          ),
+                        ),
                       if (p.hasSingleJobPinSelected)
                         Positioned(
                           left: 12,
@@ -1234,6 +1474,10 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                                   p.selectedPinDetail!.items.first.id],
                               travelMode: p.journeyTravelMode,
                               onClose: p.closeSelectedPin,
+                              onShowRoute: (occurrence) => _showRoute(
+                                p.selectedPinDetail!.items.first.id,
+                                occurrence,
+                              ),
                               onCheckJourney: () => _openJourneySheet(
                                 focusJobId: p.selectedPinDetail!.items.first.id,
                               ),
@@ -1247,6 +1491,23 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                                   ),
                                 );
                               },
+                            ),
+                          ),
+                        )
+                      else if (_routes.isOpen)
+                        Positioned.fill(
+                          child: JourneyRouteSheet(
+                            routes: _routes,
+                            onChangeOrigin: _openJourneySheet,
+                            secondShift: SecondShiftSection(
+                              key: _secondSectionKey,
+                              controller: _secondShift,
+                              onOpenJob: (jobId) => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => JobDetailScreen(jobId: jobId),
+                                ),
+                              ),
                             ),
                           ),
                         )
@@ -1264,12 +1525,14 @@ class _JobMapExplorerScreenState extends State<JobMapExplorerScreen> {
                           },
                           onCheckJourneyForJob: (jobId) =>
                               _openJourneySheet(focusJobId: jobId),
+                          onShowRouteForJob: _showRoute,
                         ),
                     ],
                   ),
                 ),
               ],
             ),
+          ),
           );
         },
       ),

@@ -91,7 +91,9 @@ export default function JourneyShiftComparison({
         <span>
           Đến <strong>{result.afterShift?.destinationLabel}</strong> sau ca
           {result.afterShift?.mustArriveByAt &&
-            <> · Hạn {formatJourneyLocalDateTime(result.afterShift.mustArriveByAt)} ({result.afterShift.deadlineMode === "required" ? "bắt buộc" : "ưu tiên"})</>}
+            <> · Hạn {formatJourneyLocalDateTime(result.afterShift.mustArriveByAt)}
+              {result.afterShift.direction === "home-to-school" &&
+                ` (${result.afterShift.deadlineMode === "required" ? "bắt buộc" : "ưu tiên"})`}</>}
         </span>
         <button
           type="button"

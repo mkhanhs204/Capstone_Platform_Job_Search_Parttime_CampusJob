@@ -75,6 +75,52 @@ public partial class ApplicationRepository : IApplicationRepository
             .Select(item => new OfferExpirationCandidateDto(item.Id, item.JobSeekerId)).ToArrayAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<OfferReminderScanRow>> GetOfferReminderScanRowsAsync(DateTime nowUtc, DateTime latestDeadlineUtc,
+        int batchSize, long afterApplicationId, CancellationToken cancellationToken = default)
+    {
+        if (batchSize is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(batchSize));
+        ArgumentOutOfRangeException.ThrowIfNegative(afterApplicationId);
+        var rows = await _dbContext.Applications.AsNoTracking()
+            .Where(item => item.Id > afterApplicationId && item.Status == ApplicationStatus.Offered &&
+                item.OfferedAtUtc.HasValue && item.OfferExpiresAtUtc > nowUtc && item.OfferExpiresAtUtc <= latestDeadlineUtc)
+            .OrderBy(item => item.Id).Take(batchSize)
+            .Select(item => new
+            {
+                item.Id,
+                item.JobSeekerId,
+                item.OfferedAtUtc,
+                item.OfferExpiresAtUtc,
+                Keys = _dbContext.NotificationOutboxes
+                    .Where(outbox => outbox.ApplicationId == item.Id && outbox.EventType == "OFFER_REMINDER")
+                    .Select(outbox => outbox.EventKey).ToList(),
+                Pairs = _dbContext.ShiftPairs
+                    .Where(pair => pair.PrimaryApplicationId == item.Id || pair.SecondaryApplicationId == item.Id)
+                    .Select(pair => new
+                    {
+                        IsPrimary = pair.PrimaryApplicationId == item.Id,
+                        PrimaryStatus = pair.PrimaryApplication.Status,
+                        pair.PrimaryLeaveAtUtc,
+                        pair.SecondaryLeaveAtUtc,
+                        pair.SecondaryReminderEnabled
+                    }).ToList()
+            })
+            .ToListAsync(cancellationToken);
+        // DATETIME của MySQL đọc ra là Unspecified nhưng các cột này lưu UTC.
+        return rows.Select(row => new OfferReminderScanRow(row.Id, row.JobSeekerId,
+            DateTime.SpecifyKind(row.OfferedAtUtc!.Value, DateTimeKind.Utc),
+            DateTime.SpecifyKind(row.OfferExpiresAtUtc!.Value, DateTimeKind.Utc),
+            row.Keys,
+            row.Pairs.Select(pair => new ReminderPair(pair.IsPrimary, pair.PrimaryStatus,
+                Utc(pair.PrimaryLeaveAtUtc), Utc(pair.SecondaryLeaveAtUtc), pair.SecondaryReminderEnabled)).ToArray()))
+            .ToArray();
+    }
+
+    private static DateTime? Utc(DateTime? value) =>
+        value is { } time ? DateTime.SpecifyKind(time, DateTimeKind.Utc) : null;
+
+    public Task<bool> HasOutboxEventAsync(string eventKey, CancellationToken cancellationToken = default) =>
+        _dbContext.NotificationOutboxes.AsNoTracking().AnyAsync(outbox => outbox.EventKey == eventKey, cancellationToken);
+
     public Task<IReadOnlyList<Domain.Entities.Application>> GetBySeekerIdAsync(string seekerId,
         CancellationToken cancellationToken = default)
         => GetSeekerApplicationsAsync(seekerId, cancellationToken);

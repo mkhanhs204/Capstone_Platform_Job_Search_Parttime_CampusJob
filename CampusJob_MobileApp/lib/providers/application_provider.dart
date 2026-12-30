@@ -58,6 +58,11 @@ class ApplicationProvider extends ChangeNotifier {
   }
 
   List<ApplicationSummaryDto> get applications => _applications;
+
+  int? _lastCreatedId;
+
+  /// Mã đơn vừa gửi, để ghép cặp ca.
+  int? get lastCreatedId => _lastCreatedId;
   List<ApplicationSummaryDto> get confirmedApplications =>
       _confirmedApplications;
   List<OfferInboxItemDto> get offers => _offers;
@@ -360,6 +365,8 @@ class ApplicationProvider extends ChangeNotifier {
 
       if (epoch != _sessionEpoch) return false;
       if (response.statusCode == 200 || response.statusCode == 201) {
+        final data = response.data;
+        _lastCreatedId = data is num ? data.toInt() : null;
         _isSubmitting = false;
         notifyListeners();
         await refreshApplications();

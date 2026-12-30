@@ -16,6 +16,8 @@ using CampusJob.Infrastructure.Integrations.PayOS;
 using CampusJob.Infrastructure.Integrations.Resend;
 using CampusJob.Infrastructure.Integrations.Smtp;
 using CampusJob.Infrastructure.Integrations.SpeedSms;
+using CampusJob.Infrastructure.Integrations;
+using CampusJob.Infrastructure.Integrations.TomTom;
 using CampusJob.Infrastructure.Integrations.TrackAsia;
 using CampusJob.Infrastructure.Persistence;
 using CampusJob.Infrastructure.Persistence.Repositories;
@@ -55,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IJobLocationAuditService, JobLocationAuditService>();
         services.AddScoped<IShiftRepository, ShiftRepository>();
         services.AddScoped<IApplicationRepository, ApplicationRepository>();
+        services.AddScoped<IShiftPairRepository, ShiftPairRepository>();
         services.AddScoped<ICandidateScoringSettingsRepository, CandidateScoringSettingsRepository>();
         services.AddScoped<IJobSeekerRepository, JobSeekerRepository>();
         services.AddScoped<IJobSeekerWorkExperienceRepository, JobSeekerWorkExperienceRepository>();
@@ -236,6 +239,21 @@ public static class DependencyInjection
             // Không log URL Distance Matrix vì chứa tọa độ xuất phát cá nhân và khóa API.
             .RemoveAllLoggers();
 
+        // Đường đi một chặng: TomTom dự báo theo giờ, TrackAsia Directions làm dự phòng.
+        services.Configure<TomTomSettings>(configuration.GetSection(TomTomSettings.SectionName));
+        services.AddSingleton<ITomTomDailyBudget, RedisTomTomDailyBudget>();
+        services.AddSingleton<TomTomPacer>();
+        // URL của cả hai dịch vụ chứa khóa API và tọa độ cá nhân nên tắt log HTTP.
+        services.AddHttpClient<TomTomRouteProvider>().RemoveAllLoggers();
+        services.AddHttpClient<TrackAsiaDirectionsProvider>((serviceProvider, client) =>
+        {
+            var settings = serviceProvider.GetRequiredService<IOptions<TrackAsiaSettings>>().Value;
+            client.Timeout = TimeSpan.FromSeconds(settings.RouteTimeoutSeconds > 0 ? settings.RouteTimeoutSeconds : 10);
+        }).RemoveAllLoggers();
+        services.AddScoped<ITrafficRouteProvider>(serviceProvider => new FallbackTrafficRouteProvider(
+            serviceProvider.GetRequiredService<TomTomRouteProvider>(),
+            serviceProvider.GetRequiredService<TrackAsiaDirectionsProvider>()));
+
         // CCCD Cryptographic Security (HMAC-SHA256 Hash + AES-256-GCM Encryption)
         services.Configure<CccdSecurityOptions>(configuration.GetSection(CccdSecurityOptions.SectionName));
         services.AddSingleton<ICccdSecurityService, CccdSecurityService>();
@@ -267,6 +285,12 @@ public static class DependencyInjection
             .Bind(configuration.GetSection(OfferExpirationOptions.SectionName))
             .Validate(options => options.BatchSize is >= 1 and <= 500,
                 "OfferExpiration:BatchSize must be between 1 and 500.")
+            .ValidateOnStart();
+
+        services.AddOptions<OfferReminderOptions>()
+            .Bind(configuration.GetSection(OfferReminderOptions.SectionName))
+            .Validate(options => options.BatchSize is >= 1 and <= 500,
+                "OfferReminder:BatchSize must be between 1 and 500.")
             .ValidateOnStart();
 
         services.AddOptions<ApplicationAutoCompletionOptions>()
@@ -352,6 +376,8 @@ public static class DependencyInjection
         services.AddHostedService<AIScreeningWorker>();
         services.AddHostedService<AIModerationWorker>();
         services.AddHostedService<OfferExpirationWorker>();
+        services.AddHostedService<OfferReminderWorker>();
+        services.AddHostedService<PairOutcomeWorker>();
         services.Configure<FeaturedJobScoringOptions>(configuration.GetSection(FeaturedJobScoringOptions.SectionName));
         services.AddSingleton(sp => sp.GetRequiredService<IOptions<FeaturedJobScoringOptions>>().Value);
         services.AddHostedService<JobExpirationWorker>();

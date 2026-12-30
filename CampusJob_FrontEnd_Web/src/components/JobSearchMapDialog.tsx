@@ -3,9 +3,10 @@ import { navigate } from "../routing"
 import type { CategoryDto } from "../api/categories"
 import { buildDiscoveryFilterFromUi, type SearchJobDiscoveryResponse } from "../api/jobDiscovery"
 import type { JobSummaryDto } from "../api/jobs"
-import type { EvaluateJourneyResponse, JourneyJobEvaluationDto } from "../api/journeys"
+import type { EvaluateJourneyResponse, JourneyJobEvaluationDto, JourneyOccurrenceEvaluationDto } from "../api/journeys"
 import { administrativeData, getDistrictByCode, getDistrictsOfProvince, getProvinceByCode } from "../data/administrative"
 import { actions, useStore } from "../store"
+import SchoolSearchInput from "./map/SchoolSearchInput"
 import { formatJobLocation, formatJobSalary, formatJobShift, initialsOf, VerifiedCompanyBadge } from "./HomeStyleJobCard"
 import { CustomSelectDropdown } from "./map/CustomSelectDropdown"
 import {
@@ -62,10 +63,12 @@ function MapBottomSheetJobRow({
   travelMode,
   onHoverStart,
   onHoverEnd,
+  onShowRoute,
 }: {
   job: JobSummaryDto
   journeyEval?: JourneyJobEvaluationDto
   travelMode?: string
+  onShowRoute?: (occurrence: JourneyOccurrenceEvaluationDto) => void
   onHoverStart: () => void
   onHoverEnd: () => void
 }) {
@@ -201,7 +204,7 @@ function MapBottomSheetJobRow({
 
       {journeyEval && travelMode && (
         <div className="border-t border-slate-100 px-3.5 pb-3 pt-2">
-          <JourneyVerdictCard evaluation={journeyEval} travelMode={travelMode} compact />
+          <JourneyVerdictCard evaluation={journeyEval} travelMode={travelMode} compact onShowRoute={onShowRoute} />
         </div>
       )}
     </div>
@@ -1059,33 +1062,17 @@ export function JobSearchMapDialog({
             {campusPopoverOpen && (
               <div className="absolute left-4 top-[calc(100%+6px)] z-50 w-[330px] max-w-[calc(100vw-32px)] rounded-2xl border border-slate-200 bg-white p-3 shadow-2xl text-xs">
                 <div className="px-1.5 pb-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-slate-400">
-                  Chọn trường đại học
+                  Tìm việc quanh trường ({mapUi?.radiusKm || 3} km)
                 </div>
-                <div className="max-h-48 space-y-0.5 overflow-y-auto">
-                  {(mapUi?.campuses ?? []).map((c) => (
-                    <button
-                      key={c.code}
-                      type="button"
-                      onClick={() => {
-                        explorerRef.current?.selectCampus(c.code, mapUi?.radiusKm || 3)
-                        setCampusPopoverOpen(false)
-                      }}
-                      className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left transition cursor-pointer ${
-                        mapUi?.geoMode === "Radius" && mapUi.originKind === "campus" && mapUi.selectedCampusCode === c.code
-                          ? "bg-[#eef4ff] text-[#1847c6]"
-                          : "hover:bg-slate-50 text-slate-800"
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="truncate font-bold">{c.shortLabel}</div>
-                        <div className="truncate text-[10.5px] text-slate-500">{c.address}</div>
-                      </div>
-                      <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
-                        {mapUi?.radiusKm || 3} km
-                      </span>
-                    </button>
-                  ))}
-                </div>
+                <SchoolSearchInput
+                  testId="map-school-nearby"
+                  ariaLabel="Trường để tìm việc xung quanh"
+                  selectedLabel={mapUi?.schoolLabel ?? null}
+                  onSelect={(school) => {
+                    explorerRef.current?.selectSchool(school, mapUi?.radiusKm || 3)
+                    setCampusPopoverOpen(false)
+                  }}
+                />
 
                 <div className="mt-2.5 space-y-2 border-t border-slate-100 pt-2.5">
                   <button
@@ -1126,29 +1113,6 @@ export function JobSearchMapDialog({
               </div>
             )}
           </div>
-
-          <button
-            type="button"
-            data-testid="journey-planner-toggle"
-            aria-expanded={Boolean(mapUi?.journeyOpen)}
-            onClick={() => {
-              setSearchDropdownOpen(false)
-              setCampusPopoverOpen(false)
-              explorerRef.current?.toggleJourney()
-            }}
-            className={`inline-flex h-8.5 shrink-0 items-center gap-1 rounded-full border px-3.5 text-xs font-bold transition cursor-pointer ${
-              mapUi?.journeyOpen || mapUi?.journeyActive
-                ? "border-[#1847c6] bg-[#1847c6] text-white"
-                : "border-[#1847c6]/30 bg-[#eef4ff]/60 text-[#1847c6] hover:bg-[#eef4ff]"
-            }`}
-          >
-            <span>⏱</span>
-            <span>
-              {mapUi?.journeyActive && !mapUi.journeyIsStale
-                ? `${mapUi.journeySafeCount} kịp giờ${mapUi.journeyShortCount > 0 ? ` · ${mapUi.journeyShortCount} sát` : ""}`
-                : "Kịp giờ làm?"}
-            </span>
-          </button>
 
           <span className="mx-0.5 h-5 w-px shrink-0 bg-slate-200" aria-hidden="true" />
 
@@ -1489,6 +1453,7 @@ export function JobSearchMapDialog({
                       job={job}
                       journeyEval={journeyEvaluationMap.get(job.id)}
                       travelMode={journeyEvaluation?.travelMode}
+                      onShowRoute={(occurrence) => explorerRef.current?.showRoute(job.id, occurrence)}
                       onHoverStart={() => setHoveredJobId(job.id)}
                       onHoverEnd={() => setHoveredJobId(null)}
                     />

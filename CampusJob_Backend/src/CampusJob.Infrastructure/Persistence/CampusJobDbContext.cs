@@ -39,6 +39,7 @@ public partial class CampusJobDbContext : DbContext
     public DbSet<ApplicationEntity> Applications => Set<ApplicationEntity>();
     public DbSet<ApplicationStatusHistory> ApplicationStatusHistories => Set<ApplicationStatusHistory>();
     public DbSet<SavedJob> SavedJobs => Set<SavedJob>();
+    public DbSet<ShiftPair> ShiftPairs => Set<ShiftPair>();
     public DbSet<AiScreeningTask> AiScreeningTasks => Set<AiScreeningTask>();
     public DbSet<ApplicationCriteriaResult> ApplicationCriteriaResults => Set<ApplicationCriteriaResult>();
     public DbSet<CandidateScoringSettings> CandidateScoringSettings => Set<CandidateScoringSettings>();

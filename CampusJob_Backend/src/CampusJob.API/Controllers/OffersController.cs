@@ -7,6 +7,7 @@ using CampusJob.Application.Features.Offers.DTOs;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
 using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
+using CampusJob.Application.Features.ShiftPairs;
 
 namespace CampusJob.API.Controllers;
 
@@ -68,6 +69,30 @@ public class OffersController : ControllerBase
     public async Task<ActionResult<OfferResponseDto>> Decline(long id, CancellationToken cancellationToken)
     {
         var result = await _respondHandler.DeclineAsync(id, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>Đơn này đang ghép với ca nào và ca đó ra sao.</summary>
+    [HttpGet("{id:long}/pair-context")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(OfferPairContextDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<OfferPairContextDto>> GetPairContext(long id,
+        [FromServices] GetOfferPairContextHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, cancellationToken);
+        return Ok(result.Value);
+    }
+
+    /// <summary>Bật hoặc tắt nhắc trả lời lời mời ca 2.</summary>
+    [HttpPut("{id:long}/reminder")]
+    [Authorize(Policy = "JobSeekerOnly")]
+    [ProducesResponseType(typeof(PairReminderDto), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PairReminderDto>> SetReminder(long id, [FromBody] PairReminderRequest request,
+        [FromServices] SetPairReminderHandler handler, CancellationToken cancellationToken)
+    {
+        var result = await handler.HandleAsync(id, request, cancellationToken);
         return Ok(result.Value);
     }
 }

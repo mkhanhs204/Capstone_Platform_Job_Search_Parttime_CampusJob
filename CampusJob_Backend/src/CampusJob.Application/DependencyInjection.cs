@@ -7,7 +7,9 @@ using CampusJob.Application.Features.Offers.Queries.GetMyJobOffers;
 using CampusJob.Application.Features.Offers.Queries.GetMyJobOfferDetail;
 using CampusJob.Application.Features.Offers.Commands.RespondToJobOffer;
 using CampusJob.Application.Features.Offers.Commands.ExpireJobOffer;
+using CampusJob.Application.Features.Offers.Commands.SendOfferReminder;
 using CampusJob.Application.Features.Offers.Queries.GetOfferExpirationCandidates;
+using CampusJob.Application.Features.Offers.Queries.GetOfferReminderCandidates;
 using CampusJob.Application.Features.Jobs.Queries.GetAutoCompletionCandidates;
 using CampusJob.Application.Features.Notifications.Commands.MarkAllNotificationsAsRead;
 using CampusJob.Application.Features.Notifications.Commands.BroadcastNotification;
@@ -224,6 +226,14 @@ public static class DependencyInjection
         services.AddScoped<RespondToJobOfferHandler>();
         services.AddScoped<ExpireJobOfferHandler>();
         services.AddScoped<GetOfferExpirationCandidatesHandler>();
+        services.AddScoped<SendOfferReminderHandler>();
+        services.AddScoped<GetOfferReminderCandidatesHandler>();
+        services.AddScoped<CampusJob.Application.Features.ShiftPairs.CreateShiftPairHandler>();
+        services.AddScoped<CampusJob.Application.Features.ShiftPairs.DeleteShiftPairHandler>();
+        services.AddScoped<CampusJob.Application.Features.ShiftPairs.GetOfferPairContextHandler>();
+        services.AddScoped<CampusJob.Application.Features.ShiftPairs.SetPairReminderHandler>();
+        services.AddScoped<CampusJob.Application.Features.ShiftPairs.NotifyPairOutcomeHandler>();
+        services.AddScoped<CampusJob.Application.Features.ShiftPairs.CheckPairScheduleConflictHandler>();
         services.AddScoped<GetApplicationDetailHandler>();
         services.AddScoped<GetApplicationCvAccessHandler>();
 
@@ -478,6 +488,9 @@ public static class DependencyInjection
         services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetAreaCounts.GetAreaCountsHandler>();
         services.AddScoped<CampusJob.Application.Features.JobDiscovery.Queries.GetReferenceAreas.GetReferenceAreasHandler>();
         services.AddScoped<CampusJob.Application.Features.Journeys.Queries.EvaluateJourney.EvaluateJourneyHandler>();
+        services.AddScoped<CampusJob.Application.Features.Journeys.Queries.PlanJourneyRoute.PlanJourneyRouteHandler>();
+        services.AddScoped<CampusJob.Application.Features.Journeys.Queries.SuggestSecondShift.SuggestSecondShiftHandler>();
+        services.AddScoped<CampusJob.Application.Features.Journeys.Queries.CheckWeeklyPair.CheckWeeklyPairHandler>();
         return services;
     }
 }

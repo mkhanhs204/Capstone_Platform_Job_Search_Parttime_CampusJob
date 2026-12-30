@@ -9,6 +9,7 @@ import '../../providers/notification_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../providers/schedule_provider.dart';
+import '../../providers/shift_pair_provider.dart';
 import '../../widgets/confirm_dialog.dart';
 import '../../widgets/custom_text_field.dart';
 
@@ -96,6 +97,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         context.read<RecruiterProvider>().clearState();
         context.read<CommunityProvider>().clearState();
         context.read<NotificationProvider>().clearState();
+        context.read<ShiftPairProvider?>()?.clearState();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(result.message),

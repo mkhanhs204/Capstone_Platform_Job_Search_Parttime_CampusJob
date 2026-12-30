@@ -23,12 +23,13 @@ import {
 } from "../api"
 import { actions, useStore } from "../store"
 import { saveSearchKeyword } from "../utils/jobSearchHelper"
+import { parseJourneyLink } from "../utils/journeyLink"
 import {
   buildDiscoveryFilterFromUi,
   deriveTimeWindowFromLabels,
   type SearchJobDiscoveryResponse,
 } from "../api/jobDiscovery"
-import { JobMapExplorer, type AdminAreaSelectionChange } from "../components/map/JobMapExplorer"
+import { JobMapExplorer, type AdminAreaSelectionChange, type JobMapExplorerHandle } from "../components/map/JobMapExplorer"
 import type { EvaluateJourneyResponse, JourneyJobEvaluationDto } from "../api/journeys"
 import { JourneyVerdictCard } from "../components/map/JourneyVerdictCard"
 
@@ -185,6 +186,15 @@ function FilterCheck({
 }
 
 export default function Jobs({ params }: { params: URLSearchParams }) {
+  const [initialJourney, setInitialJourney] = useState(() => parseJourneyLink(params))
+  const mapExplorerRef = useRef<JobMapExplorerHandle | null>(null)
+  const mapSectionRef = useRef<HTMLDivElement>(null)
+  // Vào từ nút "Xem đường đi" thì đưa bản đồ vào tầm nhìn, sau khi trang đã cuộn về đầu.
+  useEffect(() => {
+    if (!initialJourney) return
+    const timer = window.setTimeout(() => mapSectionRef.current?.scrollIntoView({ block: "start" }), 100)
+    return () => window.clearTimeout(timer)
+  }, [initialJourney])
   const { user, saved, removedSavedIds = [] } = useStore()
   const userKey = user?.id || user?.email || "guest"
 
@@ -621,6 +631,20 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
 
   const isPublicDiscoveryTab = activeTab === "all" || activeTab === "urgent" || activeTab === "featured"
   const isMapActive = isPublicDiscoveryTab && viewMode === "map"
+
+  // Đổi Danh sách/Bản đồ tại chỗ: ghi vào đường dẫn để tải lại trang vẫn đúng kiểu xem.
+  const changeViewMode = (mode: "list" | "map") => {
+    setViewMode(mode)
+    const url = new URL(window.location.href)
+    if (mode === "map") url.searchParams.set("view", "map")
+    else for (const key of ["view", "journeyJob", "journeyShift"]) url.searchParams.delete(key)
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, "", url)
+  }
+
+  // Đường dẫn "Xem đường đi" chỉ dùng cho lần mở bản đồ đầu tiên.
+  useEffect(() => {
+    if (!isMapActive) setInitialJourney(null)
+  }, [isMapActive])
 
   const mapDiscoveryFilters = useMemo(
     () =>
@@ -2257,15 +2281,23 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2.5">
-                  {isMapActive && (
-                    <button
-                      type="button"
-                      data-testid="jobs-view-list"
-                      onClick={() => setViewMode("list")}
-                      className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-[#1847c6] shadow-2xs transition hover:bg-slate-50 cursor-pointer"
-                    >
-                      ☰ Quay lại danh sách
-                    </button>
+                  {isPublicDiscoveryTab && (
+                    <div role="group" aria-label="Kiểu xem" className="inline-flex rounded-xl border border-slate-200 bg-white p-0.5 shadow-2xs">
+                      {([["list", "☰ Danh sách"], ["map", "🗺 Bản đồ"]] as const).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          data-testid={`jobs-view-${mode}`}
+                          aria-pressed={viewMode === mode}
+                          onClick={() => changeViewMode(mode)}
+                          className={`cursor-pointer rounded-[10px] px-3 py-1.5 text-xs font-bold transition ${
+                            viewMode === mode ? "bg-[#1847c6] text-white" : "text-[#1847c6] hover:bg-slate-50"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   )}
 
                   <span className="text-xs text-slate-500">Sắp xếp:</span>
@@ -2290,8 +2322,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                   className="space-y-6"
                 >
                   {/* BẢN ĐỒ TO RÕ TOÀN CHIỀU RỘNG PHÍA TRÊN */}
-                  <div>
+                  <div ref={mapSectionRef}>
                     <JobMapExplorer
+                      explorerRef={mapExplorerRef}
+                      initialJourney={initialJourney}
                       filters={mapDiscoveryFilters}
                       sortBy={mapSortBy}
                       sortOrder="desc"
@@ -2370,6 +2404,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                 <div className="shrink-0">
                                   <HomeStyleJobCard
                                     job={job}
+                                    onShowRoute={(jobId) => {
+                                      mapExplorerRef.current?.openJourneyForJob(jobId)
+                                      mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                                    }}
                                     onHoverStart={handleCardHoverStart}
                                     onHoverEnd={scheduleClosePreview}
                                     isPreviewActive={previewState?.job.id === job.id}
@@ -2380,6 +2418,10 @@ export default function Jobs({ params }: { params: URLSearchParams }) {
                                     evaluation={journeyEval}
                                     travelMode={journeyEvaluation.travelMode}
                                     compact
+                                    onShowRoute={(occurrence) => {
+                                      mapExplorerRef.current?.showRoute(job.id, occurrence)
+                                      mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
+                                    }}
                                   />
                                 )}
                               </div>

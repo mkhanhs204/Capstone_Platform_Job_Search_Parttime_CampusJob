@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/utils/journey_home_by.dart';
 import '../../models/journey_models.dart';
 import '../../providers/job_map_discovery_provider.dart';
+import 'school_search_field.dart';
 
-/// Modal Bottom Sheet 3 bước tinh gọn cho tính năng "Kịp giờ làm?" (1 chặng & 2 chặng sau ca)
+/// Modal Bottom Sheet 3 bước tinh gọn cho tính năng "Đi có kịp không?" (1 chặng & 2 chặng sau ca)
 class JourneyPlannerSheet extends StatefulWidget {
   final JobMapDiscoveryProvider provider;
   final VoidCallback onPickOriginOnMap;
   final VoidCallback onPickDestinationOnMap;
   final VoidCallback onShowLinkClosedSheet;
+  final void Function(JourneyJobEvaluationDto job,
+      JourneyOccurrenceEvaluationDto occurrence)? onShowRoute;
+
+  /// Chọn trường làm điểm đi; bỏ trống thì chỉ cập nhật điểm đi.
+  final ValueChanged<JourneyOriginDraft>? onChooseSchool;
 
   const JourneyPlannerSheet({
     super.key,
@@ -17,6 +24,8 @@ class JourneyPlannerSheet extends StatefulWidget {
     required this.onPickOriginOnMap,
     required this.onPickDestinationOnMap,
     required this.onShowLinkClosedSheet,
+    this.onShowRoute,
+    this.onChooseSchool,
   });
 
   @override
@@ -89,14 +98,6 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
           final ready = afterShift == null ||
               (afterShift.destination != null && p.journeyDeadlineError == null);
 
-          final matchedCampus = origin != null
-              ? p.campuses
-                  .where((c) =>
-                      (c.latitude - origin.latitude).abs() < 0.0002 &&
-                      (c.longitude - origin.longitude).abs() < 0.0002)
-                  .firstOrNull
-              : null;
-
           return DraggableScrollableSheet(
             initialChildSize: 0.78,
             minChildSize: 0.5,
@@ -128,7 +129,7 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  '⏱ Kịp giờ làm không?',
+                                  '⏱ Đi có kịp không?',
                                   style: TextStyle(
                                     fontSize: 15.5,
                                     fontWeight: FontWeight.w800,
@@ -137,7 +138,7 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                 ),
                                 SizedBox(height: 1),
                                 Text(
-                                  'Tính nhanh thời gian di chuyển từ điểm đi tới ca làm',
+                                  '🛵 Tính cho xe máy · Không lưu vị trí',
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: Color(0xFF64748B),
@@ -183,46 +184,23 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                             ),
                           ),
                           const SizedBox(height: 8),
-                          DropdownButtonFormField<String>(
-                            isExpanded: true,
-                            initialValue: matchedCampus?.code ?? '__custom__',
-                            decoration: _boxDeco(),
-                            items: [
-                              if (matchedCampus == null)
-                                DropdownMenuItem(
-                                  value: '__custom__',
-                                  child: Text(
-                                    origin?.label ?? 'Chọn điểm xuất phát',
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ...p.campuses.map(
-                                (c) => DropdownMenuItem(
-                                  value: c.code,
-                                  child: Text(
-                                    c.shortLabel,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            onChanged: (code) {
-                              if (code == null || code == '__custom__') return;
-                              final c = p.campuses
-                                  .where((x) => x.code == code)
-                                  .firstOrNull;
-                              if (c != null) {
-                                p.setJourneyOrigin(
-                                  JourneyOriginDraft(
-                                    latitude: c.latitude,
-                                    longitude: c.longitude,
-                                    label: c.shortLabel,
-                                    source: 'campus',
-                                  ),
-                                );
-                              }
-                            },
+                          SchoolSearchField(
+                            provider: p,
+                            selectedLabel: origin?.source == 'campus'
+                                ? origin!.label
+                                : null,
+                            onSelected:
+                                widget.onChooseSchool ?? p.chooseSchoolOrigin,
                           ),
+                          if (origin != null && origin.source != 'campus')
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(
+                                'Đang đi từ: ${origin.label}',
+                                style: const TextStyle(
+                                    fontSize: 12, color: Color(0xFF64748B)),
+                              ),
+                            ),
                           const SizedBox(height: 8),
                           Row(
                             children: [
@@ -288,7 +266,7 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
 
                           // BƯỚC 2: NGÀY, GIỜ XUẤT PHÁT & PHƯƠNG TIỆN
                           const Text(
-                            '2. Thời gian đi & phương tiện',
+                            '2. Ngày và giờ rời đi',
                             style: TextStyle(
                               fontSize: 12.5,
                               fontWeight: FontWeight.w800,
@@ -363,27 +341,6 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _ModeChoiceButton(
-                                  label: '🛵 Xe máy',
-                                  selected: p.journeyTravelMode == 'moto',
-                                  onTap: () => p.setJourneyTravelMode('moto'),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: _ModeChoiceButton(
-                                  label: '🚶 Đi bộ',
-                                  selected: p.journeyTravelMode == 'walk',
-                                  onTap: () => p.setJourneyTravelMode('walk'),
-                                ),
-                              ),
-                            ],
-                          ),
-
                           const SizedBox(height: 12),
 
                           // TÙY CHỌN NÂNG CAO (DỰ PHÒNG + CHẶNG SAU CA)
@@ -499,6 +456,20 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                       ],
                                     ),
                                     const SizedBox(height: 4),
+                                    if (afterShift.direction == 'home-to-school') ...[
+                                      SchoolSearchField(
+                                        provider: p,
+                                        fieldKey: const Key(
+                                            'journey-destination-school'),
+                                        selectedLabel: afterShift
+                                                    .destination?.source ==
+                                                'campus'
+                                            ? afterShift.destination!.label
+                                            : null,
+                                        onSelected: p.chooseSchoolDestination,
+                                      ),
+                                      const SizedBox(height: 6),
+                                    ],
                                     OutlinedButton.icon(
                                       onPressed: () {
                                         Navigator.pop(context);
@@ -595,9 +566,11 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    '✓ ${counts.onTime} việc kịp giờ thoải mái'
-                                    '${counts.shortBuffer > 0 ? ' · ${counts.shortBuffer} sát giờ' : ''}'
-                                    '${counts.late > 0 ? ' · ${counts.late} dự kiến trễ' : ''}',
+                                    counts.onTime > 0 || counts.shortBuffer > 0
+                                        ? 'Có ${counts.onTime} việc có thể kịp'
+                                            '${counts.shortBuffer > 0 ? ' · ${counts.shortBuffer} việc có thể sát giờ' : ''}'
+                                            '${counts.late > 0 ? ' · ${counts.late} việc có thể trễ' : ''}'
+                                        : 'Chưa thấy ca có thể kịp trong khung đã chọn',
                                     style: const TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w800,
@@ -615,11 +588,14 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                 ],
                               ),
                             ),
-                            if (p.journeyResult!.afterShift != null) ...[
+                            if (p.journeyResult!.afterShift != null ||
+                                widget.onShowRoute != null) ...[
                               const SizedBox(height: 12),
-                              const Text(
-                                'So sánh hành trình 2 chặng (A → Việc → B):',
-                                style: TextStyle(
+                              Text(
+                                p.journeyResult!.afterShift != null
+                                    ? 'So sánh hành trình 2 chặng (A → Việc → B):'
+                                    : 'Đường đi theo ca:',
+                                style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w800,
                                   color: Color(0xFF334155),
@@ -639,7 +615,11 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.all(10),
-                                    child: Row(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                    Row(
                                       children: [
                                         Expanded(
                                           child: Column(
@@ -657,7 +637,7 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                               ),
                                               const SizedBox(height: 2),
                                               Text(
-                                                '${getJourneyVerdictMeta(item.summaryVerdict, twoLegs: true).icon} ${getJourneyVerdictMeta(item.summaryVerdict, twoLegs: true).label} · ${formatLegTravelSummary(item.outboundLeg, travelMode: p.journeyTravelMode)}',
+                                                '${getJourneyVerdictMeta(item.summaryVerdict, twoLegs: true, basis: item.outboundLeg?.basis ?? 'Baseline').icon} ${getJourneyVerdictMeta(item.summaryVerdict, twoLegs: true, basis: item.outboundLeg?.basis ?? 'Baseline').label} · ${formatLegTravelSummary(item.outboundLeg, travelMode: p.journeyTravelMode)}',
                                                 style: const TextStyle(
                                                   fontSize: 11,
                                                   color: Color(0xFF475569),
@@ -666,7 +646,9 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                             ],
                                           ),
                                         ),
-                                        if (item.latitude != null &&
+                                        if (p.journeyResult!.afterShift !=
+                                                null &&
+                                            item.latitude != null &&
                                             item.longitude != null)
                                           TextButton(
                                             onPressed: () {
@@ -682,6 +664,29 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
                                               ),
                                             ),
                                           ),
+                                      ],
+                                    ),
+                                    if (widget.onShowRoute != null)
+                                      for (final occurrence in item.occurrences)
+                                        TextButton.icon(
+                                          key: Key(
+                                              'planner-show-route-${item.jobId}-${occurrence.shiftRef}'),
+                                          onPressed: () {
+                                            Navigator.pop(context);
+                                            widget.onShowRoute!(
+                                                item, occurrence);
+                                          },
+                                          icon: const Icon(
+                                              Icons.alt_route_rounded,
+                                              size: 15),
+                                          label: Text(
+                                            'Xem đường đi · ${formatShiftSpanHHmm(occurrence.startTime, occurrence.endTime)}',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ),
                                       ],
                                     ),
                                   ),
@@ -701,12 +706,65 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
     );
   }
 
+  Widget _homeBy(JobMapDiscoveryProvider p, JourneyAfterShiftDraft draft) {
+    final resolved = resolveHomeBy(p.journeyWorkDate, draft.homeBy);
+    void set(String value) =>
+        p.updateJourneyAfterShift(draft.copyWith(homeBy: value));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Bạn muốn về nhà trước mấy giờ?',
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          children: [
+            ChoiceChip(
+              key: const Key('journey-home-by-none'),
+              label: const Text('Không giới hạn'),
+              selected: draft.homeBy.isEmpty,
+              onSelected: (_) => set(''),
+            ),
+            ChoiceChip(
+              key: const Key('journey-home-by-time'),
+              label: Text(draft.homeBy.isEmpty
+                  ? 'Trước…'
+                  : 'Trước ${draft.homeBy}'),
+              selected: draft.homeBy.isNotEmpty,
+              onSelected: (_) => _pickTime(
+                context,
+                currentHHmm: draft.homeBy.isEmpty ? '22:00' : draft.homeBy,
+                onPicked: set,
+              ),
+            ),
+          ],
+        ),
+        if (resolved != null)
+          Text(
+            'Về nhà ${describeHomeBy(resolved)}',
+            style: const TextStyle(fontSize: 11.5, color: Color(0xFF64748B)),
+          ),
+        if (draft.homeBy.isNotEmpty && draft.destination == null)
+          const Text(
+            'Chọn điểm Nhà/Trọ để tính giờ về.',
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFFB45309),
+            ),
+          ),
+      ],
+    );
+  }
+
   Widget _arrivalDeadline(JobMapDiscoveryProvider p, JourneyAfterShiftDraft draft) {
+    if (draft.direction == 'school-to-home') return _homeBy(p, draft);
     final deadline = p.journeyDeadline;
     final time = formatLocalTimeHHmm(deadline);
     final today = p.journeyWorkDate;
     final tomorrow = nextJourneyDate(today);
-    final toSchool = draft.direction == 'home-to-school';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -718,11 +776,7 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
             onPicked: (hhmm) => p.setJourneyDeadline(hhmm),
           ),
           child: InputDecorator(
-            decoration: _boxDeco(
-              label: toSchool
-                  ? 'Cần tới trường trước (tùy chọn)'
-                  : 'Cần về nhà trước (tùy chọn)',
-            ).copyWith(errorText: p.journeyDeadlineError, errorMaxLines: 3),
+            decoration: _boxDeco(label: 'Cần tới trường trước (tùy chọn)').copyWith(errorText: p.journeyDeadlineError, errorMaxLines: 3),
             child: Row(
               children: [
                 Expanded(
@@ -786,46 +840,6 @@ class _JourneyPlannerSheetState extends State<JourneyPlannerSheet> {
       side: BorderSide(color: AppColors.primary.withValues(alpha: 0.35)),
       padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
-    );
-  }
-}
-
-class _ModeChoiceButton extends StatelessWidget {
-  final String label;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ModeChoiceButton({
-    required this.label,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFFEEF4FF) : Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected ? AppColors.primary : const Color(0xFFE2E8F0),
-            width: selected ? 1.5 : 1,
-          ),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w800,
-            color: selected ? AppColors.primary : const Color(0xFF475569),
-          ),
-        ),
-      ),
     );
   }
 }

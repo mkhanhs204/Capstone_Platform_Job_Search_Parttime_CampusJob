@@ -10,6 +10,7 @@ import {
   getJourneyRequirementMeta,
   compareJourneyOccurrences,
   type JourneyJobEvaluationDto,
+  type JourneyOccurrenceEvaluationDto,
   type JourneyTravelMode,
 } from "../../api/journeys"
 
@@ -18,6 +19,8 @@ export interface JourneyVerdictCardProps {
   travelMode: JourneyTravelMode | string
   compact?: boolean
   onSwitchWorkDate?: (nextWorkDate: string) => void
+  onShowRoute?: (occurrence: JourneyOccurrenceEvaluationDto) => void
+  activeRouteKey?: string | null
 }
 
 export function JourneyVerdictCard({
@@ -25,6 +28,8 @@ export function JourneyVerdictCard({
   travelMode,
   compact = false,
   onSwitchWorkDate,
+  onShowRoute,
+  activeRouteKey,
 }: JourneyVerdictCardProps) {
   const showLegSummary =
     Boolean(evaluation.outboundLeg) ||
@@ -40,7 +45,8 @@ export function JourneyVerdictCard({
     : occurrences
   const visibleOccurrences = compact ? displayedOccurrences.slice(0, 2) : displayedOccurrences
   const firstAfterShift = displayedOccurrences[0]?.afterShift
-  const outboundMeta = getJourneyVerdictMeta(evaluation.summaryVerdict, hasAfterShift)
+  const basis = evaluation.outboundLeg?.basis
+  const outboundMeta = getJourneyVerdictMeta(evaluation.summaryVerdict, hasAfterShift, basis, occurrences[0]?.lateMinutes)
   const meta = firstAfterShift
     ? recurringScope && evaluation.afterShiftLeg?.status !== "NO_ROUTE"
       ? { ...getJourneyVerdictMeta("ROUTE_UNAVAILABLE"), label: "Đánh giá từng buổi định kỳ", icon: "📆" }
@@ -79,7 +85,7 @@ export function JourneyVerdictCard({
             className="text-[10px] font-medium text-slate-500"
             title={evaluation.outboundLeg?.basisLabel || BASELINE_ESTIMATE_DISCLAIMER}
           >
-            Ước tính thông thường
+            Chưa tính kẹt xe
           </span>
         )}
       </div>
@@ -89,7 +95,7 @@ export function JourneyVerdictCard({
           {visibleOccurrences.map((occ) => {
             const occMeta = occ.afterShift
               ? getJourneyRequirementMeta(occ.afterShift, evaluation.afterShiftLeg)
-              : getJourneyVerdictMeta(occ.verdict)
+              : getJourneyVerdictMeta(occ.verdict, false, basis, occ.lateMinutes)
             const deadlineText = occ.afterShift ? getAfterShiftDeadlineText(occ.afterShift, evaluation.afterShiftLeg) : ""
             const arrivalHHmm = formatLocalTimeHHmm(occ.expectedArrivalLocal)
             return (
@@ -130,6 +136,18 @@ export function JourneyVerdictCard({
                     {occ.afterShift.arrivalLocal && <p>Đến dự kiến {formatJourneyLocalDateTime(occ.afterShift.arrivalLocal)}</p>}
                     {deadlineText && <p className="font-semibold">{deadlineText}</p>}
                   </div>
+                )}
+
+                {onShowRoute && (
+                  <button
+                    type="button"
+                    data-testid={`journey-show-route-${evaluation.jobId}-${occ.shiftRef}`}
+                    aria-pressed={activeRouteKey === `${evaluation.jobId}:${occ.shiftRef}:${occ.workDate}`}
+                    onClick={() => onShowRoute(occ)}
+                    className="mt-1 cursor-pointer rounded-lg border border-[#1847c6]/30 bg-white px-2 py-0.5 text-[10px] font-bold text-[#1847c6] hover:bg-[#eef4ff]"
+                  >
+                    Xem đường đi
+                  </button>
                 )}
 
                 {occ.waitNote && (
