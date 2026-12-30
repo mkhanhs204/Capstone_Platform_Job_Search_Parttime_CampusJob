@@ -11,7 +11,6 @@ using CampusJob.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using System.Linq;
 using Microsoft.EntityFrameworkCore.Storage;
-using MySqlConnector;
 
 namespace CampusJob.Infrastructure.Persistence.Repositories;
 
@@ -87,7 +86,7 @@ public partial class ApplicationRepository
             foreach (var item in reservations) BindTarget(item);
             return new(own, shifts, reservations, recurring, jobs.Values.ToArray());
         }
-        catch (MySqlException error) when (error.Number is 1205 or 1213)
+        catch (Exception error) when (MySqlErrors.GetNumber(error) is MySqlErrors.LockWaitTimeout or MySqlErrors.Deadlock)
         { throw new CampusJob.Application.Common.Exceptions.AppException(CampusJob.Application.Common.Exceptions.ErrorCode.ApplicationConcurrencyConflict); }
     }
 

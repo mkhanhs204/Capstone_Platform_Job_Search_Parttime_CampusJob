@@ -114,8 +114,7 @@ public class EfUnitOfWork : IUnitOfWork
         {
             throw new AppException(ErrorCode.ConcurrencyConflict);
         }
-        catch (DbUpdateException ex) when (
-            ex.InnerException is MySqlException { Number: 1213 })
+        catch (Exception ex) when (MySqlErrors.GetNumber(ex) == MySqlErrors.Deadlock)
         {
             throw new AppException(ErrorCode.ConcurrencyConflict);
         }
