@@ -1,3 +1,4 @@
+using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Abstractions.Common;
 using CampusJob.Application.Abstractions.Persistence;
 using CampusJob.Application.Common.Exceptions;
@@ -231,7 +232,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterJobDetail
                     Id = c.Id,
                     CriterionName = c.CriterionName,
                     CriterionValue = c.CriterionValue,
-                    IsRequired = c.IsRequired
+                    IsRequired = c.IsRequired,
+                    EvaluatedBy = PersonalCriterionClassifier.Classify(c).Evaluator.ToString().ToUpperInvariant()
                 }).ToList();
 
             return new RecruiterJobDetailDto

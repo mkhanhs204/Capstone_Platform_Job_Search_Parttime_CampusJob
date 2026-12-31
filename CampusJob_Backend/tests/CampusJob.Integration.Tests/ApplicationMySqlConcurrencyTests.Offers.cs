@@ -16,7 +16,7 @@ public partial class ApplicationMySqlConcurrencyTests
         long id;
         await using (var seed = database.Context())
         {
-            id = (await Apply(seed, owner).HandleAsync(new(owner.FirstShift))).Value;
+            id = (await Apply(seed, owner).HandleAsync(new(owner.FirstShift, AiScreeningConsent: true))).Value;
             var item = (await seed.Applications.FindAsync(id))!;
             item.MoveToTestStatus(ApplicationStatus.Offered);
             item.OfferedAtUtc = ApplicationMySqlTestDatabase.Now;
@@ -61,7 +61,7 @@ public partial class ApplicationMySqlConcurrencyTests
         long id;
         await using (var seed = database.Context())
         {
-            id = (await Apply(seed, scenario).HandleAsync(new(scenario.FirstShift))).Value;
+            id = (await Apply(seed, scenario).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true))).Value;
             var item = (await seed.Applications.FindAsync(id))!;
             item.MoveToTestStatus(ApplicationStatus.Offered);
             item.OfferedAtUtc = ApplicationMySqlTestDatabase.Now.AddHours(-12);

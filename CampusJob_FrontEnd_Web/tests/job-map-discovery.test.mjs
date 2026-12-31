@@ -298,10 +298,10 @@ test("Milestone 3: journeysApi.evaluate posts coordinates in body, formats hones
   const unavailMeta = getJourneyVerdictMeta("ROUTE_UNAVAILABLE")
   const limitMeta = getJourneyVerdictMeta("NOT_EVALUATED_LIMIT_REACHED")
 
-  assert.match(onTimeMeta.label, /Đủ dự phòng/)
-  assert.match(shortBufMeta.label, /Chưa đủ dự phòng/)
+  assert.match(onTimeMeta.label, /Có thể kịp/)
+  assert.match(shortBufMeta.label, /Có thể sát giờ/)
   assert.doesNotMatch(shortBufMeta.label, /Trễ/i, "SHORT_BUFFER không được gắn nhãn Trễ ca")
-  assert.match(lateMeta.label, /trễ giờ vào ca/i)
+  assert.match(lateMeta.label, /Có thể trễ/)
   assert.match(noRouteMeta.label, /Không có tuyến/)
   assert.match(unavailMeta.label, /Chưa tính được/)
   assert.match(limitMeta.label, /40 điểm/)

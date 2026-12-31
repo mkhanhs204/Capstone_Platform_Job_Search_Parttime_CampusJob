@@ -184,3 +184,22 @@ test("switching accounts aborts queued notification mutations before they can us
   done.resolve()
   assert.equal(await run,false)
 })
+
+test("offer reminders open the offer for seekers only", async () => {
+  const { notificationTarget } = await import(targetUrl)
+  for (const type of ["JOB_OFFER_REMINDER", "OFFER_REMINDER"]) {
+    assert.equal(notificationTarget("seeker", type, { applicationId: 42 }), "/applications?tab=offers&applicationId=42")
+    assert.ok(!String(notificationTarget("recruiter", type, { applicationId: 42 })).startsWith("/applications"))
+  }
+})
+
+test("shift pair notices follow their own link", async () => {
+  const { notificationTarget } = await import(targetUrl)
+  for (const [type, url] of [
+    ["PAIR_PRIMARY_ENDED", "/applications?tab=offers&applicationId=2"],
+    ["PAIR_SECONDARY_ENDED", "/jobs?view=map&journeyJob=1&journeyShift=slot:10"],
+    ["PAIR_SCHEDULE_CONFLICT", "/applications?tab=applied&applicationId=1"],
+  ]) {
+    assert.equal(notificationTarget("seeker", type, { applicationId: 2, jobId: 1, targetUrl: url }), url)
+  }
+})

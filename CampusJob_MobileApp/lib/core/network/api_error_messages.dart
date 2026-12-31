@@ -59,6 +59,9 @@ class ApiErrorMessages {
     3036:
         'Đã quá hạn 72 giờ kể từ khi kết thúc ca / hạn bàn giao. Hệ thống đã chuyển sang tự động hoàn thành.',
     3037: 'Lý do báo vắng mặt / không bàn giao phải có ít nhất 5 ký tự.',
+    3038: 'Không tìm thấy cặp ca.',
+    3039: 'Hai ca này không ghép được với nhau.',
+    3040: 'Ca này đã được ghép với một ca khác.',
 
     // Geocoding & Xác minh NTD
     8002:

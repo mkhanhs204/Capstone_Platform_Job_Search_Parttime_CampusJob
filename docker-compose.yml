@@ -65,6 +65,7 @@ services:
       - Gemini__Model=${GEMINI_MODEL:-gemini-3.5-flash-lite}
       # TrackAsia Maps
       - TrackAsia__ApiKey=${TRACKASIA_API_KEY:-your-trackasia-api-key}
+      - TomTom__ApiKey=${TOMTOM_API_KEY:-your-tomtom-api-key}
       # eKYC / CCCD Encryption
       - Ekyc__HashSecretKey=${EKYC_HASH_SECRET_KEY:-your-ekyc-hash-secret-key}
       - Ekyc__EncryptionKey=${EKYC_ENCRYPTION_KEY:-your-ekyc-encryption-key}

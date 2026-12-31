@@ -3813,6 +3813,11 @@ export default function JobForm({ id }: { id?: number }) {
                   /* Form thêm tiêu chí mới */
                   <div className="rounded-2xl border border-violet-200 bg-violet-50/50 p-3.5">
                     <div className="space-y-3">
+                      <p className="text-xs leading-relaxed text-ink-soft">
+                        Mỗi tiêu chí chỉ nên nêu <b className="text-navy">một điều</b>. Tuổi, khu vực, số ca vắng, số việc đã làm
+                        do hệ thống xét. Giới tính, hôn nhân, dân tộc, tôn giáo, quê quán bạn tự xem và không tính điểm.
+                        AI chỉ nhận hồ sơ đã che thông tin cá nhân, khi ứng viên đồng ý.
+                      </p>
                       <div className="grid gap-3 sm:grid-cols-3">
                         <div className="sm:col-span-2">
                           <Field

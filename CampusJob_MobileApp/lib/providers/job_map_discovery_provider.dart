@@ -7,6 +7,8 @@ import '../core/network/api_client.dart';
 import '../core/services/administrative_service.dart';
 import '../core/services/job_discovery_api.dart';
 import '../core/services/location_service.dart';
+import '../core/services/place_search_api.dart';
+import '../core/utils/chosen_school.dart';
 import '../core/utils/map_zoom_clusterer.dart';
 import '../models/job_discovery_models.dart';
 import '../models/job_model.dart';
@@ -30,6 +32,21 @@ class MapCameraCommand {
   });
 }
 
+const String defaultJourneyDepartTime = '17:15';
+
+/// Một gợi ý trong ô nhập trường.
+class SchoolSuggestion {
+  final JourneyOriginDraft school;
+  final String detail;
+
+  const SchoolSuggestion(this.school, this.detail);
+}
+
+final RegExp _schoolName = RegExp(
+    r'^(trường|đại học|học viện|cao đẳng|đh )',
+    caseSensitive: false,
+    unicode: true);
+
 class JobMapDiscoveryProvider extends ChangeNotifier {
   final JobDiscoveryApi _api;
   final SequencedRequestTracker _searchTracker = SequencedRequestTracker();
@@ -38,15 +55,85 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
   final SequencedRequestTracker _refTracker = SequencedRequestTracker();
   final SequencedRequestTracker _areaCountTracker = SequencedRequestTracker();
 
-  JobMapDiscoveryProvider({JobDiscoveryApi? api})
-      : _api = api ?? JobDiscoveryApi() {
-    final first = defaultFallbackCampuses.first;
-    _journeyOrigin = JourneyOriginDraft(
-      latitude: first.latitude,
-      longitude: first.longitude,
-      label: first.shortLabel,
-      source: 'campus',
-    );
+  JobMapDiscoveryProvider({JobDiscoveryApi? api, PlaceSearch? placeSearch})
+      : _api = api ?? JobDiscoveryApi(),
+        _placeSearch = placeSearch ?? searchTrackAsiaPlaces {
+    // Không điền sẵn trường nào: chỉ dùng trường người dùng đã tự chọn.
+    _journeyOrigin = ChosenSchool.value;
+    _schoolCenter = ChosenSchool.value;
+  }
+
+  final PlaceSearch _placeSearch;
+
+  /// Tâm "Quanh trường".
+  JourneyOriginDraft? _schoolCenter;
+
+  /// Gợi ý trường: danh mục của hệ thống trước, sau đó tới tìm địa điểm.
+  Stream<List<SchoolSuggestion>> searchSchools(String query) async* {
+    var found = <SchoolSuggestion>[];
+    try {
+      final areas = await _api.getReferenceAreas(query: query);
+      found = [
+        for (final campus in areas.campuses.take(6))
+          SchoolSuggestion(_campusSchool(campus), campus.address),
+      ];
+    } catch (_) {
+      // Danh mục lỗi thì vẫn còn gợi ý địa điểm.
+    }
+    yield found;
+    try {
+      final places = await _placeSearch(query);
+      final seen = {for (final item in found) item.school.label.toLowerCase()};
+      // Dịch vụ trả cả xã, đường, cửa hàng: đưa địa điểm tên là trường lên trước.
+      final ranked = [
+        ...places.where((place) => _schoolName.hasMatch(place.name)),
+        ...places.where((place) => !_schoolName.hasMatch(place.name)),
+      ];
+      yield [
+        ...found,
+        for (final place in ranked)
+          if (seen.add(place.name.toLowerCase()))
+            SchoolSuggestion(
+              JourneyOriginDraft(
+                latitude: place.latitude,
+                longitude: place.longitude,
+                label: place.name,
+                source: 'campus',
+              ),
+              place.label,
+            ),
+      ];
+    } catch (_) {
+      // Không gọi được dịch vụ thì giữ gợi ý từ danh mục.
+    }
+  }
+
+  JourneyOriginDraft _campusSchool(CampusReferenceDto campus) =>
+      JourneyOriginDraft(
+        latitude: campus.latitude,
+        longitude: campus.longitude,
+        label: campus.shortLabel,
+        source: 'campus',
+      );
+
+  /// Chọn trường làm điểm đi: bản đồ dời tới, đang có kết quả thì tính lại ngay.
+  void chooseSchoolOrigin(JourneyOriginDraft school) {
+    ChosenSchool.value = school;
+    _schoolCenter = school;
+    final hadResult = _journeyResult != null;
+    _emitMoveCamera(LatLng(school.latitude, school.longitude), 14.8);
+    setJourneyOrigin(school);
+    if (hadResult) evaluateJourneyNow();
+  }
+
+  /// Chọn trường là điểm đến sau ca.
+  void chooseSchoolDestination(JourneyOriginDraft school) {
+    final draft = _journeyAfterShift;
+    if (draft == null) return;
+    ChosenSchool.value = school;
+    final hadResult = _journeyResult != null;
+    updateJourneyAfterShift(draft.copyWith(destination: school));
+    if (hadResult) evaluateJourneyNow();
   }
 
   // --- Map & Camera ---
@@ -70,9 +157,6 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
 
   String _originKind = 'campus'; // 'campus' | 'home' | 'gps'
   String get originKind => _originKind;
-
-  String _selectedCampusCode = defaultFallbackCampuses.first.code;
-  String get selectedCampusCode => _selectedCampusCode;
 
   double _radiusKm = 3.0;
   double get radiusKm => _radiusKm;
@@ -228,8 +312,24 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
   String _journeyWorkDate = defaultLocalDateIso();
   String get journeyWorkDate => _journeyWorkDate;
 
-  String _journeyDepartTime = '17:15';
+  String _journeyDepartTime = defaultJourneyDepartTime;
   String get journeyDepartTime => _journeyDepartTime;
+
+  /// Người dùng đã tự chọn giờ đi thì không còn gợi ý theo thời khóa biểu nữa.
+  bool _journeyDepartTimeTouched = false;
+  bool get journeyDepartTimeTouched => _journeyDepartTimeTouched;
+  int _journeyClearNonce = 0;
+
+  /// Những gì làm đường đi đổi. Không gồm vùng bản đồ và bộ lọc.
+  String get journeyRouteInputs {
+    final o = _journeyOrigin;
+    final a = _journeyAfterShift;
+    return '${o?.latitude},${o?.longitude}|$_journeyWorkDate|$_journeyDepartTime|'
+        '$_journeyTravelMode|$_journeyBufferMinutes|${a?.direction}|'
+        '${a?.destination?.latitude},${a?.destination?.longitude}|'
+        '${a?.mustArriveByAt}|${a?.homeBy}|${a?.deadlineMode}|${a?.bufferMinutes}|'
+        '$_journeyClearNonce';
+  }
 
   String? get journeyDeadline => resolveJourneyDeadline(
         _journeyWorkDate,
@@ -279,16 +379,12 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
   // --- Derived getters ---
   RadiusCenterDto? get activeRadiusCenter {
     if (_geoMode != JobDiscoveryGeoMode.radius) return null;
-    if (_originKind == 'campus') {
-      final campus = _campuses.firstWhere(
-        (c) => c.code == _selectedCampusCode,
-        orElse: () => _campuses.first,
-      );
+    if (_originKind == 'campus' && _schoolCenter != null) {
       return RadiusCenterDto(
-        latitude: campus.latitude,
-        longitude: campus.longitude,
+        latitude: _schoolCenter!.latitude,
+        longitude: _schoolCenter!.longitude,
         radiusKm: _radiusKm,
-        centerLabel: campus.shortLabel,
+        centerLabel: _schoolCenter!.label,
         originKind: 'campus',
       );
     }
@@ -323,17 +419,7 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
         source: rc.originKind == 'campus' ? 'campus' : 'radius',
       );
     }
-    if (_campuses.isEmpty) return null;
-    final c = _campuses.firstWhere(
-      (x) => x.code == _selectedCampusCode,
-      orElse: () => _campuses.first,
-    );
-    return JourneyOriginDraft(
-      latitude: c.latitude,
-      longitude: c.longitude,
-      label: c.shortLabel,
-      source: 'campus',
-    );
+    return ChosenSchool.value;
   }
 
   JourneyOriginDraft? get journeyHomeDraft {
@@ -372,7 +458,7 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
         '${o?.latitude.toStringAsFixed(5)},${o?.longitude.toStringAsFixed(5)}|'
         '$_journeyWorkDate|$_journeyDepartTime|$_journeyTravelMode|$_journeyBufferMinutes|'
         '${a?.direction}|${a?.destination?.latitude},${a?.destination?.longitude}|'
-        '${a?.mustArriveByAt}|${a?.deadlineMode}|${a?.bufferMinutes}';
+        '${a?.mustArriveByAt}|${a?.homeBy}|${a?.deadlineMode}|${a?.bufferMinutes}';
   }
 
   bool get journeyIsStale =>
@@ -654,9 +740,6 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
       if (!_refTracker.isCurrent(req.seq)) return;
       if (res.campuses.isNotEmpty && (query == null || query.trim().isEmpty)) {
         _campuses = res.campuses;
-        if (!_campuses.any((c) => c.code == _selectedCampusCode)) {
-          _selectedCampusCode = _campuses.first.code;
-        }
       }
       _suggestedWards = res.wards;
       _suggestedLegacyDistricts = res.legacyDistricts;
@@ -777,8 +860,17 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
   }
 
   Future<void> selectCampus(String campusCode, {double? radiusKm}) async {
+    final campus = _campuses.where((c) => c.code == campusCode).firstOrNull;
+    if (campus == null) return;
+    await selectSchoolArea(_campusSchool(campus), radiusKm: radiusKm);
+  }
+
+  /// Xem việc quanh một trường.
+  Future<void> selectSchoolArea(JourneyOriginDraft school,
+      {double? radiusKm}) async {
     _keyword = '';
-    _selectedCampusCode = campusCode;
+    ChosenSchool.value = school;
+    _schoolCenter = school;
     _originKind = 'campus';
     if (radiusKm != null) _radiusKm = radiusKm;
     _geoMode = JobDiscoveryGeoMode.radius;
@@ -1226,6 +1318,15 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
   }
 
   void setJourneyDepartTime(String hhmm) {
+    _journeyDepartTimeTouched = true;
+    _journeyDepartTime = hhmm;
+    _journeyError = null;
+    _safeNotify();
+  }
+
+  /// Giờ đi gợi ý theo thời khóa biểu; không tính là người dùng tự chọn.
+  void suggestJourneyDepartTime(String hhmm) {
+    if (_journeyDepartTime == hhmm) return;
     _journeyDepartTime = hhmm;
     _journeyError = null;
     _safeNotify();
@@ -1280,6 +1381,7 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
           : 'school-to-home',
       destination: oldOrigin,
       mustArriveByAt: '',
+      homeBy: '',
       deadlineMode: 'required',
       bufferMinutes: 0,
     );
@@ -1314,6 +1416,7 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
   }
 
   void clearJourney() {
+    _journeyClearNonce++;
     _journeyTracker.begin();
     _journeyEvaluating = false;
     _journeyError = null;
@@ -1339,7 +1442,7 @@ class JobMapDiscoveryProvider extends ChangeNotifier {
     final origin = _journeyOrigin ?? fallbackJourneyOrigin;
     if (origin == null) {
       _journeyError =
-          'Vui lòng chọn điểm xuất phát (cổng trường, GPS hoặc chấm trên bản đồ).';
+          'Vui lòng chọn điểm xuất phát (gõ tên trường, GPS hoặc chấm trên bản đồ).';
       _safeNotify();
       return;
     }

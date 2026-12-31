@@ -73,7 +73,8 @@ public interface IApplicationRepository
         IReadOnlyCollection<long>? matchedCriterionIds, bool matchAllCriteria, AiScreeningTaskStatus? aiScreeningStatus,
         int pageNumber, int pageSize, CancellationToken cancellationToken, long? jobRecurringShiftId,
         IReadOnlyCollection<long>? requiredCriterionIds, RecruiterCandidateSort sort,
-        CandidateScoringSettings? scoringSettings, IReadOnlyCollection<long> generalCriterionIds) =>
+        CandidateScoringSettings? scoringSettings, IReadOnlyCollection<long> generalCriterionIds,
+        IReadOnlyCollection<long>? unscoredCriterionIds = null) =>
         GetJobCandidatesPagedAsync(jobId, jobTimeSlotId, status, keyword, matchedCriterionIds, matchAllCriteria,
             aiScreeningStatus, pageNumber, pageSize, cancellationToken, jobRecurringShiftId, requiredCriterionIds, sort, scoringSettings);
     Task<IReadOnlyDictionary<string, (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)>> GetCandidatesReputationStatsAsync(IReadOnlyCollection<string> jobSeekerIds,CancellationToken cancellationToken = default);
@@ -81,6 +82,9 @@ public interface IApplicationRepository
     Task<Domain.Entities.Application?> GetApplicationWithShiftAsync(long jobId,long applicationId,CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task AddStatusHistoryAsync(ApplicationStatusHistory history, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task AddNotificationWithOutboxAsync(Notification notification, NotificationOutbox outbox, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    /// <summary>Đơn đang chờ trả lời có hạn trong khoảng (now, latestDeadline], phân trang theo mã đơn.</summary>
+    Task<IReadOnlyList<Features.Offers.DTOs.OfferReminderScanRow>> GetOfferReminderScanRowsAsync(DateTime nowUtc, DateTime latestDeadlineUtc, int batchSize, long afterApplicationId, CancellationToken cancellationToken = default) => throw new NotImplementedException();
+    Task<bool> HasOutboxEventAsync(string eventKey, CancellationToken cancellationToken = default) => throw new NotImplementedException();
     Task<IReadOnlyList<Domain.Entities.Application>> GetCompletedApplicationsPendingReviewReminderAsync(DateTime completedBeforeUtc,int batchSize = 50,CancellationToken cancellationToken = default) => throw new NotImplementedException();
     // Maintenance reads are detached. The mutation must re-read under the owner/application locks.
     Task<IReadOnlyList<Domain.Entities.Application>> GetConfirmedApplicationsOverdueForCompletionAsync(

@@ -43,6 +43,29 @@ public sealed class JobDiscoveryMySqlTests(ApplicationMySqlTestDatabase database
         Assert.Contains("ST_Contains", capture.Commands[0], StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task GetJobForApplicantJourneyAsync_OnMySqlProvider_IgnoresVisibilityButNotRejectedModeration()
+    {
+        var capture = new SqlCaptureInterceptor();
+        await using var context = new CampusJobDbContext(new DbContextOptionsBuilder<CampusJobDbContext>()
+            .UseMySql(
+                "Server=localhost;Database=unused;User=test;",
+                new MySqlServerVersion(new Version(8, 0, 21)),
+                mysql => mysql.UseNetTopologySuite())
+            .AddInterceptors(new OfflineConnectionInterceptor(), capture)
+            .Options);
+
+        // Reader giả không dựng được cả đối tượng; ở đây chỉ cần câu SQL đã được sinh ra.
+        await Record.ExceptionAsync(() => new JobDiscoveryReadRepository(context).GetJobForApplicantJourneyAsync(41));
+
+        var sql = capture.Commands[0];
+        var filter = sql[sql.IndexOf("WHERE", StringComparison.Ordinal)..sql.IndexOf("LIMIT", StringComparison.Ordinal)];
+        Assert.Contains("ai_moderation_status", filter);
+        Assert.Contains("manager_moderation_status", filter);
+        Assert.DoesNotContain("is_hidden", filter);
+        Assert.DoesNotContain("expired_at", filter);
+    }
+
     [ApplicationMySqlFact]
     public async Task SearchAndLocationJobs_OnRealMySql_PreservesPointAxisOrderAndCoLocatedCounts()
     {

@@ -114,7 +114,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
         Authenticate();
         using var response = await _client.PostAsJsonAsync("/api/applications", new
         {
-            jobTimeSlotId = 1, attachCurrentCv = attach, coverNote = "  Submitted cover  ",
+            jobTimeSlotId = 1, attachCurrentCv = attach, coverNote = "  Submitted cover  ", aiScreeningConsent = true,
             jobSeekerId = "other-user", status = "CONFIRMED", cvSnapshotUrl = "https://untrusted.example/cv.pdf"
         });
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -132,6 +132,7 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
         Assert.Equal(attach ? CvReference() : null, application.CvSnapshotUrl);
         Assert.Equal("PENDING", Assert.Single(application.ApplicationStatusHistories).NewStatus);
         Assert.Equal(AiScreeningTaskStatus.Pending, application.AiScreeningTask!.Status);
+        Assert.NotNull(application.AiConsentAtUtc);
         Assert.Equal(Now, application.AppliedAtUtc);
     }
 
@@ -139,8 +140,8 @@ public partial class ApplyForShiftEndpointTests : IAsyncLifetime
     public async Task Apply_DuplicateReturns409WithoutExtraHistoryOrAiTask()
     {
         Authenticate();
-        using var first = await _client.PostAsJsonAsync("/api/applications", new { jobTimeSlotId = 1 });
-        using var duplicate = await _client.PostAsJsonAsync("/api/applications", new { jobTimeSlotId = 1 });
+        using var first = await _client.PostAsJsonAsync("/api/applications", new { jobTimeSlotId = 1, aiScreeningConsent = true });
+        using var duplicate = await _client.PostAsJsonAsync("/api/applications", new { jobTimeSlotId = 1, aiScreeningConsent = true });
         Assert.Equal(HttpStatusCode.Created, first.StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
         using var error = JsonDocument.Parse(await duplicate.Content.ReadAsStringAsync());

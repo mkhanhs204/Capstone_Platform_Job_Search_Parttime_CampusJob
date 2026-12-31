@@ -513,6 +513,7 @@ public class GetRecruiterCandidateDetailHandlerTests
         // Arrange
         var app = CreateSampleApplication(4, 100);
         app.AiScreeningTask = null; // Task đang pending chưa tạo hoặc chưa xử lý
+        app.AiConsentAtUtc = DateTime.UtcNow;
 
         _jobRepo.JobToReturn = CreateSampleJob();
         _appRepo.CandidateDetailToReturn = app;
@@ -526,6 +527,43 @@ public class GetRecruiterCandidateDetailHandlerTests
         // Assert
         Assert.True(result.IsSuccess);
         Assert.Equal("PENDING", result.Value.AiScreeningStatus);
+    }
+
+
+    [Fact]
+    public async Task HandleAsync_TellsTheRecruiterWhoJudgesEachCriterionAndWhyItNeedsReview()
+    {
+        // Arrange
+        var app = CreateSampleApplication(4, 100);
+        app.AiScreeningTask = null; // Task đang pending chưa tạo hoặc chưa xử lý
+        app.AiConsentAtUtc = DateTime.UtcNow;
+
+        _jobRepo.JobToReturn = CreateSampleJob();
+        _appRepo.CandidateDetailToReturn = app;
+
+        var handler = CreateHandler();
+        var query = new GetRecruiterCandidateDetailQuery(100, 4);
+
+        // Act
+        app.Job!.JobCandidateCriteria.Add(new JobCandidateCriterion { Id = 3, CriterionName = "Giới tính", CriterionValue = "Nữ", IsRequired = true });
+        app.Job.JobCandidateCriteria.Add(new JobCandidateCriterion { Id = 4, CriterionName = "Độ tuổi", CriterionValue = "18 - 25" });
+        app.AiScreeningTask = new AiScreeningTask
+        {
+            Id = 1, ApplicationId = app.Id, Status = AiScreeningTaskStatus.ManualReview, LastError = "CV_UNREADABLE"
+        };
+
+        var result = await handler.HandleAsync(query);
+
+        // Assert
+        Assert.Equal("MANUAL_REVIEW", result.Value.AiScreeningStatus);
+        Assert.Equal("CV_UNREADABLE", result.Value.AiManualReviewReason);
+        var evaluations = result.Value.CriteriaEvaluations;
+        Assert.Equal(["AI", "AI", "RECRUITER", "SYSTEM"], evaluations.Select(item => item.EvaluatedBy));
+        Assert.True(result.Value.HasAiConsent);
+
+        app.AiConsentAtUtc = null;
+        Assert.False((await handler.HandleAsync(query)).Value.HasAiConsent);
+        Assert.Equal([50m, 25m, 0m, 25m], evaluations.Select(item => item.WeightPercentage!.Value));
     }
 
     [Fact]

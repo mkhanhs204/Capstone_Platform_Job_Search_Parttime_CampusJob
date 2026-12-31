@@ -18,14 +18,18 @@ public static class CandidateMatchPercentage
         if (screeningStatus != AiScreeningTaskStatus.Completed || criteria.Count == 0)
             return null;
 
+        var scored = Scored(criteria);
+        if (scored.Length == 0)
+            return null;
+
         settings ??= CandidateScoringSettings.Default;
         if (settings.EnforceRequiredCriteria && HasRequiredFailure(
-            criteria, resultsByCriterionId, generalCriterionIds, settings.GeneralCriterionPassThreshold))
+            scored, resultsByCriterionId, generalCriterionIds, settings.GeneralCriterionPassThreshold))
             return 0m;
 
         decimal weightedTotal = 0;
         var totalWeight = 0;
-        foreach (var criterion in criteria)
+        foreach (var criterion in scored)
         {
             if (!resultsByCriterionId.TryGetValue(criterion.Id, out var result))
                 return null;
@@ -50,11 +54,14 @@ public static class CandidateMatchPercentage
             return null;
 
         settings ??= CandidateScoringSettings.Default;
+        var scored = Scored(criteria);
+        if (scored.Length == 0)
+            return null;
         if (settings.EnforceRequiredCriteria && HasRequiredFailure(
-            criteria, resultsByCriterionId, generalCriterionIds, settings.GeneralCriterionPassThreshold))
+            scored, resultsByCriterionId, generalCriterionIds, settings.GeneralCriterionPassThreshold))
             return "REQUIRED_CRITERIA_NOT_MET";
 
-        if (criteria.Any(criterion => criterion.IsRequired &&
+        if (scored.Any(criterion => criterion.IsRequired &&
             resultsByCriterionId.GetValueOrDefault(criterion.Id)?.MatchStatus is not
                 (CriteriaMatchStatus.Match or CriteriaMatchStatus.NoMatch)))
             return "NEEDS_VERIFICATION";
@@ -64,6 +71,11 @@ public static class CandidateMatchPercentage
 
         return matchPercentage.Value >= settings.PriorityReviewThreshold ? "PRIORITY_REVIEW" : "REVIEW";
     }
+
+    /// <summary>Criteria left to the recruiter take no part in the percentage or the recommendation.</summary>
+    public static JobCandidateCriterion[] Scored(IEnumerable<JobCandidateCriterion> criteria) =>
+        criteria.Where(criterion =>
+            PersonalCriterionClassifier.Classify(criterion).Evaluator != CriterionEvaluator.Recruiter).ToArray();
 
     private static bool HasRequiredFailure(
         IEnumerable<JobCandidateCriterion> criteria,

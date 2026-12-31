@@ -59,50 +59,22 @@ public class CandidateEvaluationPreparationTests
             message.Contains("private-cv", StringComparison.Ordinal));
     }
 
-    [Theory]
-    [InlineData("http://res.cloudinary.com/test-cloud/image/upload/file.png")]
-    [InlineData("https://res.cloudinary.com.evil.example/test-cloud/image/upload/file.png")]
-    [InlineData("https://res.cloudinary.com/other-cloud/image/upload/file.png")]
-    [InlineData("https://res.cloudinary.com/test-cloud/video/upload/file.png")]
-    [InlineData("https://localhost/test-cloud/image/upload/file.png")]
-    [InlineData("https://user@res.cloudinary.com/test-cloud/image/upload/file.png")]
-    [InlineData("https://res.cloudinary.com:8443/test-cloud/image/upload/file.png")]
-    public async Task Reader_ShouldRejectUntrustedImageUrlsBeforeSendingRequests(string url)
+    [Fact]
+    public async Task Reader_ShouldRejectACvThatExceedsTheDownloadLimit()
     {
-        var handler = new StubHttpHandler(() => new ByteArrayContent(Array.Empty<byte>()));
+        var handler = new StubHttpHandler(() => new ByteArrayContent(new byte[5 * 1024 * 1024 + 1]));
         using var client = new HttpClient(handler);
-        var reader = CreateReader(client);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadPortfolioImageAsync(12, url));
-
-        Assert.Equal(0, handler.RequestCount);
+        await Assert.ThrowsAsync<InvalidDataException>(() => CreateReader(client).ReadCvAsync("reference", "owner"));
     }
 
     [Fact]
-    public async Task Reader_ShouldRejectAnImageThatExceedsTheDownloadLimit()
+    public async Task Reader_ShouldRejectAFileThatIsNotAPdf()
     {
-        var handler = new StubHttpHandler(() => new ByteArrayContent(new byte[3 * 1024 * 1024 + 1]));
+        var handler = new StubHttpHandler(() => new ByteArrayContent(Encoding.UTF8.GetBytes("<html>no</html>")));
         using var client = new HttpClient(handler);
-        var reader = CreateReader(client);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadPortfolioImageAsync(
-            12, "https://res.cloudinary.com/test-cloud/image/upload/file.png"));
-    }
-
-    [Fact]
-    public async Task Reader_ShouldRejectHtmlEvenWhenTheServerClaimsItIsAnImage()
-    {
-        var handler = new StubHttpHandler(() =>
-        {
-            var content = new ByteArrayContent(Encoding.UTF8.GetBytes("<html>Not an image</html>"));
-            content.Headers.ContentType = new("image/png");
-            return content;
-        });
-        using var client = new HttpClient(handler);
-        var reader = CreateReader(client);
-
-        await Assert.ThrowsAsync<InvalidDataException>(() => reader.ReadPortfolioImageAsync(
-            12, "https://res.cloudinary.com/test-cloud/image/upload/file.png"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => CreateReader(client).ReadCvAsync("reference", "owner"));
     }
 
     [Fact]
@@ -134,7 +106,6 @@ public class CandidateEvaluationPreparationTests
                 new(102, "Lịch dạy", "19h–21h", false, CandidateCriterionScoringRule.TeachingSchedule)
             ],
             [new("cover-letter", "Toán 8,8. Rảnh thứ 3, 5, 7.")],
-            [],
             new CandidateTeachingSchedule([2, 4, 6], TimeSpan.FromHours(19), TimeSpan.FromHours(21)));
 
         var results = await client.EvaluateAsync(input);
@@ -173,8 +144,7 @@ public class CandidateEvaluationPreparationTests
             Options.Create(new GeminiOptions { Model = "test-model", ApiKey = "test-key" }));
         var input = new CandidateEvaluationInput("Nhân viên Pha chế", "Pha chế đồ uống",
             [new(201, "Lịch rảnh", "Đáp ứng 4 ca mỗi tuần", false, CandidateCriterionScoringRule.General)],
-            [new("cover-letter", "Em có thể làm 3 ca mỗi tuần.")],
-            []);
+            [new("cover-letter", "Em có thể làm 3 ca mỗi tuần.")]);
 
         var result = Assert.Single(await client.EvaluateAsync(input));
         Assert.Equal(CriteriaMatchStatus.NoMatch, result.MatchStatus);
@@ -246,20 +216,20 @@ public class CandidateEvaluationPreparationTests
     }
 
     [Fact]
-    public async Task Builder_ShouldUseTheCvSnapshotAndDownloadOnlyTheFirstThreeOrderedImages()
+    public async Task Builder_ShouldSendTheCvAsTextAndNeverAnImageOrLink()
     {
         var reader = new RecordingDocumentReader();
-        var builder = new CandidateEvaluationInputBuilder(reader);
+        var builder = new CandidateEvaluationInputBuilder(reader, new FixedTextExtractor("Nội dung CV: pha chế."));
         var criteria = new[] { new CandidateCriterionInput(101, "TOEIC", ">= 650", true) };
         var portfolio = new[]
         {
-            Image(4, 4), Image(2, 2),
+            Image(2, 2),
             new JobSeekerPortfolioMedia
             {
                 Id = 5, MediaType = PortfolioMediaType.Link, DisplayOrder = 0,
                 MediaUrl = "https://example.com/portfolio", Caption = "  Project description  "
             },
-            Image(1, 1), Image(3, 3)
+            Image(1, 1)
         };
 
         var input = await builder.BuildAsync(
@@ -267,13 +237,11 @@ public class CandidateEvaluationPreparationTests
             "  Cover letter  ", portfolio);
 
         Assert.Equal(("submitted-cv-reference", "owner"), reader.CvRead);
-        Assert.Equal(new long[] { 1, 2, 3 }, reader.ImageIds);
-        Assert.Equal(4, input.Documents.Count);
         Assert.Equal(criteria, input.Criteria);
-        Assert.Contains(input.TextSources, source =>
-            source.SourceId == "cover-letter" && source.Text == "Cover letter");
-        Assert.Contains(input.TextSources, source =>
-            source.SourceId == "portfolio:5:caption" && source.Text == "Project description");
+        Assert.Equal(["cv", "cover-letter", "portfolio:5:caption", "portfolio:summary"],
+            input.TextSources.Select(source => source.SourceId));
+        Assert.Contains("2 hình ảnh, 0 video, 1 liên kết", input.TextSources[^1].Text);
+        Assert.DoesNotContain(input.TextSources, source => source.Text.Contains("http", StringComparison.Ordinal));
     }
 
     private static CloudinaryCandidateDocumentReader CreateReader(HttpClient client) =>
@@ -323,7 +291,6 @@ public class CandidateEvaluationPreparationTests
     private sealed class RecordingDocumentReader : ICandidateDocumentReader
     {
         public (string Reference, string Owner)? CvRead { get; private set; }
-        public List<long> ImageIds { get; } = [];
 
         public Task<CandidateDocument> ReadCvAsync(string resourceReference, string jobSeekerId,
             CancellationToken cancellationToken = default)
@@ -331,13 +298,11 @@ public class CandidateEvaluationPreparationTests
             CvRead = (resourceReference, jobSeekerId);
             return Task.FromResult(new CandidateDocument("cv", "application/pdf", []));
         }
+    }
 
-        public Task<CandidateDocument> ReadPortfolioImageAsync(long mediaId, string mediaUrl,
-            CancellationToken cancellationToken = default)
-        {
-            ImageIds.Add(mediaId);
-            return Task.FromResult(new CandidateDocument($"portfolio:{mediaId}:image", "image/png", []));
-        }
+    private sealed class FixedTextExtractor(string? text) : IPdfTextExtractor
+    {
+        public string? Extract(byte[] pdf) => text;
     }
 
     private sealed class CapturingLoggerProvider : ILoggerProvider

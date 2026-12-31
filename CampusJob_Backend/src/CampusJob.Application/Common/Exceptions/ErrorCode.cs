@@ -374,6 +374,15 @@ public sealed class ErrorCode
     public static readonly ErrorCode NoShowReasonTooShort =
         new(3037, "The no-show reason must be at least 5 characters long.", ErrorType.Validation);
 
+    public static readonly ErrorCode ShiftPairNotFound =
+        new(3038, "The shift pair was not found.", ErrorType.NotFound);
+
+    public static readonly ErrorCode ShiftPairInvalid =
+        new(3039, "These two shifts cannot be paired.", ErrorType.Conflict);
+
+    public static readonly ErrorCode ShiftPairSecondaryTaken =
+        new(3040, "This shift is already paired with another shift.", ErrorType.Conflict);
+
     // --- 4000–4999: Jobs Discovery & Management ---
     public static readonly ErrorCode JobNotFound =
         new(4001, "The job posting was not found.", ErrorType.NotFound);

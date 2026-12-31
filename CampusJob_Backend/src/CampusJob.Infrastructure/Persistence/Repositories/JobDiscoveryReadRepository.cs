@@ -153,6 +153,16 @@ public sealed class JobDiscoveryReadRepository : IJobDiscoveryReadRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<Job?> GetJobForApplicantJourneyAsync(long jobId, CancellationToken cancellationToken = default) =>
+        await AttachGraph(
+                _dbContext.Jobs
+                    .AsNoTracking()
+                    .Where(j => j.Id == jobId
+                             && j.AiModerationStatus != JobAiModerationStatus.Rejected
+                             && j.ManagerModerationStatus != JobManagerModerationStatus.Rejected))
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(cancellationToken);
+
     private IQueryable<Job> BuildCommonPublicQuery(JobSearchCriteriaDto criteria, DateTime nowUtc)
     {
         var jobsQuery = _dbContext.Jobs

@@ -28,7 +28,8 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         string? AiReason,
         DateTime? EvaluatedAtUtc,
         decimal? MatchPercentage = null,
-        decimal? WeightPercentage = null
+        decimal? WeightPercentage = null,
+        string EvaluatedBy = "AI"
         );
     public record ApplicationStatusHistoryItemDto(
         long Id,
@@ -105,6 +106,11 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public string AiScreeningStatus { get; init; } = "NOT_REQUIRED";
         public decimal? AiMatchPercentage { get; init; }
         public string? AiScreeningRecommendation { get; init; }
+
+        /// <summary>Why the status is MANUAL_REVIEW: CV_UNREADABLE, CV_UNAVAILABLE or PERSONAL_DATA_DETECTED.</summary>
+        public string? AiManualReviewReason { get; init; }
+        /// <summary>False when the applicant did not allow AI screening, so it cannot be run again.</summary>
+        public bool HasAiConsent { get; init; }
         public IReadOnlyList<CandidateCriterionEvaluationDto> CriteriaEvaluations { get; init; } = Array.Empty<CandidateCriterionEvaluationDto>();
         public IReadOnlyList<ApplicationStatusHistoryItemDto> StatusHistory { get; init; } = Array.Empty<ApplicationStatusHistoryItemDto>();
         public CandidateApplicationReviewDto? Review { get; init; }

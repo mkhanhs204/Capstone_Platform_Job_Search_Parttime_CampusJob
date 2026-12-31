@@ -85,7 +85,7 @@ void main() {
   test('Journey helpers format single baseline estimate honestly and separate SHORT_BUFFER from LATE', () {
     final shortBuf = getJourneyVerdictMeta('SHORT_BUFFER');
     final late = getJourneyVerdictMeta('LATE');
-    expect(shortBuf.label, contains('Chưa đủ dự phòng'));
+    expect(shortBuf.label, contains('Có thể sát giờ'));
     expect(shortBuf.label.toLowerCase(), isNot(contains('trễ')));
     expect(late.label.toLowerCase(), contains('trễ'));
 

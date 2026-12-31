@@ -470,6 +470,8 @@ class OfferDetailDto with OfferTiming {
   final String? recurringDaysOfWeek;
   final String? deadline;
   final bool isRemote;
+  final int? jobRecurringShiftId;
+  final String? recurringEndDate;
 
   OfferDetailDto({
     required this.applicationId,
@@ -497,6 +499,8 @@ class OfferDetailDto with OfferTiming {
     this.recurringDaysOfWeek,
     this.deadline,
     this.isRemote = false,
+    this.jobRecurringShiftId,
+    this.recurringEndDate,
   });
 
   factory OfferDetailDto.fromJson(Map<String, dynamic> json) {
@@ -537,6 +541,8 @@ class OfferDetailDto with OfferTiming {
       recurringDaysOfWeek: json['recurringDaysOfWeek'] as String?,
       deadline: json['deadline']?.toString(),
       isRemote: json['isRemote'] as bool? ?? false,
+      jobRecurringShiftId: (json['jobRecurringShiftId'] as num?)?.toInt(),
+      recurringEndDate: json['recurringEndDate']?.toString(),
     );
   }
 }

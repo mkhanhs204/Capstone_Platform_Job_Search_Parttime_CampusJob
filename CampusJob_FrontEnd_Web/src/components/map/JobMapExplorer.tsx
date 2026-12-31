@@ -28,20 +28,40 @@ import {
 import type { JobSummaryDto } from "../../api/jobs"
 import {
   getDefaultLocalDateIso,
+  formatShortDateDdMm,
+  formatShiftSpanHHmm,
+  formatLocalTimeHHmm,
+  getJourneyVerdictMeta,
   journeysApi,
   normalizeDepartTimeToApi,
-  summarizeJourneyVerdicts,
   type EvaluateJourneyResponse,
+  type JourneyOccurrenceEvaluationDto,
   type JourneyJobEvaluationDto,
   type JourneyTravelMode,
 } from "../../api/journeys"
 import { formatShiftSalaryVi, recruitersApi } from "../../api"
 import { getTrackAsiaVectorStyleUrl, resolveInitialDiscoveryCamera } from "../../config/mapConfig"
 import { GOOGLE_MAPS_TILE_SUBDOMAINS, GOOGLE_MAPS_TILE_URL, isWebGL2Supported, MapErrorBoundary } from "../JobLocationMap"
-import { JourneyPlannerBar, JourneyPlannerTrigger, type JourneyOriginDraft } from "./JourneyPlannerBar"
+import { JourneyLaunchButton, JourneyPlannerBar, type JourneyOriginDraft } from "./JourneyPlannerBar"
+import { JourneyGuideCard, isJourneyGuideClosed, rememberJourneyGuideClosed } from "./JourneyGuideCard"
 import { JourneyVerdictCard } from "./JourneyVerdictCard"
-import JourneyAfterShiftFields, { type JourneyAfterShiftDraft } from "./JourneyAfterShiftFields"
+import { JourneyPanel, type JourneyStep } from "./JourneyPanel"
+import SchoolSearchInput from "./SchoolSearchInput"
+import { getChosenSchool, setChosenSchool, type SchoolChoice } from "../../utils/chosenSchool"
+import JourneyAfterShiftFields, { toAfterShiftInput, type JourneyAfterShiftDraft } from "./JourneyAfterShiftFields"
 import JourneyShiftComparison from "./JourneyShiftComparison"
+import JourneyRoutePanel from "./JourneyRoutePanel"
+import type { JourneyLink } from "../../utils/journeyLink"
+import { suggestFreeTime } from "../../utils/journeyFreeTime"
+import { schedulesApi, type JobSeekerScheduleOverviewDto } from "../../api/schedules"
+import { useStore } from "../../store"
+import { useJourneyRoutePlan } from "./useJourneyRoutePlan"
+import SecondShiftPanel from "./SecondShiftPanel"
+import SecondShiftWeekTable from "./SecondShiftWeekTable"
+import type { MidStopPlace, PlanJourneyRouteRequest, SecondShiftSuggestionDto } from "../../api/journeys"
+import { useSecondShift } from "./useSecondShift"
+import { secondShiftApplyKey, useSecondShiftApply } from "./useSecondShiftApply"
+import { buildRouteFeatures, getRoutesBounds } from "../../utils/journeyRoutes"
 
 try {
   maplibregl.setWorkerUrl(maplibreglWorker)
@@ -124,6 +144,8 @@ const LAYER_RADIUS_LINE = "cjs-radius-line"
 
 const SOURCE_ORIGIN_ID = "cjs-radius-origin"
 const SOURCE_JOURNEY_LINK_ID = "cjs-journey-link"
+const SOURCE_JOURNEY_ROUTES_ID = "cjs-journey-routes"
+const LAYER_JOURNEY_ROUTES_HIT = "cjs-journey-routes-hit"
 const LAYER_ORIGIN_POINT = "cjs-radius-origin-point"
 
 const STYLE_LOAD_TIMEOUT_MS = 10_000
@@ -167,7 +189,7 @@ export interface FullscreenMapUiState {
   geoMode: JobDiscoveryGeoMode
   originKind: "campus" | "home" | "gps"
   radiusKm: number
-  selectedCampusCode: string
+  schoolLabel: string | null
   appliedScopeLabel: string
   searching: boolean
   locatingOrigin: boolean
@@ -177,19 +199,17 @@ export interface FullscreenMapUiState {
   areaCounts: AreaCountItemDto[]
   suggestedWards: WardReferenceDto[]
   suggestedLegacyDistricts: LegacyDistrictReferenceDto[]
-  journeyOpen: boolean
-  journeyActive: boolean
-  journeySafeCount: number
-  journeyShortCount: number
-  journeyIsStale: boolean
   selectedPinDetail: GetLocationJobsResponse | null
   selectedLocationKey: string | null
   loadingPinDetail: boolean
   mapProvider: "trackasia" | "google"
 }
 
+const DEFAULT_DEPART_TIME = "17:15"
+
 export interface JobMapExplorerHandle {
   selectCampus: (campusCode: string, radiusKm?: number) => void
+  selectSchool: (school: SchoolChoice, radiusKm?: number) => void
   setRadiusKm: (km: number) => void
   triggerGps: () => void
   startPickHomeOnMap: () => void
@@ -198,8 +218,9 @@ export interface JobMapExplorerHandle {
   setAreaCountLevel: (level: "legacyDistrict" | "ward") => void
   setAreaSearchQuery: (q: string) => void
   resetScope: () => void
-  toggleJourney: () => void
-  openJourneyForJob: (jobId: number) => void
+  openJourneyForJob: (jobId: number, shiftRef?: string) => void
+  /** Vẽ đường cho một ca đã có kết quả đánh giá, không tính lại. */
+  showRoute: (jobId: number, occurrence: JourneyOccurrenceEvaluationDto) => void
   clearJourney: () => void
   clearSelectedPin: () => void
 }
@@ -238,6 +259,8 @@ export interface JobMapExplorerProps {
   bottomInsetClassName?: string
   /** Handle điều khiển từ thanh tìm kiếm hợp nhất ở chế độ fullscreen */
   explorerRef?: MutableRefObject<JobMapExplorerHandle | null>
+  /** Việc cần mở thẳng đường đi khi vào bản đồ (từ nút "Xem đường đi" ở trang khác) */
+  initialJourney?: JourneyLink | null
   /** Báo trạng thái bản đồ lên UI fullscreen để đồng bộ 1 nguồn duy nhất */
   onFullscreenUiState?: (state: FullscreenMapUiState) => void
 }
@@ -336,6 +359,7 @@ export function JobMapExplorer({
   topOverlayInsetClassName = "top-[116px]",
   bottomInsetClassName,
   explorerRef,
+  initialJourney,
   onFullscreenUiState,
 }: JobMapExplorerProps) {
   const isFullscreen = layout === "fullscreen"
@@ -368,7 +392,7 @@ export function JobMapExplorer({
   // Trạng thái Mốc 2: Quanh một điểm (Trường / Nhà-Trọ tạm / GPS) & Hành chính kép (Phường mới / Quận cũ)
   const [campuses, setCampuses] = useState<CampusReferenceDto[]>(DEFAULT_FALLBACK_CAMPUSES)
   const [originKind, setOriginKind] = useState<"campus" | "home" | "gps">("campus")
-  const [selectedCampusCode, setSelectedCampusCode] = useState<string>("vnu-xuan-thuy")
+  const [school, setSchool] = useState<SchoolChoice | null>(getChosenSchool)
   const [radiusKm, setRadiusKm] = useState<number>(3)
   const [homeOrigin, setHomeOrigin] = useState<{ latitude: number; longitude: number; label: string } | null>(null)
   const [gpsOrigin, setGpsOrigin] = useState<{ latitude: number; longitude: number; label: string } | null>(null)
@@ -418,20 +442,46 @@ export function JobMapExplorer({
 
   // Trạng thái Mốc 3: Đánh giá hành trình 1 chặng tới ca làm (chỉ lưu tạm trong phiên xem)
   const [journeyOpen, setJourneyOpen] = useState(false)
+  const [guideOpen, setGuideOpen] = useState(() => !initialJourney && !isJourneyGuideClosed())
+  const dismissGuide = () => {
+    rememberJourneyGuideClosed()
+    setGuideOpen(false)
+  }
+  // Đã vào được bảng tính giờ (kể cả mở từ đường dẫn) thì thẻ giới thiệu không cần hiện lại trong phiên này.
+  useEffect(() => {
+    if (journeyOpen) setGuideOpen(false)
+  }, [journeyOpen])
+  // Không điền sẵn trường nào: chỉ dùng trường ứng viên đã chọn trong phiên này.
   const [journeyOrigin, setJourneyOrigin] = useState<JourneyOriginDraft | null>(() => {
-    const first = DEFAULT_FALLBACK_CAMPUSES[0]
-    return first
-      ? { latitude: first.latitude, longitude: first.longitude, label: first.shortLabel, source: "campus" }
-      : null
+    const chosen = getChosenSchool()
+    return chosen ? { ...chosen, source: "campus" } : null
   })
+  const [editingForm, setEditingForm] = useState(false)
+  const [secondOpen, setSecondOpen] = useState(false)
+  const [pendingOpen, setPendingOpen] = useState<JourneyLink | null>(null)
+  // Đường dẫn yêu cầu mở thẳng ca 2: chờ đường ca 1 vẽ xong mới sang bước đó.
+  const [secondRequested, setSecondRequested] = useState(false)
+  const [pendingRecalc, setPendingRecalc] = useState(false)
+  const recalcAfterSearchRef = useRef(false)
   const journeyOneLegOriginRef = useRef<JourneyOriginDraft | null>(null)
   const [pickingJourneyOriginOnMap, setPickingJourneyOriginOnMap] = useState(false)
   const [pickingJourneyDestinationOnMap, setPickingJourneyDestinationOnMap] = useState(false)
   const [journeyAfterShift, setJourneyAfterShift] = useState<JourneyAfterShiftDraft | null>(null)
   const [journeyLinkedJob, setJourneyLinkedJob] = useState<JourneyJobEvaluationDto | null>(null)
   const [journeyWorkDate, setJourneyWorkDate] = useState<string>(() => filters.workDate || getDefaultLocalDateIso())
-  const [journeyDepartTime, setJourneyDepartTime] = useState<string>("17:15")
-  const [journeyTravelMode, setJourneyTravelMode] = useState<JourneyTravelMode>("moto")
+  const [journeyDepartTime, setJourneyDepartTime] = useState<string>(DEFAULT_DEPART_TIME)
+  // Giờ đi được điền theo thời khóa biểu (chỉ đọc) cho tới khi người dùng tự sửa.
+  const departTimeTouchedRef = useRef(false)
+  const [autoDepartTime, setAutoDepartTime] = useState<string | null>(null)
+  const { user } = useStore()
+  const isSeeker = Boolean(user && (!user.role || user.role === "seeker"))
+  // undefined: đang tải; null: không dùng được.
+  const [mySchedule, setMySchedule] = useState<JobSeekerScheduleOverviewDto | null | undefined>(isSeeker ? undefined : null)
+  const [pendingRoute, setPendingRoute] = useState<{ jobId: number; occurrence: JourneyOccurrenceEvaluationDto } | null>(null)
+  const [askDepart, setAskDepart] = useState<{ jobId: number; occurrence: JourneyOccurrenceEvaluationDto } | null>(null)
+  const shownRouteRef = useRef<{ jobId: number; occurrence: JourneyOccurrenceEvaluationDto } | null>(null)
+  // Trước mắt chỉ tính cho xe máy. API vẫn nhận "walk" nếu sau này bật lại.
+  const journeyTravelMode: JourneyTravelMode = "moto"
   const [journeyBufferMinutes, setJourneyBufferMinutes] = useState<number>(10)
   const [journeyEvaluating, setJourneyEvaluating] = useState(false)
   const [journeyError, setJourneyError] = useState<string | null>(null)
@@ -454,13 +504,13 @@ export function JobMapExplorer({
   const activeRadiusCenter = useMemo<RadiusCenterDto | null>(() => {
     if (geoMode !== "Radius") return null
     if (originKind === "campus") {
-      const campus = campuses.find((c) => c.code === selectedCampusCode) ?? campuses[0]
-      if (!campus) return null
+      const current = school ?? getChosenSchool()
+      if (!current) return null
       return {
-        latitude: campus.latitude,
-        longitude: campus.longitude,
+        latitude: current.latitude,
+        longitude: current.longitude,
         radiusKm,
-        centerLabel: campus.shortLabel,
+        centerLabel: current.label,
         originKind: "campus",
       }
     }
@@ -487,7 +537,7 @@ export function JobMapExplorer({
         : null
     }
     return null
-  }, [geoMode, originKind, campuses, selectedCampusCode, radiusKm, homeOrigin, gpsOrigin])
+  }, [geoMode, originKind, school, radiusKm, homeOrigin, gpsOrigin])
 
   const fallbackJourneyOrigin = useMemo<JourneyOriginDraft | null>(() => {
     if (activeRadiusCenter) {
@@ -498,11 +548,9 @@ export function JobMapExplorer({
         source: activeRadiusCenter.originKind === "campus" ? "campus" : "radius",
       }
     }
-    const campus = campuses.find((item) => item.code === selectedCampusCode) ?? campuses[0]
-    return campus
-      ? { latitude: campus.latitude, longitude: campus.longitude, label: campus.shortLabel, source: "campus" }
-      : null
-  }, [activeRadiusCenter, campuses, selectedCampusCode])
+    const current = school ?? getChosenSchool()
+    return current ? { ...current, source: "campus" } : null
+  }, [activeRadiusCenter, school])
 
   const filtersKey = useMemo(() => JSON.stringify(effectiveFilters), [effectiveFilters])
   const radiusKey = useMemo(() => JSON.stringify(activeRadiusCenter), [activeRadiusCenter])
@@ -571,6 +619,22 @@ export function JobMapExplorer({
 
   const journeyIsStale = Boolean(journeyResult && journeyEvalSig !== currentJourneySig)
 
+  // Đường đi thật của một ca. Không dùng chữ ký đánh giá ở trên vì nó đổi theo vùng bản đồ và bộ lọc.
+  const routePlan = useJourneyRoutePlan(
+    JSON.stringify([
+      journeyOrigin?.latitude,
+      journeyOrigin?.longitude,
+      journeyDepartTime,
+      journeyWorkDate,
+      journeyTravelMode,
+      journeyBufferMinutes,
+      journeyAfterShift,
+    ]),
+  )
+  // Đã vẽ đường thật cho cả hai chặng thì không cần đường nối thẳng A – Việc – B nữa.
+  const routedLegs = (routePlan.plan?.legs ?? []).filter((leg) => leg.routes.length > 0)
+  const hasTwoRoutedLegs = routedLegs.length >= 2
+
   // P2: Khi người dùng đổi phương tiện, giờ, ngày hoặc điểm đi (journeyIsStale = true),
   // ẩn ngay kết luận cũ trên từng thẻ việc ở cả cột trái (Jobs.tsx) lẫn ngăn chi tiết ghim cho đến khi có kết quả mới.
   const journeyEvaluationMap = useMemo(() => {
@@ -618,7 +682,7 @@ export function JobMapExplorer({
         return
       }
       const evalSig = buildJourneySignature(effectiveOrigin, targetWorkDate)
-      const destination = journeyAfterShift?.destination
+      const afterShiftInput = toAfterShiftInput(journeyAfterShift, targetWorkDate)
 
       const { seq, signal } = journeyTrackerRef.current.begin()
       setJourneyEvaluating(true)
@@ -639,13 +703,7 @@ export function JobMapExplorer({
             departTime: normalizeDepartTimeToApi(journeyDepartTime),
             travelMode: journeyTravelMode,
             bufferMinutes: journeyBufferMinutes,
-            ...(journeyAfterShift && destination && { afterShift: {
-              direction: journeyAfterShift.direction,
-              destination: { latitude: destination.latitude, longitude: destination.longitude },
-              mustArriveByAt: journeyAfterShift.mustArriveByAt || null,
-              deadlineMode: journeyAfterShift.deadlineMode,
-              bufferMinutes: journeyAfterShift.bufferMinutes,
-            } }),
+            ...(afterShiftInput && { afterShift: afterShiftInput }),
           },
           signal,
         )
@@ -653,6 +711,7 @@ export function JobMapExplorer({
         setJourneyLinkedJob(null)
         setJourneyResult(res)
         setJourneyEvalSig(evalSig)
+        return res
       } catch (err: unknown) {
         if (!journeyTrackerRef.current.isCurrent(seq)) return
         const isCanceled =
@@ -699,42 +758,40 @@ export function JobMapExplorer({
     setJourneyResult(null)
     setJourneyEvalSig("")
     setJourneyLinkedJob(null)
+    setEditingForm(false)
+    setPendingOpen(null)
+    routePlan.close()
     if (journeyAfterShift) leaveJourneyAfterShift()
     setPickingJourneyOriginOnMap(false)
     setPickingJourneyDestinationOnMap(false)
     onJourneyEvaluationChange?.(null)
-  }, [journeyAfterShift, leaveJourneyAfterShift, onJourneyEvaluationChange])
+  }, [journeyAfterShift, leaveJourneyAfterShift, onJourneyEvaluationChange, routePlan.close])
 
   const journeyHomeDraft: JourneyOriginDraft | null = homeOrigin
     ? { ...homeOrigin, label: "Nhà/Trọ đã chọn", source: "map-pin" }
     : null
 
-  const toggleJourneyAfterShift = () => {
+  const chooseAfterShift = (direction: JourneyAfterShiftDraft["direction"] | null) => {
     setJourneyError(null)
-    if (journeyAfterShift) {
-      leaveJourneyAfterShift()
+    if (!direction) {
+      if (journeyAfterShift) leaveJourneyAfterShift()
       return
     }
-    journeyOneLegOriginRef.current = journeyOrigin
-    if (!journeyOrigin) setJourneyOrigin(fallbackJourneyOrigin)
-    setJourneyAfterShift({
-      direction: "school-to-home", destination: journeyHomeDraft, mustArriveByAt: "", deadlineMode: "required", bufferMinutes: 0,
-    })
-  }
-
-  const reverseJourney = () => {
-    if (!journeyAfterShift) return
+    if (journeyAfterShift?.direction === direction) return
     setPickingJourneyOriginOnMap(false)
     setPickingJourneyDestinationOnMap(false)
-    setJourneyError(null)
-    setJourneyOrigin(journeyAfterShift.destination)
+    let origin = journeyOrigin
+    let destination = journeyAfterShift?.destination ?? null
+    if (!journeyAfterShift) {
+      journeyOneLegOriginRef.current = journeyOrigin
+      origin = journeyOrigin ?? fallbackJourneyOrigin
+      destination = journeyHomeDraft
+    }
+    // Đến trường thì đi từ nhà; đổi qua lại giữa hai chiều là đảo hai đầu.
+    if (journeyAfterShift || direction === "home-to-school") [origin, destination] = [destination, origin]
+    setJourneyOrigin(origin)
     setJourneyAfterShift({
-      ...journeyAfterShift,
-      direction: journeyAfterShift.direction === "school-to-home" ? "home-to-school" : "school-to-home",
-      destination: journeyOrigin,
-      mustArriveByAt: "",
-      deadlineMode: "required",
-      bufferMinutes: 0,
+      direction, destination, mustArriveByAt: "", homeBy: "", deadlineMode: "required", bufferMinutes: 0,
     })
   }
   const prevScopeAndFiltersKeyRef = useRef<string>("")
@@ -752,9 +809,6 @@ export function JobMapExplorer({
         if (!active) return
         if (res.campuses && res.campuses.length > 0 && !areaSearchText.trim()) {
           setCampuses(res.campuses)
-          if (!res.campuses.some((c) => c.code === selectedCampusCode)) {
-            setSelectedCampusCode(res.campuses[0].code)
-          }
         }
         setSuggestedWards(res.wards ?? [])
         setSuggestedLegacyDistricts(res.legacyDistricts ?? [])
@@ -1226,23 +1280,38 @@ export function JobMapExplorer({
     }
   }, [page, onPageChange])
 
+  const applySchoolRadius = (choice: SchoolChoice, nextRad?: number) => {
+    setSelectedLocationKey(null)
+    setSelectedPinDetail(null)
+    setPendingViewport(null)
+    setAppliedViewport(null)
+    setPickingHomeOnMap(false)
+    setOriginNotice(null)
+    setSchool(choice)
+    setChosenSchool(choice)
+    setOriginKind("campus")
+    if (nextRad) setRadiusKm(nextRad)
+    setGeoMode("Radius")
+    if (page !== 1) onPageChange(1)
+    // Danh sách việc đổi theo vùng mới nên đợi tìm xong rồi mới tính lại.
+    const moved = activeRadiusCenter?.latitude !== choice.latitude ||
+      activeRadiusCenter?.longitude !== choice.longitude || Boolean(nextRad && nextRad !== radiusKm)
+    if (journeyResult && moved) recalcAfterSearchRef.current = true
+  }
+
   // Expose imperative handle for Full-Screen Unified Search Bar
   useEffect(() => {
     if (!explorerRef) return
     explorerRef.current = {
       selectCampus: (campusCode: string, nextRad?: number) => {
-        setSelectedLocationKey(null)
-        setSelectedPinDetail(null)
-        setPendingViewport(null)
-        setAppliedViewport(null)
-        setPickingHomeOnMap(false)
-        setOriginNotice(null)
-        setSelectedCampusCode(campusCode)
-        setOriginKind("campus")
-        if (nextRad) setRadiusKm(nextRad)
-        setGeoMode("Radius")
-        if (page !== 1) onPageChange(1)
+        const campus = campuses.find((item) => item.code === campusCode)
+        if (!campus) return
+        applySchoolRadius(
+          { latitude: campus.latitude, longitude: campus.longitude, label: campus.shortLabel },
+          nextRad,
+        )
       },
+      selectSchool: applySchoolRadius,
       setRadiusKm: (km: number) => {
         setRadiusKm(km)
         if (page !== 1) onPageChange(1)
@@ -1277,15 +1346,10 @@ export function JobMapExplorer({
           provinceCode: effectiveFilters.provinceCode || "all",
         })
       },
-      toggleJourney: () => {
-        setJourneyOpen((v) => !v)
-        setPickingJourneyOriginOnMap(false)
-        setPickingJourneyDestinationOnMap(false)
+      openJourneyForJob: (jobId: number, shiftRef?: string) => {
+        void openJourneyForJob({ jobId, shiftRef })
       },
-      openJourneyForJob: (jobId: number) => {
-        setJourneyOpen(true)
-        void evaluateJourneyNow({ extraJobIds: [jobId] })
-      },
+      showRoute: (jobId, occurrence) => showJourneyRoute(jobId, occurrence),
       clearJourney: () => {
         handleClearJourney()
       },
@@ -1301,12 +1365,11 @@ export function JobMapExplorer({
   // Đồng bộ trạng thái UI bản đồ lên thanh nổi Full-Screen
   useEffect(() => {
     if (!onFullscreenUiState) return
-    const counts = journeyResult && !journeyIsStale ? summarizeJourneyVerdicts(journeyResult.results) : null
     onFullscreenUiState({
       geoMode,
       originKind,
       radiusKm,
-      selectedCampusCode,
+      schoolLabel: school?.label ?? null,
       appliedScopeLabel: appliedScope.scopeLabel,
       searching,
       locatingOrigin,
@@ -1316,11 +1379,6 @@ export function JobMapExplorer({
       areaCounts,
       suggestedWards,
       suggestedLegacyDistricts,
-      journeyOpen,
-      journeyActive: Boolean(journeyResult && !journeyIsStale),
-      journeySafeCount: counts?.onTime ?? 0,
-      journeyShortCount: counts?.shortBuffer ?? 0,
-      journeyIsStale,
       selectedPinDetail,
       selectedLocationKey,
       loadingPinDetail,
@@ -1331,7 +1389,7 @@ export function JobMapExplorer({
     geoMode,
     originKind,
     radiusKm,
-    selectedCampusCode,
+    school,
     appliedScope.scopeLabel,
     searching,
     locatingOrigin,
@@ -1341,9 +1399,6 @@ export function JobMapExplorer({
     areaCounts,
     suggestedWards,
     suggestedLegacyDistricts,
-    journeyOpen,
-    journeyResult,
-    journeyIsStale,
     selectedPinDetail,
     selectedLocationKey,
     loadingPinDetail,
@@ -1389,6 +1444,414 @@ export function JobMapExplorer({
   useEffect(() => {
     openLocationPinRef.current = openLocationPin
   }, [openLocationPin])
+
+  const selectRouteRef = useRef(routePlan.selectRoute)
+
+  useEffect(() => {
+    if (!isSeeker) {
+      setMySchedule(null)
+      return
+    }
+    let active = true
+    schedulesApi
+      .getMySchedule()
+      .then((data) => active && setMySchedule(data))
+      .catch(() => active && setMySchedule(null))
+    return () => {
+      active = false
+    }
+  }, [isSeeker])
+
+  // Ca 2 đã chọn, gắn với ca 1: vẽ lại đúng ca 1 (đổi giờ đi, điểm đi, phương tiện…) thì vẫn giữ ca 2.
+  const keptSecondShiftRef = useRef<{ first: string; value: NonNullable<PlanJourneyRouteRequest["secondShift"]> } | null>(null)
+
+  // Điểm Trường và Nhà suy ra từ hành trình đang chọn, dùng khi bận giữa hai ca.
+  const toPoint = (place: JourneyOriginDraft | null | undefined) =>
+    place ? { latitude: place.latitude, longitude: place.longitude } : undefined
+  const direction = journeyAfterShift?.destination ? journeyAfterShift.direction : null
+  const schoolPoint = toPoint(direction === "home-to-school" ? journeyAfterShift?.destination
+    : direction === "school-to-home" || journeyOrigin?.source === "campus" ? journeyOrigin : null)
+  const homePoint = toPoint(direction === "school-to-home" ? journeyAfterShift?.destination
+    : direction === "home-to-school" || journeyOrigin?.source !== "campus" ? journeyOrigin : null)
+
+  // Tọa độ chỗ ghé lấy lại mỗi lần vẽ, để đổi điểm trên hành trình thì chặng ghé đổi theo.
+  const locateStop = (value: NonNullable<PlanJourneyRouteRequest["secondShift"]>) => {
+    if (!value.midStop) return value
+    const location = value.midStop.place === "SCHOOL" ? schoolPoint : value.midStop.place === "HOME" ? homePoint : undefined
+    if (value.midStop.place !== "STAY" && !location) return { ...value, midStop: undefined }
+    return { ...value, midStop: { ...value.midStop, location } }
+  }
+
+  const showJourneyRoute = (jobId: number, occurrence: JourneyOccurrenceEvaluationDto) => {
+    if (!journeyOrigin) return
+    setAskDepart(null)
+    shownRouteRef.current = { jobId, occurrence }
+    let scheduleTime = autoDepartTime
+    if (mySchedule && !departTimeTouchedRef.current && occurrence.startTime) {
+      const free = suggestFreeTime(mySchedule, occurrence.workDate, occurrence.startTime)
+      const nextTime = free.kind === "suggest" ? free.time : autoDepartTime ? DEFAULT_DEPART_TIME : journeyDepartTime
+      scheduleTime = free.kind === "suggest" ? free.time : null
+      setAutoDepartTime(scheduleTime)
+      // Giờ đi đổi thì phải đợi lượt vẽ sau mới gọi, nếu không đường vừa lấy bị coi là cũ.
+      if (nextTime !== journeyDepartTime) {
+        setJourneyDepartTime(nextTime)
+        setPendingRoute({ jobId, occurrence })
+        return
+      }
+    }
+    closeLocationPin()
+    setJourneyOpen(true)
+    if (!departTimeTouchedRef.current && !scheduleTime && occurrence.startTime &&
+      journeyDepartTime >= occurrence.startTime.slice(0, 5)) {
+      routePlan.close()
+      setAskDepart({ jobId, occurrence })
+      return
+    }
+    // Hạn đến trường là một thời điểm cụ thể nên chỉ gửi khi xem đúng ngày đã nhập hạn.
+    const draft = journeyAfterShift?.direction === "home-to-school" && occurrence.workDate !== journeyWorkDate
+      ? { ...journeyAfterShift, mustArriveByAt: "" }
+      : journeyAfterShift
+    const afterShiftInput = toAfterShiftInput(draft, occurrence.workDate)
+    if (keptSecondShiftRef.current?.first !== `${jobId}:${occurrence.shiftRef}:${occurrence.workDate}`) {
+      keptSecondShiftRef.current = null
+    }
+    const kept = keptSecondShiftRef.current
+    routePlan.open({
+      ...(afterShiftInput && { afterShift: afterShiftInput }),
+      ...(kept && { secondShift: locateStop(kept.value) }),
+      jobId,
+      shiftRef: occurrence.shiftRef,
+      workDate: occurrence.workDate,
+      origin: { latitude: journeyOrigin.latitude, longitude: journeyOrigin.longitude },
+      departTime: normalizeDepartTimeToApi(journeyDepartTime),
+      travelMode: journeyTravelMode,
+      bufferMinutes: journeyBufferMinutes,
+    })
+  }
+
+  // Một việc được mở thẳng để xem đường: tính một lượt, rõ ca thì vẽ luôn, nhiều ca thì để người dùng chọn.
+  const [routeFocus, setRouteFocus] = useState<{ job: JourneyJobEvaluationDto; travelMode: string; shiftRef?: string } | null>(null)
+
+  // Người dùng nhập giờ đi ngay trong panel: đợi giờ mới có hiệu lực rồi mới vẽ lại.
+  const applyDepartTime = (time: string) => {
+    const target = askDepart ?? shownRouteRef.current
+    if (!target || !time) return
+    departTimeTouchedRef.current = true
+    setAutoDepartTime(null)
+    setAskDepart(null)
+    setJourneyDepartTime(time)
+    setPendingRoute(target)
+  }
+
+  const openJourneyForJob = async (target: JourneyLink) => {
+    const { jobId, shiftRef, date, start, end } = target
+    closeLocationPin()
+    setJourneyOpen(true)
+    setRouteFocus(null)
+    setAskDepart(null)
+    routePlan.close()
+    if (!journeyOrigin) {
+      setEditingForm(true)
+      setPendingOpen(target)
+      return
+    }
+    setPendingOpen(null)
+    setEditingForm(false)
+    setSecondRequested(Boolean(target.second))
+    if (shiftRef && date && start) {
+      // Đủ ca và ngày thì vẽ luôn, vì bước tính cả danh sách bỏ qua ca đã đủ người.
+      changeJourneyWorkDate(date)
+      const occurrence = { shiftRef, workDate: date, startTime: start, endTime: end ?? start }
+      setPendingRoute({ jobId, occurrence: occurrence as JourneyOccurrenceEvaluationDto })
+      return
+    }
+    const res = await evaluateJourneyNow({ extraJobIds: [jobId] })
+    const job = res?.results.find((item) => item.jobId === jobId)
+    if (res && job) setRouteFocus({ job, travelMode: res.travelMode, shiftRef })
+  }
+
+  const [pendingFocus, setPendingFocus] = useState<{ jobId: number; shiftRef?: string } | null>(null)
+  useEffect(() => {
+    if (!pendingFocus) return
+    setPendingFocus(null)
+    void openJourneyForJob(pendingFocus)
+  }, [pendingFocus])
+
+  // Đổi điểm đi, giờ đi hay chặng sau ca thì ước lượng trong phần chọn ca không còn đúng.
+  useEffect(() => {
+    setRouteFocus(null)
+    setAskDepart(null)
+  }, [journeyOrigin?.latitude, journeyOrigin?.longitude, journeyWorkDate, journeyDepartTime, journeyTravelMode, journeyBufferMinutes, journeyAfterShift])
+
+  useEffect(() => {
+    if (!routeFocus) return
+    const occurrences = routeFocus.job.occurrences ?? []
+    const match = occurrences.find((item) => item.shiftRef === routeFocus.shiftRef) ??
+      (occurrences.length === 1 ? occurrences[0] : undefined)
+    if (match) {
+      setRouteFocus(null)
+      showJourneyRoute(routeFocus.job.jobId, match)
+    }
+  }, [routeFocus])
+
+  // Mở từ đường dẫn: chạy một lần cho mỗi việc, khi bản đồ sẵn sàng hoặc đã xác định là không có bản đồ.
+  const initialJourneyRef = useRef("")
+  useEffect(() => {
+    if (!initialJourney || mapStatus === "initializing" || mySchedule === undefined) return
+    const key = JSON.stringify(initialJourney)
+    if (initialJourneyRef.current === key) return
+    initialJourneyRef.current = key
+    void openJourneyForJob(initialJourney)
+  }, [initialJourney, mapStatus, mySchedule])
+
+  useEffect(() => {
+    if (!pendingOpen || !journeyOrigin) return
+    setPendingOpen(null)
+    void openJourneyForJob(pendingOpen)
+  }, [pendingOpen, journeyOrigin])
+
+  useEffect(() => {
+    if (!pendingRecalc) return
+    setPendingRecalc(false)
+    setEditingForm(false)
+    void evaluateJourneyNow()
+  }, [pendingRecalc])
+
+  useEffect(() => {
+    if (!recalcAfterSearchRef.current) return
+    recalcAfterSearchRef.current = false
+    setPendingRecalc(true)
+  }, [appliedScope])
+
+  // Đổi sang ca đầu khác thì rời danh sách ca 2.
+  useEffect(() => {
+    setSecondOpen(false)
+  }, [routePlan.request?.jobId, routePlan.request?.shiftRef, routePlan.request?.workDate])
+
+  useEffect(() => {
+    if (!pendingRoute) return
+    setPendingRoute(null)
+    showJourneyRoute(pendingRoute.jobId, pendingRoute.occurrence)
+    void evaluateJourneyNow({ extraJobIds: [pendingRoute.jobId] })
+  }, [pendingRoute])
+
+  // Ca làm thêm: tìm theo ca đang xem; điểm nhà và giờ về lấy từ phần hành trình sau ca.
+  const secondShiftHome = journeyAfterShift?.direction === "school-to-home" ? journeyAfterShift.destination : null
+  const secondShiftRequest = routePlan.request && {
+    first: {
+      jobId: routePlan.request.jobId,
+      shiftRef: routePlan.request.shiftRef,
+      workDate: routePlan.request.workDate,
+    },
+    travelMode: routePlan.request.travelMode,
+    ...(secondShiftHome && {
+      home: { latitude: secondShiftHome.latitude, longitude: secondShiftHome.longitude },
+      ...(journeyAfterShift?.homeBy && { homeBy: `${journeyAfterShift.homeBy}:00` }),
+    }),
+  }
+  // Điểm Trường và Nhà cũng làm đổi danh sách khi bận giữa hai ca, nên nằm trong dấu nhận diện.
+  const secondShiftSignature = secondShiftRequest ? JSON.stringify([secondShiftRequest, schoolPoint, homePoint]) : ""
+  const secondShift = useSecondShift(secondShiftSignature)
+  const chosenSecondShift = routePlan.request?.secondShift ?? null
+
+  const openWithSecondShift = (value: NonNullable<PlanJourneyRouteRequest["secondShift"]> | null) => {
+    if (!routePlan.request) return
+    const { jobId, shiftRef, workDate } = routePlan.request
+    keptSecondShiftRef.current = value && { first: `${jobId}:${shiftRef}:${workDate}`, value }
+    const request = { ...routePlan.request }
+    delete request.secondShift
+    routePlan.open(value ? { ...request, secondShift: locateStop(value) } : request)
+  }
+
+  const [chosenSuggestion, setChosenSuggestion] = useState<SecondShiftSuggestionDto | null>(null)
+  const chosenItem = chosenSuggestion && chosenSecondShift &&
+    chosenSuggestion.jobId === chosenSecondShift.jobId && chosenSuggestion.shiftRef === chosenSecondShift.shiftRef
+    ? chosenSuggestion
+    : null
+
+  const secondShiftBody = (restMinutes: number, answers: Record<number, MidStopPlace>) => {
+    if (!secondShiftRequest) return null
+    const midStops = Object.entries(answers).map(([isoDay, place]) => ({ isoDay: Number(isoDay), place }))
+    return {
+      ...secondShiftRequest,
+      restMinutes,
+      ...(midStops.length > 0 && { midStops }),
+      ...(midStops.some((stop) => stop.place === "SCHOOL") && { school: schoolPoint }),
+      ...(midStops.some((stop) => stop.place === "HOME") && { home: homePoint }),
+    }
+  }
+
+  const selectSecondShift = (item: SecondShiftSuggestionDto) => {
+    const day = item.days.find((value) => value.sampleDate === routePlan.request?.workDate)
+    const place = day && secondShift.answers[day.isoDay]
+    setChosenSuggestion(item)
+    openWithSecondShift({
+      jobId: item.jobId,
+      shiftRef: item.shiftRef,
+      restMinutes: secondShift.restMinutes,
+      ...(day?.busyFrom && day.busyTo && place && {
+        midStop: { place, busyFrom: `${day.busyFrom}:00`, busyTo: `${day.busyTo}:00` },
+      }),
+    })
+  }
+
+  const weekKey = chosenItem
+    ? JSON.stringify([chosenItem.jobId, chosenItem.shiftRef, secondShift.restMinutes, secondShift.answers, secondShiftSignature])
+    : ""
+  const weekResult = secondShift.week?.key === weekKey ? secondShift.week : null
+  const checkWholeWeek = () => {
+    const body = secondShiftBody(secondShift.restMinutes, secondShift.answers)
+    if (body && chosenItem) {
+      secondShift.checkWeek(weekKey, { ...body, second: { jobId: chosenItem.jobId, shiftRef: chosenItem.shiftRef } })
+    }
+  }
+
+  const findSecondShift = (restMinutes = secondShift.restMinutes, answers = secondShift.answers) => {
+    const body = secondShiftBody(restMinutes, answers)
+    if (body) secondShift.find(body)
+  }
+  useEffect(() => {
+    if (!secondRequested || (routePlan.status !== "ready" && routePlan.status !== "error")) return
+    setSecondRequested(false)
+    if (routePlan.status !== "ready" || routePlan.plan?.status !== "OK") return
+    setSecondOpen(true)
+    if (secondShift.status === "idle") findSecondShift()
+  }, [secondRequested, routePlan.status])
+
+  const answerMidStop = (isoDays: number[], place: MidStopPlace) => {
+    const answers = { ...secondShift.answers }
+    for (const isoDay of isoDays) answers[isoDay] = place
+    secondShift.setAnswers(answers)
+    findSecondShift(secondShift.restMinutes, answers)
+  }
+  const resetMidStops = () => {
+    secondShift.setAnswers({})
+    findSecondShift(secondShift.restMinutes, {})
+  }
+  const changeSecondShiftRest = (restMinutes: number) => {
+    secondShift.setRestMinutes(restMinutes)
+    if (secondShift.status !== "idle") findSecondShift(restMinutes)
+    if (routePlan.request?.secondShift) {
+      openWithSecondShift({ ...routePlan.request.secondShift, restMinutes })
+    }
+  }
+
+  // Ghép cặp chỉ dành cho ứng viên đã đăng nhập; giờ xuất phát lấy từ đường đang xem.
+  const secondShiftApply = useSecondShiftApply()
+  const pairInput = isSeeker && user?.id && routePlan.request && chosenSecondShift ? {
+    userId: user.id,
+    first: {
+      jobId: routePlan.request.jobId,
+      shiftRef: routePlan.request.shiftRef,
+      title: routePlan.plan?.title ?? "ca 1",
+      start: routePlan.plan?.shift?.startLocal.slice(11, 16) ?? null,
+      end: routePlan.plan?.shift?.endLocal.slice(11, 16) ?? null,
+    },
+    second: { jobId: chosenSecondShift.jobId, shiftRef: chosenSecondShift.shiftRef },
+    restMinutes: chosenSecondShift.restMinutes,
+    primaryLeaveAtLocal: routePlan.plan?.latestDepartLocal ?? null,
+    secondaryLeaveAtLocal: routePlan.plan?.legs.find(
+      (leg) => leg.kind === "BETWEEN_SHIFTS" || leg.kind === "FROM_MID_STOP",
+    )?.latestDepartLocal ?? null,
+  } : null
+  const pairState = pairInput && secondShiftApply.state?.key === secondShiftApplyKey(pairInput)
+    ? secondShiftApply.state.status
+    : null
+  const pairNotice = pairInput && (pairState === "needFirst" || pairState === "error") ? (
+    <div data-testid="second-shift-pair-notice" className="mt-2 rounded-xl border border-amber-300 bg-amber-50 p-2">
+      <p className="font-semibold text-slate-900">
+        {pairState === "needFirst"
+          ? "Bạn cần ứng tuyển ca 1 trước để ghép hai ca."
+          : "Chưa kiểm tra được đơn ca 1. Vui lòng thử lại."}
+      </p>
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          data-testid="second-shift-apply-first"
+          onClick={() => pairState === "needFirst"
+            ? secondShiftApply.applyWithoutPair(pairInput.first.jobId)
+            : void secondShiftApply.apply(pairInput)}
+          className="cursor-pointer rounded-lg bg-[#1847c6] px-2.5 py-1.5 font-bold text-white"
+        >
+          {pairState === "needFirst" ? "Ứng tuyển ca 1" : "Thử lại"}
+        </button>
+        <button
+          type="button"
+          data-testid="second-shift-apply-only"
+          onClick={() => secondShiftApply.applyWithoutPair(pairInput.second.jobId)}
+          className="cursor-pointer rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-bold text-slate-700"
+        >
+          Chỉ ứng tuyển ca 2
+        </button>
+      </div>
+    </div>
+  ) : null
+
+  const routeShift = routePlan.plan?.shift
+  const noteShift = routeShift
+    ? { workDate: routeShift.workDate, start: formatLocalTimeHHmm(routeShift.startLocal) }
+    : askDepart && { workDate: askDepart.occurrence.workDate, start: askDepart.occurrence.startTime }
+  const routeFreeTime = mySchedule && noteShift
+    ? suggestFreeTime(mySchedule, noteShift.workDate, noteShift.start)
+    : null
+  const routeScheduleNote = routeFreeTime?.kind === "conflict"
+    ? `Ca này trùng giờ bạn đã đánh dấu bận (${routeFreeTime.from}–${routeFreeTime.to}).`
+    : routeFreeTime?.kind === "suggest" && routeFreeTime.time === journeyDepartTime
+      ? `Theo lịch của bạn, bạn bận đến ${routeFreeTime.time}.`
+      : null
+
+  useEffect(() => {
+    const source = mapRef.current?.getSource(SOURCE_JOURNEY_ROUTES_ID) as maplibregl.GeoJSONSource | undefined
+    source?.setData(buildRouteFeatures(routePlan.plan?.legs ?? [], routePlan.selected))
+  }, [mapStatus, styleVersion, routePlan.plan, routePlan.selected])
+
+  // Chỉ canh khung khi có kết quả mới, không chạy lại khi đổi tuyến.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || mapStatus !== "ready" || !routePlan.plan) return
+    const bounds = getRoutesBounds(routePlan.plan.legs)
+    const { clientWidth, clientHeight } = map.getCanvas()
+    if (!bounds || clientWidth <= 120 || clientHeight <= 120) return
+    // Cùng mốc với class md: của JourneyPanel: bảng nằm bên trái hay nằm dưới.
+    const wide = window.matchMedia("(min-width: 768px)").matches && clientWidth > 560
+    map.fitBounds(bounds, {
+      padding: {
+        top: 40,
+        left: wide ? 420 : 40,
+        right: 40,
+        bottom: wide ? Math.min(110, Math.round(clientHeight * 0.22)) : Math.round(clientHeight * 0.5),
+      },
+      maxZoom: 16,
+      duration: 0,
+    })
+  }, [routePlan.plan])
+
+  // Nhãn A, Việc, B trên đường thật của hành trình hai chặng.
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || mapStatus !== "ready" || routedLegs.length < 2) return
+    const toShift = routedLegs.find((leg) => leg.kind === "TO_SHIFT")
+    if (!toShift) return
+    const between = routedLegs.find((leg) => leg.kind === "BETWEEN_SHIFTS" || leg.kind === "FROM_MID_STOP")
+    const midStop = routedLegs.find((leg) => leg.kind === "TO_MID_STOP")
+    const after = routedLegs.find((leg) => leg.kind === "AFTER_SHIFT")
+    const points: [string, number, number][] = [
+      ["A", toShift.fromLongitude, toShift.fromLatitude],
+      [between ? "Ca 1" : "Việc", toShift.toLongitude, toShift.toLatitude],
+    ]
+    if (midStop) points.push(["Ghé", midStop.toLongitude, midStop.toLatitude])
+    if (between) points.push(["Ca 2", between.toLongitude, between.toLatitude])
+    if (after) points.push(["B", after.toLongitude, after.toLatitude])
+    const markers = points.map(([text, lng, lat], index) => {
+      const label = document.createElement("span")
+      label.textContent = text
+      label.className = "pointer-events-none rounded-full border border-white bg-indigo-800 px-1.5 py-0.5 text-[10px] font-bold text-white shadow-sm"
+      label.setAttribute("aria-hidden", "true")
+      label.setAttribute("data-journey-point", index.toString())
+      return new maplibregl.Marker({ element: label, offset: [0, -15] }).setLngLat([lng, lat]).addTo(map)
+    })
+    return () => markers.forEach((marker) => marker.remove())
+  }, [mapStatus, routePlan.plan])
 
   // Khởi tạo MapLibre GL JS + TrackAsia Vector Style (an toàn tuyệt đối với React StrictMode)
   useEffect(() => {
@@ -1455,6 +1918,12 @@ export function JobMapExplorer({
         if (locationsRef.current.length > 0 && geoMode === "AdminArea" && effectiveFilters.provinceCode) {
           fitMapToLocations(map, locationsRef.current)
         }
+      })
+
+      map.on("click", LAYER_JOURNEY_ROUTES_HIT, (e) => {
+        if (pickingHomeRef.current || pickingJourneyOriginRef.current || pickingJourneyDestinationRef.current) return
+        const properties = e.features?.[0]?.properties
+        if (properties) selectRouteRef.current(String(properties.kind), String(properties.routeId))
       })
 
       map.on("click", (e) => {
@@ -1678,7 +2147,126 @@ export function JobMapExplorer({
   }, [pickingHomeOnMap, pickingJourneyOriginOnMap, pickingJourneyDestinationOnMap, mapStatus])
 
   const journeyDestination = journeyAfterShift?.destination ?? null
-  const showJourneyLink = Boolean(journeyLinkedJob && journeyOrigin && journeyDestination && !journeyIsStale && mapStatus === "ready")
+  const showJourneyLink = Boolean(journeyLinkedJob && journeyOrigin && journeyDestination && !journeyIsStale && mapStatus === "ready" && !hasTwoRoutedLegs)
+  const routeActive = routePlan.status !== "idle" || Boolean(askDepart) || Boolean(routeFocus)
+  const journeyStep: JourneyStep = routeActive
+    ? secondOpen && routePlan.request ? "second" : "route"
+    : journeyResult && !editingForm ? "results" : "form"
+  // Đang xem đường mà mở ghim khác thì bảng nhường chỗ cho ngăn chi tiết.
+  const panelVisible = journeyOpen && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap &&
+    !(routeActive && selectedLocationKey)
+
+  const moveMapTo = (choice: SchoolChoice) => {
+    const map = mapRef.current
+    if (map && mapStatus === "ready") {
+      const { clientHeight } = map.getCanvas()
+      const wide = window.matchMedia("(min-width: 768px)").matches
+      map.easeTo({
+        center: [choice.longitude, choice.latitude],
+        zoom: Math.max(map.getZoom(), 13),
+        // Bảng nằm bên trái trên màn rộng, nằm dưới trên điện thoại.
+        offset: wide ? [200, 0] : [0, -Math.round(clientHeight * 0.3)],
+        duration: 480,
+      })
+    }
+  }
+  // Đang xem đường thì vẽ lại, đang có kết quả thì tính lại, không phải bấm nút.
+  const recalcAfterSchool = () => {
+    if (routePlan.status !== "idle" && shownRouteRef.current) setPendingRoute(shownRouteRef.current)
+    else if (journeyResult) setPendingRecalc(true)
+  }
+  const pickOriginSchool = (choice: SchoolChoice) => {
+    setJourneyOrigin({ ...choice, source: "campus" })
+    setPickingJourneyOriginOnMap(false)
+    setJourneyError(null)
+    // Ô "Quanh trường" dùng chung trường này, trừ khi đang lọc quanh một trường khác.
+    const filteringBySchool = geoMode === "Radius" && originKind === "campus"
+    if (!filteringBySchool) setSchool(choice)
+    else if (!school) applySchoolRadius(choice)
+    moveMapTo(choice)
+    recalcAfterSchool()
+  }
+  const pickDestinationSchool = (choice: SchoolChoice) => {
+    if (!journeyAfterShift) return
+    setJourneyAfterShift({ ...journeyAfterShift, destination: { ...choice, source: "campus" } })
+    setJourneyError(null)
+    moveMapTo(choice)
+    recalcAfterSchool()
+  }
+
+  const leaveRoute = () => {
+    routePlan.close()
+    setRouteFocus(null)
+    setAskDepart(null)
+    // Đã rời đường của ca 1 thì không tự nhảy sang ca 2 ở lần xem sau.
+    setSecondRequested(false)
+  }
+  const closeJourneyPanel = () => {
+    leaveRoute()
+    setPendingOpen(null)
+    setJourneyOpen(false)
+    setPickingJourneyOriginOnMap(false)
+    setPickingJourneyDestinationOnMap(false)
+  }
+  const openSecondStep = () => {
+    setSecondOpen(true)
+    if (secondShift.status === "idle") findSecondShift()
+  }
+  const panelBack = journeyStep === "second"
+    ? () => setSecondOpen(false)
+    : journeyStep === "route"
+      ? leaveRoute
+      : journeyStep === "results"
+        ? () => setEditingForm(true)
+        : undefined
+
+  const routePanelProps = {
+    status: routePlan.status,
+    plan: routePlan.plan,
+    error: routePlan.error,
+    request: routePlan.request,
+    selected: routePlan.selected,
+    scheduleNote: routeScheduleNote,
+    scheduleConflict: routeFreeTime?.kind === "conflict",
+    originLabel: journeyOrigin?.label,
+    departTime: journeyDepartTime,
+    onChangeDepartTime: applyDepartTime,
+    askDepart: askDepart && {
+      title: journeyResult?.results.find((item) => item.jobId === askDepart.jobId)?.title ?? "Đường đi",
+      shiftText: `Ca ${formatShiftSpanHHmm(askDepart.occurrence.startTime, askDepart.occurrence.endTime)} · ${formatShortDateDdMm(askDepart.occurrence.workDate)}`,
+    },
+    chooser: routeFocus && {
+      title: routeFocus.job.title,
+      content: (
+        <JourneyVerdictCard
+          evaluation={routeFocus.job}
+          travelMode={routeFocus.travelMode}
+          onShowRoute={(occurrence) => {
+            setRouteFocus(null)
+            showJourneyRoute(routeFocus.job.jobId, occurrence)
+          }}
+          onSwitchWorkDate={(date) => {
+            changeJourneyWorkDate(date)
+            setPendingFocus({ jobId: routeFocus.job.jobId, shiftRef: routeFocus.shiftRef })
+          }}
+        />
+      ),
+    },
+    onChangeOrigin: () => {
+      leaveRoute()
+      setEditingForm(true)
+    },
+    onSelectRoute: routePlan.selectRoute,
+    onRetry: () => routePlan.request && routePlan.open(routePlan.request),
+  }
+
+  const launchInsetClassName = isFullscreen ? topOverlayInsetClassName : "top-3"
+  // Nhường chỗ cho các dải thông báo nằm cùng mép trên của bản đồ.
+  const launchOffsetClassName = showJourneyLink || searchError
+    ? "mt-24"
+    : tooWide || pendingTooWide || (pendingViewport && needsConfirmation) || (isFullscreen && originNotice)
+      ? "mt-14 lg:mt-0"
+      : ""
   useEffect(() => {
     const source = mapRef.current?.getSource(SOURCE_JOURNEY_LINK_ID) as maplibregl.GeoJSONSource | undefined
     if (!source) return
@@ -1985,6 +2573,18 @@ export function JobMapExplorer({
         dotColor = isActive ? "#fef08a" : "#ef4444"
       }
 
+      // Đã tính được thì dòng lương trên ghim đổi thành câu trả lời; chưa tính thì giữ lương.
+      const salaryEl = entry.el.querySelector(".cjs-map-tag-salary")
+      const best = ["ON_TIME_WITH_BUFFER", "SHORT_BUFFER", "AT_RISK_LATE", "LATE"]
+        .map((verdict) => entry.loc.previewJobs
+          .map((preview) => journeyEvaluationMap.get(preview.jobId))
+          .find((item) => item?.summaryVerdict === verdict))
+        .find(Boolean)
+      const text = best
+        ? getJourneyVerdictMeta(best.summaryVerdict, false, best.outboundLeg?.basis).label
+        : entry.loc.primarySalaryDisplay || "Thỏa thuận"
+      if (salaryEl && salaryEl.textContent !== text) salaryEl.textContent = text
+
       if (dotColor) {
         dotEl.style.display = "inline-block"
         dotEl.style.backgroundColor = dotColor
@@ -2220,22 +2820,13 @@ export function JobMapExplorer({
                   </div>
 
                   {originKind === "campus" && (
-                    <select
-                      aria-label="Chọn cơ sở hoặc cổng trường đại học"
-                      data-testid="map-campus-select"
-                      value={selectedCampusCode}
-                      onChange={(e) => {
-                        setSelectedCampusCode(e.target.value)
-                        if (page !== 1) onPageChange(1)
-                      }}
-                      className="h-7 max-w-[230px] rounded-full border border-slate-200 bg-white px-2.5 text-[11px] font-bold text-slate-800 outline-none focus:border-[#1847c6]"
-                    >
-                      {campuses.map((c) => (
-                        <option key={c.code} value={c.code}>
-                          {c.shortLabel}
-                        </option>
-                      ))}
-                    </select>
+                    <SchoolSearchInput
+                      testId="map-school-radius"
+                      ariaLabel="Trường để tìm việc xung quanh"
+                      selectedLabel={school?.label ?? null}
+                      onSelect={(choice) => applySchoolRadius(choice)}
+                      className="w-[230px]"
+                    />
                   )}
 
                   {originKind === "home" && (
@@ -2279,18 +2870,6 @@ export function JobMapExplorer({
               )}
             </div>
 
-            {/* NÚT BẬT NGĂN NỔI TÍNH GIỜ TỚI CA (ĐẶT NGAY BÊN PHẢI HÀNG 1 — KHÔNG TẠO THÊM TẦNG TOOLBAR!) */}
-            <JourneyPlannerTrigger
-              isOpen={journeyOpen}
-              onToggleOpen={() => {
-                setJourneyOpen((v) => !v)
-                setPickingJourneyOriginOnMap(false)
-                setPickingJourneyDestinationOnMap(false)
-              }}
-              result={journeyResult}
-              isStale={journeyIsStale}
-              onClear={handleClearJourney}
-            />
           </div>
 
           {/* DÒNG 2 MẢNH: TRẠNG THÁI VÙNG ĐANG TÍNH + BONG BÓNG KHU VỰC / GHI CHÚ BÁN KÍNH */}
@@ -2358,7 +2937,9 @@ export function JobMapExplorer({
               >
                 {originKind === "home"
                   ? `Đang giữ kết quả cũ — bấm bản đồ hoặc nhập địa chỉ Nhà/Trọ để tìm trong ${radiusKm} km.`
-                  : `Đang giữ kết quả cũ — cấp quyền vị trí để tìm quanh bạn trong ${radiusKm} km.`}
+                  : originKind === "campus"
+                    ? `Đang giữ kết quả cũ — gõ tên trường rồi chọn để tìm trong ${radiusKm} km.`
+                    : `Đang giữ kết quả cũ — cấp quyền vị trí để tìm quanh bạn trong ${radiusKm} km.`}
               </span>
             )}
 
@@ -2443,84 +3024,175 @@ export function JobMapExplorer({
             <div ref={mapContainerRef} style={{ width: "100%", height: "100%" }} />
           </div>
 
-          {/* NGĂN NỔI BÊN TRÁI CHO KIỂM TRA KỊP GIỜ LÀM (OVERLAY — TỰ THU KHI ĐANG CHẤM BẢN ĐỒ) */}
-          <JourneyPlannerBar
-            isOpen={journeyOpen}
-            onToggleOpen={() => {
-              setJourneyOpen((v) => !v)
-              setPickingJourneyOriginOnMap(false)
-              setPickingJourneyDestinationOnMap(false)
-            }}
-            campuses={campuses}
-            activeRadiusCenter={activeRadiusCenter}
-            origin={journeyOrigin}
-            onSelectOrigin={(next) => {
-              setJourneyOrigin(next)
-              setPickingJourneyOriginOnMap(false)
-            }}
-            onRequestGpsOrigin={handleRequestGpsOrigin}
-            locatingGps={locatingOrigin}
-            pickingOriginOnMap={pickingJourneyOriginOnMap}
-            onTogglePickOriginOnMap={() => {
-              setPickingHomeOnMap(false)
-              setPickingJourneyDestinationOnMap(false)
-              setPickingJourneyOriginOnMap((v) => !v)
-            }}
-            afterShiftEnabled={Boolean(journeyAfterShift)}
-            homeDeparture={journeyAfterShift?.direction === "home-to-school"}
-            homeOrigin={journeyHomeDraft}
-            readyToEvaluate={!journeyAfterShift || Boolean(journeyAfterShift.destination)}
-            suspendedForMapPick={pickingJourneyOriginOnMap || pickingJourneyDestinationOnMap}
-            topInsetClassName={isFullscreen ? topOverlayInsetClassName : "top-3"}
-            bottomInsetClassName={effectiveBottomInset}
-            afterShiftFields={
-              <JourneyAfterShiftFields
-                draft={journeyAfterShift}
-                campuses={campuses}
-                workDate={journeyWorkDate}
-                home={journeyHomeDraft}
-                mapReady={mapStatus === "ready"}
-                pickingDestination={pickingJourneyDestinationOnMap}
-                onToggle={toggleJourneyAfterShift}
-                onReverse={reverseJourney}
-                onChange={(draft) => {
-                  setJourneyAfterShift(draft)
-                  setJourneyError(null)
+          {/* LỐI VÀO "ĐI CÓ KỊP KHÔNG?": LẦN ĐẦU LÀ THẺ HƯỚNG DẪN, SAU ĐÓ LÀ NÚT LỚN GÓC TRÊN TRÁI */}
+          {!journeyOpen && !pickingHomeOnMap && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap && (
+            guideOpen && !selectedLocationKey ? (
+              <JourneyGuideCard
+                className={launchInsetClassName}
+                onStart={() => {
+                  dismissGuide()
+                  setJourneyOpen(true)
                 }}
-                onPickDestination={() => {
-                  setPickingHomeOnMap(false)
-                  setPickingJourneyOriginOnMap(false)
-                  setPickingJourneyDestinationOnMap((v) => !v)
-                }}
+                onClose={dismissGuide}
               />
-            }
-            afterShiftResults={journeyResult?.afterShift && !journeyIsStale && (
-              <JourneyShiftComparison
-                key={journeyResult.evaluatedAtUtc}
+            ) : (
+              <JourneyLaunchButton
+                className={`${launchInsetClassName} ${launchOffsetClassName}`}
+                onOpen={() => {
+                  dismissGuide()
+                  setJourneyOpen(true)
+                }}
                 result={journeyResult}
-                onShowJobOnMap={(job) => {
-                  closeLocationPin()
-                  setJourneyLinkedJob(job)
-                }}
-                mapReady={mapStatus === "ready"}
+                isStale={journeyIsStale}
+                onClear={handleClearJourney}
               />
-            )}
-            workDate={journeyWorkDate}
-            onChangeWorkDate={changeJourneyWorkDate}
-            departTime={journeyDepartTime}
-            onChangeDepartTime={setJourneyDepartTime}
-            travelMode={journeyTravelMode}
-            onChangeTravelMode={setJourneyTravelMode}
-            bufferMinutes={journeyBufferMinutes}
-            onChangeBufferMinutes={setJourneyBufferMinutes}
-            targetCount={journeyCandidateJobIds.length}
-            evaluating={journeyEvaluating}
-            isStale={journeyIsStale}
-            error={journeyError}
-            result={journeyResult}
-            onEvaluate={() => void evaluateJourneyNow()}
-            onClear={handleClearJourney}
-          />
+            )
+          )}
+
+          {/* MỘT BẢNG DUY NHẤT: ĐIỀN → CA TỚI KỊP → ĐƯỜNG ĐI → CA 2 (TỰ ẨN KHI ĐANG CHẤM BẢN ĐỒ) */}
+          {panelVisible && (
+            <JourneyPanel
+              step={journeyStep}
+              topInsetClassName={isFullscreen ? topOverlayInsetClassName : "top-3"}
+              bottomInsetClassName={effectiveBottomInset}
+              onBack={panelBack}
+              onClose={closeJourneyPanel}
+              onReset={journeyResult ? handleClearJourney : undefined}
+            >
+              {(journeyStep === "form" || journeyStep === "results") && (
+                <JourneyPlannerBar
+                  view={journeyStep === "results" ? "results" : "form"}
+                  needOrigin={Boolean(pendingOpen) && !journeyOrigin}
+                  onPickSchool={pickOriginSchool}
+                  onShowRoute={showJourneyRoute}
+                  onSwitchWorkDate={(date) => {
+                    changeJourneyWorkDate(date)
+                    setPendingRecalc(true)
+                  }}
+                  activeRadiusCenter={activeRadiusCenter}
+                  origin={journeyOrigin}
+                  onSelectOrigin={(next) => {
+                    setJourneyOrigin(next)
+                    setPickingJourneyOriginOnMap(false)
+                  }}
+                  onRequestGpsOrigin={handleRequestGpsOrigin}
+                  locatingGps={locatingOrigin}
+                  pickingOriginOnMap={pickingJourneyOriginOnMap}
+                  onTogglePickOriginOnMap={() => {
+                    setPickingHomeOnMap(false)
+                    setPickingJourneyDestinationOnMap(false)
+                    setPickingJourneyOriginOnMap((v) => !v)
+                  }}
+                  afterShiftEnabled={Boolean(journeyAfterShift)}
+                  homeDeparture={journeyAfterShift?.direction === "home-to-school"}
+                  homeOrigin={journeyHomeDraft}
+                  readyToEvaluate={!journeyAfterShift || Boolean(journeyAfterShift.destination)}
+                  afterShiftFields={
+                    <JourneyAfterShiftFields
+                      draft={journeyAfterShift}
+                      onPickSchool={pickDestinationSchool}
+                      workDate={journeyWorkDate}
+                      home={journeyHomeDraft}
+                      mapReady={mapStatus === "ready"}
+                      pickingDestination={pickingJourneyDestinationOnMap}
+                      onChooseDirection={chooseAfterShift}
+                      onChange={(draft) => {
+                        setJourneyAfterShift(draft)
+                        setJourneyError(null)
+                      }}
+                      onPickDestination={() => {
+                        setPickingHomeOnMap(false)
+                        setPickingJourneyOriginOnMap(false)
+                        setPickingJourneyDestinationOnMap((v) => !v)
+                      }}
+                  />
+                }
+                  afterShiftResults={journeyResult?.afterShift && !journeyIsStale && (
+                    <JourneyShiftComparison
+                      key={journeyResult.evaluatedAtUtc}
+                      result={journeyResult}
+                      onShowJobOnMap={(job) => {
+                        closeLocationPin()
+                        setJourneyLinkedJob(job)
+                      }}
+                      mapReady={mapStatus === "ready"}
+                    />
+                  )}
+                  workDate={journeyWorkDate}
+                  onChangeWorkDate={changeJourneyWorkDate}
+                  departTime={journeyDepartTime}
+                  departTimeNote={autoDepartTime === journeyDepartTime ? `Theo lịch của bạn, bạn bận đến ${autoDepartTime}.` : null}
+                  onChangeDepartTime={(next) => {
+                    departTimeTouchedRef.current = true
+                    setAutoDepartTime(null)
+                    setJourneyDepartTime(next)
+                  }}
+                  bufferMinutes={journeyBufferMinutes}
+                  onChangeBufferMinutes={setJourneyBufferMinutes}
+                  targetCount={journeyCandidateJobIds.length}
+                  evaluating={journeyEvaluating}
+                  isStale={journeyIsStale}
+                  error={journeyError}
+                  result={journeyResult}
+                  onEvaluate={() => {
+                    setEditingForm(false)
+                    // Chưa đổi gì thì mở lại kết quả đang có, không gọi lại API.
+                    if (!journeyResult || journeyIsStale) void evaluateJourneyNow()
+                  }}
+                    />
+                  )}
+              {journeyStep === "second" && routePlan.request && (
+                <div className="min-h-0 flex-1 overflow-y-auto p-3">
+                  <SecondShiftPanel
+                    status={secondShift.status}
+                    data={secondShift.data}
+                    error={secondShift.error}
+                    restMinutes={secondShift.restMinutes}
+                    chosen={chosenSecondShift}
+                    chosenItem={chosenItem}
+                    chosenProblem={Boolean(routePlan.plan?.secondShiftStatusText)}
+                    knownPlaces={{ school: Boolean(schoolPoint), home: Boolean(homePoint) }}
+                    firstWeekly={routePlan.request.shiftRef.startsWith("recurring:")}
+                    hasAnswers={Object.keys(secondShift.answers).length > 0}
+                    weekTable={chosenItem && (
+                      <SecondShiftWeekTable
+                        suggestion={chosenItem}
+                        viewedDate={routePlan.request.workDate}
+                        status={weekResult?.status ?? "idle"}
+                        result={weekResult?.data ?? null}
+                        error={weekResult?.error}
+                        onCheck={checkWholeWeek}
+                      />
+                    )}
+                    onFind={() => findSecondShift()}
+                    onChangeRest={changeSecondShiftRest}
+                    onAnswer={answerMidStop}
+                    onResetAnswers={resetMidStops}
+                    onSelect={selectSecondShift}
+                    onRemove={() => openWithSecondShift(null)}
+                    onApply={pairInput ? () => void secondShiftApply.apply(pairInput) : undefined}
+                    applyNotice={pairNotice}
+                  />
+                  {chosenSecondShift && <JourneyRoutePanel {...routePanelProps} view="chain" />}
+                </div>
+              )}
+              {journeyStep === "route" && (
+                <JourneyRoutePanel
+                  {...routePanelProps}
+                  secondShiftSlot={routePlan.request && (routePlan.plan?.status === "OK" || secondShift.status !== "idle") ? (
+                    <button
+                      type="button"
+                      data-testid="journey-go-second"
+                      onClick={openSecondStep}
+                      className="mt-3 w-full cursor-pointer rounded-xl border border-[#1847c6]/30 bg-[#eef4ff] py-2 font-bold text-[#1847c6]"
+                    >
+                      {chosenSecondShift ? "Ca 2: ứng tuyển hoặc đổi ca" : "Tìm ca 2 cùng ngày"}
+                    </button>
+                  ) : null}
+                />
+              )}
+            </JourneyPanel>
+          )}
 
           {/* THÔNG BÁO NỔI KHI GPS / GEOCODE BÁO LỖI Ở CHẾ ĐỘ FULLSCREEN (TỰ TẮT ĐƯỢC, KHÔNG CHIẾM TOOLBAR) */}
           {isFullscreen && originNotice && (
@@ -2580,7 +3252,7 @@ export function JobMapExplorer({
             <div
               className={`pointer-events-none absolute ${isFullscreen ? topOverlayInsetClassName : "top-3"} right-3 z-25 flex justify-center ${
                 journeyOpen && !pickingJourneyOriginOnMap && !pickingJourneyDestinationOnMap
-                  ? "left-3 lg:left-[384px]"
+                  ? "left-3 lg:left-[420px]"
                   : "left-3"
               }`}
             >
@@ -2843,6 +3515,8 @@ export function JobMapExplorer({
                       evaluation={journeyEval}
                       travelMode={journeyResult.travelMode}
                       compact
+                      onShowRoute={(occurrence) => showJourneyRoute(job.id, occurrence)}
+                      activeRouteKey={routePlan.activeKey}
                       onSwitchWorkDate={(nextDate) => {
                         changeJourneyWorkDate(nextDate)
                         if (!journeyAfterShift) void evaluateJourneyNow({ workDate: nextDate, extraJobIds: [job.id] })
@@ -2861,7 +3535,7 @@ export function JobMapExplorer({
                     }}
                     className="flex-1 rounded-xl border border-[#1847c6]/30 bg-[#eef4ff] py-1.5 text-xs font-bold text-[#1847c6] hover:bg-[#dfeaff] transition cursor-pointer"
                   >
-                    ⏱ Kịp giờ ca?
+                    ⏱ Đi có kịp không?
                   </button>
                   <a
                     href={`/job/${job.id}`}
@@ -3001,6 +3675,8 @@ export function JobMapExplorer({
                           <JourneyVerdictCard
                             evaluation={journeyEval}
                             travelMode={journeyResult.travelMode}
+                            onShowRoute={(occurrence) => showJourneyRoute(job.id, occurrence)}
+                            activeRouteKey={routePlan.activeKey}
                             onSwitchWorkDate={(nextDate) => {
                               changeJourneyWorkDate(nextDate)
                               if (!journeyAfterShift) void evaluateJourneyNow({ workDate: nextDate, extraJobIds: [job.id] })
@@ -3159,6 +3835,27 @@ function setupDiscoveryLayers(
     source: SOURCE_JOURNEY_LINK_ID,
     paint: { "line-color": "#4338ca", "line-width": 3, "line-dasharray": [2, 2] },
   })
+
+  // Đường đi thật: tuyến phụ, tuyến đang chọn và một lớp trong suốt rộng để dễ bấm.
+  map.addSource(SOURCE_JOURNEY_ROUTES_ID, { type: "geojson", data: { type: "FeatureCollection", features: [] } })
+  for (const [id, selected, color, width, opacity] of [
+    ["cjs-journey-routes-alt", false, "#94a3b8", 5, 1],
+    ["cjs-journey-routes-main", true, ["match", ["get", "kind"], "AFTER_SHIFT", "#0f766e", ["BETWEEN_SHIFTS", "TO_MID_STOP", "FROM_MID_STOP"], "#b45309", "#1847c6"], 6, 1],
+    [LAYER_JOURNEY_ROUTES_HIT, null, "#000000", 18, 0],
+  ] as const) {
+    map.addLayer({
+      id,
+      type: "line",
+      source: SOURCE_JOURNEY_ROUTES_ID,
+      ...(selected === null ? {} : { filter: ["==", ["get", "selected"], selected] as maplibregl.FilterSpecification }),
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": color as maplibregl.ExpressionSpecification | string,
+        "line-width": width,
+        "line-opacity": opacity,
+      },
+    })
+  }
 
   // 1. Nguồn vòng tròn bán kính & điểm tâm (Trường / Nhà / GPS)
   map.addSource(SOURCE_RADIUS_ID, {

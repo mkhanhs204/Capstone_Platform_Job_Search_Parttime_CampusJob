@@ -57,6 +57,7 @@ services:
       - PayOS__ChecksumKey=${PAYOS_CHECKSUM_KEY:-your-payos-checksum-key}
       - Gemini__ApiKey=${GEMINI_API_KEY:-your-gemini-api-key}
       - TrackAsia__ApiKey=${TRACKASIA_API_KEY:-your-trackasia-api-key}
+      - TomTom__ApiKey=${TOMTOM_API_KEY:-your-tomtom-api-key}
       - Ekyc__HashSecretKey=${EKYC_HASH_SECRET_KEY:-your-ekyc-hash-secret-key}
       - Ekyc__EncryptionKey=${EKYC_ENCRYPTION_KEY:-your-ekyc-encryption-key}
       - Resend__ApiKey=${RESEND_API_KEY:-your-resend-api-key}

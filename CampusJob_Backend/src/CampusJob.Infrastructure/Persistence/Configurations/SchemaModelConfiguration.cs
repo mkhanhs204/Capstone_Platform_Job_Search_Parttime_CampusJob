@@ -420,6 +420,8 @@ public static class SchemaModelConfiguration
             builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','OFFERED','CONFIRMED','DECLINED','OFFER_EXPIRED','CANCELLED_CONFLICT','REJECTED','WITHDRAWN','COMPLETED','NO_SHOW')").IsRequired().HasConversion(new DatabaseEnumConverter<ApplicationStatus>()).HasDefaultValue(ApplicationStatus.Pending).IsConcurrencyToken();
             builder.Property(e => e.CoverLetter).HasColumnName("cover_letter").HasColumnType("text");
             builder.Property(e => e.CvSnapshotUrl).HasColumnName("cv_snapshot_url").HasColumnType("varchar(500)").HasMaxLength(500);
+            builder.Property(e => e.AiConsentAtUtc).HasColumnName("ai_consent_at").HasColumnType("datetime");
+            builder.Property(e => e.AiConsentVersion).HasColumnName("ai_consent_version").HasColumnType("varchar(20)").HasMaxLength(20);
             builder.Property(e => e.AppliedAtUtc).HasColumnName("applied_at").HasColumnType("timestamp").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
             builder.Property(e => e.OfferedAtUtc).HasColumnName("offered_at").HasColumnType("datetime");
             builder.Property(e => e.OfferExpiresAtUtc).HasColumnName("offer_expires_at").HasColumnType("datetime");
@@ -470,6 +472,34 @@ public static class SchemaModelConfiguration
                 .HasForeignKey(e => e.ActorUserId).OnDelete(DeleteBehavior.SetNull).HasConstraintName("fk_app_history_actor");
         });
 
+        modelBuilder.Entity<ShiftPair>(builder =>
+        {
+            builder.ToTable("shift_pairs", table =>
+                table.HasCheckConstraint("chk_shift_pair_rest", "rest_minutes IN (0, 15, 30, 60)"));
+            builder.HasKey(e => e.Id);
+            builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
+            builder.Property(e => e.JobSeekerId).HasColumnName("jobseeker_id").HasColumnType("varchar(50)").IsRequired().HasMaxLength(50);
+            builder.Property(e => e.PrimaryApplicationId).HasColumnName("primary_application_id").HasColumnType("bigint").IsRequired();
+            builder.Property(e => e.SecondaryApplicationId).HasColumnName("secondary_application_id").HasColumnType("bigint").IsRequired();
+            builder.Property(e => e.RestMinutes).HasColumnName("rest_minutes").HasColumnType("int").IsRequired().HasDefaultValue(15).ValueGeneratedNever();
+            builder.Property(e => e.SecondaryReminderEnabled).HasColumnName("secondary_reminder_enabled").HasColumnType("tinyint(1)").IsRequired().HasDefaultValue(false);
+            builder.Property(e => e.PrimaryLeaveAtUtc).HasColumnName("primary_leave_at").HasColumnType("datetime");
+            builder.Property(e => e.SecondaryLeaveAtUtc).HasColumnName("secondary_leave_at").HasColumnType("datetime");
+            builder.Property(e => e.PrimaryOutcomeNotifiedAtUtc).HasColumnName("primary_outcome_notified_at").HasColumnType("datetime");
+            builder.Property(e => e.SecondaryOutcomeNotifiedAtUtc).HasColumnName("secondary_outcome_notified_at").HasColumnType("datetime");
+            builder.Property(e => e.CreatedAtUtc).HasColumnName("created_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.Property(e => e.UpdatedAtUtc).HasColumnName("updated_at").HasColumnType("datetime").IsRequired().HasDefaultValueSql("CURRENT_TIMESTAMP");
+            builder.HasIndex(e => e.SecondaryApplicationId).IsUnique().HasDatabaseName("uq_shift_pair_secondary");
+            builder.HasIndex(e => e.PrimaryApplicationId).HasDatabaseName("idx_shift_pair_primary");
+            builder.HasIndex(e => e.JobSeekerId).HasDatabaseName("idx_shift_pair_seeker");
+            builder.HasOne(e => e.JobSeeker).WithMany()
+                .HasForeignKey(e => e.JobSeekerId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_shift_pair_seeker");
+            builder.HasOne(e => e.PrimaryApplication).WithMany()
+                .HasForeignKey(e => e.PrimaryApplicationId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_shift_pair_primary");
+            builder.HasOne(e => e.SecondaryApplication).WithMany()
+                .HasForeignKey(e => e.SecondaryApplicationId).OnDelete(DeleteBehavior.Cascade).HasConstraintName("fk_shift_pair_secondary");
+        });
+
         modelBuilder.Entity<SavedJob>(builder =>
         {
             builder.ToTable("saved_job");
@@ -490,7 +520,7 @@ public static class SchemaModelConfiguration
             builder.Ignore(e => e.DomainEvents);
             builder.Property(e => e.Id).HasColumnName("id").HasColumnType("bigint").IsRequired().ValueGeneratedOnAdd();
             builder.Property(e => e.ApplicationId).HasColumnName("application_id").HasColumnType("bigint").IsRequired();
-            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED')").IsRequired().HasConversion(new DatabaseEnumConverter<AiScreeningTaskStatus>()).HasDefaultValue(AiScreeningTaskStatus.Pending);
+            builder.Property(e => e.Status).HasColumnName("status").HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED','MANUAL_REVIEW')").IsRequired().HasConversion(new DatabaseEnumConverter<AiScreeningTaskStatus>()).HasDefaultValue(AiScreeningTaskStatus.Pending);
             builder.Property(e => e.RetryCount).HasColumnName("retry_count").HasColumnType("int").IsRequired().HasDefaultValue(0);
             builder.Property(e => e.NextRetryAtUtc).HasColumnName("next_retry_at").HasColumnType("datetime");
             builder.Property(e => e.WorkerId).HasColumnName("worker_id").HasColumnType("varchar(100)").HasMaxLength(100);

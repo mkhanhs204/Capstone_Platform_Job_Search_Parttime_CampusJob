@@ -36,9 +36,9 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         var gate = new GateUnitOfWork(new EfUnitOfWork(firstContext)) { Pause = true };
         var secondCv = new SignallingCvRepository(new JobSeekerCvRepository(secondContext));
         using var timeout = Timeout();
-        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true), timeout.Token);
+        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true), timeout.Token);
         await WaitFlushedAsync(first, gate, timeout.Token);
-        var second = Apply(secondContext, scenario, cv: secondCv).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true), timeout.Token);
+        var second = Apply(secondContext, scenario, cv: secondCv).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true), timeout.Token);
         await AssertBlockedAndReleaseAsync(secondContext, secondCv, gate, first, second, timeout.Token);
         Assert.True((await first).IsSuccess);
         var error = await Assert.ThrowsAsync<AppException>(() => second);
@@ -55,9 +55,9 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         var gate = new GateUnitOfWork(new EfUnitOfWork(firstContext)) { Pause = true };
         var secondCv = new SignallingCvRepository(new JobSeekerCvRepository(secondContext));
         using var timeout = Timeout();
-        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift), timeout.Token);
+        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true), timeout.Token);
         await WaitFlushedAsync(first, gate, timeout.Token);
-        var second = Apply(secondContext, scenario, cv: secondCv).HandleAsync(new(scenario.OverlappingShift), timeout.Token);
+        var second = Apply(secondContext, scenario, cv: secondCv).HandleAsync(new(scenario.OverlappingShift, AiScreeningConsent: true), timeout.Token);
         await AssertBlockedAndReleaseAsync(secondContext, secondCv, gate, first, second, timeout.Token);
         Assert.NotEqual((await first).Value, (await second).Value);
         await AssertGraphAsync(scenario, 2);
@@ -75,7 +75,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         using var pdf = Pdf();
         var upload = Upload(uploadContext, scenario, gate).HandleAsync(Command(pdf), timeout.Token);
         await WaitFlushedAsync(upload, gate, timeout.Token);
-        var apply = Apply(applyContext, scenario, cv: cv).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true), timeout.Token);
+        var apply = Apply(applyContext, scenario, cv: cv).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true), timeout.Token);
         await AssertBlockedAndReleaseAsync(applyContext, cv, gate, upload, apply, timeout.Token);
         Assert.True((await apply).IsSuccess);
         Assert.True((await upload).IsSuccess);
@@ -93,7 +93,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         var cv = new SignallingCvRepository(new JobSeekerCvRepository(uploadContext));
         using var timeout = Timeout();
         using var pdf = Pdf();
-        var apply = Apply(applyContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true), timeout.Token);
+        var apply = Apply(applyContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true), timeout.Token);
         await WaitFlushedAsync(apply, gate, timeout.Token);
         var upload = Upload(uploadContext, scenario, cv: cv).HandleAsync(Command(pdf), timeout.Token);
         await AssertBlockedAndReleaseAsync(uploadContext, cv, gate, apply, upload, timeout.Token);
@@ -113,7 +113,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         using var timeout = Timeout();
         var delete = Delete(deleteContext, scenario, gate).HandleAsync(new(), timeout.Token);
         await WaitFlushedAsync(delete, gate, timeout.Token);
-        var apply = Apply(applyContext, scenario, cv: cv).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true), timeout.Token);
+        var apply = Apply(applyContext, scenario, cv: cv).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true), timeout.Token);
         await AssertBlockedAndReleaseAsync(applyContext, cv, gate, delete, apply, timeout.Token);
         Assert.True((await delete).IsSuccess);
         var error = await Assert.ThrowsAsync<AppException>(() => apply);
@@ -132,7 +132,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         var gate = new GateUnitOfWork(new EfUnitOfWork(applyContext)) { Pause = true };
         var cv = new SignallingCvRepository(new JobSeekerCvRepository(deleteContext));
         using var timeout = Timeout();
-        var apply = Apply(applyContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true), timeout.Token);
+        var apply = Apply(applyContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true), timeout.Token);
         await WaitFlushedAsync(apply, gate, timeout.Token);
         var delete = Delete(deleteContext, scenario, cv: cv).HandleAsync(new(), timeout.Token);
         await AssertBlockedAndReleaseAsync(deleteContext, cv, gate, apply, delete, timeout.Token);
@@ -153,7 +153,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         await using var context = database.Context();
         var gate = new GateUnitOfWork(new EfUnitOfWork(context)) { FailAfterFlush = true };
         await Assert.ThrowsAsync<InjectedSaveFailure>(() => Apply(context, scenario, gate)
-            .HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true)));
+            .HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true)));
         Assert.True(gate.Flushed.Task.IsCompletedSuccessfully);
         await AssertGraphAsync(scenario, 0);
         await using var check = database.Context();
@@ -170,9 +170,9 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         var gate = new GateUnitOfWork(new EfUnitOfWork(firstContext)) { Pause = true, FailAfterFlush = true };
         var cv = new SignallingCvRepository(new JobSeekerCvRepository(secondContext));
         using var timeout = Timeout();
-        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift), timeout.Token);
+        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true), timeout.Token);
         await WaitFlushedAsync(first, gate, timeout.Token);
-        var second = Apply(secondContext, scenario, cv: cv).HandleAsync(new(scenario.FirstShift), timeout.Token);
+        var second = Apply(secondContext, scenario, cv: cv).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true), timeout.Token);
         await AssertBlockedAndReleaseAsync(secondContext, cv, gate, first, second, timeout.Token);
         await Assert.ThrowsAsync<InjectedSaveFailure>(() => first);
         Assert.True((await second).IsSuccess);
@@ -189,9 +189,9 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         var cv = new SignallingCvRepository(new JobSeekerCvRepository(waitingContext));
         using var timeout = Timeout();
         using var cancelled = CancellationTokenSource.CreateLinkedTokenSource(timeout.Token);
-        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift), timeout.Token);
+        var first = Apply(firstContext, scenario, gate).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true), timeout.Token);
         await WaitFlushedAsync(first, gate, timeout.Token);
-        var waiting = Apply(waitingContext, scenario, cv: cv).HandleAsync(new(scenario.OverlappingShift), cancelled.Token);
+        var waiting = Apply(waitingContext, scenario, cv: cv).HandleAsync(new(scenario.OverlappingShift, AiScreeningConsent: true), cancelled.Token);
         try
         {
             await cv.Attempted.Task.WaitAsync(timeout.Token);
@@ -203,7 +203,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         Assert.True((await first).IsSuccess);
         await AssertGraphAsync(scenario, 1);
         await using var retryContext = database.Context();
-        Assert.True((await Apply(retryContext, scenario).HandleAsync(new(scenario.OverlappingShift))).IsSuccess);
+        Assert.True((await Apply(retryContext, scenario).HandleAsync(new(scenario.OverlappingShift, AiScreeningConsent: true))).IsSuccess);
         await AssertGraphAsync(scenario, 2);
     }
 
@@ -211,7 +211,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
     public async Task UniqueShiftIndex_MapsReal1062ToApplicationConflict()
     {
         var scenario = await database.SeedAsync();
-        await using (var first = database.Context()) await Apply(first, scenario).HandleAsync(new(scenario.FirstShift));
+        await using (var first = database.Context()) await Apply(first, scenario).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true));
         await using var duplicate = database.Context();
         duplicate.Applications.Add(new JobApplication { JobSeekerId = scenario.Owner, JobId = scenario.JobId, JobTimeSlotId = scenario.FirstShift });
         var error = await Assert.ThrowsAsync<AppException>(() => new EfUnitOfWork(duplicate).SaveChangesAsync());
@@ -243,11 +243,11 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         }
         await using (var conflict = database.Context())
         {
-            var error = await Assert.ThrowsAsync<AppException>(() => Apply(conflict, scenario).HandleAsync(new(scenario.OverlappingShift)));
+            var error = await Assert.ThrowsAsync<AppException>(() => Apply(conflict, scenario).HandleAsync(new(scenario.OverlappingShift, AiScreeningConsent: true)));
             Assert.Same(ErrorCode.ApplicationConfirmedShiftConflict, error.ErrorCode);
         }
         await using var adjacent = database.Context();
-        Assert.True((await Apply(adjacent, scenario).HandleAsync(new(scenario.AdjacentShift))).IsSuccess);
+        Assert.True((await Apply(adjacent, scenario).HandleAsync(new(scenario.AdjacentShift, AiScreeningConsent: true))).IsSuccess);
     }
 
     [ApplicationMySqlFact]
@@ -257,7 +257,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
         {
             var scenario = await database.SeedAsync();
             await using var context = database.Context();
-            var result = await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, "cover note", attach));
+            var result = await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, "cover note", attach, AiScreeningConsent: true));
             await using var read = database.Context();
             var detail = (await new GetApplicationDetailHandler(
                     new ApplicationRepository(read), new Actor(scenario.Owner), new CandidateScoringSettingsRepository(read))
@@ -284,12 +284,12 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
                 BeforeCommit = () => context.ChangeTracker.Entries<ApplicationStatusHistory>().Single().Entity.ActorUserId = "missing-user"
             };
             var error = await Assert.ThrowsAsync<DbUpdateException>(() => Apply(context, scenario, uow)
-                .HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true)));
+                .HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true)));
             Assert.Equal(1452, Assert.IsType<MySqlException>(error.InnerException).Number);
         }
         await AssertGraphAsync(scenario, 0);
         await using var retry = database.Context();
-        Assert.True((await Apply(retry, scenario).HandleAsync(new(scenario.FirstShift))).IsSuccess);
+        Assert.True((await Apply(retry, scenario).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true))).IsSuccess);
         await AssertGraphAsync(scenario, 1);
     }
 
@@ -302,7 +302,7 @@ public partial class ApplicationMySqlConcurrencyTests(ApplicationMySqlTestDataba
             setup.JobCandidateCriteria.RemoveRange(await setup.JobCandidateCriteria.Where(item => item.JobId == scenario.JobId).ToArrayAsync());
             await setup.SaveChangesAsync();
         }
-        await using (var apply = database.Context()) await Apply(apply, scenario).HandleAsync(new(scenario.FirstShift));
+        await using (var apply = database.Context()) await Apply(apply, scenario).HandleAsync(new(scenario.FirstShift, AiScreeningConsent: true));
         await using var check = database.Context();
         Assert.Equal(1, await check.Applications.CountAsync(item => item.JobSeekerId == scenario.Owner));
         Assert.Equal(1, await check.ApplicationStatusHistories.CountAsync(item => item.ActorUserId == scenario.Owner));

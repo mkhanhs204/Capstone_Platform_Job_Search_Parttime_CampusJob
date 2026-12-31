@@ -552,6 +552,8 @@ CREATE TABLE applications (
     ) NOT NULL DEFAULT 'PENDING',  
     cover_letter TEXT NULL,  
     cv_snapshot_url VARCHAR(500) NULL,  
+    ai_consent_at DATETIME NULL COMMENT 'Seeker allowed AI screening; NULL means AI must not read the profile',  
+    ai_consent_version VARCHAR(20) NULL,  
     applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,  
     offered_at DATETIME NULL,  
     offer_expires_at DATETIME NULL,  
@@ -574,6 +576,29 @@ CREATE TABLE applications (
     CONSTRAINT chk_application_offer_timing CHECK (  
         offer_expires_at IS NULL OR offered_at IS NULL OR offer_expires_at > offered_at  
     )  
+) ENGINE=InnoDB;
+
+-- Hai đơn ứng tuyển được ghép thành hai ca trong ngày. Không lưu ngày, thứ hay tọa độ.
+CREATE TABLE shift_pairs (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    jobseeker_id VARCHAR(50) NOT NULL,
+    primary_application_id BIGINT NOT NULL,
+    secondary_application_id BIGINT NOT NULL,
+    rest_minutes INT NOT NULL DEFAULT 15,
+    secondary_reminder_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    primary_leave_at DATETIME NULL,
+    secondary_leave_at DATETIME NULL,
+    primary_outcome_notified_at DATETIME NULL,
+    secondary_outcome_notified_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT fk_shift_pair_seeker FOREIGN KEY (jobseeker_id) REFERENCES jobseeker(id) ON DELETE CASCADE,
+    CONSTRAINT fk_shift_pair_primary FOREIGN KEY (primary_application_id) REFERENCES applications(id) ON DELETE CASCADE,
+    CONSTRAINT fk_shift_pair_secondary FOREIGN KEY (secondary_application_id) REFERENCES applications(id) ON DELETE CASCADE,
+    UNIQUE KEY uq_shift_pair_secondary (secondary_application_id),
+    KEY idx_shift_pair_primary (primary_application_id),
+    KEY idx_shift_pair_seeker (jobseeker_id),
+    CONSTRAINT chk_shift_pair_rest CHECK (rest_minutes IN (0, 15, 30, 60))
 ) ENGINE=InnoDB;
 
 -- Append-only application status audit trail. Actor NULL denotes background/system action.  
@@ -612,7 +637,7 @@ CREATE TABLE saved_job (
 CREATE TABLE ai_screening_tasks (  
     id BIGINT AUTO_INCREMENT PRIMARY KEY,  
     application_id BIGINT NOT NULL,  
-    status ENUM('PENDING','PROCESSING','COMPLETED','FAILED') NOT NULL DEFAULT 'PENDING',  
+    status ENUM('PENDING','PROCESSING','COMPLETED','FAILED','MANUAL_REVIEW') NOT NULL DEFAULT 'PENDING',  
     retry_count INT NOT NULL DEFAULT 0,  
     next_retry_at DATETIME NULL,  
     worker_id VARCHAR(100) NULL,  

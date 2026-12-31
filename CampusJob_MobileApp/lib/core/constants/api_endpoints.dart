@@ -79,6 +79,10 @@ class ApiEndpoints {
   static const String jobDiscoveryAreaCounts = '/job-discovery/area-counts';
   static const String jobDiscoveryReferenceAreas = '/job-discovery/reference-areas';
   static const String journeysEvaluate = '/journeys/evaluate';
+  static const String journeysRoutePlan = '/journeys/route-plan';
+  static const String journeysSecondShift =
+      '/journeys/second-shift-suggestions';
+  static const String journeysWeeklyCheck = '/journeys/weekly-check';
 
   // --- Saved Jobs (JobSeeker) ---
   static const String savedJobs = '/job-seekers/me/saved-jobs';
@@ -94,6 +98,9 @@ class ApiEndpoints {
   static String offerDetail(int id) => '/offers/$id';
   static String confirmOffer(int id) => '/offers/$id/confirm';
   static String declineOffer(int id) => '/offers/$id/decline';
+  static const String shiftPairs = '/job-seekers/me/shift-pairs';
+  static String offerPairContext(int id) => '/offers/$id/pair-context';
+  static String offerReminder(int id) => '/offers/$id/reminder';
 
   // --- Schedules & Preferences (JobSeeker) ---
   static const String mySchedule = '/job-seekers/me/schedule';

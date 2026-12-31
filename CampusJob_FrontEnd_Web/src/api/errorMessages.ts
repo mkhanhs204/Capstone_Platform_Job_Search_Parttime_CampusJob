@@ -76,6 +76,9 @@ const recruiterErrors = [
   [3035, "Cannot confirm this offer because the job posting is no longer open.", "Không thể xác nhận lời mời vì tin tuyển dụng đã đóng hoặc hết hạn."],
   [3036, "The 72-hour window after shift completion has expired. You can no longer manually confirm completion or report no-show.", "Đã quá thời hạn 72 giờ sau khi kết thúc ca / hạn dự án, không thể xác nhận hoàn thành hoặc báo vắng mặt / không bàn giao thủ công."],
   [3037, "The no-show reason must be at least 5 characters long.", "Lý do báo vắng mặt / không bàn giao cần tối thiểu 5 ký tự."],
+  [3038, "The shift pair was not found.", "Không tìm thấy cặp ca."],
+  [3039, "These two shifts cannot be paired.", "Hai ca này không ghép được với nhau."],
+  [3040, "This shift is already paired with another shift.", "Ca này đã được ghép với một ca khác."],
 
   // --- 04: Job Postings, Shifts & Screening Criteria Management (4001 - 4015) ---
   [4001, "The job posting was not found.", "Không tìm thấy tin tuyển dụng yêu cầu."],

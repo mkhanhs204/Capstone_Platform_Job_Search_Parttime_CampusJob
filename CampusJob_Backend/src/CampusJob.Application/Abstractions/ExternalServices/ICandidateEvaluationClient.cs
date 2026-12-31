@@ -46,8 +46,11 @@ public sealed record CandidateEvaluationInput(
     string JobDescription,
     IReadOnlyList<CandidateCriterionInput> Criteria,
     IReadOnlyList<CandidateTextSource> TextSources,
-    IReadOnlyList<CandidateDocument> Documents,
-    CandidateTeachingSchedule? RequiredTeachingSchedule = null);
+    CandidateTeachingSchedule? RequiredTeachingSchedule = null)
+{
+    /// <summary>How many personal values were removed, by kind. For logs; never sent to the AI.</summary>
+    public IReadOnlyDictionary<string, int>? RedactionCounts { get; init; }
+}
 
 public sealed record CandidateCriterionEvaluation(
     long CriterionId,

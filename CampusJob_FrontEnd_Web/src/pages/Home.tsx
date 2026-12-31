@@ -767,10 +767,11 @@ export default function Home() {
               type="button"
               aria-haspopup="dialog"
               onClick={() => setShowSearchMap(true)}
-              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-[#cbd9f1] bg-white px-4 py-2 text-sm font-semibold text-[#1847c6] shadow-sm transition-colors hover:bg-[#edf3ff] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1847c6]"
+              data-testid="home-open-map"
+              className="inline-flex min-h-12 items-center gap-2.5 rounded-full bg-[#1847c6] px-6 py-2.5 text-center text-[15px] font-bold text-white shadow-[0_10px_24px_-10px_rgba(24,71,198,0.6)] transition-opacity hover:opacity-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1847c6]"
             >
-              <span aria-hidden="true"><Icon name="pin" className="size-4" /></span>
-              Xem bản đồ
+              <span aria-hidden="true" className="shrink-0"><Icon name="pin" className="size-5" /></span>
+              Tìm việc trên bản đồ, xem đi có kịp không
             </button>
           </div>
         </div>
@@ -1147,8 +1148,8 @@ export default function Home() {
                 },
                 {
                   step: 2 as const,
-                  title: "Tìm việc phù hợp",
-                  desc: "Lọc theo ngành nghề, thời gian và khu vực mong muốn.",
+                  title: "Tìm việc, xem đi có kịp không",
+                  desc: "Lọc theo ngành nghề, khu vực và xem ca nào bạn tới kịp.",
                 },
                 {
                   step: 3 as const,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../core/utils/journey_home_by.dart';
 import 'job_model.dart';
 
 const String baselineEstimateDisclaimer =
@@ -28,6 +29,8 @@ class JourneyAfterShiftDraft {
   final String direction; // 'school-to-home' | 'home-to-school'
   final JourneyOriginDraft? destination;
   final String mustArriveByAt; // '' or 'YYYY-MM-DDTHH:mm:ss' or 'HH:mm'
+  /// Giờ muốn về nhà "HH:mm" (chỉ chiều về nhà); '' là không giới hạn.
+  final String homeBy;
   final String deadlineMode; // 'required' | 'preferred'
   final int bufferMinutes;
 
@@ -35,6 +38,7 @@ class JourneyAfterShiftDraft {
     this.direction = 'school-to-home',
     this.destination,
     this.mustArriveByAt = '',
+    this.homeBy = '',
     this.deadlineMode = 'required',
     this.bufferMinutes = 0,
   });
@@ -44,6 +48,7 @@ class JourneyAfterShiftDraft {
     JourneyOriginDraft? destination,
     bool clearDestination = false,
     String? mustArriveByAt,
+    String? homeBy,
     String? deadlineMode,
     int? bufferMinutes,
   }) {
@@ -52,6 +57,7 @@ class JourneyAfterShiftDraft {
       destination:
           clearDestination ? null : (destination ?? this.destination),
       mustArriveByAt: mustArriveByAt ?? this.mustArriveByAt,
+      homeBy: homeBy ?? this.homeBy,
       deadlineMode: deadlineMode ?? this.deadlineMode,
       bufferMinutes: bufferMinutes ?? this.bufferMinutes,
     );
@@ -374,26 +380,28 @@ class JourneyVerdictMeta {
   });
 }
 
+// Mặc định là ước tính cơ bản để nơi nào quên truyền nguồn cũng không thể hiện nhầm "Kịp giờ".
 JourneyVerdictMeta getJourneyVerdictMeta(String? verdict,
-    {bool twoLegs = false}) {
+    {bool twoLegs = false, String basis = 'Baseline', int? lateMinutes}) {
+  final forecast = basis == 'Forecast';
   switch (verdict) {
     case 'ON_TIME_WITH_BUFFER':
-      return const JourneyVerdictMeta(
-        label: 'Đủ dự phòng',
+      return JourneyVerdictMeta(
+        label: forecast ? 'Kịp giờ' : 'Có thể kịp',
         icon: '✓',
-        bgColor: Color(0xFFD1FAE5),
-        borderColor: Color(0xFFA7F3D0),
-        textColor: Color(0xFF065F46),
-        dotColor: Color(0xFF10B981),
+        bgColor: const Color(0xFFD1FAE5),
+        borderColor: const Color(0xFFA7F3D0),
+        textColor: const Color(0xFF065F46),
+        dotColor: const Color(0xFF10B981),
       );
     case 'SHORT_BUFFER':
-      return const JourneyVerdictMeta(
-        label: 'Chưa đủ dự phòng',
+      return JourneyVerdictMeta(
+        label: forecast ? 'Sát giờ' : 'Có thể sát giờ',
         icon: '⚠',
-        bgColor: Color(0xFFFEF3C7),
-        borderColor: Color(0xFFFCD34D),
-        textColor: Color(0xFF78350F),
-        dotColor: Color(0xFFF59E0B),
+        bgColor: const Color(0xFFFEF3C7),
+        borderColor: const Color(0xFFFCD34D),
+        textColor: const Color(0xFF78350F),
+        dotColor: const Color(0xFFF59E0B),
       );
     case 'AT_RISK_LATE':
       return const JourneyVerdictMeta(
@@ -405,13 +413,17 @@ JourneyVerdictMeta getJourneyVerdictMeta(String? verdict,
         dotColor: Color(0xFFF97316),
       );
     case 'LATE':
-      return const JourneyVerdictMeta(
-        label: 'Dự kiến trễ giờ vào ca',
+      return JourneyVerdictMeta(
+        label: !forecast
+            ? 'Có thể trễ'
+            : (lateMinutes ?? 0) > 0
+                ? 'Trễ khoảng $lateMinutes phút'
+                : 'Trễ giờ',
         icon: '✕',
-        bgColor: Color(0xFFFEE2E2),
-        borderColor: Color(0xFFFECACA),
-        textColor: Color(0xFFB91C1C),
-        dotColor: Color(0xFFEF4444),
+        bgColor: const Color(0xFFFEE2E2),
+        borderColor: const Color(0xFFFECACA),
+        textColor: const Color(0xFFB91C1C),
+        dotColor: const Color(0xFFEF4444),
       );
     case 'NO_ROUTE':
       return const JourneyVerdictMeta(
@@ -567,6 +579,29 @@ String? resolveJourneyDeadline(String workDate, String departTime, String raw) {
   final arrival = normalizeDepartTimeToApi(value);
   final nextDay = arrival.compareTo(normalizeDepartTimeToApi(departTime)) <= 0;
   return '${nextDay ? nextJourneyDate(workDate) : workDate}T$arrival';
+}
+
+/// Phần "hành trình sau ca" gửi lên API. Chiều về nhà dùng giờ muốn về, chiều đến trường dùng hạn đến.
+Map<String, dynamic>? afterShiftToApiJson(
+    JourneyAfterShiftDraft? draft, String workDate, String departTime) {
+  final destination = draft?.destination;
+  if (draft == null || destination == null) return null;
+  final toHome = draft.direction == 'school-to-home';
+  return {
+    'direction': draft.direction,
+    'destination': {
+      'latitude': destination.latitude,
+      'longitude': destination.longitude,
+    },
+    'mustArriveByAt': toHome
+        ? switch (resolveHomeBy(workDate, draft.homeBy)) {
+            final value? => '$value:00',
+            null => null,
+          }
+        : resolveJourneyDeadline(workDate, departTime, draft.mustArriveByAt),
+    'deadlineMode': toHome ? 'required' : draft.deadlineMode,
+    'bufferMinutes': draft.bufferMinutes,
+  };
 }
 
 String defaultLocalDateIso() {

@@ -225,7 +225,7 @@ public class MediumLowBackendFixesTests
         var evalClient = new ThrowingEvalClient();
         var handler = new ProcessAiScreeningTasksHandler(
             new FakeAppRepo([activeLeaseApp, withdrawnApp]),
-            new CandidateEvaluationInputBuilder(null!),
+            new CandidateEvaluationInputBuilder(null!, null!),
             evalClient,
             new FakeUnitOfWork(),
             new CandidateCriterionScorer([new GeneralCriterionScoringStrategy()]),

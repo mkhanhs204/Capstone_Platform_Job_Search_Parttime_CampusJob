@@ -29,6 +29,12 @@ void main() {
     map = JobMapDiscoveryProvider(api: JobDiscoveryApi(dio: dio))
       ..setJourneyWorkDate('2026-12-16')
       ..setJourneyDepartTime('19:00')
+      ..setJourneyOrigin(const JourneyOriginDraft(
+          latitude: 21.00500,
+          longitude: 105.84500,
+          label: 'ĐH Bách khoa',
+          source: 'campus',
+        ))
       ..toggleJourneyAfterShift();
     map.updateJourneyAfterShift(
       map.journeyAfterShift!.copyWith(
@@ -47,8 +53,14 @@ void main() {
     test(
       'overnight job #22 sends next-day local time, reverse=$reverse',
       () async {
-        if (reverse) map.reverseJourneyDirection();
-        map.setJourneyDeadline('07:00');
+        // Chiều về nhà dùng "về trước mấy giờ"; chiều đến trường dùng hạn đến.
+        if (reverse) {
+          map.reverseJourneyDirection();
+          map.setJourneyDeadline('07:00');
+        } else {
+          map.updateJourneyAfterShift(
+              map.journeyAfterShift!.copyWith(homeBy: '01:00'));
+        }
         await map.evaluateJourneyNow(extraJobIds: [22]);
         expect(map.journeyError, isNull);
         expect(calls.single.path, '/journeys/evaluate');
@@ -59,8 +71,10 @@ void main() {
           body['afterShift']['direction'],
           reverse ? 'home-to-school' : 'school-to-home',
         );
-        expect(body['afterShift']['mustArriveByAt'], '2026-12-17T07:00:00');
+        expect(body['afterShift']['mustArriveByAt'],
+            reverse ? '2026-12-17T07:00:00' : '2026-12-17T01:00:00');
         expect(map.journeyIsStale, isFalse);
+        if (!reverse) return;
         map.setJourneyDeadline('07:00', date: '2026-12-16');
         expect(map.journeyIsStale, isTrue);
         await map.evaluateJourneyNow(extraJobIds: [22]);
@@ -73,6 +87,7 @@ void main() {
   test(
     'later time defaults to same day, explicit tomorrow remains valid',
     () async {
+      map.reverseJourneyDirection();
       map.setJourneyDeadline('22:30');
       expect(map.journeyDeadline, '2026-12-16T22:30:00');
       map.setJourneyDeadline('22:30', date: '2026-12-17');
@@ -120,6 +135,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
+      map.reverseJourneyDirection();
       map.setJourneyDeadline('07:00');
       await tester.pumpWidget(
         MaterialApp(

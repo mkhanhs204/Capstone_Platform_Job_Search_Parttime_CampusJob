@@ -12,6 +12,7 @@ import '../../providers/notification_provider.dart';
 import '../../providers/profile_provider.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../providers/schedule_provider.dart';
+import '../../providers/shift_pair_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/logout_confirm_dialog.dart';
 import '../applications/my_applications_screen.dart';
@@ -72,6 +73,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     context.read<RecruiterProvider>().clearState();
     context.read<CommunityProvider>().clearState();
     context.read<NotificationProvider>().clearState();
+    context.read<ShiftPairProvider?>()?.clearState();
     await context.read<AuthProvider>().logout(allDevices: allDevices);
   }
 

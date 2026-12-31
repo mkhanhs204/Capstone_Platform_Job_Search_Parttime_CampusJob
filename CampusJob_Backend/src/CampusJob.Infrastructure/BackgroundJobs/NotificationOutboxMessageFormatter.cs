@@ -93,6 +93,22 @@ public static class NotificationOutboxMessageFormatter
                 "Tự động hủy đơn ứng tuyển trùng ca",
                 $"Đơn ứng tuyển của {jobLabel} đã tự động được rút/hủy do trùng thời gian với một ca làm việc khác đã được xác nhận."
             ),
+            "OFFER_REMINDER" => (
+                "Sắp hết hạn trả lời lời mời",
+                $"Lời mời làm việc cho {jobLabel} sắp hết hạn. Vui lòng xác nhận hoặc từ chối."
+            ),
+            "PAIR_PRIMARY_ENDED" => (
+                "Ca 1 trong cặp không thành",
+                $"Ca 1 trong cặp ca của bạn không thành. Vui lòng xem lại ca 2 ở {jobLabel}."
+            ),
+            "PAIR_SECONDARY_ENDED" => (
+                "Ca 2 trong cặp không thành",
+                $"Ca 2 ở {jobLabel} không thành. Ca 1 không thay đổi."
+            ),
+            "PAIR_SCHEDULE_CONFLICT" => (
+                "Lịch của bạn trùng với ca làm",
+                $"Lịch của bạn trùng với ca làm ở {jobLabel}. Hệ thống không tự hủy ca nào."
+            ),
             "APPLICATION_OFFER_EXPIRED" => (
                 "Lời mời làm việc đã hết hạn",
                 $"Thời hạn phản hồi lời mời làm việc cho {jobLabel} đã kết thúc. Suất làm việc tạm giữ đã được giải phóng."

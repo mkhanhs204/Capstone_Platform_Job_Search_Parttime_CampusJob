@@ -2,6 +2,7 @@
 using CampusJob.Application.Abstractions.ExternalServices;
 using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Features.Applications;
+using CampusJob.Application.Features.CandidateEvaluations.Privacy;
 using CampusJob.Application.Features.Reviews;
 using CampusJob.Domain.Entities;
 using CampusJob.Domain.Enums;
@@ -11,8 +12,10 @@ namespace CampusJob.Application.Features
     .CandidateEvaluations.Services;
 
 public sealed class CandidateEvaluationInputBuilder(
-    ICandidateDocumentReader documentReader)
+    ICandidateDocumentReader documentReader,
+    IPdfTextExtractor textExtractor)
 {
+    /// <summary>Builds what the AI is allowed to see: text only, with personal data removed.</summary>
     public async Task<CandidateEvaluationInput> BuildAsync(
         string jobTitle,
         string jobDescription,
@@ -25,99 +28,95 @@ public sealed class CandidateEvaluationInputBuilder(
         Domain.Entities.Application? application = null,
         (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null)
     {
-        var documents = new List<CandidateDocument>();
+        var identity = CandidateIdentity.From(application?.JobSeeker);
+        var counts = new Dictionary<string, int>();
         var textSources = new List<CandidateTextSource>();
 
-        textSources.AddRange(BuildProfileTextSources(application, reputationStats));
+        textSources.AddRange(BuildProfileTextSources(application, reputationStats, counts));
 
-        var effectiveCvUrl = !string.IsNullOrWhiteSpace(cvSnapshotUrl)
-            ? cvSnapshotUrl
-            : application?.JobSeeker?.JobSeekerCv?.FileUrl;
-
-        if (!string.IsNullOrWhiteSpace(effectiveCvUrl))
+        // Only the CV the seeker attached to this application, never the one kept on the profile.
+        if (!string.IsNullOrWhiteSpace(cvSnapshotUrl))
         {
-            try
-            {
-                var cv = await documentReader.ReadCvAsync(
-                    effectiveCvUrl,
-                    jobSeekerId,
-                    cancellationToken);
-
-                documents.Add(cv);
-            }
-            catch (AppException ex) when (
-                ex.ErrorCode == ErrorCode.CvStorageReferenceInvalid ||
-                ex.ErrorCode == ErrorCode.CvNotFound)
-            {
-                textSources.Add(new CandidateTextSource(
-                    "cv-notice",
-                    "Tệp CV đính kèm thuộc dữ liệu cũ hoặc không thể đọc trực tiếp; hãy đánh giá dựa trên đầy đủ Hồ sơ hệ thống, Thư giới thiệu và Minh chứng Portfolio."));
-            }
+            var cvText = await ReadCvTextAsync(cvSnapshotUrl, jobSeekerId, cancellationToken);
+            textSources.Add(new CandidateTextSource("cv", CandidateTextRedactor.Redact(cvText, identity, counts)));
         }
 
         if (!string.IsNullOrWhiteSpace(coverLetter))
         {
             textSources.Add(new CandidateTextSource(
                 "cover-letter",
-                coverLetter.Trim()));
+                CandidateTextRedactor.Redact(coverLetter, identity, counts)));
         }
 
-        var orderedPortfolio = portfolioSnapshot
-            .OrderBy(media => media.DisplayOrder)
-            .ThenBy(media => media.Id)
-            .ToArray();
-
-        foreach (var media in orderedPortfolio)
+        // Images and links are never sent: they show faces and names. Captions and counts are enough.
+        foreach (var media in portfolioSnapshot.OrderBy(media => media.DisplayOrder).ThenBy(media => media.Id))
         {
             if (!string.IsNullOrWhiteSpace(media.Caption))
-            {
                 textSources.Add(new CandidateTextSource(
                     $"portfolio:{media.Id}:caption",
-                    media.Caption.Trim()));
-            }
-            else if (media.MediaType == PortfolioMediaType.Link &&
-                     !string.IsNullOrWhiteSpace(media.MediaUrl))
-            {
-                textSources.Add(new CandidateTextSource(
-                    $"portfolio:{media.Id}:link",
-                    $"Liên kết dự án Portfolio: {media.MediaUrl.Trim()}"));
-            }
+                    CandidateTextRedactor.Redact(media.Caption, identity, counts)));
         }
 
-        var imageSources = orderedPortfolio
-            .Where(media =>
-                media.MediaType == PortfolioMediaType.Image)
-            .Take(3)
-            .ToArray();
-
-        foreach (var media in imageSources)
+        if (portfolioSnapshot.Count > 0)
         {
-            var image = await documentReader
-                .ReadPortfolioImageAsync(
-                    media.Id,
-                    media.MediaUrl,
-                    cancellationToken);
-
-            documents.Add(image);
+            textSources.Add(new CandidateTextSource("portfolio:summary",
+                $"Portfolio trên hồ sơ có {portfolioSnapshot.Count} mục: " +
+                $"{portfolioSnapshot.Count(media => media.MediaType == PortfolioMediaType.Image)} hình ảnh, " +
+                $"{portfolioSnapshot.Count(media => media.MediaType == PortfolioMediaType.Video)} video, " +
+                $"{portfolioSnapshot.Count(media => media.MediaType == PortfolioMediaType.Link)} liên kết. " +
+                "Hệ thống không gửi nội dung tệp và liên kết."));
         }
 
         return new CandidateEvaluationInput(
-            JobTitle: jobTitle,
-            JobDescription: jobDescription,
-            Criteria: criteria,
-            TextSources: textSources,
-            Documents: documents);
+            JobTitle: CandidateTextRedactor.RedactContacts(jobTitle, counts),
+            JobDescription: CandidateTextRedactor.RedactContacts(jobDescription, counts),
+            Criteria: criteria
+                .Select(criterion => criterion with
+                {
+                    Name = CandidateTextRedactor.RedactContacts(criterion.Name, counts),
+                    Value = CandidateTextRedactor.RedactContacts(criterion.Value, counts)
+                })
+                .ToArray(),
+            TextSources: textSources)
+        {
+            RedactionCounts = counts
+        };
+    }
+
+    private async Task<string> ReadCvTextAsync(string cvSnapshotUrl, string jobSeekerId, CancellationToken cancellationToken)
+    {
+        CandidateDocument cv;
+        try
+        {
+            cv = await documentReader.ReadCvAsync(cvSnapshotUrl, jobSeekerId, cancellationToken);
+        }
+        catch (AppException ex) when (
+            ex.ErrorCode == ErrorCode.CvStorageReferenceInvalid ||
+            ex.ErrorCode == ErrorCode.CvNotFound)
+        {
+            throw new CandidateManualReviewException(CandidateManualReviewException.CvUnavailable);
+        }
+        catch (InvalidDataException)
+        {
+            throw new CandidateManualReviewException(CandidateManualReviewException.CvUnavailable);
+        }
+
+        return textExtractor.Extract(cv.Content)
+            ?? throw new CandidateManualReviewException(CandidateManualReviewException.CvUnreadable);
     }
 
     public static IReadOnlyList<CandidateTextSource> BuildProfileTextSources(
         Domain.Entities.Application? application,
-        (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null)
+        (double? AverageRating, int TotalReviews, int CompletedCount, int NoShowCount)? reputationStats = null,
+        IDictionary<string, int>? redactionCounts = null)
     {
         var seeker = application?.JobSeeker;
         if (seeker is null)
             return Array.Empty<CandidateTextSource>();
 
         var user = seeker.User;
+        var identity = CandidateIdentity.From(seeker);
+        string Clean(string? text) => CandidateTextRedactor.Redact(text, identity, redactionCounts);
         var hasStructuredProfileData =
             user is not null ||
             !string.IsNullOrWhiteSpace(seeker.Address) ||
@@ -135,47 +134,12 @@ public sealed class CandidateEvaluationInputBuilder(
 
         var sources = new List<CandidateTextSource>();
 
-        // 1. Thông tin cá nhân: Họ tên, Giới tính, Ngày/Năm sinh, Độ tuổi, Địa chỉ, Giới thiệu bản thân
-        var personalSb = new StringBuilder();
-        personalSb.AppendLine("=== THÔNG TIN CÁ NHÂN & NHÂN KHẨU HỌC TRÊN HỒ SƠ SINH VIÊN ===");
-        if (user is not null)
+        // Name, gender, age, address and contacts stay here. Only what the seeker wrote about themself is sent.
+        if (!string.IsNullOrWhiteSpace(seeker.SelfIntroduction))
         {
-            var fullName = !string.IsNullOrWhiteSpace(user.FullName) ? user.FullName.Trim() : user.Username;
-            personalSb.AppendLine($"- Họ và tên ứng viên: {fullName}");
-            personalSb.AppendLine($"- Giới tính: {FormatGenderVi(user.Gender)}");
-
-            if (user.DateOfBirth.HasValue)
-            {
-                var dob = user.DateOfBirth.Value;
-                var nowVn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7));
-                var ageByYear = Math.Max(0, nowVn.Year - dob.Year);
-                var birthdayThisYear = new DateOnly(
-                    nowVn.Year,
-                    dob.Month,
-                    Math.Min(dob.Day, DateTime.DaysInMonth(nowVn.Year, dob.Month)));
-                var exactAge = Math.Max(0, nowVn < birthdayThisYear ? ageByYear - 1 : ageByYear);
-
-                personalSb.AppendLine(
-                    $"- Ngày tháng năm sinh: {dob:dd/MM/yyyy} | Năm sinh: {dob.Year} | Độ tuổi hiện tại: {exactAge} tuổi (tính theo năm sinh: {ageByYear} tuổi)");
-            }
-            else
-            {
-                personalSb.AppendLine("- Ngày tháng năm sinh: Chưa cập nhật trên hồ sơ cá nhân");
-            }
+            sources.Add(new CandidateTextSource("profile:introduction",
+                "Giới thiệu bản thân trên hồ sơ: " + Clean(seeker.SelfIntroduction)));
         }
-        else
-        {
-            personalSb.AppendLine("- Giới tính: Chưa cập nhật trên hồ sơ cá nhân");
-            personalSb.AppendLine("- Ngày tháng năm sinh: Chưa cập nhật trên hồ sơ cá nhân");
-        }
-
-        personalSb.AppendLine(
-            $"- Địa chỉ nơi ở hiện tại: {(!string.IsNullOrWhiteSpace(seeker.Address) ? seeker.Address.Trim() : "Chưa cập nhật trên hồ sơ")}");
-
-        personalSb.AppendLine(
-            $"- Giới thiệu bản thân trên hồ sơ: {(!string.IsNullOrWhiteSpace(seeker.SelfIntroduction) ? seeker.SelfIntroduction.Trim() : "Chưa cập nhật")}");
-
-        sources.Add(new CandidateTextSource("profile:personal-info", personalSb.ToString().Trim()));
 
         // 2. Kỹ năng chuyên môn trên hồ sơ
         var skillsSb = new StringBuilder();
@@ -213,34 +177,23 @@ public sealed class CandidateEvaluationInputBuilder(
             for (var i = 0; i < experiences.Count; i++)
             {
                 var exp = experiences[i];
-                var periodEnd = exp.IsCurrent
-                    ? "Hiện tại (Đang làm việc)"
-                    : exp.EndDate?.ToString("dd/MM/yyyy") ?? "Không rõ";
                 var durationMonths = EstimateDurationMonths(exp.StartDate, exp.EndDate, exp.IsCurrent);
 
                 expSb.AppendLine(
-                    $"{i + 1}. Vị trí: {exp.Role} | Đơn vị/Tổ chức: {exp.Organization} | Hình thức: {FormatEmploymentTypeVi(exp.EmploymentType)}");
+                    $"{i + 1}. Vị trí: {Clean(exp.Role)} | Đơn vị/Tổ chức: {Clean(exp.Organization)} | Hình thức: {FormatEmploymentTypeVi(exp.EmploymentType)}");
                 expSb.AppendLine(
-                    $"   - Thời gian: Từ {exp.StartDate:dd/MM/yyyy} đến {periodEnd} (khoảng {durationMonths} tháng)");
+                    $"   - Thời gian: khoảng {durationMonths} tháng{(exp.IsCurrent ? " (đang làm)" : string.Empty)}");
                 if (!string.IsNullOrWhiteSpace(exp.RecurringShift))
                 {
-                    expSb.AppendLine($"   - Ca làm việc từng đảm nhận: {exp.RecurringShift.Trim()}");
+                    expSb.AppendLine($"   - Ca làm việc từng đảm nhận: {Clean(exp.RecurringShift)}");
                 }
                 if (!string.IsNullOrWhiteSpace(exp.Description))
                 {
-                    expSb.AppendLine($"   - Mô tả chi tiết công việc: {exp.Description.Trim()}");
+                    expSb.AppendLine($"   - Mô tả chi tiết công việc: {Clean(exp.Description)}");
                 }
                 if (exp.Evidence is { Count: > 0 })
                 {
-                    var evidenceNames = exp.Evidence
-                        .Where(ev => !string.IsNullOrWhiteSpace(ev.OriginalFileName))
-                        .Select(ev => ev.OriginalFileName.Trim())
-                        .ToList();
-                    if (evidenceNames.Count > 0)
-                    {
-                        expSb.AppendLine(
-                            $"   - Minh chứng công việc đính kèm ({evidenceNames.Count} tệp): {string.Join(", ", evidenceNames)}");
-                    }
+                    expSb.AppendLine($"   - Có {exp.Evidence.Count} tệp minh chứng công việc đính kèm");
                 }
             }
         }
@@ -256,7 +209,7 @@ public sealed class CandidateEvaluationInputBuilder(
         if (application?.Job is { } job)
         {
             scheduleSb.AppendLine(
-                $"- Hình thức công việc: {(job.IsRemote ? "Làm việc từ xa / Online" : $"Làm việc trực tiếp tại: {job.Address ?? "Theo tin tuyển dụng"}")}");
+                $"- Hình thức công việc: {(job.IsRemote ? "Làm việc từ xa / Online" : "Làm việc trực tiếp")}");
             if (job.Category is not null && !string.IsNullOrWhiteSpace(job.Category.Name))
             {
                 scheduleSb.AppendLine($"- Ngành nghề tin tuyển dụng: {job.Category.Name}");
@@ -340,15 +293,7 @@ public sealed class CandidateEvaluationInputBuilder(
 
         // 5. Kỳ vọng công việc & Lịch sử uy tín trên CampusJob
         var prefRepSb = new StringBuilder();
-        prefRepSb.AppendLine("=== KỲ VỌNG CÔNG VIỆC & CHỈ SỐ UY TÍN TRÊN HỆ THỐNG CAMPUSJOB ===");
-        if (seeker.JobSeekerPreference is { } pref)
-        {
-            if (pref.ExpectedSalaryMin.HasValue)
-            {
-                prefRepSb.AppendLine($"- Mức lương kỳ vọng tối thiểu: {pref.ExpectedSalaryMin.Value:N0} VNĐ/giờ");
-            }
-            prefRepSb.AppendLine($"- Bán kính di chuyển ưu tiên: tối đa {pref.MaxDistanceKm:0.#} km");
-        }
+        prefRepSb.AppendLine("=== NGÀNH YÊU THÍCH & CHỈ SỐ UY TÍN TRÊN HỆ THỐNG CAMPUSJOB ===");
         var prefCats = (seeker.JobSeekerPreferredCategories ?? Array.Empty<JobSeekerPreferredCategory>())
             .Where(pc => pc.Category is not null && !string.IsNullOrWhiteSpace(pc.Category.Name))
             .Select(pc => pc.Category.Name.Trim())
@@ -370,14 +315,6 @@ public sealed class CandidateEvaluationInputBuilder(
 
         return sources;
     }
-
-    private static string FormatGenderVi(Gender? gender) => gender switch
-    {
-        Gender.Male => "Nam (Male)",
-        Gender.Female => "Nữ (Female)",
-        Gender.Other => "Khác (Other)",
-        _ => "Chưa cập nhật trên hồ sơ"
-    };
 
     private static string FormatProficiencyVi(ProficiencyLevel? level) => level switch
     {

@@ -28,18 +28,6 @@ namespace CampusJob.Infrastructure.Integrations.Gemini
 
             var userParts = new List<object>();
 
-            foreach (var doc in input.Documents)
-            {
-                userParts.Add(new
-                {
-                    inlineData = new
-                    {
-                        mimeType = doc.MimeType,
-                        data = Convert.ToBase64String(doc.Content)
-                    }
-                });
-            }
-
             var promptPayload = new
             {
                 jobTitle = input.JobTitle,

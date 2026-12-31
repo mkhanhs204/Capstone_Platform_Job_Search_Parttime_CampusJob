@@ -23,9 +23,12 @@ internal sealed record JourneyAfterShiftEvaluator(
     private const string Preferred = "preferred";
     private const double CorridorExtraKm = 3;
 
-    public static JourneyAfterShiftEvaluator? Validate(EvaluateJourneyRequest request)
+    public static JourneyAfterShiftEvaluator? Validate(EvaluateJourneyRequest request) =>
+        Validate(request.AfterShift, () => request.WorkDate.ToDateTime(TimeOnly.MinValue).Add(request.DepartTime));
+
+    public static JourneyAfterShiftEvaluator? Validate(JourneyAfterShiftInputDto? input, Func<DateTime> departAtLocal)
     {
-        if (request.AfterShift is not { } input) return null;
+        if (input is null) return null;
 
         var errors = new Dictionary<string, string[]>();
         if (input.Direction is not (SchoolToHome or HomeToSchool))
@@ -43,10 +46,9 @@ internal sealed record JourneyAfterShiftEvaluator(
         DateTime? deadline = null;
         if (input.MustArriveByAt is { } raw)
         {
-            var departAtLocal = request.WorkDate.ToDateTime(TimeOnly.MinValue).Add(request.DepartTime);
             if (!DateTime.TryParseExact(raw, ["yyyy-MM-dd'T'HH:mm", "yyyy-MM-dd'T'HH:mm:ss"],
                     CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ||
-                parsed <= departAtLocal)
+                parsed <= departAtLocal())
                 errors["AfterShift.MustArriveByAt"] = ["Hạn đến phải gồm ngày và giờ Việt Nam, sau giờ rời đi."];
             else
                 deadline = parsed;

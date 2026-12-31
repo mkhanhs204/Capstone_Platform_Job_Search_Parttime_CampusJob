@@ -380,11 +380,15 @@ class JobCriterionDto {
   final String criterionValue;
   final bool isRequired;
 
+  /// RECRUITER: nhà tuyển dụng tự xem, không có kết quả chấm để lọc.
+  final String evaluatedBy;
+
   JobCriterionDto({
     required this.id,
     required this.criterionName,
     required this.criterionValue,
     required this.isRequired,
+    this.evaluatedBy = 'AI',
   });
 
   factory JobCriterionDto.fromJson(Map<String, dynamic> json) {
@@ -393,6 +397,7 @@ class JobCriterionDto {
       criterionName: (json['criterionName'] ?? '').toString(),
       criterionValue: (json['criterionValue'] ?? '').toString(),
       isRequired: json['isRequired'] as bool? ?? false,
+      evaluatedBy: (json['evaluatedBy'] ?? 'AI').toString().toUpperCase(),
     );
   }
 }

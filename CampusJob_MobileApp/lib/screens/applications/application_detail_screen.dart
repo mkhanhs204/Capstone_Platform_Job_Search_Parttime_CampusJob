@@ -3,8 +3,14 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/utils/date_formatter.dart';
 import '../../core/utils/external_url_opener.dart';
+import '../../core/utils/weekly_commitment.dart';
 import '../../models/application_model.dart';
+import '../../models/shift_pair_models.dart';
 import '../../providers/application_provider.dart';
+import '../../providers/shift_pair_provider.dart';
+import '../../core/utils/upcoming_work_date.dart';
+import '../map/job_map_explorer_screen.dart';
+import '../map/open_job_route.dart';
 import '../../widgets/adaptive_role_shell.dart';
 import '../../widgets/recruiter_contact_actions.dart';
 import '../../widgets/report_dialog.dart';
@@ -12,6 +18,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/status_badge.dart';
 import 'offer_impact_item.dart';
 import 'offer_notice.dart';
+import 'pair_offer_notice.dart';
 
 class ApplicationDetailScreen extends StatefulWidget {
   final int applicationId;
@@ -26,6 +33,8 @@ class ApplicationDetailScreen extends StatefulWidget {
 class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
   bool _initialLoad = true;
   late final AppLifecycleListener _lifecycle;
+  OfferPairContextDto? _pairContext;
+  int _pairRequest = 0;
 
   @override
   void initState() {
@@ -60,12 +69,150 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
     _initialLoad = false;
     final provider = context.read<ApplicationProvider>();
     final id = widget.applicationId;
+    _loadPair(id);
     await provider.fetchApplicationDetail(id);
     if (!mounted || id != widget.applicationId) return;
     final detail = provider.selectedApplication;
     if (detail != null && detail.id == id && detail.status == 'OFFERED') {
       await provider.fetchOfferDetail(id);
     }
+  }
+
+  /// Cặp ca tải song song với chi tiết đơn. Lỗi thì coi như không có cặp.
+  Future<void> _loadPair(int id) async {
+    final pairs = context.read<ShiftPairProvider?>();
+    if (pairs == null) return;
+    final request = ++_pairRequest;
+    if (_pairContext != null && _pairContext!.applicationId != id) {
+      setState(() => _pairContext = null);
+    }
+    OfferPairContextDto? result;
+    try {
+      result = await pairs.api.getPairContext(id);
+    } catch (_) {}
+    if (!mounted || request != _pairRequest) return;
+    setState(() => _pairContext = result?.applicationId == id ? result : null);
+  }
+
+  /// Mở bản đồ với đúng ca của đơn này để tính lại hành trình.
+  void _openJourney(int jobId, {int? slotId, int? recurringId}) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => JobMapExplorerScreen(
+          initialJourneyJobId: jobId,
+          initialShiftRef: recurringId != null && recurringId > 0
+              ? 'recurring:$recurringId'
+              : slotId != null && slotId > 0
+                  ? 'slot:$slotId'
+                  : null,
+        ),
+      ),
+    );
+  }
+
+  /// Mở đường của ca đã ứng tuyển; null khi đơn hết hiệu lực hoặc ca đã qua.
+  void Function(bool second)? _journeyOpener(ApplicationDetailDto app) {
+    final status = app.status.toUpperCase();
+    if (!const {'PENDING', 'OFFERED', 'CONFIRMED'}.contains(status) ||
+        app.isRemote ||
+        app.jobType == 3) {
+      return null;
+    }
+    final recurring = app.jobType == 2;
+    final workDate = upcomingWorkDate(
+      startTime: app.startTime,
+      workDate: app.workDate,
+      recurring: recurring,
+      startDate: app.recurringStartDate,
+      endDate: app.recurringEndDate,
+      daysOfWeek: app.recurringDaysOfWeek,
+    );
+    final shiftId = recurring ? app.jobRecurringShiftId : app.jobTimeSlotId;
+    if (workDate == null || shiftId == null || shiftId <= 0) return null;
+    return (second) => openJobRoute(
+          context,
+          app.jobId,
+          shiftRef: '${recurring ? 'recurring' : 'slot'}:$shiftId',
+          workDate: workDate,
+          startTime: app.startTime,
+          endTime: app.endTime.isEmpty ? null : app.endTime,
+          second: second,
+        );
+  }
+
+  /// Đủ ngày ca thì vẽ thẳng; thiếu thì mở đường của ca đó.
+  void _openShiftJourney(ApplicationDetailDto app, {required bool second}) {
+    final open = _journeyOpener(app);
+    if (open != null) return open(second);
+    _openJourney(
+      app.jobId,
+      slotId: app.jobTimeSlotId,
+      recurringId: app.jobRecurringShiftId,
+    );
+  }
+
+  /// Đơn còn hiệu lực của ca sắp tới thì xem được đường và tìm thêm ca 2 cùng ngày.
+  List<Widget> _journeyActions(ApplicationDetailDto app) {
+    final open = _journeyOpener(app);
+    if (open == null) return const [];
+    return [
+      Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              key: const Key('application-route'),
+              onPressed: () => open(false),
+              child: const Text('Xem đường đi'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: OutlinedButton(
+              key: const Key('application-second'),
+              onPressed: () => open(true),
+              child: const Text('Tìm ca 2 cùng ngày', textAlign: TextAlign.center),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 10),
+    ];
+  }
+
+  /// Nhắc rõ cam kết của việc hằng tuần trước khi xác nhận lời mời.
+  String? _commitmentText(OfferDetailDto offer) =>
+      offer.status == 'OFFERED' && offer.jobRecurringShiftId != null
+          ? offerCommitmentText(
+              daysOfWeek: offer.recurringDaysOfWeek,
+              endDate: offer.recurringEndDate,
+              startTime: offer.startTime,
+              endTime: offer.endTime,
+            )
+          : null;
+
+  Widget _pairNotice(ApplicationDetailDto app, OfferDetailDto? offer) {
+    final pairContext = _pairContext;
+    if (pairContext == null || pairContext.applicationId != app.id) {
+      return const SizedBox.shrink();
+    }
+    final current = offer?.applicationId == app.id ? offer : null;
+    final provider = context.read<ApplicationProvider>();
+    return PairOfferNotice(
+      key: ValueKey('pair-notice-${app.id}'),
+      pairContext: pairContext,
+      status: (current?.status ?? app.status).toUpperCase(),
+      canConfirm: current != null && _allowed(current, true),
+      canDecline: current != null && _allowed(current, false),
+      busy: provider.isSubmitting || provider.isLoadingOfferDetail,
+      onConfirm: () => _respondOffer(true, current),
+      onDecline: () => _respondOffer(false, current),
+      onClose: () => Navigator.maybePop(context),
+      onFindAnotherSecondShift: () => _openShiftJourney(app, second: true),
+      onReplan: () => _openShiftJourney(app, second: false),
+      onSetReminder: (enabled) =>
+          context.read<ShiftPairProvider>().api.setReminder(app.id, enabled),
+    );
   }
 
   @override
@@ -130,6 +277,25 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                     Text(accept
                         ? 'Bạn xác nhận sẽ tham gia làm việc? Hệ thống sẽ chốt lịch tự động.'
                         : 'Bạn có chắc chắn muốn từ chối lời mời này không?'),
+                  if (accept && _commitmentText(latest) != null)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(
+                        _commitmentText(latest)!,
+                        key: const Key('weekly-offer-commitment-dialog'),
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  if (!accept &&
+                      (_pairContext?.pairs.any((item) => !item.isPrimary) ??
+                          false))
+                    const Padding(
+                      padding: EdgeInsets.only(top: 10),
+                      child: Text(
+                        'Bạn sẽ không ứng tuyển lại được đúng ca này. Đơn ca 1 không bị ảnh hưởng.',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
                 ],
               ),
               actions: [
@@ -164,6 +330,9 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
       impactVersionOverride: version,
     );
     if (!mounted) return;
+    // Trả lời xong thì tình huống của cặp ca đã đổi: bỏ câu cũ rồi đọc lại.
+    setState(() => _pairContext = null);
+    _loadPair(widget.applicationId);
     String message;
     if (success) {
       message = accept ? 'Đã nhận việc thành công!' : 'Đã từ chối lời mời.';
@@ -461,6 +630,7 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                 ),
               ),
               const SizedBox(height: 14),
+              ..._journeyActions(app),
               if (app.status.toUpperCase() == 'PENDING')
                 OutlinedButton.icon(
                   onPressed:
@@ -471,6 +641,33 @@ class _ApplicationDetailScreenState extends State<ApplicationDetailScreen> {
                   ),
                   icon: const Icon(Icons.undo_rounded),
                   label: const Text('Rút đơn ứng tuyển'),
+                ),
+              _pairNotice(app, offerDetail),
+              if (offerDetail != null &&
+                  offerDetail.applicationId == app.id &&
+                  _commitmentText(offerDetail) != null)
+                Card(
+                  key: const Key('weekly-offer-commitment'),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _commitmentText(offerDetail)!,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        TextButton(
+                          key: const Key('offer-replan'),
+                          onPressed: () => _openJourney(
+                            offerDetail.jobId,
+                            recurringId: offerDetail.jobRecurringShiftId,
+                          ),
+                          child: const Text('Tính lại hành trình'),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               if (app.status.toUpperCase() == 'OFFERED') ...[
                 Card(

@@ -5,6 +5,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Models;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Common.Time;
+using CampusJob.Application.Features.CandidateEvaluations;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Reviews;
@@ -96,11 +97,17 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                     selectedCriterionIds.Add(criterionId);
                 }
+
+                // A client may still send one of these; filtering on it would hide everyone.
+                selectedCriterionIds.ExceptWith(job.JobCandidateCriteria
+                    .Except(CandidateMatchPercentage.Scored(job.JobCandidateCriteria))
+                    .Select(c => c.Id));
             }
 
             if (query.OnlyRequiredCriteriaMatched == true)
             {
-                foreach (var reqCriterion in job.JobCandidateCriteria.Where(c => c.IsRequired))
+                // A criterion left to the recruiter never matches, so requiring it would hide everyone.
+                foreach (var reqCriterion in CandidateMatchPercentage.Scored(job.JobCandidateCriteria).Where(c => c.IsRequired))
                 {
                     requiredCriterionIds.Add(reqCriterion.Id);
                 }
@@ -110,6 +117,12 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                 ? CandidateScoringSettings.Default
                 : await _scoringSettingsRepository.GetAsync(cancellationToken);
             var generalCriterionIds = CandidateScoringRules.GetGeneralCriterionIds(job);
+            var evaluators = job.JobCandidateCriteria.ToDictionary(
+                criterion => criterion.Id, criterion => PersonalCriterionClassifier.Classify(criterion).Evaluator);
+            var unscoredCriterionIds = evaluators
+                .Where(item => item.Value == CriterionEvaluator.Recruiter)
+                .Select(item => item.Key)
+                .ToArray();
 
             (IReadOnlyList<Domain.Entities.Application> applications, int totalCount) pagedResult;
             if (requiredCriterionIds.Count > 0 && selectedCriterionIds.Count > 0 && !matchAllCriteria)
@@ -137,7 +150,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         requiredCriterionIds.ToList(),
                         sort,
                         scoringSettings,
-                        generalCriterionIds);
+                        generalCriterionIds,
+                        unscoredCriterionIds);
                 }
                 else
                 {
@@ -156,7 +170,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         null,
                         sort,
                         scoringSettings,
-                        generalCriterionIds);
+                        generalCriterionIds,
+                        unscoredCriterionIds);
                 }
             }
             else
@@ -185,7 +200,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     null,
                     sort,
                     scoringSettings,
-                    generalCriterionIds);
+                    generalCriterionIds,
+                    unscoredCriterionIds);
             }
             var (applications, totalCount) = pagedResult;
 
@@ -281,7 +297,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
 
                 reputationMap.TryGetValue(a.JobSeekerId, out var rep);
 
-                var aiStatus = totalJobCriteriaCount == 0 ? "NOT_REQUIRED" : a.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
+                var aiStatus = AiScreeningStatusNames.For(a, totalJobCriteriaCount > 0);
                 var resultsByCriterionId = a.ApplicationCriteriaResults
                     .GroupBy(cr => cr.CriterionId)
                     .ToDictionary(g => g.Key, g => g.OrderByDescending(x => x.EvaluatedAtUtc).First());
@@ -294,7 +310,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                     .Select(c =>
                     {
                         var badgeStatus = resultsByCriterionId.TryGetValue(c.Id, out var res)
-                            ? CandidateScoringRules.GetCriterionMatchStatus(
+                            // An answer the AI gave before a criterion was left to the recruiter is not shown.
+                            ? unscoredCriterionIds.Contains(c.Id) ? "UNKNOWN" : CandidateScoringRules.GetCriterionMatchStatus(
                                 res, generalCriterionIds.Contains(c.Id), scoringSettings.GeneralCriterionPassThreshold) switch
                             {
                                 CriteriaMatchStatus.Match => "MATCH",
@@ -308,7 +325,8 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                             CriterionId = c.Id,
                             CriterionName = c.CriterionName,
                             IsRequired = c.IsRequired,
-                            MatchStatus = badgeStatus
+                            MatchStatus = badgeStatus,
+                            EvaluatedBy = evaluators[c.Id].ToString().ToUpperInvariant()
                         };
                     })
                     .ToList();
@@ -370,7 +388,7 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCandidates
                         a.AiScreeningTask?.Status, matchPercentage, job.JobCandidateCriteria, resultsByCriterionId,
                         scoringSettings, generalCriterionIds),
                     MatchedCriteriaCount = criteriaBadges.Count(badge => badge.MatchStatus == "MATCH"),
-                    TotalCriteriaCount = totalJobCriteriaCount,
+                    TotalCriteriaCount = totalJobCriteriaCount - unscoredCriterionIds.Length,
                     CriteriaResults = criteriaBadges,
                     HasReview = a.Review != null,
                     IsRemote = (a.Job ?? job).IsRemote,

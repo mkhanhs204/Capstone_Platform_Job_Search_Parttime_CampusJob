@@ -38,6 +38,49 @@ import { Card, Empty, Modal, SeekerShell, areaCls, initials } from "../../compon
 import { Button } from "../../components/ui"
 import { actions, useStore } from "../../store"
 import { navigate } from "../../routing"
+import PairOfferNotice from "../../components/seeker/PairOfferNotice"
+import WeeklyOfferCommitment from "../../components/seeker/WeeklyOfferCommitment"
+import { usePairContext } from "../../components/seeker/usePairContext"
+import { buildJourneyLink, upcomingWorkDate } from "../../utils/journeyLink"
+
+/** Đơn còn hiệu lực của ca sắp tới thì xem được đường và tìm thêm ca 2 cùng ngày. */
+function journeyTarget(item: ApplicationWork & {
+  jobId: number
+  jobTimeSlotId?: number | null
+  status: string
+  startTime?: string | null
+  endTime?: string | null
+}) {
+  const workType = normalizeJobType(item.jobType)
+  if (!["PENDING", "OFFERED", "CONFIRMED"].includes(item.status) || item.isRemote || workType === 3) return null
+  const start = (item.startTime ?? "").slice(0, 5)
+  const workDate = upcomingWorkDate({
+    startTime: start,
+    workDate: item.workDate,
+    recurring: workType === 2
+      ? { startDate: item.recurringStartDate, endDate: item.recurringEndDate, daysOfWeek: item.recurringDaysOfWeek }
+      : null,
+  })
+  if (!workDate) return null
+  const shiftRef = workType === 2 ? `recurring:${item.jobRecurringShiftId}` : `slot:${item.jobTimeSlotId}`
+  return {
+    href: (second: boolean) => buildJourneyLink(item.jobId, shiftRef, {
+      date: workDate, start, end: (item.endTime ?? "").slice(0, 5), second,
+    }),
+  }
+}
+
+/** Lời mời mang đủ ca và ngày nên không phụ thuộc danh sách đơn đang tải. */
+function openOfferJourney(offer: Parameters<typeof journeyTarget>[0], second: boolean) {
+  const link = journeyTarget(offer)?.href(second)
+  // Ca đã qua thì không còn ngày để vẽ thẳng, chỉ mở đúng ca đó.
+  navigate(link ?? buildJourneyLink(
+    offer.jobId,
+    offer.jobRecurringShiftId
+      ? `recurring:${offer.jobRecurringShiftId}`
+      : offer.jobTimeSlotId ? `slot:${offer.jobTimeSlotId}` : null,
+  ))
+}
 
 const PAGE_SIZE = 10
 const SAVED_PAGE_SIZE = 6
@@ -129,6 +172,8 @@ export default function Applications({
   const [offerImpactReloadedNotice, setOfferImpactReloadedNotice] = useState("")
   const [acknowledgedImpactVersion, setAcknowledgedImpactVersion] = useState<string | null>(null)
   const [confirmingDecline, setConfirmingDecline] = useState(false)
+  const pairContext = usePairContext(selectedOfferId)
+  const offerPromptRef = useRef<HTMLDivElement>(null)
 
   // Search & Filter state for Saved Jobs (SRS Mục 5.7)
   const [searchQuery, setSearchQuery] = useState("")
@@ -457,6 +502,11 @@ export default function Applications({
     setCvAccessError("")
     setOpeningCvAction(null)
   }
+
+  // Nút trong khối cặp ca nằm ở đầu hộp thoại, còn lời hỏi lại và lỗi nằm gần cuối.
+  useEffect(() => {
+    if (confirmingDecline || offerActionError) offerPromptRef.current?.nextElementSibling?.scrollIntoView({ block: "nearest" })
+  }, [confirmingDecline, offerActionError])
 
   const openOfferModal = (applicationId: number) => {
     if (selectedAppId !== null) {
@@ -929,6 +979,7 @@ export default function Applications({
                   const fallbackJob = jobsById.get(item.jobId)
                   const logoUrl = item.companyLogoUrl || fallbackJob?.companyAvatarUrl || null
                   const addressText = item.address || fallbackJob?.address || null
+                  const journey = journeyTarget(item)
 
                   return (
                     <li key={item.id}>
@@ -1024,6 +1075,16 @@ export default function Applications({
                               >
                                 Xem lời mời
                               </button>
+                            )}
+                            {journey && (
+                              <>
+                                <a href={journey.href(false)} data-testid={`application-route-${item.id}`} className="text-xs font-semibold text-brand hover:underline">
+                                  Xem đường đi
+                                </a>
+                                <a href={journey.href(true)} data-testid={`application-second-${item.id}`} className="text-xs font-semibold text-brand hover:underline">
+                                  Tìm ca 2 cùng ngày
+                                </a>
+                              </>
                             )}
                             <button
                               type="button"
@@ -1956,6 +2017,24 @@ export default function Applications({
                 </span>
               </div>
 
+              {pairContext && pairContext.applicationId === offerDetail.applicationId && (
+                <PairOfferNotice
+                  context={pairContext}
+                  status={offerDetail.status}
+                  canConfirm={liveOfferWindow.canConfirm}
+                  canDecline={liveOfferWindow.canDecline}
+                  busy={offerActionType !== null || loadingOfferDetail}
+                  onConfirm={() => void handleConfirmOffer()}
+                  onDecline={() => {
+                    setOfferActionError("")
+                    setConfirmingDecline(true)
+                  }}
+                  onClose={closeOfferModal}
+                  onFindAnotherSecondShift={() => openOfferJourney(offerDetail, true)}
+                  onReplan={() => openOfferJourney(offerDetail, false)}
+                />
+              )}
+
               {/* Deadline & Terms Banner */}
               {!offerDetail.hasValidOfferTerms ? (
                 <div
@@ -2159,6 +2238,19 @@ export default function Applications({
                 )}
               </div>}
 
+              {offerDetail.status === "OFFERED" && offerDetail.jobRecurringShiftId && offerDetail.recurringDaysOfWeek &&
+                offerDetail.recurringEndDate && (
+                <WeeklyOfferCommitment
+                  daysOfWeek={offerDetail.recurringDaysOfWeek}
+                  endDate={offerDetail.recurringEndDate}
+                  startTime={offerDetail.startTime}
+                  endTime={offerDetail.endTime}
+                  onReplan={() => navigate(buildJourneyLink(offerDetail.jobId, `recurring:${offerDetail.jobRecurringShiftId}`))}
+                />
+              )}
+
+              <div ref={offerPromptRef} className="!mt-0" />
+
               {offerActionError && (
                 <div
                   role="alert"
@@ -2179,6 +2271,11 @@ export default function Applications({
                     <strong>Đã từ chối lời mời</strong> và suất làm việc sẽ được nhường cho ứng viên
                     khác.
                   </p>
+                  {pairContext?.pairs.some((item) => !item.isPrimary) && (
+                    <p className="mt-1 text-xs font-semibold text-navy">
+                      Bạn sẽ không ứng tuyển lại được đúng ca này. Đơn ca 1 không bị ảnh hưởng.
+                    </p>
+                  )}
                   <div className="mt-3 flex justify-end gap-2">
                     <Button
                       type="button"

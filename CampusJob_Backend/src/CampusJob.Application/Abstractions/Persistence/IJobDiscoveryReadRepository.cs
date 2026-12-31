@@ -42,4 +42,11 @@ public interface IJobDiscoveryReadRepository
         IReadOnlyList<long> jobIds,
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Job>>([]);
+
+    /// <summary>
+    /// Một tin dù đã đóng, hết hạn hay bị ẩn (trừ tin bị từ chối kiểm duyệt).
+    /// Chỉ gọi sau khi đã xác nhận người gọi có đơn còn hiệu lực ở tin đó.
+    /// </summary>
+    Task<Job?> GetJobForApplicantJourneyAsync(long jobId, CancellationToken cancellationToken = default) =>
+        Task.FromResult<Job?>(null);
 }

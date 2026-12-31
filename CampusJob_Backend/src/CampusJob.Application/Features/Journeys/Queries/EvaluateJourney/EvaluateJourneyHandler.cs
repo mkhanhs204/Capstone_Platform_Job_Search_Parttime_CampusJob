@@ -249,7 +249,7 @@ public sealed class EvaluateJourneyHandler
     {
         if (job.JobType == JobType.SpecificShift)
         {
-            var specificSlotId = TryParsePrefixedId(shiftRef, "slot:");
+            var specificSlotId = JourneyRequestRules.TryParsePrefixedId(shiftRef, "slot:");
             var openSlots = (job.JobTimeSlots ?? [])
                 .Where(slot => JobAvailability.Remaining(
                     new JobApplication { Job = job, JobId = job.Id, JobTimeSlot = slot, JobTimeSlotId = slot.Id },
@@ -262,7 +262,7 @@ public sealed class EvaluateJourneyHandler
 
         if (job.JobType == JobType.RecurringParttime)
         {
-            var specificGroupId = TryParsePrefixedId(shiftRef, "recurring:");
+            var specificGroupId = JourneyRequestRules.TryParsePrefixedId(shiftRef, "recurring:");
             var openGroups = (job.RecurringShifts ?? [])
                 .Where(group => (!specificGroupId.HasValue || group.Id == specificGroupId.Value) &&
                     JobAvailability.Remaining(
@@ -305,7 +305,7 @@ public sealed class EvaluateJourneyHandler
         double rLng,
         DateTime nowUtc)
     {
-        var specificSlotId = TryParsePrefixedId(shiftRef, "slot:");
+        var specificSlotId = JourneyRequestRules.TryParsePrefixedId(shiftRef, "slot:");
         var allOpenSlots = (job.JobTimeSlots ?? [])
             .Select(slot => (
                 Slot: slot,
@@ -426,7 +426,7 @@ public sealed class EvaluateJourneyHandler
         double rLng,
         DateTime nowUtc)
     {
-        var specificGroupId = TryParsePrefixedId(shiftRef, "recurring:");
+        var specificGroupId = JourneyRequestRules.TryParsePrefixedId(shiftRef, "recurring:");
         var openGroups = (job.RecurringShifts ?? [])
             .Select(group => (
                 Group: group,
@@ -652,14 +652,6 @@ public sealed class EvaluateJourneyHandler
         return map;
     }
 
-    private static long? TryParsePrefixedId(string? shiftRef, string prefix)
-    {
-        if (string.IsNullOrWhiteSpace(shiftRef)) return null;
-        var trimmed = shiftRef.Trim();
-        if (!trimmed.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return null;
-        return long.TryParse(trimmed[prefix.Length..], out var id) && id > 0 ? id : null;
-    }
-
     private static void ValidateRequest(
         EvaluateJourneyRequest? request,
         out RouteTravelMode travelMode,
@@ -687,15 +679,7 @@ public sealed class EvaluateJourneyHandler
             errors["Targets"] = ["Mọi mục tiêu phải có JobId hợp lệ (> 0)."];
         }
 
-        if (request.Origin is null ||
-            !double.IsFinite(request.Origin.Latitude) ||
-            !double.IsFinite(request.Origin.Longitude) ||
-            request.Origin.Latitude is < -90 or > 90 ||
-            request.Origin.Longitude is < -180 or > 180 ||
-            (Math.Abs(request.Origin.Latitude) < 0.0001 && Math.Abs(request.Origin.Longitude) < 0.0001))
-        {
-            errors["Origin"] = ["Tọa độ điểm xuất phát không hợp lệ."];
-        }
+        JourneyRequestRules.ValidateOrigin(request.Origin, errors);
 
         if (request.WorkDate == default)
         {
@@ -707,30 +691,8 @@ public sealed class EvaluateJourneyHandler
             errors["DepartTime"] = ["Giờ xuất phát phải nằm trong khoảng 00:00 đến 23:59."];
         }
 
-        if (request.BufferMinutes is < 0 or > 180)
-        {
-            errors["BufferMinutes"] = ["Phút dự phòng phải từ 0 đến 180 phút."];
-        }
-
-        var modeRaw = (request.TravelMode ?? "moto").Trim().ToLowerInvariant();
-        switch (modeRaw)
-        {
-            case "moto":
-            case "motorbike":
-            case "motorcycle":
-                travelMode = RouteTravelMode.Moto;
-                normalizedModeStr = "moto";
-                break;
-            case "walk":
-            case "walking":
-            case "foot":
-                travelMode = RouteTravelMode.Walk;
-                normalizedModeStr = "walk";
-                break;
-            default:
-                errors["TravelMode"] = ["Phương tiện chỉ hỗ trợ 'moto' (xe máy) hoặc 'walk' (đi bộ)."];
-                break;
-        }
+        JourneyRequestRules.ValidateBufferMinutes(request.BufferMinutes, errors);
+        JourneyRequestRules.ParseTravelMode(request.TravelMode, errors, out travelMode, out normalizedModeStr);
 
         if (errors.Count > 0)
         {
