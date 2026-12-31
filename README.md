@@ -113,9 +113,9 @@ CampusJob là đồ án tốt nghiệp SEP490 của nhóm G50, Đại học FPT,
 |---|---|
 | Bùi Duy Khánh (trưởng nhóm) | Đăng nhập, xác minh nhà tuyển dụng, lịch rảnh, gợi ý việc |
 | Trương Trần Cường | Gói đăng tin, thanh toán, quản lý tài khoản, chính sách kiểm duyệt |
-| Nguyễn Minh Hiếu | Cộng đồng, kiểm duyệt, AI đánh giá hồ sơ, sao lưu, thống kê |
+| Nguyễn Minh Hiếu | Cộng đồng, kiểm duyệt, sao lưu, thống kê |
 | Nguyễn Huy Hoàng | Tin tuyển dụng, đánh giá sau công việc |
-| Hồ Minh Khánh | Hồ sơ và CV, ứng tuyển, lời mời, thông báo, bản đồ; phát triển tiếp sau đồ án |
+| Hồ Minh Khánh | Hồ sơ và CV, ứng tuyển, lời mời, thông báo, bản đồ, AI đánh giá hồ sơ; phát triển tiếp sau đồ án |
 
 ## Kiểm thử
 
