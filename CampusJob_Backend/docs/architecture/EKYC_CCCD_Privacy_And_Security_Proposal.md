@@ -3,6 +3,8 @@
 > **Tài liệu kiến trúc & tuân thủ pháp lý**
 > **Phạm vi áp dụng:** `CampusJob_eKYC` (Python FastAPI), `CampusJob_Backend` (.NET Clean Architecture), `CampusJob_FrontEnd_Web` (React + Vite)
 > **Căn cứ pháp lý:** Nghị định 13/2023/NĐ-CP về Bảo vệ dữ liệu cá nhân, Luật Căn cước 2023 (Luật số 26/2023/QH15), Luật An toàn thông tin mạng.
+>
+> **Cập nhật 30/12/2026:** Nghị định 13/2023/NĐ-CP đã được thay thế từ 01/01/2026 bởi Luật Bảo vệ dữ liệu cá nhân số 91/2025/QH15 và Nghị định 356/2025/NĐ-CP. Các điều khoản của Nghị định 13 trích trong tài liệu này **chưa được rà lại** theo văn bản mới, không dùng làm căn cứ trước khi rà.
 
 ---
 

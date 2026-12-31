@@ -20,8 +20,8 @@ public partial class ApplicationMySqlConcurrencyTests
         long firstId, secondId;
         await using (var seed = database.Context())
         {
-            firstId = (await Apply(seed, a).HandleAsync(new(a.FirstShift))).Value;
-            secondId = (await Apply(seed, b).HandleAsync(new(a.FirstShift))).Value;
+            firstId = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AiScreeningConsent: true))).Value;
+            secondId = (await Apply(seed, b).HandleAsync(new(a.FirstShift, AiScreeningConsent: true))).Value;
         }
         await using var firstContext = database.Context();
         await using var secondContext = database.Context();
@@ -57,7 +57,7 @@ public partial class ApplicationMySqlConcurrencyTests
             reservation.MoveToTestStatus(ApplicationStatus.Confirmed);
             seed.Applications.Add(reservation);
             await seed.SaveChangesAsync();
-            id = (await Apply(seed, a).HandleAsync(new(a.FirstShift))).Value;
+            id = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AiScreeningConsent: true))).Value;
         }
         await using var sending = database.Context();
         await using var editing = database.Context();
@@ -82,7 +82,7 @@ public partial class ApplicationMySqlConcurrencyTests
     {
         var a = await database.SeedAsync();
         long id;
-        await using (var seed = database.Context()) id = (await Apply(seed, a).HandleAsync(new(a.FirstShift))).Value;
+        await using (var seed = database.Context()) id = (await Apply(seed, a).HandleAsync(new(a.FirstShift, AiScreeningConsent: true))).Value;
         await using (var send = database.Context())
         {
             var gate = new GateUnitOfWork(new EfUnitOfWork(send)) { FailAfterFlush = true };

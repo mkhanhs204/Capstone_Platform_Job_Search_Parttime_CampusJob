@@ -1,5 +1,5 @@
 -- ============================================================================
--- CAMPUSJOB SYSTEM (CJS) — COMPLETE GRADUATION DEFENSE SEED DATA (56 TABLES)
+-- CAMPUSJOB SYSTEM (CJS) — COMPLETE GRADUATION DEFENSE SEED DATA (57 TABLES)
 -- Generated & synchronized against live MySQL 8.0 schema (post-20261124 migrations: Map/Admin Catalog, Report Evidence, 5-Strike Moderation, Package without duration_days)
 -- Mode: FULL CLEAN RESET (wipes old data cleanly & re-seeds 100% consistent dataset)
 -- Common Password for ALL 106 accounts: Password@123
@@ -14,10 +14,14 @@ SET @OLD_FOREIGN_KEY_CHECKS = @@FOREIGN_KEY_CHECKS, FOREIGN_KEY_CHECKS = 0;
 SET @OLD_UNIQUE_CHECKS = @@UNIQUE_CHECKS, UNIQUE_CHECKS = 0;
 
 -- ============================================================================
--- 0. AUTO CLEAN RESET (Xóa sạch toàn bộ record cũ của 55 bảng ứng dụng (và upsert candidate_scoring_settings — tổng 56 bảng), giữ nguyên __EFMigrationsHistory)
+-- 0. AUTO CLEAN RESET (Xóa sạch toàn bộ record cũ của 56 bảng ứng dụng (và upsert candidate_scoring_settings — tổng 57 bảng), giữ nguyên __EFMigrationsHistory)
 --    Dùng DELETE FROM theo đúng thứ tự bảng con -> bảng cha + reset AUTO_INCREMENT = 1
 --    để chạy lại nhiều lần trên MySQL CLI / Workbench / DBeaver không bao giờ lỗi FK (1701) hay trùng khóa chính (1062).
 -- ============================================================================
+-- Dừng tại đây nếu chưa chạy migration 20261230111243_AddAiScreeningConsent (lúc này chưa xóa gì).
+SELECT `ai_consent_at` FROM `applications` LIMIT 0;
+-- Cặp ca 1 - ca 2: xóa đầu tiên. Nếu báo thiếu bảng thì chạy migration 20261227030435_AddShiftPairs trước (lúc này chưa xóa gì).
+DELETE FROM `shift_pairs`;
 DELETE FROM `work_experience_evidence_cleanup`;
 DELETE FROM `jobseeker_portfolio_idempotency`;
 DELETE FROM `high_match_alert_deliveries`;
@@ -76,7 +80,8 @@ DELETE FROM `roles`;
 
 COMMIT;
 
--- Reset bộ đếm AUTO_INCREMENT về 1 cho toàn bộ 40 bảng có khóa chính tự tăng
+-- Reset bộ đếm AUTO_INCREMENT về 1 cho toàn bộ 41 bảng có khóa chính tự tăng
+ALTER TABLE `shift_pairs` AUTO_INCREMENT = 1;
 ALTER TABLE `work_experience_evidence_cleanup` AUTO_INCREMENT = 1;
 ALTER TABLE `jobseeker_portfolio_idempotency` AUTO_INCREMENT = 1;
 ALTER TABLE `high_match_alert_deliveries` AUTO_INCREMENT = 1;
@@ -11458,6 +11463,10 @@ INSERT INTO `ai_screening_tasks` (`id`, `application_id`, `status`, `retry_count
   (111, 111, 'COMPLETED', 0, NULL, 'ai-worker-seed', NULL, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 5 DAY), UTC_TIMESTAMP()),
   (112, 112, 'COMPLETED', 0, NULL, 'ai-worker-seed', NULL, NULL, DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), DATE_SUB(UTC_TIMESTAMP(), INTERVAL 6 DAY), UTC_TIMESTAMP());
 
+-- Dữ liệu mẫu là giả: coi các đơn đã có việc chấm là đã đồng ý dùng AI.
+UPDATE `applications` SET `ai_consent_at` = `applied_at`, `ai_consent_version` = '2026-12', `updated_at` = `updated_at`
+WHERE `id` IN (SELECT `application_id` FROM `ai_screening_tasks`);
+
 INSERT INTO `application_criteria_results` (`id`, `application_id`, `criterion_id`, `match_status`, `match_percentage`, `ai_reason`, `evaluated_at`) VALUES
   (1, 1, 1, 'MATCH', 88.00, 'Hồ sơ và thư giới thiệu nêu rõ 1 năm kinh nghiệm pha chế cà phê máy tại Hòa Lạc, đáp ứng tốt tiêu chí ''Kinh nghiệm F&B / Pha chế''.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY)),
   (2, 1, 2, 'MATCH', 78.00, 'Ứng viên có kỹ năng giao tiếp tiếng Anh cơ bản và từng phục vụ khách sinh viên quốc tế, đạt tiêu chí ''Giao tiếp Tiếng Anh cơ bản''.', DATE_SUB(UTC_TIMESTAMP(), INTERVAL 2 DAY)),
@@ -12996,6 +13005,7 @@ UNION ALL SELECT 'jobs', COUNT(*) FROM jobs
 UNION ALL SELECT 'job_time_slots', COUNT(*) FROM job_time_slots
 UNION ALL SELECT 'job_recurring_shifts', COUNT(*) FROM job_recurring_shifts
 UNION ALL SELECT 'applications', COUNT(*) FROM applications
+UNION ALL SELECT 'shift_pairs', COUNT(*) FROM shift_pairs
 UNION ALL SELECT 'review', COUNT(*) FROM review
 UNION ALL SELECT 'posts', COUNT(*) FROM posts
 UNION ALL SELECT 'report', COUNT(*) FROM report

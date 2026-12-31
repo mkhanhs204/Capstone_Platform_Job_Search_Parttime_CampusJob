@@ -15,6 +15,7 @@ import 'providers/notification_provider.dart';
 import 'providers/profile_provider.dart';
 import 'providers/recruiter_provider.dart';
 import 'providers/schedule_provider.dart';
+import 'providers/shift_pair_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/main_nav_screen.dart';
 import 'widgets/campusjob_logo.dart';
@@ -54,6 +55,7 @@ class CampusJobApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ProfileProvider()),
         ChangeNotifierProvider(create: (_) => RecruiterProvider()),
         ChangeNotifierProvider(create: (_) => NotificationProvider()),
+        ChangeNotifierProvider(create: (_) => ShiftPairProvider()),
       ],
       child: MaterialApp(
         navigatorKey: rootNavigatorKey,
@@ -126,6 +128,7 @@ class _AuthWrapperState extends State<AuthWrapper> {
     context.read<RecruiterProvider>().clearState();
     context.read<CommunityProvider>().clearState();
     context.read<NotificationProvider>().clearState();
+    context.read<ShiftPairProvider>().clearState();
     context.read<AuthProvider>().handleSessionExpired();
     Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
   }

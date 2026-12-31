@@ -81,6 +81,7 @@ services:
       Cloudinary__ApiKey: ${CLOUDINARY_API_KEY:-}
       Cloudinary__ApiSecret: ${CLOUDINARY_API_SECRET:-}
       TrackAsia__ApiKey: ${TRACKASIA_API_KEY:-}
+      TomTom__ApiKey: ${TOMTOM_API_KEY:-}
       Gemini__ApiKey: ${GEMINI_API_KEY:-not-configured}
       Gemini__Model: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       PayOS__ClientId: ${PAYOS_CLIENT_ID:-not-configured}

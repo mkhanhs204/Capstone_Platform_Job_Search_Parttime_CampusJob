@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { navigate } from "../routing"
+import { buildJourneyLink } from "../utils/journeyLink"
 import { createPortal } from "react-dom"
 import { formatShiftSalaryVi } from "../api/applications"
 import { extractNameInitials } from "../utils/nameInitials"
@@ -140,8 +141,11 @@ export function HomeStyleJobCard({
   onHoverStart,
   onHoverEnd,
   isPreviewActive,
+  onShowRoute,
 }: {
   job: HomeStyleJobItem
+  /** Trang đang có sẵn bản đồ thì mở ngay tại chỗ; nơi khác chuyển sang trang bản đồ. */
+  onShowRoute?: (jobId: number) => void
   onHoverStart?: (job: HomeStyleJobItem, rect: DOMRect) => void
   onHoverEnd?: () => void
   isPreviewActive?: boolean
@@ -165,6 +169,15 @@ export function HomeStyleJobCard({
       return
     }
     actions.toggleSave(job.id, isSaved)
+  }
+
+  // Dành cho ứng viên và khách; việc từ xa và việc dự án không có chuyện đi lại theo giờ ca.
+  const canShowRoute = (!user?.role || user.role === "seeker") && !job.isRemote && normalizeJobType(job.jobType) !== 3
+  const showRoute = (e: React.MouseEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (onShowRoute) onShowRoute(job.id)
+    else navigate(buildJourneyLink(job.id))
   }
 
   return (
@@ -303,6 +316,16 @@ export function HomeStyleJobCard({
                   : (shift ?? `${job.availableShiftsCount || 1} ca đang tuyển`)}
               </span>
             </p>
+            {canShowRoute && (
+              <button
+                type="button"
+                data-testid={`job-card-route-${job.id}`}
+                onClick={showRoute}
+                className="ml-auto shrink-0 cursor-pointer rounded-full border border-brand/25 px-2.5 py-1 text-[11.5px] font-bold text-brand transition-colors hover:bg-sky/60"
+              >
+                Xem đường đi
+              </button>
+            )}
             <button
               type="button"
               onClick={toggleSave}

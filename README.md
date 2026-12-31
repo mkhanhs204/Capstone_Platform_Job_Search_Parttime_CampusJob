@@ -1,93 +1,145 @@
 # CampusJob
 
+[![CI](https://github.com/mkhanhs204/Capstone_Platform_Job_Search_Parttime_CampusJob/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/mkhanhs204/Capstone_Platform_Job_Search_Parttime_CampusJob/actions/workflows/ci.yml)
 
+**Tìm việc bán thời gian vừa với lịch học và quãng đường của sinh viên.**
 
-## Getting started
+Web và ứng dụng Android · Bản chạy thật: https://campusjob.asia
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+![Bản đồ cho biết sinh viên tới kịp những ca làm nào sau giờ học](docs/images/journey-results.jpg)
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+Trang tìm việc thường cho biết ở đâu đang tuyển. Sinh viên còn cần biết: ca này có trùng lịch học không, tan học rồi có tới kịp không, và nơi tuyển có đáng tin không. CampusJob trả lời cả ba câu đó ngay lúc tìm việc.
 
-## Add your files
+[Có gì mới](#có-gì-mới) · [Cách hệ thống hoạt động](#cách-hệ-thống-hoạt-động) · [Kiến trúc](#kiến-trúc) · [Quy trình thực hiện](#quy-trình-thực-hiện) · [Kiểm thử](#kiểm-thử) · [Chạy trên máy](#chạy-trên-máy)
 
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
+## Có gì mới
 
+Nhóm đã khảo sát TopCV, Jobgether, JobsGO và Viecoday. Các nền tảng này mạnh về số lượng việc hoặc tìm theo khu vực, nhưng chưa tập trung ghép lịch rảnh, quãng đường, lương và ngành nghề cho sinh viên. CampusJob xây quanh khoảng trống đó.
+
+### 1. Biết trước có tới kịp ca làm hay không
+
+Sinh viên nhập trường và giờ tan học. Bản đồ đánh dấu ngay những ca có thể tới kịp. Chọn một ca để xem đường đi, giờ muộn nhất phải rời đi và dự báo kẹt xe vào đúng giờ đó.
+
+Hệ thống chỉ ghi **"Kịp giờ"** khi đã có dự báo giao thông. Khi mới là ước tính, nó ghi **"Có thể kịp"** và nói rõ chưa tính kẹt xe.
+
+### 2. Ghép hai ca trong một ngày
+
+Sau ca thứ nhất, CampusJob tìm thêm một ca hợp với ngành và mức lương mong muốn, trừ sẵn thời gian di chuyển và nghỉ giữa hai ca. Mỗi gợi ý cho biết kiếm thêm bao nhiêu và đi thêm mấy phút.
+
+![Gợi ý ca thứ hai kèm lý do phù hợp, tiền và thời gian đi thêm](docs/images/second-shift.jpg)
+
+### 3. Gợi ý việc có giải thích
+
+Mỗi việc được chấm theo bốn yếu tố: lịch rảnh, khoảng cách, lương và ngành nghề. Sinh viên tự chỉnh yếu tố nào quan trọng hơn, và luôn thấy lý do như "Gần bạn" hay "Đạt mức lương kỳ vọng". Yếu tố không áp dụng, chẳng hạn khoảng cách với việc làm online, được bỏ khỏi phép tính.
+
+### 4. Che thông tin cá nhân trước khi AI đánh giá hồ sơ
+
+Nhà tuyển dụng đặt tiêu chí riêng cho từng tin. AI chấm hồ sơ theo từng tiêu chí và nêu lý do, còn quyết định vẫn là của con người.
+
+Trước khi gửi cho AI, máy chủ che họ tên, liên hệ, ngày sinh, giới tính và địa chỉ, rồi quét lại một lượt. Nếu phát hiện còn sót thì dừng và chuyển sang xem thủ công. Ứng viên phải tự đồng ý; không đồng ý vẫn nộp đơn bình thường.
+
+| Nhà tuyển dụng thấy lý do của từng điểm | Ứng viên chọn có dùng AI hay không |
+|---|---|
+| ![Kết quả AI theo từng tiêu chí](docs/images/ai-screening.jpg) | ![Ô đồng ý dùng AI khi nộp đơn](docs/images/ai-consent.jpg) |
+
+### 5. Lời mời giữ chỗ thật
+
+Khi nhà tuyển dụng gửi lời mời, hệ thống giữ một chỗ trong ca, tối đa 12 giờ. Hết hạn thì chỗ được trả lại. Nếu nhận lời làm trùng với đơn khác, ứng viên được xem trước đơn nào bị ảnh hưởng rồi mới quyết định.
+
+### 6. Hai lớp kiểm duyệt
+
+AI đọc tin tuyển dụng và bài cộng đồng theo bộ luật do quản trị viên đặt. Trường hợp nghi ngờ, hoặc khi AI gặp sự cố, được chuyển cho quản lý xem. Nhà tuyển dụng có ba mức xác minh: cá nhân, hộ kinh doanh và doanh nghiệp.
+
+*Ảnh trong trang này chụp từ dữ liệu demo, không phải người dùng thật.*
+
+## Cách hệ thống hoạt động
+
+1. **Đăng tin.** Nhà tuyển dụng tạo tin, AI và quản lý kiểm duyệt.
+2. **Tìm việc.** Sinh viên xem việc hợp với lịch rảnh và đường đi, trên danh sách hoặc bản đồ.
+3. **Ứng tuyển.** Sinh viên nộp đơn cho đúng ca muốn làm. Nếu sinh viên đồng ý, AI hỗ trợ đánh giá hồ sơ.
+4. **Nhận việc.** Nhà tuyển dụng gửi lời mời và hệ thống giữ chỗ. Sinh viên xác nhận hoặc từ chối.
+5. **Kết thúc.** Hoàn thành ca, nhà tuyển dụng đánh giá sinh viên.
+
+Hệ thống hỗ trợ ba loại việc: **theo ca cụ thể**, **định kỳ hằng tuần** và **theo dự án**. Người dùng gồm khách, sinh viên, nhà tuyển dụng, quản lý và quản trị hệ thống. Ngoài luồng chính còn có gói đăng tin thanh toán qua PayOS, diễn đàn cộng đồng, báo cáo vi phạm, thống kê, nhật ký, sao lưu và khôi phục dữ liệu.
+
+## Kiến trúc
+
+```mermaid
+flowchart LR
+    W["Web<br/>React 19, TypeScript"] --> C["Caddy<br/>HTTPS"]
+    M["Android<br/>Flutter"] --> C
+    C --> A["API<br/>ASP.NET Core 8"]
+    A --> D[("MySQL 8")]
+    A --> R[("Redis 7")]
+    A --- B["Tiến trình nền<br/>AI, thông báo, hết hạn, sao lưu"]
+    B --> D
+    A --> E["Dịch vụ ngoài<br/>TrackAsia, TomTom, PayOS, Cloudinary"]
+    B --> G["Gemini, Firebase, Email"]
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/fa26_sep490_g50/campusjob.git
-git branch -M main
-git push -uf origin main
+
+Backend theo [Clean Architecture](CampusJob_Backend/CleanArchitecture.md), chia thư mục theo tính năng. Web và mobile dùng chung một API, nhận thông báo tức thời qua SignalR. Hệ thống chạy bằng Docker trên AWS.
+
+**Những bài toán khó và cách giải**
+
+| Bài toán | Cách giải |
+|---|---|
+| Nhiều người cùng nhận chỗ cuối của một ca | Khóa dòng dữ liệu của ca trong giao dịch MySQL và kiểm tra lại số chỗ trước khi xác nhận |
+| Đơn đã lưu nhưng thông báo mất vì dịch vụ gửi bị lỗi | Ghi thông báo vào bảng chờ trong cùng giao dịch với đơn; tiến trình nền gửi sau và tự thử lại |
+| PayOS báo cùng một thanh toán nhiều lần | Kiểm tra chữ ký và mã sự kiện, nên quota chỉ được cộng một lần |
+| AI chậm hoặc ngừng hoạt động | Chạy ở tiến trình nền để người dùng không phải chờ; khi lỗi thì chuyển cho người xử lý |
+| Nhiều người tải CV đầu tiên cùng lúc làm MySQL khóa lẫn nhau | Đổi mức cô lập của giao dịch, vẫn khóa theo từng người dùng, và có kiểm thử tái hiện lỗi |
+
+## Quy trình thực hiện
+
+CampusJob là đồ án tốt nghiệp SEP490 của nhóm G50, Đại học FPT, làm trong 15 tuần từ 11/09 đến 18/12/2026. Sau đồ án, dự án được phát triển tiếp trên repo này: dự báo kẹt xe, ghép hai ca, che thông tin cá nhân trước khi dùng AI, và triển khai tự động.
+
+| Tuần | Giai đoạn | Kết quả |
+|---|---|---|
+| 1 | Khảo sát nhu cầu, chốt phạm vi | Khoảng trống so với các nền tảng hiện có |
+| 2–3 | Kế hoạch và yêu cầu | 98 use case · [Kế hoạch](Project%20Document/Report2_Project%20Management%20Plan_v3.pdf) · [Đặc tả yêu cầu](Project%20Document/Report3_Software%20Requirement%20Specification_v7.pdf) |
+| 4–5 | Thiết kế, thử trước các phần rủi ro cao | Bản thử thanh toán, xử lý AI và giao dịch nhận ca · [Thiết kế](Project%20Document/Report%204%20%E2%80%93%20Software%20Design%20Specification_v3.pdf) |
+| 6–11 | Xây dựng qua ba vòng | Vòng 1: tài khoản, tìm việc. Vòng 2: lịch, ứng tuyển, lời mời. Vòng 3: AI, thanh toán, quản trị |
+| 12–15 | Kiểm thử, nghiệm thu, triển khai, bảo vệ | [Tài liệu kiểm thử](Project%20Document/Report%205%20%E2%80%93%20Software%20Test%20Documentation_v3.pdf) |
+
+- **Làm trọn từng tính năng** từ backend, web đến mobile, nên cuối mỗi vòng đều có bản chạy được.
+- **Code phải được review** trước khi vào `develop`, rồi mới lên `main`.
+- **Họp đều:** mỗi tuần một lần với giảng viên, 3–5 lần trong nhóm. Xem [biên bản họp](Project%20Document/Bi%C3%AAn%20b%E1%BA%A3n%20cu%E1%BB%99c%20h%E1%BB%8Dp) và [báo cáo tuần](Project%20Document/Project%20Weekly%20Report.xlsx).
+
+**Một góp ý được xử lý thế nào.** Hội đồng chỉ ra rằng AI đang nhận cả thông tin cá nhân của ứng viên. Kiểm tra lại code cho thấy góp ý đúng, với bốn chỗ lộ dữ liệu. Phần này được [lên kế hoạch lại](CampusJob_Backend/docs/architecture/PLAN_AI_Screening_Privacy.md), sửa và thử với các CV giả. Trên 5 CV so sánh trước và sau khi che, kết luận của AI không đổi ở cả 15 kết quả về kinh nghiệm, tiếng Anh và tin học. Mẫu này còn nhỏ; giới hạn của cách che được ghi rõ trong [báo cáo](CampusJob_Backend/docs/architecture/REPORT_AI_Screening_Privacy.md).
+
+**Nhóm thực hiện**
+
+| Thành viên | Mảng chính |
+|---|---|
+| Bùi Duy Khánh (trưởng nhóm) | Đăng nhập, xác minh nhà tuyển dụng, lịch rảnh, gợi ý việc |
+| Trương Trần Cường | Gói đăng tin, thanh toán, quản lý tài khoản, chính sách kiểm duyệt |
+| Nguyễn Minh Hiếu | Cộng đồng, kiểm duyệt, AI đánh giá hồ sơ, sao lưu, thống kê |
+| Nguyễn Huy Hoàng | Tin tuyển dụng, đánh giá sau công việc |
+| Hồ Minh Khánh | Hồ sơ và CV, ứng tuyển, lời mời, thông báo, bản đồ; phát triển tiếp sau đồ án |
+
+## Kiểm thử
+
+- **Lúc kết thúc đồ án:** đạt 193/193 ca chức năng và 88/88 ca phi chức năng. Nghiệm thu đạt 20/22 kịch bản, 2 kịch bản đạt một phần.
+- **Kiểm thử tự động ngày 31/12/2026:** 4.544 ca đạt, 7 ca chưa đạt, 18 ca bỏ qua, tính cả backend, web và mobile. Trong 7 ca chưa đạt có 5 lỗi đã biết ở phần sao lưu, đọc tệp riêng tư, hồ sơ nhà tuyển dụng và kiểm duyệt, 1 ca lúc đạt lúc không, và 1 ca dùng ngày cố định đã qua.
+- **Tự động hóa:** GitHub Actions kiểm thử mỗi pull request. Khi code vào `main`, hệ thống tự sao lưu database rồi [triển khai lên AWS](deploy/README.md).
+
+## Chạy trên máy
+
+Cần Docker, MySQL 8, .NET SDK 8 kèm `dotnet-ef`, và PowerShell 7. Chạy từ thư mục gốc:
+
+```powershell
+Copy-Item .env.example .env              # rồi điền mật khẩu MySQL và các khóa dịch vụ
+.\scripts\Sync-EnvToUserSecrets.ps1      # chép cấu hình cho lệnh tạo bảng
+dotnet ef database update --project CampusJob_Backend/src/CampusJob.Infrastructure --startup-project CampusJob_Backend/src/CampusJob.API
+docker compose up --build
 ```
 
-## Integrate with your tools
+Web ở http://localhost:8443, API ở http://localhost:5042. Dữ liệu demo nằm trong [`seed_demo_defense.sql`](CampusJob_Backend/docs/database/seed_demo_defense.sql); file này **xóa sạch dữ liệu cũ** nên chỉ dùng cho database thử. Ứng dụng Android có [hướng dẫn riêng](CampusJob_MobileApp/README.md).
 
-* [Set up project integrations](https://gitlab.com/fa26_sep490_g50/campusjob/-/settings/integrations)
-
-## Collaborate with your team
-
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## Test and Deploy
-
-Use the built-in continuous integration in GitLab.
-
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
-
-***
-
-# Editing this README
-
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
-
-## Suggestions for a good README
-
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
-
-## Name
-Choose a self-explaining name for your project.
-
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
-
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
-
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+| Thư mục | Nội dung |
+|---|---|
+| `CampusJob_Backend/` | API, nghiệp vụ, database, kiểm thử |
+| `CampusJob_FrontEnd_Web/` | Web cho mọi vai trò |
+| `CampusJob_MobileApp/` | Ứng dụng Android cho khách, sinh viên, nhà tuyển dụng |
+| `deploy/`, `.github/workflows/` | Máy chủ, kiểm thử và triển khai tự động |
+| `Project Document/` | Báo cáo, biên bản họp, tài liệu kiểm thử |

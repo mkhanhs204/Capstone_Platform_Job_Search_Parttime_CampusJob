@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/constants/api_endpoints.dart';
 import '../../core/network/api_client.dart';
 import '../../core/utils/currency_formatter.dart';
 import '../../core/utils/date_formatter.dart';
+import '../../core/utils/upcoming_work_date.dart';
 import '../../models/application_model.dart';
 import '../../models/job_model.dart';
 import '../../models/shift_model.dart';
@@ -14,10 +16,14 @@ import '../../providers/application_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/job_provider.dart';
 import '../../providers/profile_provider.dart';
+import '../../providers/shift_pair_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
+import '../../widgets/ai_screening_consent_tile.dart';
 import '../../widgets/auth_prompt_dialog.dart';
 import '../../widgets/job_card.dart';
 import '../../widgets/job_location_map.dart';
+import '../../widgets/pending_pair_banner.dart';
+import '../map/open_job_route.dart';
 import '../../widgets/report_dialog.dart';
 import '../../widgets/status_badge.dart';
 import '../profile/profile_workspace_screen.dart';
@@ -48,6 +54,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   Future<void> _loadInitialData() async {
     final jobProvider = context.read<JobProvider>();
     final auth = context.read<AuthProvider>();
+    context.read<ShiftPairProvider?>()?.forgetLinked();
     await jobProvider.fetchJobDetail(widget.jobId);
     if (!mounted) return;
     final detail = jobProvider.selectedJobDetail;
@@ -76,6 +83,42 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
   void dispose() {
     _coverLetterController.dispose();
     super.dispose();
+  }
+
+  /// Mở đường của một ca. Ca đã đủ người chỉ người đang có đơn ở ca đó mới vẽ
+  /// được, nên nút phải mang đủ ngày giờ để vẽ thẳng.
+  VoidCallback? _shiftRoute(
+    int jobId, {
+    required String shiftRef,
+    required bool isFull,
+    required ApplicationSummaryDto? existing,
+    required String startTime,
+    required String endTime,
+    String? workDate,
+    bool recurring = false,
+    String? startDate,
+    String? endDate,
+    String? daysOfWeek,
+  }) {
+    final date = upcomingWorkDate(
+      startTime: startTime,
+      workDate: workDate,
+      recurring: recurring,
+      startDate: startDate,
+      endDate: endDate,
+      daysOfWeek: daysOfWeek,
+    );
+    final holds = const {'PENDING', 'OFFERED', 'CONFIRMED'}
+        .contains(existing?.status.toUpperCase());
+    if (isFull && (!holds || date == null)) return null;
+    return () => openJobRoute(
+          context,
+          jobId,
+          shiftRef: shiftRef,
+          workDate: date,
+          startTime: startTime,
+          endTime: endTime,
+        );
   }
 
   Map<int, ApplicationSummaryDto> _appliedShiftMap(
@@ -225,9 +268,28 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final isProject = job.jobType == 3;
     final isRecurring = job.jobType == 2;
 
-    JobShiftDetailDto? modalShift = preselectedShift ?? _selectedShift;
+    // Ca 2 đang chờ ghép thì chọn sẵn đúng ca đó, trừ khi người dùng đã tự chọn ca khác.
+    final pair = context
+        .read<ShiftPairProvider?>()
+        ?.pendingFor(auth.currentUser?.id);
+    final wantedRef = pair?.secondJobId == job.id ? pair?.secondShiftRef : null;
+    final wantedShift = job.shifts
+        .where((s) =>
+            'slot:${s.id}' == wantedRef &&
+            !appliedMap.containsKey(s.id) &&
+            s.remainingVacancies > 0)
+        .firstOrNull;
+    final wantedRecurring = job.recurringShifts
+        .where((r) =>
+            'recurring:${r.id}' == wantedRef &&
+            !appliedMap.containsKey(r.id) &&
+            r.availableVacancies > 0)
+        .firstOrNull;
+
+    JobShiftDetailDto? modalShift =
+        preselectedShift ?? _selectedShift ?? wantedShift;
     JobRecurringShiftDto? modalRecurring =
-        preselectedRecurring ?? _selectedRecurring;
+        preselectedRecurring ?? _selectedRecurring ?? wantedRecurring;
 
     if (!isProject && !isRecurring) {
       final available = job.shifts
@@ -281,6 +343,7 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
     final profileProvider = context.read<ProfileProvider>();
     var currentCv = profileProvider.profile?.currentCv;
     bool attachCurrentCv = currentCv != null;
+    bool aiConsent = false;
     bool submitting = false;
 
     showModalBottomSheet<void>(
@@ -353,7 +416,16 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       color: AppColors.textSecondary,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 10),
+                  PendingPairBanner(
+                    jobId: job.id,
+                    selectedShiftRef: isProject
+                        ? null
+                        : isRecurring
+                            ? 'recurring:${modalRecurring?.id}'
+                            : 'slot:${modalShift?.id}',
+                  ),
+                  const SizedBox(height: 6),
 
                   // Bước 1: Chọn ca làm / thông tin dự án
                   Text(
@@ -524,28 +596,11 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
                   // Bước 2: AI & CV PDF
                   const Text(
-                    '2. Hồ sơ xét duyệt AI & Đính kèm CV (không bắt buộc)',
+                    '2. Đính kèm CV (không bắt buộc)',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       color: AppColors.navy,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.all(11),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEFF6FF),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFBFDBFE)),
-                    ),
-                    child: const Text(
-                      '✨ AI xét duyệt toàn bộ hồ sơ: Tự động tổng hợp Kỹ năng, Kinh nghiệm, Lịch rảnh & Portfolio của bạn cùng file CV đính kèm (nếu có).',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.navy,
-                        height: 1.4,
-                      ),
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -618,18 +673,31 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                       ),
                     ),
 
+                  if (job.candidateCriteria.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    AiScreeningConsentTile(
+                      value: aiConsent,
+                      onChanged: (v) => setSheetState(() => aiConsent = v),
+                      onOpenPrivacy: () => context
+                          .read<AuthProvider>()
+                          .launchExternalUrl(
+                              '${ApiEndpoints.resolveWebOrigin(ApiClient().dio.options.baseUrl)}/info/privacy'),
+                    ),
+                  ],
                   const SizedBox(height: 14),
 
                   // Bước 3: Lời nhắn
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                      const Expanded(
+                        child: Text(
                         '3. Lời nhắn gửi nhà tuyển dụng (tùy chọn)',
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
                           color: AppColors.navy,
+                        ),
                         ),
                       ),
                       Text(
@@ -673,6 +741,15 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                   setSheetState(() => submitting = true);
                                   final appProvider =
                                       context.read<ApplicationProvider>();
+                                  final pairs =
+                                      context.read<ShiftPairProvider?>();
+                                  final pending = pairs?.pendingFor(context
+                                      .read<AuthProvider>()
+                                      .currentUser
+                                      ?.id);
+                                  final appliedRef = isRecurring
+                                      ? 'recurring:${modalRecurring?.id}'
+                                      : 'slot:${modalShift?.id}';
                                   final success =
                                       await appProvider.applyForShift(
                                     jobId: widget.jobId,
@@ -684,6 +761,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                         : null,
                                     coverLetter: _coverLetterController.text,
                                     attachCurrentCv: attachCurrentCv,
+                                    aiScreeningConsent: aiConsent &&
+                                        job.candidateCriteria.isNotEmpty,
                                   );
 
                                   if (!mounted) return;
@@ -698,6 +777,18 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                         backgroundColor: AppColors.success,
                                       ),
                                     );
+                                    // Ghép sau khi đã báo nộp đơn xong: lỗi ghép không làm hỏng đơn.
+                                    final createdId = appProvider.lastCreatedId;
+                                    if (pairs != null &&
+                                        pending != null &&
+                                        !isProject &&
+                                        createdId != null &&
+                                        pending.secondJobId == widget.jobId &&
+                                        pending.secondShiftRef == appliedRef) {
+                                      await pairs.link(
+                                          pending.withSecondary(createdId));
+                                      if (!mounted) return;
+                                    }
                                     await Future.wait([
                                       context
                                           .read<JobProvider>()
@@ -797,6 +888,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
 
     final isProject = job.jobType == 3;
     final isRecurring = job.jobType == 2;
+    final showRoute = canShowJobRoute(context,
+        isRemote: job.isRemote, jobType: job.jobType);
     final appliedMap = _appliedShiftMap(job, myApps);
     final allApplied = isProject
         ? _isProjectAlreadyApplied(job, myApps)
@@ -913,7 +1006,14 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
         ],
       ),
       bottomNavigationBar: SafeArea(
-        child: Container(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: PendingPairBanner(jobId: job.id),
+            ),
+            Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           decoration: const BoxDecoration(
             color: Colors.white,
@@ -981,6 +1081,8 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
               ),
             ),
           ),
+        ),
+          ],
         ),
       ),
       body: SingleChildScrollView(
@@ -1468,6 +1570,21 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                 setState(() => _selectedRecurring = rs);
                                 _openApplySheet(job, preselectedRecurring: rs);
                               },
+                              routeKey: Key('job-detail-shift-journey-${rs.id}'),
+                              onCheckRoute: showRoute
+                                  ? _shiftRoute(
+                                      job.id,
+                                      shiftRef: 'recurring:${rs.id}',
+                                      isFull: isFull,
+                                      existing: existing,
+                                      startTime: rs.startTime,
+                                      endTime: rs.endTime,
+                                      recurring: true,
+                                      startDate: rs.startDate,
+                                      endDate: rs.endDate,
+                                      daysOfWeek: rs.daysOfWeek,
+                                    )
+                                  : null,
                             );
                           }),
                       ] else ...[
@@ -1497,6 +1614,18 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                                 setState(() => _selectedShift = s);
                                 _openApplySheet(job, preselectedShift: s);
                               },
+                              routeKey: Key('job-detail-shift-journey-${s.id}'),
+                              onCheckRoute: showRoute
+                                  ? _shiftRoute(
+                                      job.id,
+                                      shiftRef: 'slot:${s.id}',
+                                      isFull: isFull,
+                                      existing: existing,
+                                      startTime: s.startTime,
+                                      endTime: s.endTime,
+                                      workDate: s.workDate,
+                                    )
+                                  : null,
                             );
                           }),
                       ],
@@ -1587,6 +1716,19 @@ class _JobDetailScreenState extends State<JobDetailScreen> {
                           address: job.address,
                           companyName: job.recruiter.companyName,
                         ),
+                      if (canShowJobRoute(context,
+                          isRemote: job.isRemote, jobType: job.jobType)) ...[
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton.icon(
+                            key: const Key('job-detail-route'),
+                            onPressed: () => openJobRoute(context, job.id),
+                            icon: const Icon(Icons.alt_route_rounded, size: 18),
+                            label: const Text('Xem đường đi'),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -1834,6 +1976,8 @@ class _WorkSlotItemBox extends StatelessWidget {
   final bool isFull;
   final VoidCallback? onTap;
   final VoidCallback onApply;
+  final Key? routeKey;
+  final VoidCallback? onCheckRoute;
 
   const _WorkSlotItemBox({
     required this.title,
@@ -1843,6 +1987,8 @@ class _WorkSlotItemBox extends StatelessWidget {
     required this.isFull,
     this.onTap,
     required this.onApply,
+    this.routeKey,
+    this.onCheckRoute,
   });
 
   @override
@@ -1885,6 +2031,17 @@ class _WorkSlotItemBox extends StatelessWidget {
                         height: 1.35,
                       ),
                     ),
+                    if (onCheckRoute != null)
+                      TextButton.icon(
+                        key: routeKey,
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.zero,
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: onCheckRoute,
+                        icon: const Icon(Icons.schedule_rounded, size: 16),
+                        label: const Text('Đi có kịp không?'),
+                      ),
                   ],
                 ),
               ),

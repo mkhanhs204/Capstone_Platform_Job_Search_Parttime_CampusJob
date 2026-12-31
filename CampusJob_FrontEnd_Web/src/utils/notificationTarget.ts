@@ -43,7 +43,9 @@ export function notificationTarget(role: Role | undefined, kind: string | undefi
         ? `/r/edit/${job}` : `/r/job/${job}`
     }
   }
-  const received = type === "JOB_OFFER_RECEIVED" || type === "APPLICATION_OFFERED"
+  // Lời mời mới và lời nhắc trước hạn đều mở thẳng lời mời.
+  const received = type === "JOB_OFFER_RECEIVED" || type === "APPLICATION_OFFERED" ||
+    type === "JOB_OFFER_REMINDER" || type === "OFFER_REMINDER"
   if (role === "seeker" && (expired || received || applicationResults.has(type ?? ""))) {
     return `/applications?tab=${received ? "offers" : "applied"}` + (id ? `&applicationId=${id}` : "")
   }

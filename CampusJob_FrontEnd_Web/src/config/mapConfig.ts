@@ -6,7 +6,8 @@ export interface CameraPreset {
 const DEFAULT_DEV_TRACKASIA_KEY = "your-trackasia-api-key"
 
 export function getTrackAsiaApiKey(): string {
-  const envKey = (import.meta as unknown as { env?: Record<string, string | undefined> })?.env?.VITE_TRACKASIA_API_KEY
+  // Phải viết đúng "import.meta.env" thì Vite mới đưa biến môi trường vào khi chạy dev; "?." cho kiểm thử chạy bằng Node.
+  const envKey = import.meta.env?.VITE_TRACKASIA_API_KEY as string | undefined
   const trimmed = envKey?.trim()
   return trimmed ? trimmed : DEFAULT_DEV_TRACKASIA_KEY
 }

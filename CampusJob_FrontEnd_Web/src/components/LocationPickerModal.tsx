@@ -1,5 +1,6 @@
 import { useEffect, useState, useRef } from "react"
 import * as maplibregl from "maplibre-gl"
+import { searchTrackAsiaPlaces, type PlaceSuggestion } from "../api/placeSearch"
 import maplibreglWorker from "maplibre-gl/dist/maplibre-gl-worker.mjs?url"
 import "maplibre-gl/dist/maplibre-gl.css"
 import { isWebGL2Supported } from "./JobLocationMap"
@@ -32,12 +33,7 @@ export interface LocationPickerModalProps {
   subtitle?: string
 }
 
-export interface PlaceSuggestion {
-  name: string
-  label: string
-  lat: number
-  lng: number
-}
+export type { PlaceSuggestion }
 
 declare global {
   interface Window {
@@ -375,31 +371,19 @@ export default function LocationPickerModal({
       autocompleteAbortRef.current = controller
 
       try {
-        const apiKey = encodeURIComponent(getTrackAsiaApiKey())
-        const url = `https://maps.track-asia.com/api/v1/autocomplete?text=${encodeURIComponent(query)}&size=6&key=${apiKey}&focus.point.lat=${latRef.current}&focus.point.lon=${lngRef.current}`
-        const res = await fetch(url, { signal: controller.signal })
-        if (!res.ok) {
+        const items = await searchTrackAsiaPlaces(
+          query,
+          { latitude: latRef.current, longitude: lngRef.current },
+          controller.signal,
+        )
+        if (!items) {
           setIsSearchingSuggestions(false)
           return
         }
-        const data = await res.json()
         if (controller.signal.aborted || inputSeq !== searchSeqRef.current) return
 
-        if (Array.isArray(data.features) && data.features.length > 0) {
-          const items: PlaceSuggestion[] = data.features
-            .filter((f: any) => f?.geometry?.coordinates?.length >= 2)
-            .map((f: any) => ({
-              name: f.properties?.name || f.properties?.label || query,
-              label: f.properties?.label || f.properties?.name || query,
-              lat: Number(f.geometry.coordinates[1].toFixed(6)),
-              lng: Number(f.geometry.coordinates[0].toFixed(6)),
-            }))
-          setSuggestions(items)
-          setShowSuggestions(items.length > 0)
-        } else {
-          setSuggestions([])
-          setShowSuggestions(false)
-        }
+        setSuggestions(items)
+        setShowSuggestions(items.length > 0)
       } catch (e: any) {
         if (e?.name !== "AbortError") {
           console.warn("TrackAsia Autocomplete error:", e)

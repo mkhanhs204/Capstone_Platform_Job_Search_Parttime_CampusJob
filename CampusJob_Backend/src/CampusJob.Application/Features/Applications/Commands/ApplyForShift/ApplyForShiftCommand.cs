@@ -5,5 +5,6 @@ public sealed record ApplyForShiftCommand(
     string? CoverNote = null,
     bool AttachCurrentCv = false,
     long? JobId = null,
-    long? JobRecurringShiftId = null
+    long? JobRecurringShiftId = null,
+    bool AiScreeningConsent = false
 );

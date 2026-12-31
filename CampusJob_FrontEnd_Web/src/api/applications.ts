@@ -17,7 +17,7 @@ export type ApplicationStatus =
   | "COMPLETED"
   | "NO_SHOW"
 
-export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED"
+export type AiScreeningTaskStatus = "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED" | "MANUAL_REVIEW"
 
 export type CriteriaMatchStatus = "MATCH" | "NO_MATCH" | "UNKNOWN"
 
@@ -125,6 +125,8 @@ export interface ApplyForShiftPayload {
   jobTimeSlotId: number | null
   coverNote?: string | null
   attachCurrentCv?: boolean
+  /** Chỉ true khi sinh viên tự đánh dấu cho phép AI đánh giá hồ sơ. */
+  aiScreeningConsent?: boolean
 }
 
 export interface JobShiftOptionDto {
@@ -271,12 +273,14 @@ export function normalizeAiScreeningStatus(
   if (raw === 1) return "PROCESSING"
   if (raw === 2) return "COMPLETED"
   if (raw === 3) return "FAILED"
+  if (raw === 4) return "MANUAL_REVIEW"
 
   const norm = String(raw).trim().toUpperCase()
   if (norm === "PENDING" || norm === "0") return "PENDING"
   if (norm === "PROCESSING" || norm === "1") return "PROCESSING"
   if (norm === "COMPLETED" || norm === "2") return "COMPLETED"
   if (norm === "FAILED" || norm === "3") return "FAILED"
+  if (norm === "MANUAL_REVIEW" || norm === "MANUALREVIEW" || norm === "4") return "MANUAL_REVIEW"
   return null
 }
 
@@ -394,6 +398,7 @@ export const AI_SCREENING_STATUS_META: Record<
   PROCESSING: { label: "Đang đối chiếu tiêu chí", badgeClass: "bg-sky text-brand" },
   COMPLETED: { label: "Đã đối chiếu tiêu chí", badgeClass: "bg-mint text-[#12793a]" },
   FAILED: { label: "Duyệt hồ sơ thủ công", badgeClass: "bg-butter text-[#8a6a00]" },
+  MANUAL_REVIEW: { label: "Cần xem thủ công", badgeClass: "bg-butter text-[#8a6a00]" },
 }
 
 export const CRITERIA_MATCH_STATUS_META: Record<
@@ -636,6 +641,9 @@ const APPLICATION_ERROR_MESSAGES: Record<number, string> = {
   3029: "Lời mời nhận ca đã hết thời hạn phản hồi.",
   3030: "Danh sách đơn trùng lịch vừa thay đổi. Hệ thống đã tải lại tác động mới nhất, vui lòng kiểm tra lại trước khi xác nhận.",
   3031: "Cần kiểm tra tác động trùng lịch trước khi xác nhận lời mời.",
+  3038: "Không tìm thấy cặp ca.",
+  3039: "Hai ca này không ghép được với nhau.",
+  3040: "Ca này đã được ghép với một ca khác.",
   4001: "Không tìm thấy tin tuyển dụng này.",
   4003: "Ca làm việc được chọn không thuộc tin tuyển dụng này.",
   9001: "Hệ thống lưu trữ tài liệu bảo mật tạm thời chưa sẵn sàng.",
@@ -845,6 +853,8 @@ export const applicationsApi = {
       jobId: payload.jobId, jobRecurringShiftId: payload.jobRecurringShiftId,
       coverNote: trimmedNote ? trimmedNote : null,
       attachCurrentCv: Boolean(payload.attachCurrentCv),
+      // Chỉ gửi khi sinh viên đã đồng ý; vắng trường này máy chủ hiểu là không đồng ý.
+      ...(payload.aiScreeningConsent === true ? { aiScreeningConsent: true } : {}),
     })
     if (typeof data === "number") return data
     if (typeof data === "string" && /^\d+$/.test(data.trim())) return Number(data.trim())

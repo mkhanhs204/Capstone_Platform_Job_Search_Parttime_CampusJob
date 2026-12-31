@@ -6,6 +6,7 @@ import '../core/services/location_service.dart';
 import '../core/utils/currency_formatter.dart';
 import '../core/utils/date_formatter.dart';
 import '../models/job_model.dart';
+import '../screens/map/open_job_route.dart';
 
 class JobCard extends StatelessWidget {
   final JobSummaryDto job;
@@ -472,6 +473,22 @@ class JobCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (!isUnavailable &&
+                  canShowJobRoute(context,
+                      isRemote: job.isRemote, jobType: job.jobType))
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: Key('job-card-route-${job.id}'),
+                    onPressed: () => openJobRoute(context, job.id),
+                    icon: const Icon(Icons.alt_route_rounded, size: 16),
+                    label: const Text(
+                      'Xem đường đi',
+                      style: TextStyle(
+                          fontSize: 12, fontWeight: FontWeight.w800),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

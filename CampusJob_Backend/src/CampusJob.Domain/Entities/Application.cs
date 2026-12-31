@@ -16,6 +16,10 @@ public class Application : BaseEntity<long>
     public ApplicationStatus Status { get; private set; } = ApplicationStatus.Pending;
     public string? CoverLetter { get; set; }
     public string? CvSnapshotUrl { get; set; }
+    /// <summary>When the job seeker allowed AI screening for this application. Null means AI must not read it.</summary>
+    public DateTime? AiConsentAtUtc { get; set; }
+    /// <summary>Version of the consent text the job seeker accepted.</summary>
+    public string? AiConsentVersion { get; set; }
     public DateTime AppliedAtUtc { get; set; } = DateTime.UtcNow;
     public DateTime? OfferedAtUtc { get; set; }
     public DateTime? OfferExpiresAtUtc { get; set; }

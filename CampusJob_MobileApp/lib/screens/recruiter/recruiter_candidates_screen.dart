@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/network/api_client.dart';
+import '../../models/job_model.dart';
 import '../../models/recruiter_model.dart';
 import '../../providers/recruiter_provider.dart';
 import '../../widgets/adaptive_role_shell.dart';
@@ -232,9 +233,16 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
     });
   }
 
+  /// Tiêu chí nhà tuyển dụng tự xem không có kết quả chấm nên không dùng để lọc được.
+  static List<JobCriterionDto> _filterableCriteria(RecruiterJobDetailDto? job) =>
+      job?.candidateCriteria
+          .where((c) => c.evaluatedBy != 'RECRUITER')
+          .toList() ??
+      const [];
+
   Widget _buildAiCriteriaFilterPanel(RecruiterProvider rec) {
     final selectedJob = _effectiveSelectedJob(rec);
-    final criteria = selectedJob?.candidateCriteria ?? const [];
+    final criteria = _filterableCriteria(selectedJob);
 
     if (_selectedJobId == null) {
       if (rec.myJobs.isEmpty) return const SizedBox.shrink();
@@ -472,7 +480,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
     final selectedJob = _effectiveSelectedJob(rec);
     final shifts = selectedJob?.shifts ?? const <RecruiterJobShiftDetailDto>[];
     final recurringShifts = selectedJob?.recurringShifts ?? const [];
-    final criteria = selectedJob?.candidateCriteria ?? const [];
+    final criteria = _filterableCriteria(selectedJob);
 
     int? draftShiftId = _selectedShiftId;
     int? draftRecurringId = _selectedRecurringShiftId;
@@ -902,11 +910,10 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
       ));
     }
 
-    final requiredIds = selectedJob?.candidateCriteria
+    final requiredIds = _filterableCriteria(selectedJob)
             .where((c) => c.isRequired)
             .map((c) => c.id)
-            .toSet() ??
-        const <int>{};
+            .toSet();
 
     if (_onlyRequiredMatched) {
       chips.add(_RemovableFilterChip(
@@ -924,7 +931,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
     if (_selectedCriterionIds.isNotEmpty && selectedJob != null) {
       for (final cid in _selectedCriterionIds) {
         if (_onlyRequiredMatched && requiredIds.contains(cid)) continue;
-        final crit = selectedJob.candidateCriteria
+        final crit = _filterableCriteria(selectedJob)
             .where((c) => c.id == cid)
             .firstOrNull;
         if (crit != null) {
@@ -985,7 +992,7 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
     final selectedJobRecurringShifts =
         activeSelectedJob?.recurringShifts ?? const [];
     final selectedJobCriteria =
-        activeSelectedJob?.candidateCriteria ?? const [];
+        _filterableCriteria(activeSelectedJob);
     final nonDraftJobs =
         rec.myJobs.where((j) => j.status.toUpperCase() != 'DRAFT').toList();
 
@@ -1536,6 +1543,10 @@ class _RecruiterCandidatesScreenState extends State<RecruiterCandidatesScreen> {
                                           ? 'Không phù hợp'
                                           : needsVerification
                                           ? 'Cần xác minh'
+                                          : c.aiScreeningStatus.toUpperCase() == 'NOT_CONSENTED'
+                                          ? 'Không dùng AI'
+                                          : c.aiScreeningStatus.toUpperCase() == 'MANUAL_REVIEW'
+                                          ? 'Cần xem thủ công'
                                           : score == null
                                           ? 'AI chưa có điểm'
                                           : 'AI phù hợp ${formatAiMatchPercentage(score)}',

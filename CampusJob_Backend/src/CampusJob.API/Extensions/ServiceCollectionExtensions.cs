@@ -47,6 +47,30 @@ public static class ServiceCollectionExtensions
                     AutoReplenishment = true
                 });
             });
+            // Kiểm tra cả tuần có thể gọi tới 21 lượt dự báo giao thông.
+            options.AddPolicy("JourneyWeeklyCheck", httpContext =>
+            {
+                var ipKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local";
+                return RateLimitPartition.GetFixedWindowLimiter(ipKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 5,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+            });
+            // Mỗi lần xem đường đi tốn lượt dự báo giao thông nên giới hạn chặt hơn đánh giá cơ bản.
+            options.AddPolicy("JourneyRoutePlan", httpContext =>
+            {
+                var ipKey = httpContext.Connection.RemoteIpAddress?.ToString() ?? "local";
+                return RateLimitPartition.GetFixedWindowLimiter(ipKey, _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 20,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                    AutoReplenishment = true
+                });
+            });
         });
 
         // Địa chỉ web công khai, dùng làm trang quay về mặc định sau khi thanh toán

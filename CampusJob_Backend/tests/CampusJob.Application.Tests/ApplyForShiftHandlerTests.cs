@@ -50,7 +50,7 @@ public class ApplyForShiftHandlerTests
     {
         var store = new ApplyForShiftTestStore();
         store.Shift!.Job.JobCandidateCriteria.Add(new JobCandidateCriterion { Id = 1 });
-        var result = await store.Handler().HandleAsync(new(1, "  Cover note  ", attachCv));
+        var result = await store.Handler().HandleAsync(new(1, "  Cover note  ", attachCv, AiScreeningConsent: true));
         Assert.True(result.IsSuccess);
         var application = Assert.IsType<JobApplication>(store.Added);
         Assert.Equal("seeker", application.JobSeekerId);
@@ -65,10 +65,28 @@ public class ApplyForShiftHandlerTests
         Assert.Equal("seeker", history.ActorUserId);
         Assert.Equal(store.Now, history.CreatedAtUtc);
         Assert.Equal(AiScreeningTaskStatus.Pending, application.AiScreeningTask!.Status);
+        Assert.Equal(store.Now, application.AiConsentAtUtc);
+        Assert.Equal("2026-12", application.AiConsentVersion);
         Assert.Equal(0, application.AiScreeningTask.RetryCount);
         Assert.Equal(1, store.Saves);
         Assert.Equal(1, store.Commits);
         Assert.Equal(0, store.Rollbacks);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ApplicationIsAcceptedWithoutQueuingAiWhenNotConsentedOrNothingToScreen(bool hasCriteria, bool consent)
+    {
+        var store = new ApplyForShiftTestStore();
+        if (hasCriteria) store.Shift!.Job.JobCandidateCriteria.Add(new JobCandidateCriterion { Id = 1 });
+
+        var result = await store.Handler().HandleAsync(new(1, "Cover note", AiScreeningConsent: consent));
+
+        Assert.True(result.IsSuccess);
+        Assert.Null(store.Added!.AiScreeningTask);
+        Assert.Null(store.Added.AiConsentAtUtc);
+        Assert.Null(store.Added.AiConsentVersion);
     }
 
     [Fact]

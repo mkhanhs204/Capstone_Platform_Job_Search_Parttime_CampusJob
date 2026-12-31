@@ -873,3 +873,20 @@ test("project application submits no invented shift identity", async () => {
   const body = JSON.parse(calls[0].data);
   assert.equal(body.jobId,10); assert.equal(body.jobTimeSlotId,null); assert.equal(body.jobRecurringShiftId,null);
 });
+
+test("AI screening consent is sent only when the seeker granted it, and new statuses are understood", async () => {
+  adapter((config) => response(config, 778, 201))
+
+  await applicationsApi.applyForShift({ jobTimeSlotId: 34, aiScreeningConsent: true })
+  await applicationsApi.applyForShift({ jobTimeSlotId: 34, aiScreeningConsent: false })
+  assert.equal(JSON.parse(calls[0].data).aiScreeningConsent, true)
+  assert.equal("aiScreeningConsent" in JSON.parse(calls[1].data), false)
+
+  const { normalizeAiScreeningStatus, AI_SCREENING_STATUS_META } = await import("../src/api/applications.ts")
+  // The application detail API serialises the status as a number.
+  for (const raw of [4, "4", "MANUAL_REVIEW", "ManualReview"]) {
+    assert.equal(normalizeAiScreeningStatus(raw), "MANUAL_REVIEW")
+  }
+  assert.equal(AI_SCREENING_STATUS_META.MANUAL_REVIEW.label, "Cần xem thủ công")
+  assert.equal(normalizeAiScreeningStatus("NOT_CONSENTED"), null)
+})

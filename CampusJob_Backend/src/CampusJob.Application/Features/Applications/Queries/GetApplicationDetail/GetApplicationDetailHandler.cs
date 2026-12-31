@@ -6,6 +6,7 @@ using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Applications.DTOs;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Domain.Entities;
+using CampusJob.Domain.Enums;
 
 namespace CampusJob.Application.Features.Applications.Queries.GetApplicationDetail;
 
@@ -52,8 +53,11 @@ public class GetApplicationDetailHandler
         var criteria = application.ApplicationCriteriaResults
             .OrderBy(item => item.CriterionId)
             .Select(item => new ApplicationCriterionResultDto(item.CriterionId, item.Criterion?.CriterionName ?? string.Empty,
-                CandidateScoringRules.GetCriterionMatchStatus(
-                    item, generalCriterionIds.Contains(item.CriterionId), generalThreshold), item.EvaluatedAtUtc))
+                item.Criterion is not null &&
+                PersonalCriterionClassifier.Classify(item.Criterion).Evaluator == CriterionEvaluator.Recruiter
+                    ? CriteriaMatchStatus.Unknown
+                    : CandidateScoringRules.GetCriterionMatchStatus(
+                        item, generalCriterionIds.Contains(item.CriterionId), generalThreshold), item.EvaluatedAtUtc))
             .ToArray();
 
         var dto = new ApplicationDetailDto(
@@ -80,7 +84,11 @@ public class GetApplicationDetailHandler
             ApplicationWorkMapping.AsUtc(application.ConfirmedAtUtc),
             application.CompletedAtUtc,
             !string.IsNullOrWhiteSpace(application.CvSnapshotUrl),
-            application.AiScreeningTask?.Status,
+            // A task queued before consent existed is never processed; do not show it as waiting.
+            application.AiConsentAtUtc is null &&
+                application.AiScreeningTask?.Status is AiScreeningTaskStatus.Pending or AiScreeningTaskStatus.Processing
+                    ? null
+                    : application.AiScreeningTask?.Status,
             history,
             criteria,
             ApplicationContactPolicy.GetRecruiterContact(application.Status, recruiter)

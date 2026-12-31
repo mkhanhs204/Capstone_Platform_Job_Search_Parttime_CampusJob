@@ -68,6 +68,26 @@ public partial class MyApplicationHistoryTests
         Assert.Empty(_documents.Reads);
     }
 
+    [Theory]
+    [InlineData(false, null)]
+    [InlineData(true, (int)AiScreeningTaskStatus.Pending)]
+    public async Task Detail_ShowsAiAsWaitingOnlyWhenTheSeekerConsented(bool consented, int? expected)
+    {
+        using (var scope = _app.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<CampusJobDbContext>();
+            (await context.Applications.FindAsync(5L))!.AiConsentAtUtc = consented ? AppliedAt : null;
+            (await context.AiScreeningTasks.FindAsync(1L))!.Status = AiScreeningTaskStatus.Pending;
+            await context.SaveChangesAsync();
+        }
+        Authenticate("seeker-a");
+
+        using var body = JsonDocument.Parse(await _client.GetStringAsync("/api/applications/5"));
+
+        var status = body.RootElement.GetProperty("aiScreeningStatus");
+        Assert.Equal(expected, status.ValueKind == JsonValueKind.Null ? null : status.GetInt32());
+    }
+
     [Fact]
     public async Task Detail_ReturnsRecordedProgressAndAllowlistedCriteriaWithoutInternalData()
     {

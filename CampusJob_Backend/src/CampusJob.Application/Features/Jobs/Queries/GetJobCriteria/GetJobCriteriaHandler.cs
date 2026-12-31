@@ -82,8 +82,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetJobCriteria
                 {
                     allResultsByCriterionId.TryGetValue(c.Id, out var results);
                     var isGeneral = generalCriterionIds.Contains(c.Id);
-                    var statuses = results?.ToLookup(result =>
-                        CandidateScoringRules.GetCriterionMatchStatus(result, isGeneral, generalCriterionPassThreshold));
+                    var forRecruiter = PersonalCriterionClassifier.Classify(c).Evaluator == CriterionEvaluator.Recruiter;
+                    var statuses = results?.ToLookup(result => forRecruiter
+                        ? CriteriaMatchStatus.Unknown
+                        : CandidateScoringRules.GetCriterionMatchStatus(result, isGeneral, generalCriterionPassThreshold));
                     return new JobCriterionStatsItemDto
                     {
                         Id = c.Id,

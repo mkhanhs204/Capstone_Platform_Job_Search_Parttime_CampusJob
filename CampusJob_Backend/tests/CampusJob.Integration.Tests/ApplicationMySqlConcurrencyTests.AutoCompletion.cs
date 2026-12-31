@@ -309,7 +309,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var target = fixture ?? database;
         var scenario = await target.SeedAsync();
         await using var context = target.Context();
-        var id = (await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true))).Value;
+        var id = (await Apply(context, scenario).HandleAsync(new(scenario.FirstShift, AttachCurrentCv: true, AiScreeningConsent: true))).Value;
         var shift = (await context.JobTimeSlots.FindAsync(scenario.FirstShift))!;
         // Default shifts are past the 72h cutoff. Race tests use two days to stay inside the grace period.
         shift.WorkDate = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(7)).AddDays(-daysAgo);

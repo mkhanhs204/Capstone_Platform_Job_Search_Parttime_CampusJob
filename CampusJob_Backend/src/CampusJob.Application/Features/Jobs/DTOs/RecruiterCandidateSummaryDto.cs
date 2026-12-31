@@ -74,5 +74,7 @@ namespace CampusJob.Application.Features.Jobs.DTOs
         public string CriterionName { get; init; } = string.Empty;
         public bool IsRequired { get; init; }
         public string MatchStatus { get; init; } = "UNPROCESSED";
+        /// <summary>AI, SYSTEM or RECRUITER, the same as on the candidate detail.</summary>
+        public string EvaluatedBy { get; init; } = "AI";
     }
 }

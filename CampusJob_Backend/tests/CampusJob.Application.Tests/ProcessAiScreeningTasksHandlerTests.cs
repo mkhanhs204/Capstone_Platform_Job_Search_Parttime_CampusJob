@@ -388,42 +388,116 @@ public class ProcessAiScreeningTasksHandlerTests
         Assert.All(savedResults, r => Assert.Equal(CriteriaMatchStatus.Unknown, r.MatchStatus));
     }
 
-    [Fact]
-    public async Task HandleAsync_ShouldFallbackToTextSources_WhenCvDocumentThrowsInvalidDataException()
+    [Theory]
+    [InlineData(false, false, "CV_UNAVAILABLE")]
+    [InlineData(true, false, "CV_UNAVAILABLE")]
+    [InlineData(false, true, "CV_UNREADABLE")]
+    [InlineData(true, true, "CV_UNREADABLE")]
+    public async Task Screening_HandsAnUnreadableCvToTheRecruiterWithoutCallingTheAi(
+        bool manualReevaluation, bool scanned, string reason)
     {
         var harness = new ScreeningTestHarness();
-        var app = harness.SeedPendingApplicationWithCriteria(
-            cvSnapshotUrl: "invalid-cv-ref",
-            coverLetter: "Em có TOEIC 750 và 1 năm pha chế.");
-        app.JobSeeker.JobSeekerPortfolioMedia =
-        [
-            new JobSeekerPortfolioMedia { Id = 20, DisplayOrder = 2, Caption = "  Kinh nghiệm phục vụ  " },
-            new JobSeekerPortfolioMedia { Id = 10, DisplayOrder = 1, Caption = "  Chứng chỉ TOEIC  " },
-            new JobSeekerPortfolioMedia { Id = 30, DisplayOrder = 3, Caption = "  " }
-        ];
+        var app = harness.SeedPendingApplicationWithCriteria();
+        if (scanned)
+            harness.TextExtractor.Text = null;
+        else
+            harness.DocumentReader.Failure = new InvalidDataException("URL tài liệu không hợp lệ.");
 
-        harness.DocumentReader.Failure = new InvalidDataException("URL tài liệu không hợp lệ.");
-        harness.EvaluationClient.NextResult =
-        [
-            new CandidateCriterionEvaluation(101, CriteriaMatchStatus.Match, "Đạt qua thư giới thiệu."),
-            new CandidateCriterionEvaluation(102, CriteriaMatchStatus.Match, "Có 1 năm pha chế.")
-        ];
+        if (manualReevaluation)
+            Assert.False((await harness.Handler.ReEvaluateApplicationAsync(app.Id)).Value);
+        else
+            Assert.Equal(1, (await harness.Handler.HandleAsync("worker-1")).Value);
 
-        var result = await harness.Handler.HandleAsync("worker-1");
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Empty(harness.Repository.GetSavedResults(app.Id));
+        Assert.Equal(AiScreeningTaskStatus.ManualReview, app.AiScreeningTask!.Status);
+        Assert.Equal(reason, app.AiScreeningTask.LastError);
+        Assert.Equal(0, app.AiScreeningTask.RetryCount);
+        Assert.Null(app.AiScreeningTask.NextRetryAtUtc);
+        Assert.Null(app.AiScreeningTask.LockedUntil);
+    }
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal(1, result.Value);
-        Assert.Equal(1, harness.EvaluationClient.Calls);
-        var evaluationInput = Assert.IsType<CandidateEvaluationInput>(harness.EvaluationClient.LastInput);
-        Assert.Empty(evaluationInput.Documents);
-        Assert.Equal(
-            [
-                new CandidateTextSource("cover-letter", "Em có TOEIC 750 và 1 năm pha chế."),
-                new CandidateTextSource("portfolio:10:caption", "Chứng chỉ TOEIC"),
-                new CandidateTextSource("portfolio:20:caption", "Kinh nghiệm phục vụ")
-            ],
-            evaluationInput.TextSources);
+    [Fact]
+    public async Task HandleAsync_RetriesWhenTheCvCannotBeDownloadedRightNow()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        harness.DocumentReader.Failure = new HttpRequestException("timeout", null, HttpStatusCode.BadGateway);
+
+        await harness.Handler.HandleAsync("worker-1");
+
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Equal(AiScreeningTaskStatus.Pending, app.AiScreeningTask!.Status);
+        Assert.Equal(1, app.AiScreeningTask.RetryCount);
+    }
+
+    [Fact]
+    public async Task HandleAsync_JudgesPersonalCriteriaItselfAndSendsTheAiOnlyTheRest()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        app.JobSeeker.User = new User { Id = "seeker-1", DateOfBirth = new DateOnly(2004, 5, 15) };
+        app.Job.JobCandidateCriteria.Add(new JobCandidateCriterion { Id = 103, JobId = 10, CriterionName = "Độ tuổi", CriterionValue = "18 - 25", IsRequired = true });
+        app.Job.JobCandidateCriteria.Add(new JobCandidateCriterion { Id = 104, JobId = 10, CriterionName = "Giới tính", CriterionValue = "Nữ" });
+
+        await harness.Handler.HandleAsync("worker-1");
+
+        Assert.Equal([101L, 102L], harness.EvaluationClient.LastInput!.Criteria.Select(criterion => criterion.Id));
+        var saved = harness.Repository.GetSavedResults(app.Id).ToDictionary(result => result.CriterionId);
+        Assert.Equal(CriteriaMatchStatus.Match, saved[103].MatchStatus);
+        Assert.Equal(100m, saved[103].MatchPercentage);
+        Assert.Equal(CriteriaMatchStatus.Unknown, saved[104].MatchStatus);
+        Assert.Equal(PersonalCriterionEvaluator.RecruiterReason, saved[104].AiReason);
         Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_ReadsAndSendsNothingWhenNoCriterionNeedsTheAi()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        app.Job.JobCandidateCriteria =
+        [
+            new JobCandidateCriterion { Id = 104, JobId = 10, CriterionName = "Giới tính", CriterionValue = "Nữ" },
+            new JobCandidateCriterion { Id = 105, JobId = 10, CriterionName = "Uy tín", CriterionValue = "Không vắng ca" }
+        ];
+        harness.TextExtractor.Text = null;
+
+        await harness.Handler.HandleAsync("worker-1");
+
+        Assert.Equal(0, harness.DocumentReader.CvReads);
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Equal(2, harness.Repository.GetSavedResults(app.Id).Count);
+        Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_HandsOverWhenMaskingTakesTooLong()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        harness.TextExtractor.Failure = new System.Text.RegularExpressions.RegexMatchTimeoutException();
+
+        await harness.Handler.HandleAsync("worker-1");
+
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Equal(AiScreeningTaskStatus.ManualReview, app.AiScreeningTask!.Status);
+    }
+
+    [Fact]
+    public async Task HandleAsync_DoesNotCallTheAiWhenPersonalDataSurvivesMasking()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria(cvSnapshotUrl: null);
+        // A name broken up with slashes slips past the masking, and the final check has to stop it.
+        app.JobSeeker.User = new User { Id = "seeker-1", FullName = "Nguyễn Văn Minh" };
+        app.CoverLetter = "Nguyễn / Văn / Minh";
+
+        await harness.Handler.HandleAsync("worker-1");
+
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Equal(AiScreeningTaskStatus.ManualReview, app.AiScreeningTask!.Status);
+        Assert.Equal("PERSONAL_DATA_DETECTED", app.AiScreeningTask.LastError);
     }
 
     [Fact]
@@ -587,8 +661,39 @@ public class ProcessAiScreeningTasksHandlerTests
         Assert.Equal(AiScreeningTaskStatus.Completed, app.AiScreeningTask!.Status);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandleAsync_NeverReadsAProfileWithoutConsent(bool manualReevaluation)
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria();
+        app.AiConsentAtUtc = null;
+
+        if (manualReevaluation)
+            Assert.False((await harness.Handler.ReEvaluateApplicationAsync(app.Id)).Value);
+        else
+            Assert.Equal(0, (await harness.Handler.HandleAsync("worker-1")).Value);
+
+        Assert.Equal(0, harness.EvaluationClient.Calls);
+        Assert.Equal(0, harness.DocumentReader.CvReads);
+        Assert.Equal(AiScreeningTaskStatus.Pending, app.AiScreeningTask!.Status);
+    }
+
     [Fact]
-    public async Task HandleAsync_IncludesFullCandidateProfileTextSources_EvenWhenNoCvIsAttached()
+    public async Task HandleAsync_DoesNotReadTheProfileCvWhenNoneWasAttached()
+    {
+        var harness = new ScreeningTestHarness();
+        var app = harness.SeedPendingApplicationWithCriteria(cvSnapshotUrl: null);
+        app.JobSeeker.JobSeekerCv = new JobSeekerCv { JobSeekerId = "seeker-1", FileUrl = "profile-cv-ref" };
+
+        await harness.Handler.HandleAsync("worker-1");
+
+        Assert.Equal(0, harness.DocumentReader.CvReads);
+    }
+
+    [Fact]
+    public async Task HandleAsync_SendsTheProfileWithoutAnyPersonalData()
     {
         var harness = new ScreeningTestHarness();
         var app = harness.SeedPendingApplicationWithCriteria(cvSnapshotUrl: null, coverLetter: null);
@@ -639,15 +744,15 @@ public class ProcessAiScreeningTasksHandlerTests
         Assert.Equal(1, harness.EvaluationClient.Calls);
 
         var evaluationInput = Assert.IsType<CandidateEvaluationInput>(harness.EvaluationClient.LastInput);
-        var personalInfo = Assert.Single(evaluationInput.TextSources, s => s.SourceId == "profile:personal-info");
-        Assert.Contains("Nguyễn Văn Minh", personalInfo.Text);
-        Assert.Contains("Giới tính: Nam", personalInfo.Text);
-        Assert.Contains("15/05/2004", personalInfo.Text);
-        Assert.Contains("Năm sinh: 2004", personalInfo.Text);
-        Assert.Contains("Quận Cầu Giấy, Hà Nội", personalInfo.Text);
+        Assert.DoesNotContain(evaluationInput.TextSources, s => s.SourceId == "profile:personal-info");
+        var sent = string.Join("\n", evaluationInput.TextSources.Select(s => s.Text));
+        foreach (var secret in new[] { "Nguyễn Văn Minh", "Giới tính", "15/05/2004", "2004", "Cầu Giấy", "01/01/2025" })
+            Assert.DoesNotContain(secret, sent);
 
+        Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:introduction" && s.Text.Contains("Sinh viên năm 3"));
         Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:skills" && s.Text.Contains("Pha chế Espresso"));
-        Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:work-experiences" && s.Text.Contains("Highlands Coffee"));
+        Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:work-experiences" &&
+            s.Text.Contains("Highlands Coffee") && s.Text.Contains("khoảng 8 tháng"));
         Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:schedule-and-shift");
         Assert.Contains(evaluationInput.TextSources, s => s.SourceId == "profile:preferences-and-reputation");
     }
@@ -659,6 +764,7 @@ public class ProcessAiScreeningTasksHandlerTests
 
         public FakeScreeningApplicationRepository Repository { get; } = new();
         public StubDocumentReader DocumentReader { get; } = new();
+        public StubTextExtractor TextExtractor { get; } = new();
         public StubEvaluationClient EvaluationClient { get; } = new();
         public FakeUnitOfWork UnitOfWork { get; } = new();
         public CandidateScoringSettingsRepositoryStub ScoringSettings { get; } = new();
@@ -666,7 +772,7 @@ public class ProcessAiScreeningTasksHandlerTests
 
         public ScreeningTestHarness()
         {
-            var builder = new CandidateEvaluationInputBuilder(DocumentReader);
+            var builder = new CandidateEvaluationInputBuilder(DocumentReader, TextExtractor);
             Handler = new ProcessAiScreeningTasksHandler(Repository, builder, EvaluationClient, UnitOfWork,
                 ScoringServices.GetRequiredService<ICandidateCriterionScorer>(), ScoringSettings);
         }
@@ -696,6 +802,7 @@ public class ProcessAiScreeningTasksHandlerTests
                 JobTimeSlotId = 20,
                 JobSeekerId = "seeker-1",
                 CvSnapshotUrl = cvSnapshotUrl,
+                AiConsentAtUtc = DateTime.UtcNow,
                 CoverLetter = coverLetter,
                 JobSeeker = new JobSeeker
                 {
@@ -724,22 +831,30 @@ public class ProcessAiScreeningTasksHandlerTests
     private sealed class StubDocumentReader : ICandidateDocumentReader
     {
         public Exception? Failure { get; set; }
+        public int CvReads { get; private set; }
 
         public Task<CandidateDocument> ReadCvAsync(string resourceReference, string jobSeekerId, CancellationToken cancellationToken = default)
+        {
+            CvReads++;
+            return ReadCvCoreAsync();
+        }
+
+        private Task<CandidateDocument> ReadCvCoreAsync()
         {
             if (Failure is not null)
                 return Task.FromException<CandidateDocument>(Failure);
 
             return Task.FromResult(new CandidateDocument("cv", "application/pdf", [0x25, 0x50, 0x44, 0x46, 0x2D]));
         }
+    }
 
-        public Task<CandidateDocument> ReadPortfolioImageAsync(long mediaId, string mediaUrl, CancellationToken cancellationToken = default)
-        {
-            if (Failure is not null)
-                return Task.FromException<CandidateDocument>(Failure);
+    private sealed class StubTextExtractor : IPdfTextExtractor
+    {
+        public string? Text { get; set; } = "Kỹ năng pha chế đồ uống, TOEIC 750.";
 
-            return Task.FromResult(new CandidateDocument($"portfolio:{mediaId}:image", "image/png", [0x89, 0x50, 0x4E, 0x47]));
-        }
+        public Exception? Failure { get; set; }
+
+        public string? Extract(byte[] pdf) => Failure is null ? Text : throw Failure;
     }
 
     private sealed class StubEvaluationClient : ICandidateEvaluationClient
@@ -747,6 +862,7 @@ public class ProcessAiScreeningTasksHandlerTests
         public int Calls { get; private set; }
         public CandidateEvaluationInput? LastInput { get; private set; }
         public Exception? Failure { get; set; }
+        public int CvReads { get; private set; }
         public Action? OnEvaluate { get; set; }
         public IReadOnlyList<CandidateCriterionEvaluation> NextResult { get; set; } = [];
 

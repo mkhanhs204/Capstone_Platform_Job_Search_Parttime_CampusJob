@@ -1,3 +1,4 @@
+import 'package:campusjob_mobileapp/screens/map/job_map_explorer_screen.dart';
 import 'package:campusjob_mobileapp/core/services/notification_navigation.dart';
 import 'package:campusjob_mobileapp/screens/applications/application_detail_screen.dart';
 import 'package:campusjob_mobileapp/screens/applications/my_applications_screen.dart';
@@ -54,6 +55,41 @@ void main() {
       }, recruiter: false);
       expect((screen as ApplicationDetailScreen).applicationId, 119);
     }
+  });
+  test('offer reminders open the exact application', () {
+    for (final type in ['JOB_OFFER_REMINDER', 'OFFER_REMINDER']) {
+      final screen = target({
+        'notificationType': type,
+        'applicationId': '119',
+      }, recruiter: false);
+      expect((screen as ApplicationDetailScreen).applicationId, 119);
+    }
+  });
+  test('shift pair notices open the application they name', () {
+    for (final type in [
+      'PAIR_PRIMARY_ENDED',
+      'PAIR_SECONDARY_ENDED',
+      'PAIR_SCHEDULE_CONFLICT',
+    ]) {
+      final screen = target({
+        'notificationType': type,
+        'applicationId': '119',
+        'jobId': '7',
+      }, recruiter: false);
+      expect((screen as ApplicationDetailScreen).applicationId, 119);
+    }
+  });
+  test('second shift that fell through opens the map on the first shift', () {
+    final data = {
+      'notificationType': 'PAIR_SECONDARY_ENDED',
+      'applicationId': '119',
+      'jobId': '7',
+      'targetUrl': '/jobs?view=map&journeyJob=7&journeyShift=recurring%3A4',
+    };
+    final screen = target(data, recruiter: false) as JobMapExplorerScreen;
+    expect(screen.initialJourneyJobId, 7);
+    expect(screen.initialShiftRef, 'recurring:4');
+    expect(target(data, recruiter: true), isNot(isA<JobMapExplorerScreen>()));
   });
   test(
     'recruiter responses open the exact candidate, new applications keep the job',

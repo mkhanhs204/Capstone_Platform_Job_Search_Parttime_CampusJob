@@ -92,7 +92,19 @@ const documents = {
         title: "Ai có thể xem hoặc nhận dữ liệu?",
         content: <>
           <p>Nhà tuyển dụng nhận thông tin cần thiết để xử lý hồ sơ bạn gửi. Quyền truy cập CV và thông tin liên hệ phụ thuộc vào quyền của người xem và bước xử lý hồ sơ. Bài viết cộng đồng và nội dung trên hồ sơ nhà tuyển dụng công khai có thể được người khác xem.</p>
-          <p>Một số dữ liệu được xử lý qua dịch vụ hỗ trợ, chẳng hạn Google khi bạn chọn đăng nhập bằng Google, PayOS khi thanh toán, và dịch vụ gửi email hoặc lưu trữ tệp. Dữ liệu cũng có thể được cung cấp cho cơ quan có thẩm quyền khi có căn cứ theo quy định pháp luật.</p>
+          <p>Một số dữ liệu được xử lý qua dịch vụ hỗ trợ, chẳng hạn Google khi bạn chọn đăng nhập bằng Google, dịch vụ AI Gemini của Google khi bạn cho phép AI đánh giá hồ sơ, PayOS khi thanh toán, và dịch vụ gửi email hoặc lưu trữ tệp. Dữ liệu cũng có thể được cung cấp cho cơ quan có thẩm quyền khi có căn cứ theo quy định pháp luật.</p>
+        </>,
+      },
+      {
+        title: "Đánh giá hồ sơ bằng AI",
+        content: <>
+          <p>Khi tin tuyển dụng có tiêu chí sàng lọc, bạn có thể cho phép AI hỗ trợ đánh giá hồ sơ lúc nộp đơn. Ô này không được đánh dấu sẵn. Không chọn thì bạn vẫn nộp đơn bình thường và nhà tuyển dụng tự xem hồ sơ.</p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li><strong>Gửi cho dịch vụ AI Gemini của Google (máy chủ ở nước ngoài):</strong> nội dung tin và tiêu chí, ca bạn đăng ký, kỹ năng, kinh nghiệm, giới thiệu bản thân, ngành yêu thích, số việc đã hoàn thành, số lần vắng ca, điểm đánh giá, chữ trong CV đính kèm, lời nhắn và chú thích portfolio. Phần chữ bạn tự viết được che thông tin cá nhân trước khi gửi.</li>
+            <li><strong>Không gửi:</strong> họ tên, giới tính, ngày sinh, tuổi, địa chỉ, email, số điện thoại, link cá nhân, số giấy tờ, tệp CV, hình ảnh và video.</li>
+            <li>Tiêu chí về tuổi, khu vực, số ca vắng, số việc đã làm do CampusJob tự xét. Tiêu chí về giới tính, hôn nhân, dân tộc, tôn giáo, quê quán do nhà tuyển dụng tự xem.</li>
+          </ul>
+          <p>Việc che được làm tự động theo quy tắc nên có thể không nhận ra hết, ví dụ tên người khác viết trong câu văn. Bạn không nên ghi thông tin không cần thiết vào CV và lời nhắn. Để rút lại sự đồng ý cho đơn đã nộp, gửi email đến <a href={contactHref("CampusJob - Rút đồng ý dùng AI")}>{supportEmail}</a>.</p>
         </>,
       },
       {

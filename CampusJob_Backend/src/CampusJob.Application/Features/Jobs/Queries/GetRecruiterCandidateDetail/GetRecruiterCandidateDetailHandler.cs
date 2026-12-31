@@ -5,6 +5,7 @@ using CampusJob.Application.Common.Exceptions;
 using CampusJob.Application.Common.Results;
 using CampusJob.Application.Features.Jobs.DTOs;
 using CampusJob.Application.Features.Reviews;
+using CampusJob.Application.Features.CandidateEvaluations;
 using CampusJob.Application.Features.CandidateEvaluations.Services;
 using CampusJob.Application.Common.Time;
 using CampusJob.Domain.Entities;
@@ -89,28 +90,40 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                 : CandidateScoringRules.GetGeneralCriterionIds(app.Job.Title is null
                     ? new Job { Title = job.Title, JobCandidateCriteria = app.Job.JobCandidateCriteria }
                     : app.Job);
-            var totalCriteriaWeight = jobCriteria.Sum(c => scoringSettings.GetWeight(c.IsRequired));
+            var plans = jobCriteria.ToDictionary(c => c.Id, PersonalCriterionClassifier.Classify);
+            var totalCriteriaWeight = CandidateMatchPercentage.Scored(jobCriteria)
+                .Sum(c => scoringSettings.GetWeight(c.IsRequired));
             var matchPercentage = CandidateMatchPercentage.Calculate(
                 app.AiScreeningTask?.Status, jobCriteria, criteriaById, scoringSettings, generalCriterionIds);
 
             var evaluations = jobCriteria.Select(c =>
             {
                 criteriaById.TryGetValue(c.Id, out var eval);
+                var evaluator = plans[c.Id].Evaluator;
                 return new CandidateCriterionEvaluationDto(
                     c.Id,
                     c.CriterionName,
                     c.CriterionValue,
                     c.IsRequired,
-                    eval is null ? null : CandidateScoringRules.GetCriterionMatchStatus(
-                        eval, generalCriterionIds.Contains(c.Id), scoringSettings.GeneralCriterionPassThreshold),
-                    eval?.AiReason,
+                    eval is null ? null
+                        : evaluator == CriterionEvaluator.Recruiter ? CriteriaMatchStatus.Unknown
+                        : CandidateScoringRules.GetCriterionMatchStatus(
+                            eval, generalCriterionIds.Contains(c.Id), scoringSettings.GeneralCriterionPassThreshold),
+                    eval is not null && evaluator == CriterionEvaluator.Recruiter
+                        ? PersonalCriterionEvaluator.RecruiterReason
+                        : eval?.AiReason,
                     eval?.EvaluatedAtUtc,
-                    eval is null ? null : CandidateMatchPercentage.GetCriterionPercentage(eval),
-                    Math.Round(100m * scoringSettings.GetWeight(c.IsRequired) / totalCriteriaWeight, 2,
-                        MidpointRounding.AwayFromZero));
+                    eval is null ? null
+                        : evaluator == CriterionEvaluator.Recruiter ? 0m
+                        : CandidateMatchPercentage.GetCriterionPercentage(eval),
+                    evaluator == CriterionEvaluator.Recruiter
+                        ? 0m
+                        : Math.Round(100m * scoringSettings.GetWeight(c.IsRequired) / totalCriteriaWeight, 2,
+                            MidpointRounding.AwayFromZero),
+                    evaluator.ToString().ToUpperInvariant());
             }).ToList();
 
-            var aiScreeningStatus = jobCriteria.Count == 0 ? "NOT_REQUIRED" : app.AiScreeningTask?.Status.ToString().ToUpperInvariant() ?? "PENDING";
+            var aiScreeningStatus = AiScreeningStatusNames.For(app, jobCriteria.Count > 0);
             var skills = app.JobSeeker?.JobSeekerSkills
                 .Where(s => s.Skill != null)
                 .OrderBy(s => s.Skill.Name)
@@ -200,6 +213,10 @@ namespace CampusJob.Application.Features.Jobs.Queries.GetRecruiterCandidateDetai
                     ?? new List<CampusJob.Application.Features.JobSeekers.DTOs.ProfileWorkExperienceDto>(),
                 AiScreeningStatus = aiScreeningStatus,
                 AiMatchPercentage = matchPercentage,
+                HasAiConsent = app.AiConsentAtUtc is not null,
+                AiManualReviewReason = app.AiScreeningTask?.Status == AiScreeningTaskStatus.ManualReview
+                    ? app.AiScreeningTask.LastError
+                    : null,
                 AiScreeningRecommendation = CandidateMatchPercentage.GetRecommendation(
                     app.AiScreeningTask?.Status, matchPercentage, jobCriteria, criteriaById, scoringSettings,
                     generalCriterionIds),

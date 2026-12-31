@@ -132,7 +132,7 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED')")
+                        .HasColumnType("enum('PENDING','PROCESSING','COMPLETED','FAILED','MANUAL_REVIEW')")
                         .HasDefaultValue("PENDING")
                         .HasColumnName("status");
 
@@ -172,6 +172,15 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                         .HasColumnName("id");
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime?>("AiConsentAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("ai_consent_at");
+
+                    b.Property<string>("AiConsentVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("ai_consent_version");
 
                     b.Property<DateTime>("AppliedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -2876,6 +2885,86 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.ToTable("saved_job", (string)null);
                 });
 
+            modelBuilder.Entity("CampusJob.Domain.Entities.ShiftPair", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("JobSeekerId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)")
+                        .HasColumnName("jobseeker_id");
+
+                    b.Property<long>("PrimaryApplicationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("primary_application_id");
+
+                    b.Property<DateTime?>("PrimaryLeaveAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("primary_leave_at");
+
+                    b.Property<DateTime?>("PrimaryOutcomeNotifiedAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("primary_outcome_notified_at");
+
+                    b.Property<int>("RestMinutes")
+                        .HasColumnType("int")
+                        .HasDefaultValue(15)
+                        .HasColumnName("rest_minutes");
+
+                    b.Property<long>("SecondaryApplicationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("secondary_application_id");
+
+                    b.Property<DateTime?>("SecondaryLeaveAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("secondary_leave_at");
+
+                    b.Property<DateTime?>("SecondaryOutcomeNotifiedAtUtc")
+                        .HasColumnType("datetime")
+                        .HasColumnName("secondary_outcome_notified_at");
+
+                    b.Property<bool>("SecondaryReminderEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("tinyint(1)")
+                        .HasDefaultValue(false)
+                        .HasColumnName("secondary_reminder_enabled");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("datetime")
+                        .HasColumnName("updated_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("JobSeekerId")
+                        .HasDatabaseName("idx_shift_pair_seeker");
+
+                    b.HasIndex("PrimaryApplicationId")
+                        .HasDatabaseName("idx_shift_pair_primary");
+
+                    b.HasIndex("SecondaryApplicationId")
+                        .IsUnique()
+                        .HasDatabaseName("uq_shift_pair_secondary");
+
+                    b.ToTable("shift_pairs", null, t =>
+                        {
+                            t.HasCheckConstraint("chk_shift_pair_rest", "rest_minutes IN (0, 15, 30, 60)");
+                        });
+                });
+
             modelBuilder.Entity("CampusJob.Domain.Entities.Skill", b =>
                 {
                     b.Property<long>("Id")
@@ -3952,6 +4041,36 @@ namespace CampusJob.Infrastructure.Persistence.Migrations
                     b.Navigation("Job");
 
                     b.Navigation("JobSeeker");
+                });
+
+            modelBuilder.Entity("CampusJob.Domain.Entities.ShiftPair", b =>
+                {
+                    b.HasOne("CampusJob.Domain.Entities.JobSeeker", "JobSeeker")
+                        .WithMany()
+                        .HasForeignKey("JobSeekerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_shift_pair_seeker");
+
+                    b.HasOne("CampusJob.Domain.Entities.Application", "PrimaryApplication")
+                        .WithMany()
+                        .HasForeignKey("PrimaryApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_shift_pair_primary");
+
+                    b.HasOne("CampusJob.Domain.Entities.Application", "SecondaryApplication")
+                        .WithMany()
+                        .HasForeignKey("SecondaryApplicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_shift_pair_secondary");
+
+                    b.Navigation("JobSeeker");
+
+                    b.Navigation("PrimaryApplication");
+
+                    b.Navigation("SecondaryApplication");
                 });
 
             modelBuilder.Entity("CampusJob.Domain.Entities.User", b =>

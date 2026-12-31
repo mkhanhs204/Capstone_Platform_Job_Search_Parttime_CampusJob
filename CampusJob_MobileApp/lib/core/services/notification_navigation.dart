@@ -7,6 +7,7 @@ import '../../screens/applications/my_applications_screen.dart';
 import '../../screens/recruiter/recruiter_candidate_detail_screen.dart';
 import '../../screens/jobs/job_detail_screen.dart';
 import '../../screens/jobs/job_discovery_screen.dart';
+import '../../screens/map/job_map_explorer_screen.dart';
 import '../../screens/notifications/notifications_screen.dart';
 import '../../screens/profile/profile_workspace_screen.dart';
 import '../../screens/recruiter/recruiter_candidates_screen.dart';
@@ -49,12 +50,28 @@ class NotificationNavigationHelper {
           ? ApplicationDetailScreen(applicationId: id)
           : const MyApplicationsScreen();
     }
+    // Ca 2 không thành: mở bản đồ tại ca 1 để tìm ca 2 khác.
+    if (!recruiter && type == 'PAIR_SECONDARY_ENDED') {
+      final map = _journeyTarget(data);
+      if (map != null) return map;
+    }
+    // Cặp ca: báo kết quả và trùng lịch đều mở đơn được nhắc tới.
+    const pairs = {
+      'PAIR_PRIMARY_ENDED', 'PAIR_SECONDARY_ENDED', 'PAIR_SCHEDULE_CONFLICT',
+    };
+    if (!recruiter && pairs.contains(type)) {
+      return id != null && id > 0
+          ? ApplicationDetailScreen(applicationId: id)
+          : const MyApplicationsScreen();
+    }
     const responses = {
       'APPLICATION_WITHDRAWN', 'OFFER_CONFIRMED', 'OFFER_DECLINED',
       'AUTO_CANCELLED_CONFLICT', 'AUTO_WITHDRAWN_CONFLICT',
     };
     final expired = type == 'JOB_OFFER_EXPIRED' || type == 'APPLICATION_OFFER_EXPIRED';
-    final received = type == 'JOB_OFFER_RECEIVED' || type == 'APPLICATION_OFFERED';
+    // Lời mời mới và lời nhắc trước hạn đều mở thẳng lời mời.
+    final received = type == 'JOB_OFFER_RECEIVED' || type == 'APPLICATION_OFFERED' ||
+        type == 'JOB_OFFER_REMINDER' || type == 'OFFER_REMINDER';
     if (expired || received || responses.contains(type) || type == 'NEW_APPLICATION') {
       if (recruiter) {
         if (received || job == null || job <= 0) return const RecruiterCandidatesScreen();
@@ -69,6 +86,21 @@ class NotificationNavigationHelper {
       return MyApplicationsScreen(initialTabIndex: received ? 1 : 0);
     }
     return null;
+  }
+
+  static final RegExp _shiftRef = RegExp(r'^(slot|recurring):[1-9]\d*$');
+
+  /// Đọc `journeyJob` và `journeyShift` trong đường dẫn của web; không bao giờ có tọa độ.
+  static Widget? _journeyTarget(Map<String, dynamic> data) {
+    final url = (data['targetUrl'] ?? data['url'])?.toString() ?? '';
+    final query = Uri.tryParse(url)?.queryParameters;
+    final job = int.tryParse(query?['journeyJob'] ?? '');
+    if (job == null || job <= 0) return null;
+    final shift = query?['journeyShift'] ?? '';
+    return JobMapExplorerScreen(
+      initialJourneyJobId: job,
+      initialShiftRef: _shiftRef.hasMatch(shift) ? shift : null,
+    );
   }
 
   static void openFromDataMap(

@@ -5,6 +5,7 @@ import '../../core/services/administrative_service.dart';
 import '../../models/job_discovery_models.dart';
 import '../../models/preference_model.dart';
 import '../../providers/job_map_discovery_provider.dart';
+import 'school_search_field.dart';
 
 /// Sheet tìm kiếm hợp nhất: từ khóa việc làm + Gần trường ĐH + Hành chính kép (Quận cũ ⇄ Phường mới)
 class MapUnifiedSearchSheet extends StatefulWidget {
@@ -614,65 +615,18 @@ class _MapCampusSheetState extends State<MapCampusSheet> {
                 shrinkWrap: true,
                 padding: const EdgeInsets.fromLTRB(14, 10, 14, 18),
                 children: [
-                  for (final c in p.campuses)
-                    Builder(builder: (context) {
-                      final active = p.geoMode == JobDiscoveryGeoMode.radius &&
-                          p.originKind == 'campus' &&
-                          p.selectedCampusCode == c.code;
-                      return ListTile(
-                        dense: true,
-                        selected: active,
-                        selectedTileColor: const Color(0xFFEEF4FF),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        title: Text(
-                          c.shortLabel,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            color: active
-                                ? AppColors.primary
-                                : const Color(0xFF0F172A),
-                          ),
-                        ),
-                        subtitle: Text(
-                          c.address,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                        trailing: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 3,
-                          ),
-                          decoration: BoxDecoration(
-                            color: active
-                                ? AppColors.primary
-                                : const Color(0xFFF1F5F9),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            '${p.radiusKm.toInt()} km',
-                            style: TextStyle(
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                              color: active
-                                  ? Colors.white
-                                  : const Color(0xFF475569),
-                            ),
-                          ),
-                        ),
-                        onTap: () {
-                          Navigator.pop(context);
-                          p.selectCampus(c.code, radiusKm: p.radiusKm);
-                        },
-                      );
-                    }),
+                  SchoolSearchField(
+                    provider: p,
+                    fieldKey: const Key('campus-sheet-school'),
+                    selectedLabel: p.geoMode == JobDiscoveryGeoMode.radius &&
+                            p.originKind == 'campus'
+                        ? p.activeRadiusCenter?.centerLabel
+                        : null,
+                    onSelected: (school) {
+                      Navigator.pop(context);
+                      p.selectSchoolArea(school, radiusKm: p.radiusKm);
+                    },
+                  ),
                   const SizedBox(height: 12),
                   const Divider(height: 1, color: Color(0xFFE2E8F0)),
                   const SizedBox(height: 12),

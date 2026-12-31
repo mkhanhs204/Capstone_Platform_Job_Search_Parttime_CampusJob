@@ -22,7 +22,7 @@ public partial class ApplicationMySqlConcurrencyTests
         {
             var owner = i == 0 ? job : await database.SeedAsync();
             await using var seed = database.Context();
-            applicants.Add((owner, (await Apply(seed, owner).HandleAsync(new(job.FirstShift))).Value));
+            applicants.Add((owner, (await Apply(seed, owner).HandleAsync(new(job.FirstShift, AiScreeningConsent: true))).Value));
         }
         var results = await Task.WhenAll(applicants.Select(async candidate =>
         {
@@ -62,7 +62,7 @@ public partial class ApplicationMySqlConcurrencyTests
         using var timeout = Timeout();
         var confirm = Respond(confirmContext, a, gate).ConfirmAsync(id, version, timeout.Token);
         await WaitFlushedAsync(confirm, gate, timeout.Token);
-        var apply = Apply(applyContext, a).HandleAsync(new(a.OverlappingShift), timeout.Token);
+        var apply = Apply(applyContext, a).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true), timeout.Token);
         try { await database.WaitForRowLockAsync(applyContext, timeout.Token); }
         finally { gate.Release.TrySetResult(); await ObserveAsync(confirm, apply); }
         Assert.True((await confirm).IsSuccess);
@@ -80,7 +80,7 @@ public partial class ApplicationMySqlConcurrencyTests
         var version = await OfferPreviewAsync(confirmContext, a, id);
         var gate = new GateUnitOfWork(new EfUnitOfWork(applyContext)) { Pause = true };
         using var timeout = Timeout();
-        var apply = Apply(applyContext, a, gate).HandleAsync(new(a.OverlappingShift), timeout.Token);
+        var apply = Apply(applyContext, a, gate).HandleAsync(new(a.OverlappingShift, AiScreeningConsent: true), timeout.Token);
         await WaitFlushedAsync(apply, gate, timeout.Token);
         var confirm = Respond(confirmContext, a).ConfirmAsync(id, version, timeout.Token);
         try { await database.WaitForRowLockAsync(confirmContext, timeout.Token); }
